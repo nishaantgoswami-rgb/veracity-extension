@@ -42,7 +42,9 @@ pub mod storage;
 
 // Re-export commonly used types at crate root
 pub use analysis::{DeFluffer, ExtractedFact, FactExtractor};
-pub use community::{CommunityNote, MatchResult, NoteMatcher, NoteParser, NoteStatus};
+pub use community::{
+    normalize_url, CommunityNote, MatchResult, NoteMatcher, NoteParser, NoteStatus,
+};
 pub use discovery::{CatalogEntry, Category, FeedCatalog, FeedFinder};
 pub use ingestion::{ContentScraper, FeedFetcher, FeedItem, ScrapedContent};
 pub use provenance::{ChainSummary, EvidenceChain, PrimarySourceHunter, SourceRank};

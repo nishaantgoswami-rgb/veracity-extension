@@ -1,0 +1,45 @@
+[package]
+name = "veracity-server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Community Notes API service for Veracity"
+
+[[bin]]
+name = "veracity-server"
+path = "src/main.rs"
+
+[dependencies]
+# Workspace dependencies
+tokio.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+anyhow.workspace = true
+chrono.workspace = true
+uuid.workspace = true
+url.workspace = true
+tracing.workspace = true
+
+# Internal crates
+veracity-core = { path = "../core", features = ["sqlite"] }
+
+# Web framework
+axum = "0.8"
+tower = "0.5"
+tower-http = { version = "0.6", features = ["cors", "trace", "compression-gzip"] }
+
+# Database
+sqlx = { version = "0.8", features = ["runtime-tokio", "sqlite"] }
+
+# Configuration
+dotenvy = "0.15"
+
+# Logging
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+# HTTP client (for TSV download)
+reqwest = { version = "0.12", features = ["gzip"] }
+
+[dev-dependencies]
+tempfile = "3"

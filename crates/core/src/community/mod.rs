@@ -16,6 +16,6 @@ mod matcher;
 mod parser;
 mod types;
 
-pub use matcher::{MatchResult, NoteMatcher};
+pub use matcher::{normalize_url, MatchResult, NoteMatcher};
 pub use parser::NoteParser;
 pub use types::{CommunityNote, NoteRating, NoteStatus};
