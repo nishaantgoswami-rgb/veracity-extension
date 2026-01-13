@@ -82,17 +82,24 @@ export async function getSubscriptions(): Promise<Subscription[]> {
 
 /**
  * Add a new subscription.
- * @param feedUrl - URL of the feed
+ * @param url - URL of the feed
  * @param name - Display name
  * @param sourceType - Type of source (independent, msm, etc.)
+ * @param tags - Optional topic tags
  * @returns The created subscription
  */
 export async function addSubscription(
-  feedUrl: string,
+  url: string,
   name: string,
-  sourceType: string
+  sourceType?: string,
+  tags?: string[]
 ): Promise<Subscription> {
-  return invoke<Subscription>('add_subscription', { feedUrl, name, sourceType });
+  return invoke<Subscription>('add_subscription', { 
+    url, 
+    name, 
+    sourceType: sourceType ?? null,
+    tags: tags ?? null 
+  });
 }
 
 /**

@@ -1,9 +1,16 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import Sidebar from './lib/components/Sidebar.svelte';
   import ArticleList from './lib/components/ArticleList.svelte';
   import ArticleDetail from './lib/components/ArticleDetail.svelte';
   import FeedDiscovery from './lib/components/FeedDiscovery.svelte';
-  import { scrapeArticle, fetchFeed } from './lib/api';
+  import { 
+    scrapeArticle, 
+    fetchFeed, 
+    getSubscriptions, 
+    addSubscription, 
+    removeSubscription 
+  } from './lib/api';
   import type {
     Article,
     Subscription,
@@ -38,24 +45,33 @@
   let errorMessage: string | null = $state(null);
 
   // ============================================================================
-  // Persistence (localStorage for now, SQLite later)
+  // Persistence (SQLite via Tauri)
   // ============================================================================
 
-  // Load subscriptions from localStorage on mount
-  $effect(() => {
-    const saved = localStorage.getItem('veracity_subscriptions');
-    if (saved) {
-      try {
-        subscriptions = JSON.parse(saved);
-      } catch {
-        subscriptions = [];
-      }
-    }
+  // Load subscriptions from database on mount
+  onMount(async () => {
+    await loadSubscriptions();
   });
 
-  // Save subscriptions when they change
-  function saveSubscriptions() {
-    localStorage.setItem('veracity_subscriptions', JSON.stringify(subscriptions));
+  async function loadSubscriptions() {
+    isLoadingSubscriptions = true;
+    try {
+      subscriptions = await getSubscriptions();
+      console.log('Loaded subscriptions from database:', subscriptions.length);
+    } catch (err) {
+      console.error('Failed to load subscriptions:', err);
+      // Fallback to localStorage for offline/startup race condition
+      const saved = localStorage.getItem('veracity_subscriptions');
+      if (saved) {
+        try {
+          subscriptions = JSON.parse(saved);
+        } catch {
+          subscriptions = [];
+        }
+      }
+    } finally {
+      isLoadingSubscriptions = false;
+    }
   }
 
   // ============================================================================
@@ -156,39 +172,61 @@
     showFeedDiscovery = true;
   }
 
-  function handleSubscribeFromCatalog(entry: CatalogEntry) {
+  async function handleSubscribeFromCatalog(entry: CatalogEntry) {
     // Check if already subscribed
     if (subscriptions.some(s => s.feed_url === entry.feed_url)) {
       errorMessage = `Already subscribed to ${entry.name}`;
       return;
     }
 
-    const newSub: Subscription = {
-      id: crypto.randomUUID(),
-      feed_url: entry.feed_url,
-      name: entry.name,
-      source_type: entry.category === 'mainstream' ? 'msm' : 
-                   entry.category === 'newsletter' ? 'substack' :
-                   entry.category === 'government' ? 'government' : 'independent',
-      journalist_name: null,
-      tags: entry.tags,
-      is_active: true,
-      last_fetched: null,
-      created_at: new Date().toISOString(),
-    };
+    try {
+      // Map catalog category to source type
+      const sourceType = entry.category === 'mainstream' ? 'msm' : 
+                         entry.category === 'newsletter' ? 'substack' :
+                         entry.category === 'government' ? 'government' : 'independent';
 
-    subscriptions = [...subscriptions, newSub];
-    saveSubscriptions();
-    showFeedDiscovery = false;
-    
-    // Auto-select the new subscription
-    handleSubscriptionSelect(newSub.id);
+      // Save to database via Tauri
+      const newSub = await addSubscription(
+        entry.feed_url,
+        entry.name,
+        sourceType,
+        entry.tags
+      );
+
+      subscriptions = [...subscriptions, newSub];
+      showFeedDiscovery = false;
+      
+      // Auto-select the new subscription
+      handleSubscriptionSelect(newSub.id);
+    } catch (err) {
+      console.error('Failed to add subscription:', err);
+      errorMessage = `Failed to subscribe: ${err instanceof Error ? err.message : String(err)}`;
+    }
   }
 
   function handleCloseArticle() {
     selectedArticle = null;
     claims = [];
     defluffedContent = null;
+  }
+
+  async function handleUnsubscribe(id: string) {
+    try {
+      await removeSubscription(id);
+      subscriptions = subscriptions.filter(s => s.id !== id);
+      
+      // If we were viewing this subscription, clear the selection
+      if (selectedSubscriptionId === id) {
+        selectedSubscriptionId = null;
+        feedItems = [];
+        selectedArticle = null;
+      }
+      
+      console.log('Removed subscription:', id);
+    } catch (err) {
+      console.error('Failed to remove subscription:', err);
+      errorMessage = `Failed to unsubscribe: ${err instanceof Error ? err.message : String(err)}`;
+    }
   }
 </script>
 
@@ -199,6 +237,7 @@
     onSelect={handleSubscriptionSelect}
     onAddFeed={handleAddFeed}
     onRefresh={handleRefresh}
+    onUnsubscribe={handleUnsubscribe}
     isLoading={isLoadingSubscriptions}
   />
 

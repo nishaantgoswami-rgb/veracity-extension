@@ -112,7 +112,9 @@ impl FeedCatalog {
             .filter(|e| {
                 e.name.to_lowercase().contains(&query_lower)
                     || e.description.to_lowercase().contains(&query_lower)
-                    || e.tags.iter().any(|t| t.to_lowercase().contains(&query_lower))
+                    || e.tags
+                        .iter()
+                        .any(|t| t.to_lowercase().contains(&query_lower))
             })
             .collect()
     }
@@ -178,7 +180,6 @@ impl FeedCatalog {
                 icon_url: None,
                 featured: true,
             },
-
             // === Independent / Investigative ===
             CatalogEntry {
                 id: "propublica".into(),
@@ -219,7 +220,6 @@ impl FeedCatalog {
                 icon_url: None,
                 featured: true,
             },
-
             // === Mainstream ===
             CatalogEntry {
                 id: "nyt".into(),
@@ -273,7 +273,6 @@ impl FeedCatalog {
                 icon_url: None,
                 featured: true,
             },
-
             // === Technology ===
             CatalogEntry {
                 id: "ars-technica".into(),
@@ -327,7 +326,6 @@ impl FeedCatalog {
                 icon_url: None,
                 featured: true,
             },
-
             // === Fact Checking ===
             CatalogEntry {
                 id: "snopes".into(),
@@ -355,7 +353,6 @@ impl FeedCatalog {
                 icon_url: None,
                 featured: true,
             },
-
             // === Business ===
             CatalogEntry {
                 id: "bloomberg".into(),
@@ -383,7 +380,6 @@ impl FeedCatalog {
                 icon_url: None,
                 featured: false,
             },
-
             // === Science ===
             CatalogEntry {
                 id: "nature".into(),
@@ -411,7 +407,6 @@ impl FeedCatalog {
                 icon_url: None,
                 featured: true,
             },
-
             // === World / International ===
             CatalogEntry {
                 id: "al-jazeera".into(),
@@ -473,7 +468,9 @@ mod tests {
         let catalog = FeedCatalog::new();
         let wire_services = catalog.by_category(Category::WireService);
         assert!(wire_services.len() >= 2);
-        assert!(wire_services.iter().all(|e| e.category == Category::WireService));
+        assert!(wire_services
+            .iter()
+            .all(|e| e.category == Category::WireService));
     }
 
     #[test]

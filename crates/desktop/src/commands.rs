@@ -4,13 +4,17 @@
 //! All commands are async and return serializable types that Tauri can handle.
 
 use serde::{Deserialize, Serialize};
+use tauri::State;
 use url::Url;
 use uuid::Uuid;
 use veracity_core::{
     discovery::{FeedCatalog, FeedFinder},
     ingestion::{RssFeedFetcher, WebContentScraper},
+    storage::Subscription as CoreSubscription,
     CatalogEntry, Category, ContentScraper, FeedFetcher, FeedItem, ScrapedContent,
 };
+
+use crate::state::AppState;
 
 /// Error type for Tauri commands.
 ///
@@ -26,6 +30,13 @@ pub enum CommandError {
 
     #[error("Content scrape failed: {0}")]
     ContentScrape(String),
+
+    #[error("Storage error: {0}")]
+    Storage(String),
+
+    #[error("State not initialized: {0}")]
+    #[allow(dead_code)] // Reserved for future use
+    StateNotInitialized(String),
 
     #[error("Internal error: {0}")]
     #[allow(dead_code)] // Reserved for future use
@@ -45,19 +56,43 @@ impl Serialize for CommandError {
 /// Result type alias for Tauri commands
 pub type CommandResult<T> = Result<T, CommandError>;
 
-/// Subscription entry for a feed source
+/// Subscription entry for a feed source (frontend format)
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Subscription {
     /// Unique identifier
     pub id: String,
     /// Feed URL
-    pub url: String,
-    /// Human-readable title
-    pub title: String,
-    /// Optional description
-    pub description: Option<String>,
+    pub feed_url: String,
+    /// Human-readable name
+    pub name: String,
+    /// Source type (independent, msm, substack, etc.)
+    pub source_type: String,
+    /// Journalist name (if applicable)
+    pub journalist_name: Option<String>,
+    /// Topic tags
+    pub tags: Vec<String>,
     /// Whether the subscription is active
-    pub active: bool,
+    pub is_active: bool,
+    /// Last time feed was fetched
+    pub last_fetched: Option<String>,
+    /// When subscription was created
+    pub created_at: String,
+}
+
+impl From<CoreSubscription> for Subscription {
+    fn from(sub: CoreSubscription) -> Self {
+        Self {
+            id: sub.id.to_string(),
+            feed_url: sub.feed_url.to_string(),
+            name: sub.name,
+            source_type: sub.source_type,
+            journalist_name: sub.journalist_name,
+            tags: sub.tags,
+            is_active: sub.is_active,
+            last_fetched: sub.last_fetched.map(|dt| dt.to_rfc3339()),
+            created_at: sub.created_at.to_rfc3339(),
+        }
+    }
 }
 
 /// Fetch and parse an RSS/Atom feed.
@@ -131,54 +166,84 @@ pub async fn scrape_article(url: String) -> CommandResult<ScrapedContent> {
 /// Get all feed subscriptions.
 ///
 /// # Returns
-/// A vector of subscription entries. Currently returns placeholder data
-/// until storage is implemented.
+/// A vector of active subscription entries from the database.
 #[tauri::command]
-pub async fn get_subscriptions() -> CommandResult<Vec<Subscription>> {
-    // TODO: Implement actual storage retrieval
-    // For now, return empty list as placeholder
-    tracing::debug!("Fetching subscriptions (placeholder implementation)");
+pub async fn get_subscriptions(state: State<'_, AppState>) -> CommandResult<Vec<Subscription>> {
+    tracing::debug!("Fetching subscriptions from database");
 
-    Ok(vec![])
+    let subscriptions = state
+        .subscriptions
+        .find_active()
+        .await
+        .map_err(|e| CommandError::Storage(e.to_string()))?;
+
+    tracing::info!(count = subscriptions.len(), "Loaded subscriptions");
+
+    Ok(subscriptions.into_iter().map(Subscription::from).collect())
 }
 
 /// Add a new feed subscription.
 ///
 /// # Arguments
 /// * `url` - The feed URL to subscribe to
-/// * `title` - Optional custom title for the subscription
+/// * `name` - Display name for the subscription
+/// * `source_type` - Type of source (independent, msm, substack, etc.)
+/// * `tags` - Optional topic tags
 ///
 /// # Returns
 /// The created subscription entry on success.
 #[tauri::command]
-pub async fn add_subscription(url: String, title: Option<String>) -> CommandResult<Subscription> {
+pub async fn add_subscription(
+    state: State<'_, AppState>,
+    url: String,
+    name: String,
+    source_type: Option<String>,
+    tags: Option<Vec<String>>,
+) -> CommandResult<Subscription> {
     // Validate URL
     let parsed_url =
         Url::parse(&url).map_err(|e| CommandError::InvalidUrl(format!("{}: {}", url, e)))?;
 
-    // Fetch feed to validate it works and get title if not provided
+    // Check if already subscribed
+    if let Some(existing) = state
+        .subscriptions
+        .find_by_url(&parsed_url)
+        .await
+        .map_err(|e| CommandError::Storage(e.to_string()))?
+    {
+        tracing::info!(url = %url, "Already subscribed to this feed");
+        return Ok(Subscription::from(existing));
+    }
+
+    // Fetch feed to validate it works
     let fetcher = RssFeedFetcher::new();
     let _items = fetcher
         .fetch_feed(&parsed_url)
         .await
         .map_err(|e| CommandError::FeedFetch(e.to_string()))?;
 
-    // TODO: Actually persist the subscription
-    let subscription = Subscription {
-        id: Uuid::new_v4().to_string(),
-        url: url.clone(),
-        title: title.unwrap_or_else(|| parsed_url.host_str().unwrap_or("Unknown").to_string()),
-        description: None,
-        active: true,
-    };
+    // Create and save subscription
+    let mut core_sub = CoreSubscription::new(
+        parsed_url.clone(),
+        &name,
+        source_type.as_deref().unwrap_or("independent"),
+    );
+    core_sub.tags = tags.unwrap_or_default();
+
+    state
+        .subscriptions
+        .save(&core_sub)
+        .await
+        .map_err(|e| CommandError::Storage(e.to_string()))?;
 
     tracing::info!(
         url = %parsed_url,
-        title = %subscription.title,
-        "Added subscription (placeholder - not persisted)"
+        name = %name,
+        id = %core_sub.id,
+        "Added subscription to database"
     );
 
-    Ok(subscription)
+    Ok(Subscription::from(core_sub))
 }
 
 /// Remove a feed subscription.
@@ -189,11 +254,23 @@ pub async fn add_subscription(url: String, title: Option<String>) -> CommandResu
 /// # Returns
 /// `true` if removed successfully.
 #[tauri::command]
-pub async fn remove_subscription(id: String) -> CommandResult<bool> {
-    // TODO: Implement actual storage deletion
-    tracing::info!(subscription_id = %id, "Removing subscription (placeholder implementation)");
+pub async fn remove_subscription(state: State<'_, AppState>, id: String) -> CommandResult<bool> {
+    let uuid = Uuid::parse_str(&id)
+        .map_err(|e| CommandError::InvalidUrl(format!("Invalid subscription ID: {}", e)))?;
 
-    Ok(true)
+    let deleted = state
+        .subscriptions
+        .delete(uuid)
+        .await
+        .map_err(|e| CommandError::Storage(e.to_string()))?;
+
+    if deleted {
+        tracing::info!(subscription_id = %id, "Removed subscription from database");
+    } else {
+        tracing::warn!(subscription_id = %id, "Subscription not found for deletion");
+    }
+
+    Ok(deleted)
 }
 
 // ============================================================================
@@ -211,9 +288,9 @@ pub async fn remove_subscription(id: String) -> CommandResult<bool> {
 pub async fn search_feeds(query: String) -> CommandResult<Vec<CatalogEntry>> {
     let catalog = FeedCatalog::new();
     let results = catalog.search(&query);
-    
+
     tracing::debug!(query = %query, results = results.len(), "Feed catalog search");
-    
+
     Ok(results.into_iter().cloned().collect())
 }
 
@@ -227,7 +304,7 @@ pub async fn search_feeds(query: String) -> CommandResult<Vec<CatalogEntry>> {
 #[tauri::command]
 pub async fn get_feeds_by_category(category: String) -> CommandResult<Vec<CatalogEntry>> {
     let catalog = FeedCatalog::new();
-    
+
     let cat = match category.as_str() {
         "wire_service" => Category::WireService,
         "mainstream" => Category::Mainstream,
@@ -242,7 +319,7 @@ pub async fn get_feeds_by_category(category: String) -> CommandResult<Vec<Catalo
         "fact_check" => Category::FactCheck,
         _ => return Ok(vec![]),
     };
-    
+
     let results = catalog.by_category(cat);
     Ok(results.into_iter().cloned().collect())
 }
@@ -255,9 +332,9 @@ pub async fn get_feeds_by_category(category: String) -> CommandResult<Vec<Catalo
 pub async fn get_featured_feeds() -> CommandResult<Vec<CatalogEntry>> {
     let catalog = FeedCatalog::new();
     let featured = catalog.featured();
-    
+
     tracing::debug!(count = featured.len(), "Returning featured feeds");
-    
+
     Ok(featured.into_iter().cloned().collect())
 }
 
@@ -274,7 +351,7 @@ pub async fn get_categories() -> CommandResult<Vec<CategoryInfo>> {
             name: c.display_name().to_string(),
         })
         .collect();
-    
+
     Ok(categories)
 }
 
@@ -296,15 +373,15 @@ pub struct CategoryInfo {
 pub async fn discover_feeds(url: String) -> CommandResult<Vec<DiscoveredFeedInfo>> {
     let parsed_url =
         Url::parse(&url).map_err(|e| CommandError::InvalidUrl(format!("{}: {}", url, e)))?;
-    
+
     let finder = FeedFinder::new();
     let feeds = finder
         .discover(parsed_url.as_str())
         .await
         .map_err(|e| CommandError::FeedFetch(format!("Feed discovery failed: {}", e)))?;
-    
+
     tracing::info!(url = %url, count = feeds.len(), "Discovered feeds");
-    
+
     Ok(feeds
         .into_iter()
         .map(|f| DiscoveredFeedInfo {
@@ -338,16 +415,22 @@ mod tests {
     fn test_subscription_serialization() {
         let sub = Subscription {
             id: "test-id".to_string(),
-            url: "https://example.com/feed".to_string(),
-            title: "Test Feed".to_string(),
-            description: Some("A test feed".to_string()),
-            active: true,
+            feed_url: "https://example.com/feed".to_string(),
+            name: "Test Feed".to_string(),
+            source_type: "independent".to_string(),
+            journalist_name: Some("Jane Doe".to_string()),
+            tags: vec!["news".to_string(), "tech".to_string()],
+            is_active: true,
+            last_fetched: None,
+            created_at: "2024-01-01T00:00:00Z".to_string(),
         };
 
         let json = serde_json::to_string(&sub).unwrap();
         let deserialized: Subscription = serde_json::from_str(&json).unwrap();
 
         assert_eq!(deserialized.id, sub.id);
-        assert_eq!(deserialized.title, sub.title);
+        assert_eq!(deserialized.name, sub.name);
+        assert_eq!(deserialized.feed_url, sub.feed_url);
+        assert_eq!(deserialized.tags, sub.tags);
     }
 }

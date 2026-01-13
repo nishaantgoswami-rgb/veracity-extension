@@ -5,5 +5,5 @@
 mod catalog;
 mod feed_finder;
 
-pub use catalog::{FeedCatalog, CatalogEntry, Category};
+pub use catalog::{CatalogEntry, Category, FeedCatalog};
 pub use feed_finder::FeedFinder;

@@ -71,16 +71,17 @@ impl FeedFinder {
 
         for element in document.select(&link_selector) {
             let feed_type = element.value().attr("type").unwrap_or("");
-            
+
             // Check if it's a feed type
-            if feed_type.contains("rss")
-                || feed_type.contains("atom")
-                || feed_type.contains("xml")
+            if feed_type.contains("rss") || feed_type.contains("atom") || feed_type.contains("xml")
             {
                 if let Some(href) = element.value().attr("href") {
-                    let feed_url = url.join(href).map(|u| u.to_string()).unwrap_or_else(|_| href.to_string());
+                    let feed_url = url
+                        .join(href)
+                        .map(|u| u.to_string())
+                        .unwrap_or_else(|_| href.to_string());
                     let title = element.value().attr("title").map(String::from);
-                    
+
                     feeds.push(DiscoveredFeed {
                         url: feed_url,
                         title,
@@ -104,8 +105,8 @@ impl FeedFinder {
             "/atom.xml",
             "/feed.xml",
             "/index.xml",
-            "/feeds/posts/default",  // Blogger
-            "/?feed=rss2",           // WordPress
+            "/feeds/posts/default", // Blogger
+            "/?feed=rss2",          // WordPress
         ];
 
         let mut feeds = Vec::new();
@@ -167,7 +168,7 @@ mod tests {
     }
 
     #[tokio::test]
-    #[ignore = "Requires network access"]  
+    #[ignore = "Requires network access"]
     async fn test_discover_nyt() {
         let finder = FeedFinder::new();
         let feeds = finder.discover("https://www.nytimes.com").await.unwrap();

@@ -8,10 +8,11 @@
     onSelect: (id: string) => void;
     onAddFeed: () => void;
     onRefresh: () => void;
+    onUnsubscribe: (id: string) => void;
     isLoading: boolean;
   }
 
-  let { subscriptions, selectedId, onSelect, onAddFeed, onRefresh, isLoading }: Props = $props();
+  let { subscriptions, selectedId, onSelect, onAddFeed, onRefresh, onUnsubscribe, isLoading }: Props = $props();
 
   // Group subscriptions by source type
   let groupedSubscriptions = $derived.by(() => {
@@ -68,15 +69,26 @@
           <h2 class="group-title">{getSourceTypeLabel(type as SourceType)}</h2>
           <ul class="feed-list">
             {#each subs as sub (sub.id)}
-              <li>
+              <li
+                class="feed-item"
+                class:selected={selectedId === sub.id}
+                class:inactive={!sub.is_active}
+              >
                 <button
-                  class="feed-item"
-                  class:selected={selectedId === sub.id}
-                  class:inactive={!sub.is_active}
+                  class="feed-btn"
                   onclick={() => onSelect(sub.id)}
                 >
                   <span class="feed-name">{sub.name}</span>
                   <span class="feed-meta">{formatDate(sub.last_fetched)}</span>
+                </button>
+                <button
+                  class="unsubscribe-btn"
+                  title="Unsubscribe"
+                  onclick={() => onUnsubscribe(sub.id)}
+                >
+                  <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor">
+                    <path d="M4.646 4.646a.5.5 0 0 1 .708 0L8 7.293l2.646-2.647a.5.5 0 0 1 .708.708L8.707 8l2.647 2.646a.5.5 0 0 1-.708.708L8 8.707l-2.646 2.647a.5.5 0 0 1-.708-.708L7.293 8 4.646 5.354a.5.5 0 0 1 0-.708z"/>
+                  </svg>
                 </button>
               </li>
             {/each}
@@ -169,12 +181,7 @@
   .feed-item {
     display: flex;
     align-items: center;
-    justify-content: space-between;
     width: 100%;
-    padding: var(--spacing-sm) var(--spacing-md);
-    background: transparent;
-    border-radius: 0;
-    text-align: left;
     color: var(--text-secondary);
   }
 
@@ -192,6 +199,18 @@
     opacity: 0.5;
   }
 
+  .feed-btn {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex: 1;
+    padding: var(--spacing-sm) var(--spacing-md);
+    background: transparent;
+    border-radius: 0;
+    text-align: left;
+    color: inherit;
+  }
+
   .feed-name {
     flex: 1;
     overflow: hidden;
@@ -203,6 +222,24 @@
     font-size: var(--font-size-xs);
     color: var(--text-muted);
     margin-left: var(--spacing-sm);
+  }
+
+  .unsubscribe-btn {
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: var(--spacing-xs);
+    margin-right: var(--spacing-sm);
+    background: transparent;
+    color: var(--text-muted);
+  }
+
+  .feed-item:hover .unsubscribe-btn {
+    display: flex;
+  }
+
+  .unsubscribe-btn:hover {
+    color: var(--error);
   }
 
   .sidebar-footer {

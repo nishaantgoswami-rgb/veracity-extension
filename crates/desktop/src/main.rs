@@ -14,7 +14,10 @@
 )]
 
 mod commands;
+mod state;
 
+use state::AppState;
+use tauri::Manager;
 use tracing_subscriber::{fmt, prelude::*, EnvFilter};
 
 /// Initialize the tracing subscriber for logging.
@@ -57,10 +60,27 @@ fn main() {
             commands::discover_feeds,
         ])
         .setup(|app| {
-            tracing::info!(
-                "Veracity initialized with app handle: {:?}",
-                app.handle().clone()
-            );
+            let handle = app.handle().clone();
+            tracing::info!("Veracity initializing...");
+
+            // Initialize database asynchronously
+            let db_path = AppState::default_db_path();
+            tracing::info!(path = ?db_path, "Database path");
+
+            // Spawn async initialization
+            tauri::async_runtime::spawn(async move {
+                match AppState::init(db_path).await {
+                    Ok(state) => {
+                        handle.manage(state);
+                        tracing::info!("Database initialized and managed by Tauri");
+                    }
+                    Err(e) => {
+                        tracing::error!(error = %e, "Failed to initialize database");
+                        // App will still run but storage commands will fail gracefully
+                    }
+                }
+            });
+
             Ok(())
         })
         .run(tauri::generate_context!())

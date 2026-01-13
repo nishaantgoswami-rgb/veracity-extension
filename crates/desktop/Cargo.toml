@@ -14,8 +14,11 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = [] }
 tauri-plugin-shell = "2"
 
-# Core library
-veracity-core = { path = "../core" }
+# Core library (with SQLite storage)
+veracity-core = { path = "../core", features = ["sqlite"] }
+
+# Date/time handling
+chrono = { version = "0.4", features = ["serde"] }
 
 # Async runtime
 tokio = { version = "1", features = ["full"] }
@@ -37,6 +40,13 @@ uuid = { version = "1", features = ["v4"] }
 # Logging
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+# Cross-platform directories
+dirs = "6"
+
+# Temp files for testing
+[dev-dependencies]
+tempfile = "3"
 
 [features]
 default = ["custom-protocol"]
