@@ -2,13 +2,14 @@
 
 use axum::{
     extract::{Query, State},
-    routing::get,
+    routing::{get, post},
     Json, Router,
 };
 use serde::{Deserialize, Serialize};
 use veracity_core::community::{normalize_url, CommunityNote};
 
 use crate::error::{ApiError, ApiResult};
+use crate::sync::SyncStats;
 use crate::AppState;
 
 /// Build the API router.
@@ -17,6 +18,7 @@ pub fn router() -> Router<AppState> {
         .route("/health", get(health))
         .route("/v1/notes", get(find_notes))
         .route("/v1/stats", get(stats))
+        .route("/v1/sync", post(trigger_sync))
 }
 
 // ============================================================================
@@ -149,6 +151,58 @@ async fn stats(State(state): State<AppState>) -> ApiResult<Json<StatsResponse>> 
         helpful_notes: helpful,
         version: env!("CARGO_PKG_VERSION").to_string(),
     }))
+}
+
+// ============================================================================
+// Sync
+// ============================================================================
+
+#[derive(Deserialize)]
+struct SyncQuery {
+    /// Optional date to sync (format: YYYY/MM/DD)
+    date: Option<String>,
+}
+
+#[derive(Serialize)]
+struct SyncResponse {
+    success: bool,
+    stats: Option<SyncStats>,
+    error: Option<String>,
+}
+
+async fn trigger_sync(
+    State(state): State<AppState>,
+    Query(query): Query<SyncQuery>,
+) -> ApiResult<Json<SyncResponse>> {
+    tracing::info!(date = ?query.date, "Sync triggered via API");
+
+    // Find latest date if not specified
+    let date = match &query.date {
+        Some(d) => d.clone(),
+        None => match state.sync_worker.find_latest_date().await {
+            Ok(d) => d,
+            Err(e) => {
+                return Ok(Json(SyncResponse {
+                    success: false,
+                    stats: None,
+                    error: Some(format!("Failed to find latest data date: {}", e)),
+                }));
+            }
+        },
+    };
+
+    match state.sync_worker.sync(Some(&date)).await {
+        Ok(stats) => Ok(Json(SyncResponse {
+            success: true,
+            stats: Some(stats),
+            error: None,
+        })),
+        Err(e) => Ok(Json(SyncResponse {
+            success: false,
+            stats: None,
+            error: Some(e.to_string()),
+        })),
+    }
 }
 
 #[cfg(test)]

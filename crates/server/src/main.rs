@@ -7,10 +7,12 @@ mod config;
 mod db;
 mod error;
 mod routes;
+mod sync;
 
 use std::sync::Arc;
 
 use axum::Router;
+use clap::Parser;
 use tokio::net::TcpListener;
 use tower_http::{
     compression::CompressionLayer,
@@ -21,12 +23,36 @@ use tracing_subscriber::{fmt, prelude::*, EnvFilter};
 
 use crate::config::Config;
 use crate::db::Database;
+use crate::sync::SyncWorker;
+
+/// CLI arguments.
+#[derive(Parser, Debug)]
+#[command(name = "veracity-server")]
+#[command(about = "Community Notes API service for Veracity")]
+struct Args {
+    /// Run a sync before starting the server
+    #[arg(long)]
+    sync: bool,
+
+    /// Only run sync, don't start the server
+    #[arg(long)]
+    sync_only: bool,
+
+    /// Specific date to sync (format: YYYY/MM/DD)
+    #[arg(long)]
+    sync_date: Option<String>,
+
+    /// Enable background sync every N hours (0 = disabled)
+    #[arg(long, default_value = "0")]
+    sync_interval_hours: u64,
+}
 
 /// Application state shared across handlers.
 #[derive(Clone)]
 pub struct AppState {
     pub db: Arc<Database>,
     pub config: Arc<Config>,
+    pub sync_worker: Arc<SyncWorker>,
 }
 
 #[tokio::main]
@@ -36,6 +62,9 @@ async fn main() -> anyhow::Result<()> {
 
     // Initialize logging
     init_tracing();
+
+    // Parse CLI arguments
+    let args = Args::parse();
 
     tracing::info!("Starting Veracity Community Notes API Server");
 
@@ -53,10 +82,73 @@ async fn main() -> anyhow::Result<()> {
     db.run_migrations().await?;
     tracing::info!("Database initialized");
 
+    let db = Arc::new(db);
+
+    // Create sync worker
+    let sync_worker = Arc::new(SyncWorker::new(db.clone()));
+
+    // Run initial sync if requested
+    if args.sync || args.sync_only {
+        tracing::info!("Running initial sync...");
+
+        let date = match &args.sync_date {
+            Some(d) => Some(d.as_str()),
+            None => {
+                // Find latest available date
+                match sync_worker.find_latest_date().await {
+                    Ok(d) => {
+                        tracing::info!(date = %d, "Found latest available data");
+                        // Leak the string to get a static reference (acceptable for one-time use)
+                        Some(Box::leak(d.into_boxed_str()) as &str)
+                    }
+                    Err(e) => {
+                        tracing::error!(error = %e, "Failed to find latest data date");
+                        None
+                    }
+                }
+            }
+        };
+
+        if let Some(date) = date {
+            match sync_worker.sync(Some(date)).await {
+                Ok(stats) => {
+                    tracing::info!(
+                        processed = stats.notes_processed,
+                        inserted = stats.notes_inserted,
+                        errors = stats.errors,
+                        duration = format!("{:.2}s", stats.duration_secs),
+                        "Initial sync completed"
+                    );
+                }
+                Err(e) => {
+                    tracing::error!(error = %e, "Initial sync failed");
+                    if args.sync_only {
+                        return Err(e);
+                    }
+                }
+            }
+        }
+
+        if args.sync_only {
+            tracing::info!("Sync-only mode, exiting");
+            return Ok(());
+        }
+    }
+
+    // Start background sync if enabled
+    if args.sync_interval_hours > 0 {
+        tracing::info!(
+            interval_hours = args.sync_interval_hours,
+            "Starting background sync worker"
+        );
+        sync::spawn_scheduled_sync(db.clone(), args.sync_interval_hours);
+    }
+
     // Create application state
     let state = AppState {
-        db: Arc::new(db),
+        db,
         config: Arc::new(config.clone()),
+        sync_worker,
     };
 
     // Build router

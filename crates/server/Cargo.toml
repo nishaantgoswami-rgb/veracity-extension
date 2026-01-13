@@ -41,5 +41,11 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 # HTTP client (for TSV download)
 reqwest = { version = "0.12", features = ["gzip"] }
 
+# Compression
+flate2 = "1.0"
+
+# CLI argument parsing
+clap = { version = "4", features = ["derive"] }
+
 [dev-dependencies]
 tempfile = "3"
