@@ -1,0 +1,68 @@
+# Caddy configuration for Veracity Community Notes API
+# Domain: vcn.mahakalp.dev
+
+vcn.mahakalp.dev {
+    # Enable automatic HTTPS with Let's Encrypt
+    # Caddy handles certificate renewal automatically
+
+    # Security headers
+    header {
+        # Enable HSTS
+        Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+        # Prevent clickjacking
+        X-Frame-Options "DENY"
+        # Prevent MIME type sniffing
+        X-Content-Type-Options "nosniff"
+        # Referrer policy
+        Referrer-Policy "strict-origin-when-cross-origin"
+        # Remove server identification
+        -Server
+    }
+
+    # Rate limiting (requires caddy-ratelimit plugin)
+    # Uncomment if plugin is installed:
+    # rate_limit {
+    #     zone api {
+    #         match {
+    #             path /v1/*
+    #         }
+    #         key {remote_host}
+    #         events 100
+    #         window 1m
+    #     }
+    # }
+
+    # Proxy to veracity-server
+    reverse_proxy localhost:8080 {
+        # Health check
+        health_uri /health
+        health_interval 30s
+        health_timeout 5s
+
+        # Load balancing (for future multi-instance)
+        lb_policy round_robin
+
+        # Timeouts
+        transport http {
+            dial_timeout 10s
+            response_header_timeout 30s
+            read_timeout 60s
+            write_timeout 60s
+        }
+
+        # Pass headers
+        header_up X-Real-IP {remote_host}
+        header_up X-Forwarded-For {remote_host}
+        header_up X-Forwarded-Proto {scheme}
+    }
+
+    # Request logging
+    log {
+        output file /var/log/caddy/vcn.mahakalp.dev.log {
+            roll_size 10mb
+            roll_keep 5
+            roll_keep_for 720h
+        }
+        format json
+    }
+}
