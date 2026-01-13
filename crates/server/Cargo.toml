@@ -43,6 +43,7 @@ reqwest = { version = "0.12", features = ["gzip"] }
 
 # Compression
 flate2 = "1.0"
+zip = "2.2"
 
 # CLI argument parsing
 clap = { version = "4", features = ["derive"] }

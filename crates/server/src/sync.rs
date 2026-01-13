@@ -3,15 +3,15 @@
 //! Downloads data from X Community Notes public data repository:
 //! https://communitynotes.x.com/guide/en/under-the-hood/download-data
 //!
-//! The files are gzip-compressed TSV files updated daily.
+//! The files are ZIP archives containing TSV files, updated daily.
 
-use std::io::Read;
+use std::io::{Cursor, Read};
 use std::sync::Arc;
 
 use anyhow::{Context, Result};
-use flate2::read::GzDecoder;
 use tokio::sync::Mutex;
 use tracing::{error, info, warn};
+use zip::ZipArchive;
 
 use veracity_core::community::{normalize_url, NoteParser};
 
@@ -81,9 +81,9 @@ impl SyncWorker {
 
         info!(date = %date_str, "Starting Community Notes sync");
 
-        // Download and process notes file
-        let notes_url = format!("{}/{}/notes/notes-00000.tsv.gz", CN_DATA_BASE, date_str);
-        info!(url = %notes_url, "Downloading notes TSV");
+        // Download and process notes file (ZIP format as of Jan 2026)
+        let notes_url = format!("{}/{}/notes/notes-00000.zip", CN_DATA_BASE, date_str);
+        info!(url = %notes_url, "Downloading notes ZIP");
 
         match self.download_and_parse_notes(&notes_url).await {
             Ok(notes) => {
@@ -122,7 +122,10 @@ impl SyncWorker {
         Ok(stats)
     }
 
-    /// Download and parse a gzip-compressed TSV file.
+    /// Download and parse a ZIP-compressed TSV file.
+    ///
+    /// As of January 2026, Community Notes data is distributed as ZIP archives
+    /// containing TSV files (previously was gzip-compressed TSV directly).
     async fn download_and_parse_notes(
         &self,
         url: &str,
@@ -132,11 +135,11 @@ impl SyncWorker {
             .get(url)
             .send()
             .await
-            .context("Failed to download TSV file")?;
+            .context("Failed to download ZIP file")?;
 
         if !response.status().is_success() {
             anyhow::bail!(
-                "Failed to download TSV: HTTP {} - {}",
+                "Failed to download ZIP: HTTP {} - {}",
                 response.status(),
                 url
             );
@@ -147,24 +150,37 @@ impl SyncWorker {
             .await
             .context("Failed to read response body")?;
 
-        info!(size_bytes = bytes.len(), "Downloaded file, decompressing");
+        info!(size_bytes = bytes.len(), "Downloaded ZIP file, extracting");
 
-        // Decompress gzip
-        let mut decoder = GzDecoder::new(&bytes[..]);
-        let mut decompressed = Vec::new();
-        decoder
-            .read_to_end(&mut decompressed)
-            .context("Failed to decompress gzip data")?;
+        // Extract TSV from ZIP archive
+        let cursor = Cursor::new(bytes.as_ref());
+        let mut archive = ZipArchive::new(cursor).context("Failed to open ZIP archive")?;
+
+        // The ZIP contains a single TSV file (e.g., notes-00000.tsv)
+        if archive.is_empty() {
+            anyhow::bail!("ZIP archive is empty");
+        }
+
+        let mut tsv_file = archive
+            .by_index(0)
+            .context("Failed to read first file in ZIP")?;
+        let file_name = tsv_file.name().to_string();
+        info!(file_name = %file_name, "Extracting TSV from ZIP");
+
+        let mut tsv_data = Vec::new();
+        tsv_file
+            .read_to_end(&mut tsv_data)
+            .context("Failed to extract TSV from ZIP")?;
 
         info!(
-            compressed_size = bytes.len(),
-            decompressed_size = decompressed.len(),
-            "Decompressed data"
+            zip_size = bytes.len(),
+            tsv_size = tsv_data.len(),
+            "Extracted TSV data"
         );
 
         // Parse TSV
         let parser = NoteParser::new();
-        let cursor = std::io::Cursor::new(decompressed);
+        let cursor = Cursor::new(tsv_data);
         let notes = parser.parse_notes(cursor).context("Failed to parse TSV")?;
 
         Ok(notes)
@@ -178,7 +194,7 @@ impl SyncWorker {
         date: &str,
     ) -> Result<()> {
         let status_url = format!(
-            "{}/{}/noteStatusHistory/noteStatusHistory-00000.tsv.gz",
+            "{}/{}/noteStatusHistory/noteStatusHistory-00000.zip",
             CN_DATA_BASE, date
         );
 
@@ -191,12 +207,21 @@ impl SyncWorker {
 
         let bytes = response.bytes().await?;
 
-        let mut decoder = GzDecoder::new(&bytes[..]);
-        let mut decompressed = Vec::new();
-        decoder.read_to_end(&mut decompressed)?;
+        // Extract TSV from ZIP archive
+        let cursor = Cursor::new(bytes.as_ref());
+        let mut archive = ZipArchive::new(cursor)?;
+
+        if archive.is_empty() {
+            warn!("Status history ZIP is empty");
+            return Ok(());
+        }
+
+        let mut tsv_file = archive.by_index(0)?;
+        let mut tsv_data = Vec::new();
+        tsv_file.read_to_end(&mut tsv_data)?;
 
         let parser = NoteParser::new();
-        let cursor = std::io::Cursor::new(decompressed);
+        let cursor = Cursor::new(tsv_data);
         parser.parse_status_history(cursor, notes)?;
 
         Ok(())
@@ -217,7 +242,7 @@ impl SyncWorker {
         for days_ago in 0..7 {
             let date = today - chrono::Duration::days(days_ago);
             let date_str = date.format("%Y/%m/%d").to_string();
-            let url = format!("{}/{}/notes/notes-00000.tsv.gz", CN_DATA_BASE, date_str);
+            let url = format!("{}/{}/notes/notes-00000.zip", CN_DATA_BASE, date_str);
 
             let response = self.http.head(&url).send().await?;
             if response.status().is_success() {

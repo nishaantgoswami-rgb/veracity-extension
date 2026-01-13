@@ -125,8 +125,16 @@ impl NoteParser {
         // Field 4 is classification
         let classification = fields.get(4).map(|s| s.to_string());
 
-        // Field 20 (index 19) is summary/note text
-        let note_text = fields.get(19).unwrap_or(&"").to_string();
+        // Field 21 is summary/note text (the actual note content)
+        // TSV columns: noteId(0), noteAuthorParticipantId(1), createdAtMillis(2), tweetId(3),
+        // classification(4), believable(5), harmful(6), validationDifficulty(7),
+        // misleadingOther(8), misleadingFactualError(9), misleadingManipulatedMedia(10),
+        // misleadingOutdatedInformation(11), misleadingMissingImportantContext(12),
+        // misleadingUnverifiedClaimAsFact(13), misleadingSatire(14), notMisleadingOther(15),
+        // notMisleadingFactuallyCorrect(16), notMisleadingOutdatedButNotWhenWritten(17),
+        // notMisleadingClearlySatire(18), notMisleadingPersonalOpinion(19),
+        // trustworthySources(20), summary(21), isMediaNote(22), isCollaborativeNote(23)
+        let note_text = fields.get(21).unwrap_or(&"").to_string();
 
         let mut note = CommunityNote::new(note_id, target_url, note_text);
         note.classification = classification;
@@ -285,8 +293,16 @@ mod tests {
 
     #[test]
     fn test_parse_note_line() {
-        // Minimal TSV line with required fields
-        let line = "note123\tauthor456\t1704067200000\ttweet789\tMISLEADING\t\t\t\t\t\t\t\t\t\t\t\t\t\t\tThis is the note text";
+        // TSV line with all 24 fields (as of Jan 2026 format)
+        // Fields: noteId(0), noteAuthorParticipantId(1), createdAtMillis(2), tweetId(3),
+        // classification(4), believable(5), harmful(6), validationDifficulty(7),
+        // misleadingOther(8), misleadingFactualError(9), misleadingManipulatedMedia(10),
+        // misleadingOutdatedInformation(11), misleadingMissingImportantContext(12),
+        // misleadingUnverifiedClaimAsFact(13), misleadingSatire(14), notMisleadingOther(15),
+        // notMisleadingFactuallyCorrect(16), notMisleadingOutdatedButNotWhenWritten(17),
+        // notMisleadingClearlySatire(18), notMisleadingPersonalOpinion(19),
+        // trustworthySources(20), summary(21), isMediaNote(22), isCollaborativeNote(23)
+        let line = "note123\tauthor456\t1704067200000\ttweet789\tMISLEADING\t\t\t\t0\t1\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t1\tThis is the note text\t0\t0";
         let parser = NoteParser::new();
         let note = parser.parse_note_line(line).unwrap().unwrap();
 
