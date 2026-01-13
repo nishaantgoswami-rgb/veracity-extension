@@ -40,6 +40,9 @@ pub enum CommandError {
     #[allow(dead_code)] // Reserved for future use
     StateNotInitialized(String),
 
+    #[error("API request failed: {0}")]
+    ApiRequest(String),
+
     #[error("Internal error: {0}")]
     #[allow(dead_code)] // Reserved for future use
     Internal(String),
@@ -729,30 +732,151 @@ impl From<ChainSummary> for ChainSummaryInfo {
 ///
 /// # Returns
 /// Matching community notes if any exist.
+///
+/// Fetches from Community Notes API server, with local fallback.
 #[tauri::command]
 pub async fn find_community_notes(
     state: State<'_, AppState>,
     url: String,
 ) -> CommandResult<CommunityNoteMatchInfo> {
-    let matcher = state.note_matcher.read().await;
+    // Try fetching from API first
+    match fetch_community_notes_from_api(&state, &url).await {
+        Ok(info) => {
+            tracing::info!(
+                url = %url,
+                has_notes = info.has_notes,
+                source = "api",
+                "Community notes search"
+            );
+            return Ok(info);
+        }
+        Err(e) => {
+            tracing::warn!(
+                url = %url,
+                error = %e,
+                "API lookup failed, falling back to local matcher"
+            );
+        }
+    }
 
+    // Fallback to local matcher (offline mode)
+    let matcher = state.note_matcher.read().await;
     let result = matcher.find(&url);
 
     tracing::info!(
         url = %url,
         has_notes = result.has_notes(),
         exact_match = result.exact_match,
-        "Community notes search"
+        source = "local",
+        "Community notes search (fallback)"
     );
 
     Ok(CommunityNoteMatchInfo::from(result))
 }
 
+/// Fetch community notes from remote API.
+async fn fetch_community_notes_from_api(
+    state: &AppState,
+    url: &str,
+) -> Result<CommunityNoteMatchInfo, CommandError> {
+    let api_url = format!("{}/v1/notes", state.cn_api_url);
+
+    let response = state
+        .http_client
+        .get(&api_url)
+        .query(&[("url", url)])
+        .send()
+        .await
+        .map_err(|e| CommandError::ApiRequest(format!("Request failed: {}", e)))?;
+
+    if !response.status().is_success() {
+        return Err(CommandError::ApiRequest(format!(
+            "API returned status {}",
+            response.status()
+        )));
+    }
+
+    let api_response: ApiNotesResponse = response
+        .json()
+        .await
+        .map_err(|e| CommandError::ApiRequest(format!("Failed to parse response: {}", e)))?;
+
+    Ok(CommunityNoteMatchInfo::from_api_response(api_response))
+}
+
+/// API response from Community Notes server.
+#[derive(Debug, Deserialize)]
+struct ApiNotesResponse {
+    original_url: String,
+    normalized_url: String,
+    has_notes: bool,
+    count: usize,
+    notes: Vec<ApiNoteInfo>,
+    best_note: Option<ApiNoteInfo>,
+}
+
+/// Note info from API response.
+#[derive(Debug, Deserialize)]
+struct ApiNoteInfo {
+    note_id: String,
+    note_text: String,
+    status: String,
+    is_shown: bool,
+    helpful_count: u32,
+    not_helpful_count: u32,
+    helpful_percentage: u32,
+    summary: String,
+    helpfulness_display: String,
+}
+
 /// Get the count of loaded community notes.
+///
+/// Fetches count from API server.
 #[tauri::command]
 pub async fn get_community_notes_count(state: State<'_, AppState>) -> CommandResult<usize> {
-    let matcher = state.note_matcher.read().await;
-    Ok(matcher.note_count())
+    // Try API first
+    match fetch_community_notes_stats(&state).await {
+        Ok(stats) => Ok(stats.total_notes as usize),
+        Err(e) => {
+            tracing::warn!(error = %e, "API stats failed, falling back to local");
+            let matcher = state.note_matcher.read().await;
+            Ok(matcher.note_count())
+        }
+    }
+}
+
+/// Fetch stats from API.
+async fn fetch_community_notes_stats(state: &AppState) -> Result<ApiStatsResponse, CommandError> {
+    let api_url = format!("{}/v1/stats", state.cn_api_url);
+
+    let response = state
+        .http_client
+        .get(&api_url)
+        .send()
+        .await
+        .map_err(|e| CommandError::ApiRequest(format!("Request failed: {}", e)))?;
+
+    if !response.status().is_success() {
+        return Err(CommandError::ApiRequest(format!(
+            "API returned status {}",
+            response.status()
+        )));
+    }
+
+    response
+        .json()
+        .await
+        .map_err(|e| CommandError::ApiRequest(format!("Failed to parse response: {}", e)))
+}
+
+/// Stats response from API.
+#[derive(Debug, Deserialize)]
+struct ApiStatsResponse {
+    total_notes: i64,
+    #[allow(dead_code)]
+    helpful_notes: i64,
+    #[allow(dead_code)]
+    version: String,
 }
 
 /// Community note info for frontend
@@ -835,6 +959,43 @@ impl From<veracity_core::MatchResult> for CommunityNoteMatchInfo {
                 .map(CommunityNoteInfo::from)
                 .collect(),
             best_note,
+        }
+    }
+}
+
+impl CommunityNoteMatchInfo {
+    /// Create from API response.
+    fn from_api_response(response: ApiNotesResponse) -> Self {
+        Self {
+            original_url: response.original_url,
+            normalized_url: response.normalized_url,
+            has_notes: response.has_notes,
+            exact_match: true, // API always returns exact matches
+            note_count: response.count,
+            notes: response
+                .notes
+                .into_iter()
+                .map(CommunityNoteInfo::from_api)
+                .collect(),
+            best_note: response.best_note.map(CommunityNoteInfo::from_api),
+        }
+    }
+}
+
+impl CommunityNoteInfo {
+    /// Create from API response note.
+    fn from_api(note: ApiNoteInfo) -> Self {
+        Self {
+            note_id: note.note_id,
+            target_url: String::new(), // Not provided by API
+            note_text: note.note_text,
+            status: note.status,
+            is_shown: note.is_shown,
+            helpful_count: note.helpful_count,
+            not_helpful_count: note.not_helpful_count,
+            helpful_percentage: note.helpful_percentage,
+            summary: note.summary,
+            helpfulness_display: note.helpfulness_display,
         }
     }
 }

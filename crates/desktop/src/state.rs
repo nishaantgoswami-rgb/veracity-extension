@@ -5,6 +5,7 @@
 
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
 use tokio::sync::RwLock;
 use veracity_core::storage::sqlite::{
@@ -12,6 +13,9 @@ use veracity_core::storage::sqlite::{
 };
 use veracity_core::storage::{ArticleRepository, SubscriptionRepository};
 use veracity_core::{CoreResult, NoteMatcher};
+
+/// Default Community Notes API endpoint.
+pub const DEFAULT_CN_API_URL: &str = "https://vcn.mahakalp.dev";
 
 /// Application state shared across Tauri commands.
 ///
@@ -24,8 +28,12 @@ pub struct AppState {
     pub subscriptions: Arc<dyn SubscriptionRepository>,
     /// Article repository
     pub articles: Arc<dyn ArticleRepository>,
-    /// Community Notes matcher (protected by RwLock for async access)
+    /// Community Notes matcher (fallback for offline mode)
     pub note_matcher: RwLock<NoteMatcher>,
+    /// HTTP client for API requests
+    pub http_client: reqwest::Client,
+    /// Community Notes API URL
+    pub cn_api_url: String,
 }
 
 impl AppState {
@@ -33,7 +41,12 @@ impl AppState {
     ///
     /// Creates the database file if it doesn't exist and runs migrations.
     pub async fn init(db_path: PathBuf) -> CoreResult<Self> {
-        tracing::info!(path = ?db_path, "Initializing database");
+        Self::init_with_cn_api(db_path, DEFAULT_CN_API_URL.to_string()).await
+    }
+
+    /// Initialize application state with custom CN API URL.
+    pub async fn init_with_cn_api(db_path: PathBuf, cn_api_url: String) -> CoreResult<Self> {
+        tracing::info!(path = ?db_path, cn_api = %cn_api_url, "Initializing application state");
 
         // Ensure parent directory exists
         if let Some(parent) = db_path.parent() {
@@ -55,14 +68,23 @@ impl AppState {
 
         tracing::info!("Database initialized successfully");
 
-        // Initialize empty note matcher (notes loaded separately/on demand)
+        // Initialize empty note matcher (fallback for offline mode)
         let note_matcher = RwLock::new(NoteMatcher::new());
+
+        // Create HTTP client with reasonable timeouts
+        let http_client = reqwest::Client::builder()
+            .timeout(Duration::from_secs(10))
+            .connect_timeout(Duration::from_secs(5))
+            .build()
+            .map_err(|e| veracity_core::CoreError::Storage(format!("HTTP client error: {e}")))?;
 
         Ok(Self {
             pool,
             subscriptions,
             articles,
             note_matcher,
+            http_client,
+            cn_api_url,
         })
     }
 
