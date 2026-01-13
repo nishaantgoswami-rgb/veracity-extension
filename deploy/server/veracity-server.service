@@ -5,21 +5,18 @@ After=network.target
 
 [Service]
 Type=simple
-User=veracity
-Group=veracity
-WorkingDirectory=/opt/veracity
+User=deploy
+Group=deploy
+WorkingDirectory=/home/deploy/veracity
 
-# Environment
-Environment=VCN_HOST=127.0.0.1
+# Environment - bind to Docker bridge IP so Caddy container can reach us
+Environment=VCN_HOST=0.0.0.0
 Environment=VCN_PORT=8080
-Environment=VCN_DATABASE_PATH=/var/lib/veracity/community_notes.db
+Environment=VCN_DATABASE_PATH=/home/deploy/veracity/data/community_notes.db
 Environment=RUST_LOG=veracity_server=info,tower_http=info
 
-# Use EnvironmentFile for secrets (API key, etc.)
-EnvironmentFile=-/etc/veracity/server.env
-
 # Main executable with background sync every 24 hours
-ExecStart=/opt/veracity/veracity-server --sync-interval-hours 24
+ExecStart=/home/deploy/veracity/veracity-server --sync-interval-hours 24
 
 # Restart policy
 Restart=always
@@ -27,22 +24,9 @@ RestartSec=5
 StartLimitBurst=3
 StartLimitInterval=60
 
-# Security hardening
-NoNewPrivileges=true
-ProtectSystem=strict
-ProtectHome=true
-PrivateTmp=true
-PrivateDevices=true
-ProtectKernelTunables=true
-ProtectKernelModules=true
-ProtectControlGroups=true
-ReadWritePaths=/var/lib/veracity
-ReadOnlyPaths=/opt/veracity
-
 # Resource limits
 LimitNOFILE=65535
 MemoryMax=512M
-CPUQuota=50%
 
 [Install]
 WantedBy=multi-user.target

@@ -9,7 +9,7 @@
 set -euo pipefail
 
 # Configuration
-REMOTE_USER="${REMOTE_USER:-veracity}"
+REMOTE_USER="${REMOTE_USER:-deploy}"
 REMOTE_HOST="${REMOTE_HOST:-mahakalp.dev}"
 INSTALL_DIR="/opt/veracity"
 DATA_DIR="/var/lib/veracity"
