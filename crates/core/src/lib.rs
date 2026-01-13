@@ -37,6 +37,7 @@ pub mod analysis;
 pub mod community;
 pub mod discovery;
 pub mod ingestion;
+pub mod narrative;
 pub mod provenance;
 pub mod storage;
 
@@ -47,6 +48,9 @@ pub use community::{
 };
 pub use discovery::{CatalogEntry, Category, FeedCatalog, FeedFinder};
 pub use ingestion::{ContentScraper, FeedFetcher, FeedItem, ScrapedContent};
+pub use narrative::{
+    ArticleEmbedding, ClusterConfig, ClusterResult, NarrativeCluster, NarrativeClusterer,
+};
 pub use provenance::{ChainSummary, EvidenceChain, PrimarySourceHunter, SourceRank};
 pub use storage::{ArticleRepository, ClaimRepository};
 
@@ -56,6 +60,9 @@ pub mod prelude {
     pub use crate::community::{CommunityNote, MatchResult, NoteMatcher, NoteStatus};
     pub use crate::discovery::{CatalogEntry, Category, FeedCatalog, FeedFinder};
     pub use crate::ingestion::{ContentScraper, FeedFetcher, FeedItem, ScrapedContent};
+    pub use crate::narrative::{
+        ClusterConfig, ClusterResult, NarrativeCluster, NarrativeClusterer,
+    };
     pub use crate::provenance::{ChainSummary, EvidenceChain, PrimarySourceHunter, SourceRank};
     pub use crate::storage::{ArticleRepository, ClaimRepository};
     pub use crate::{CoreError, CoreResult};
