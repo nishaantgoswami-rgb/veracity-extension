@@ -4,6 +4,7 @@
   import ArticleList from './lib/components/ArticleList.svelte';
   import ArticleDetail from './lib/components/ArticleDetail.svelte';
   import FeedDiscovery from './lib/components/FeedDiscovery.svelte';
+  import NarrativeSidebar from './lib/components/NarrativeSidebar.svelte';
   import { 
     scrapeArticle, 
     fetchFeed, 
@@ -14,6 +15,7 @@
     checkOllamaStatus,
     traceProvenance,
     findCommunityNotes,
+    generateHeuristicLabel,
   } from './lib/api';
   import type {
     Article,
@@ -25,6 +27,7 @@
     OllamaStatus,
     EvidenceChainInfo,
     CommunityNoteMatchInfo,
+    NarrativeClusterInfo,
   } from './lib/types';
 
   // ============================================================================
@@ -46,6 +49,11 @@
   let evidenceChain: EvidenceChainInfo | null = $state(null);
   let communityNotes: CommunityNoteMatchInfo | null = $state(null);
 
+  // Narrative clustering state
+  let narrativeClusters: NarrativeClusterInfo[] = $state([]);
+  let selectedClusterId: number | null = $state(null);
+  let isClusteringNarratives = $state(false);
+
   // UI state
   let isLoadingSubscriptions = $state(false);
   let isLoadingArticles = $state(false);
@@ -55,6 +63,18 @@
   
   // Ollama status
   let ollamaStatus: OllamaStatus | null = $state(null);
+
+  // Derived: feed items filtered by selected cluster
+  const filteredFeedItems = $derived.by(() => {
+    if (selectedClusterId === null || narrativeClusters.length === 0) {
+      return feedItems;
+    }
+    const cluster = narrativeClusters.find(c => c.id === selectedClusterId);
+    if (!cluster) return feedItems;
+    
+    // Filter to articles in the selected cluster (by index mapping)
+    return feedItems.filter((_, idx) => cluster.article_ids.includes(String(idx)));
+  });
 
   // ============================================================================
   // Persistence (SQLite via Tauri)
@@ -102,6 +122,151 @@
   }
 
   // ============================================================================
+  // Narrative Clustering
+  // ============================================================================
+
+  /**
+   * Perform heuristic clustering on feed items.
+   * Groups articles by topic similarity based on title keywords.
+   */
+  async function clusterFeedItems(items: FeedItem[]) {
+    if (items.length < 3) {
+      narrativeClusters = [];
+      return;
+    }
+
+    isClusteringNarratives = true;
+    try {
+      // Simple keyword-based grouping using title analysis
+      // Group by dominant topic words
+      const clusters = await groupByTopics(items);
+      narrativeClusters = clusters;
+      console.log('Narrative clustering complete:', clusters.length, 'clusters');
+    } catch (err) {
+      console.error('Clustering failed:', err);
+      narrativeClusters = [];
+    } finally {
+      isClusteringNarratives = false;
+    }
+  }
+
+  /**
+   * Simple topic-based grouping using common words in titles.
+   */
+  async function groupByTopics(items: FeedItem[]): Promise<NarrativeClusterInfo[]> {
+    // Extract keywords from titles
+    const stopWords = new Set([
+      'the', 'a', 'an', 'is', 'are', 'was', 'were', 'be', 'been', 'being',
+      'have', 'has', 'had', 'do', 'does', 'did', 'will', 'would', 'could',
+      'should', 'may', 'might', 'must', 'can', 'to', 'of', 'in', 'for',
+      'on', 'with', 'at', 'by', 'from', 'as', 'into', 'through', 'during',
+      'before', 'after', 'above', 'below', 'between', 'under', 'again',
+      'further', 'then', 'once', 'here', 'there', 'when', 'where', 'why',
+      'how', 'all', 'each', 'few', 'more', 'most', 'other', 'some', 'such',
+      'no', 'nor', 'not', 'only', 'own', 'same', 'so', 'than', 'too', 'very',
+      's', 't', 'just', 'don', 'now', 'and', 'but', 'or', 'if', 'because',
+      'while', 'about', 'against', 'this', 'that', 'these', 'those', 'new',
+      'says', 'said', 'report', 'reports', 'news', 'latest', 'us', 'uk',
+    ]);
+
+    // Count word frequency across all titles
+    const wordCounts: Map<string, number> = new Map();
+    const wordToArticles: Map<string, number[]> = new Map();
+
+    items.forEach((item, idx) => {
+      const words = item.title
+        .toLowerCase()
+        .replace(/[^a-z0-9\s]/g, '')
+        .split(/\s+/)
+        .filter(w => w.length > 2 && !stopWords.has(w));
+
+      const uniqueWords = new Set(words);
+      uniqueWords.forEach(word => {
+        wordCounts.set(word, (wordCounts.get(word) || 0) + 1);
+        const articles = wordToArticles.get(word) || [];
+        articles.push(idx);
+        wordToArticles.set(word, articles);
+      });
+    });
+
+    // Find topic keywords (appear in 2+ articles but not too common)
+    const topicWords = [...wordCounts.entries()]
+      .filter(([_, count]) => count >= 2 && count <= items.length * 0.6)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 10)
+      .map(([word]) => word);
+
+    if (topicWords.length === 0) {
+      // No clear topics - return single "General News" cluster
+      return [{
+        id: 0,
+        label: 'General News',
+        description: null,
+        article_count: items.length,
+        article_ids: items.map((_, i) => String(i)),
+        representative_titles: items.slice(0, 3).map(i => i.title),
+        percentage: 100,
+      }];
+    }
+
+    // Assign articles to clusters based on dominant topic word
+    const assigned = new Set<number>();
+    const clusters: NarrativeClusterInfo[] = [];
+
+    for (const topic of topicWords) {
+      const articleIndices = (wordToArticles.get(topic) || [])
+        .filter(idx => !assigned.has(idx));
+      
+      if (articleIndices.length >= 2) {
+        articleIndices.forEach(idx => assigned.add(idx));
+        
+        const titles = articleIndices.map(idx => items[idx].title);
+        const label = await generateHeuristicLabel(titles);
+
+        clusters.push({
+          id: clusters.length,
+          label,
+          description: null,
+          article_count: articleIndices.length,
+          article_ids: articleIndices.map(String),
+          representative_titles: titles.slice(0, 3),
+          percentage: (articleIndices.length / items.length) * 100,
+        });
+      }
+
+      if (clusters.length >= 5) break; // Max 5 clusters
+    }
+
+    // Add "Other" cluster for unassigned articles
+    const unassigned = items
+      .map((_, idx) => idx)
+      .filter(idx => !assigned.has(idx));
+
+    if (unassigned.length > 0) {
+      clusters.push({
+        id: clusters.length,
+        label: 'Other Topics',
+        description: null,
+        article_count: unassigned.length,
+        article_ids: unassigned.map(String),
+        representative_titles: unassigned.slice(0, 3).map(idx => items[idx].title),
+        percentage: (unassigned.length / items.length) * 100,
+      });
+    }
+
+    return clusters;
+  }
+
+  function handleClusterSelect(clusterId: number) {
+    selectedClusterId = clusterId;
+    selectedArticle = null; // Clear article detail when filtering
+  }
+
+  function handleClearClusterFilter() {
+    selectedClusterId = null;
+  }
+
+  // ============================================================================
   // Handlers
   // ============================================================================
 
@@ -115,6 +280,9 @@
     articles = [];
     feedItems = [];
     errorMessage = null;
+    // Reset narrative clustering state
+    narrativeClusters = [];
+    selectedClusterId = null;
 
     const sub = subscriptions.find(s => s.id === id);
     if (!sub) return;
@@ -125,6 +293,9 @@
     try {
       const items = await fetchFeed(sub.feed_url);
       feedItems = items;
+      
+      // Trigger narrative clustering after feed loads
+      clusterFeedItems(items);
     } catch (err) {
       console.error('Failed to fetch feed:', err);
       errorMessage = `Failed to fetch feed: ${err instanceof Error ? err.message : String(err)}`;
@@ -351,7 +522,7 @@
   <main class="main-content">
     <ArticleList
       {articles}
-      {feedItems}
+      feedItems={filteredFeedItems}
       selectedId={selectedArticle?.id ?? null}
       onSelect={handleArticleSelect}
       onFeedItemSelect={handleFeedItemSelect}
@@ -368,6 +539,17 @@
       onClose={handleCloseArticle}
     />
   </main>
+
+  <!-- Narrative Sidebar (right side) -->
+  {#if feedItems.length > 0}
+    <NarrativeSidebar
+      clusters={narrativeClusters}
+      selectedClusterId={selectedClusterId}
+      onSelect={handleClusterSelect}
+      onClearFilter={handleClearClusterFilter}
+      isLoading={isClusteringNarratives}
+    />
+  {/if}
 </div>
 
 <!-- Feed Discovery -->

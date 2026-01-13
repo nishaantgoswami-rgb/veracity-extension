@@ -1005,6 +1005,9 @@ impl CommunityNoteInfo {
 // ============================================================================
 
 /// Narrative cluster info for frontend.
+/// Note: Currently used by frontend via TypeScript types. The `From` impl
+/// will be used when we add full Ollama-based clustering via a Tauri command.
+#[allow(dead_code)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NarrativeClusterInfo {
     /// Cluster ID
@@ -1038,6 +1041,8 @@ impl From<veracity_core::NarrativeCluster> for NarrativeClusterInfo {
 }
 
 /// Cluster result for frontend.
+/// Note: Will be used when we add `cluster_articles` Tauri command.
+#[allow(dead_code)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ClusterResultInfo {
     /// The narrative clusters
