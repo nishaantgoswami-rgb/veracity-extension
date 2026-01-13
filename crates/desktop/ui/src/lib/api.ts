@@ -13,6 +13,8 @@ import type {
   CatalogEntry,
   CategoryInfo,
   DiscoveredFeed,
+  DefluffedContent,
+  OllamaStatus,
 } from './types';
 
 // ============================================================================
@@ -120,16 +122,34 @@ export async function toggleSubscription(id: string, isActive: boolean): Promise
 }
 
 // ============================================================================
-// Analysis Operations
+// Analysis Operations (Ollama DeFluffer)
 // ============================================================================
 
 /**
- * De-fluff an article (remove emotional language, detect fallacies).
- * @param articleId - Article UUID to analyze
- * @returns Analysis results (returned inline with article for now)
+ * De-fluff article text (remove emotional language, detect fallacies).
+ * Requires Ollama to be running locally.
+ * @param text - Article text to analyze
+ * @returns Analysis results including cleaned text, removed phrases, and fallacies
  */
-export async function defluffArticle(articleId: string): Promise<Article> {
-  return invoke<Article>('defluff_article', { articleId });
+export async function defluffArticle(text: string): Promise<DefluffedContent> {
+  return invoke<DefluffedContent>('defluff_article', { text });
+}
+
+/**
+ * Get quick emotional score for text without full analysis.
+ * @param text - Text to score
+ * @returns Score from 0.0 (neutral) to 1.0 (highly emotional)
+ */
+export async function quickEmotionalScore(text: string): Promise<number> {
+  return invoke<number>('quick_emotional_score', { text });
+}
+
+/**
+ * Check if Ollama is available and ready.
+ * @returns Status including available models
+ */
+export async function checkOllamaStatus(): Promise<OllamaStatus> {
+  return invoke<OllamaStatus>('check_ollama_status');
 }
 
 /**

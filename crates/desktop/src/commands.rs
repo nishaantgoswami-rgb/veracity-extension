@@ -8,6 +8,7 @@ use tauri::State;
 use url::Url;
 use uuid::Uuid;
 use veracity_core::{
+    analysis::{DeFluffer, DefluffedContent, OllamaDeFluffer},
     discovery::{FeedCatalog, FeedFinder},
     ingestion::{RssFeedFetcher, WebContentScraper},
     storage::Subscription as CoreSubscription,
@@ -398,6 +399,151 @@ pub struct DiscoveredFeedInfo {
     pub url: String,
     pub title: Option<String>,
     pub feed_type: String,
+}
+
+// ============================================================================
+// Analysis Commands (Ollama DeFluffer)
+// ============================================================================
+
+/// Analyze article text to detect emotional language, fallacies, and produce neutral text.
+///
+/// Uses local Ollama LLM for analysis. Requires Ollama to be running with a supported model.
+///
+/// # Arguments
+/// * `text` - The article text to analyze
+///
+/// # Returns
+/// Analysis results including cleaned text, removed phrases, and detected fallacies.
+#[tauri::command]
+pub async fn defluff_article(text: String) -> CommandResult<DefluffedContent> {
+    if text.trim().is_empty() {
+        return Ok(DefluffedContent {
+            original: text.clone(),
+            cleaned: text,
+            removed_phrases: vec![],
+            fallacies: vec![],
+            emotional_score: 0.0,
+        });
+    }
+
+    tracing::info!(text_len = text.len(), "Starting article defluffing");
+
+    // Create defluffer with default config (localhost:11434)
+    let defluffer = OllamaDeFluffer::new();
+
+    // Run analysis
+    let result = defluffer.defluff(&text).await.map_err(|e| {
+        tracing::error!(error = %e, "Defluff failed");
+        CommandError::Internal(format!(
+            "Analysis failed: {}. Make sure Ollama is running (ollama serve).",
+            e
+        ))
+    })?;
+
+    tracing::info!(
+        emotional_score = result.emotional_score,
+        removed_count = result.removed_phrases.len(),
+        fallacy_count = result.fallacies.len(),
+        "Defluffing complete"
+    );
+
+    Ok(result)
+}
+
+/// Get a quick emotional score for text without full analysis.
+///
+/// Faster than full defluffing, useful for previews or batch processing.
+///
+/// # Arguments
+/// * `text` - The text to score
+///
+/// # Returns
+/// Emotional score from 0.0 (neutral) to 1.0 (highly emotional)
+#[tauri::command]
+pub async fn quick_emotional_score(text: String) -> CommandResult<f32> {
+    if text.trim().is_empty() {
+        return Ok(0.0);
+    }
+
+    let defluffer = OllamaDeFluffer::new();
+
+    defluffer.quick_emotional_score(&text).await.map_err(|e| {
+        tracing::warn!(error = %e, "Quick score failed");
+        CommandError::Internal(format!(
+            "Quick scoring failed: {}. Make sure Ollama is running.",
+            e
+        ))
+    })
+}
+
+/// Check if Ollama is available and ready.
+///
+/// # Returns
+/// `true` if Ollama is running and responsive.
+#[tauri::command]
+pub async fn check_ollama_status() -> CommandResult<OllamaStatus> {
+    use std::time::Duration;
+
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(5))
+        .build()
+        .map_err(|e| CommandError::Internal(format!("HTTP client error: {}", e)))?;
+
+    // Try to connect to Ollama API
+    let response = client
+        .get("http://localhost:11434/api/tags")
+        .send()
+        .await
+        .map_err(|e| {
+            tracing::debug!(error = %e, "Ollama not reachable");
+            CommandError::Internal("Ollama is not running. Start it with: ollama serve".to_string())
+        })?;
+
+    if response.status().is_success() {
+        // Parse available models
+        let body: serde_json::Value = response.json().await.map_err(|e| {
+            CommandError::Internal(format!("Failed to parse Ollama response: {}", e))
+        })?;
+
+        let models: Vec<String> = body["models"]
+            .as_array()
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|m| m["name"].as_str().map(String::from))
+                    .collect()
+            })
+            .unwrap_or_default();
+
+        let default_model = "qwen2.5-coder:7b".to_string();
+        let has_default_model = models.iter().any(|m| m.starts_with("qwen2.5-coder"));
+
+        Ok(OllamaStatus {
+            available: true,
+            models,
+            default_model,
+            has_default_model,
+        })
+    } else {
+        Ok(OllamaStatus {
+            available: false,
+            models: vec![],
+            default_model: String::new(),
+            has_default_model: false,
+        })
+    }
+}
+
+/// Ollama status information
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OllamaStatus {
+    /// Whether Ollama is running and reachable
+    pub available: bool,
+    /// List of available models
+    pub models: Vec<String>,
+    /// The default model we want to use
+    pub default_model: String,
+    /// Whether the default model is installed
+    pub has_default_model: bool,
 }
 
 #[cfg(test)]

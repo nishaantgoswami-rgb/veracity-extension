@@ -9,7 +9,9 @@
     fetchFeed, 
     getSubscriptions, 
     addSubscription, 
-    removeSubscription 
+    removeSubscription,
+    defluffArticle,
+    checkOllamaStatus,
   } from './lib/api';
   import type {
     Article,
@@ -18,6 +20,7 @@
     Claim,
     DefluffedContent,
     CatalogEntry,
+    OllamaStatus,
   } from './lib/types';
 
   // ============================================================================
@@ -43,15 +46,33 @@
   let isLoadingAnalysis = $state(false);
   let showFeedDiscovery = $state(false);
   let errorMessage: string | null = $state(null);
+  
+  // Ollama status
+  let ollamaStatus: OllamaStatus | null = $state(null);
 
   // ============================================================================
   // Persistence (SQLite via Tauri)
   // ============================================================================
 
-  // Load subscriptions from database on mount
+  // Load subscriptions and check Ollama on mount
   onMount(async () => {
     await loadSubscriptions();
+    await checkOllama();
   });
+  
+  async function checkOllama() {
+    try {
+      ollamaStatus = await checkOllamaStatus();
+      if (!ollamaStatus.available) {
+        console.warn('Ollama is not running - analysis features disabled');
+      } else if (!ollamaStatus.has_default_model) {
+        console.warn('Default model not installed. Run: ollama pull qwen2.5-coder:7b');
+      }
+    } catch {
+      ollamaStatus = null;
+      console.warn('Could not check Ollama status');
+    }
+  }
 
   async function loadSubscriptions() {
     isLoadingSubscriptions = true;
@@ -128,7 +149,7 @@
       // Scrape the article using real Tauri command
       const scraped = await scrapeArticle(item.link);
       
-      // Convert to Article format
+      // Convert to Article format (initial state before analysis)
       selectedArticle = {
         id: crypto.randomUUID(),
         url: item.link,
@@ -143,17 +164,48 @@
         source_feed: item.source_feed,
       };
 
-      // TODO: Call defluffer and fact extractor
-      // For now, show the scraped content
-      defluffedContent = {
-        original: scraped.text,
-        cleaned: scraped.text, // Will be different after defluffing
-        removed_phrases: [],
-        fallacies: [],
-        emotional_score: 0,
-      };
+      // Run LLM analysis if Ollama is available
+      if (ollamaStatus?.available) {
+        try {
+          console.log('Starting defluff analysis...');
+          defluffedContent = await defluffArticle(scraped.text);
+          
+          // Update article with analysis results
+          selectedArticle = {
+            ...selectedArticle,
+            text: defluffedContent.cleaned,
+            emotional_score: defluffedContent.emotional_score,
+          };
+          
+          console.log('Defluff complete:', {
+            emotional_score: defluffedContent.emotional_score,
+            removed_phrases: defluffedContent.removed_phrases.length,
+            fallacies: defluffedContent.fallacies.length,
+          });
+        } catch (analysisErr) {
+          console.error('Analysis failed:', analysisErr);
+          // Show scraped content without analysis
+          defluffedContent = {
+            original: scraped.text,
+            cleaned: scraped.text,
+            removed_phrases: [],
+            fallacies: [],
+            emotional_score: 0,
+          };
+          // Don't show error toast for analysis failure, just log it
+        }
+      } else {
+        // No Ollama - show raw content
+        defluffedContent = {
+          original: scraped.text,
+          cleaned: scraped.text,
+          removed_phrases: [],
+          fallacies: [],
+          emotional_score: 0,
+        };
+      }
 
-      claims = []; // Will be populated by fact extractor
+      claims = []; // Will be populated by fact extractor (future task)
     } catch (err) {
       console.error('Failed to scrape article:', err);
       errorMessage = `Failed to scrape article: ${err instanceof Error ? err.message : String(err)}`;

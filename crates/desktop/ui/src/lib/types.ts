@@ -358,3 +358,19 @@ export interface DiscoveredFeed {
   title: string | null;
   feed_type: string;
 }
+
+// ============================================================================
+// Ollama Status Types
+// ============================================================================
+
+/** Ollama LLM status information */
+export interface OllamaStatus {
+  /** Whether Ollama is running and reachable */
+  available: boolean;
+  /** List of available models */
+  models: string[];
+  /** The default model we want to use */
+  default_model: string;
+  /** Whether the default model is installed */
+  has_default_model: boolean;
+}

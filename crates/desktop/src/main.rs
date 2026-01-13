@@ -58,6 +58,10 @@ fn main() {
             commands::get_featured_feeds,
             commands::get_categories,
             commands::discover_feeds,
+            // Analysis (Ollama)
+            commands::defluff_article,
+            commands::quick_emotional_score,
+            commands::check_ollama_status,
         ])
         .setup(|app| {
             let handle = app.handle().clone();
