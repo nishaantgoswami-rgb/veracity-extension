@@ -30,8 +30,10 @@
 
 mod clustering;
 mod embeddings;
+mod labeler;
 mod types;
 
 pub use clustering::{ClusterConfig, NarrativeClusterer};
 pub use embeddings::{EmbedderConfig, EmbeddingGenerator, OllamaEmbedder};
+pub use labeler::{heuristic_label, ClusterLabeler, LabelerConfig};
 pub use types::{ArticleEmbedding, ClusterResult, NarrativeCluster};
