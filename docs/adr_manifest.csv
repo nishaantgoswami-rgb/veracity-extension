@@ -1,0 +1,7 @@
+path,bytes
+docs/adr/0000-adr-index.md,622
+docs/adr/0001-record-architecture-decisions.md,1192
+docs/adr/0002-tauri-v2-rust-core.md,1172
+docs/adr/0003-local-first-sqlite.md,967
+docs/adr/0004-local-llm-by-default.md,921
+docs/adr/0005-community-notes-integration.md,1125

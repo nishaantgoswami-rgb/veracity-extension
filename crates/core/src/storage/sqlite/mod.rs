@@ -1,0 +1,36 @@
+//! SQLite storage adapter implementations.
+//!
+//! This module provides SQLite-backed implementations of all repository traits.
+//! Enable the `sqlite` feature to use these adapters.
+//!
+//! # Example
+//!
+//! ```no_run
+//! use veracity_core::storage::sqlite::{SqlitePool, SqliteArticleRepository};
+//! use veracity_core::storage::ArticleRepository;
+//!
+//! # async fn example() -> Result<(), Box<dyn std::error::Error>> {
+//! // Create a connection pool
+//! let pool = SqlitePool::connect("veracity.db").await?;
+//!
+//! // Create repositories
+//! let article_repo = SqliteArticleRepository::new(pool.clone());
+//!
+//! // Use the repository
+//! let count = article_repo.count().await?;
+//! println!("Total articles: {count}");
+//! # Ok(())
+//! # }
+//! ```
+
+mod article_repo;
+mod claim_repo;
+mod connection;
+mod evidence_chain_repo;
+mod subscription_repo;
+
+pub use article_repo::SqliteArticleRepository;
+pub use claim_repo::SqliteClaimRepository;
+pub use connection::SqlitePool;
+pub use evidence_chain_repo::SqliteEvidenceChainRepository;
+pub use subscription_repo::SqliteSubscriptionRepository;

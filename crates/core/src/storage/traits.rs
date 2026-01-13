@@ -1,0 +1,140 @@
+//! Repository traits (ports) for storage operations.
+//!
+//! These traits define the persistence interface. Implementations are provided
+//! as adapters (e.g., SQLite, PostgreSQL, in-memory for testing).
+
+use async_trait::async_trait;
+use url::Url;
+use uuid::Uuid;
+
+use super::types::{Article, Claim, StoredEvidenceChain, Subscription};
+use crate::CoreResult;
+
+/// Repository for article storage and retrieval.
+#[async_trait]
+pub trait ArticleRepository: Send + Sync {
+    /// Save a new article.
+    async fn save(&self, article: &Article) -> CoreResult<()>;
+
+    /// Update an existing article.
+    async fn update(&self, article: &Article) -> CoreResult<()>;
+
+    /// Find an article by ID.
+    async fn find_by_id(&self, id: Uuid) -> CoreResult<Option<Article>>;
+
+    /// Find an article by URL.
+    async fn find_by_url(&self, url: &Url) -> CoreResult<Option<Article>>;
+
+    /// Get all articles, optionally filtered by source feed.
+    async fn find_all(
+        &self,
+        source_feed: Option<&Url>,
+        limit: usize,
+        offset: usize,
+    ) -> CoreResult<Vec<Article>>;
+
+    /// Delete an article by ID.
+    async fn delete(&self, id: Uuid) -> CoreResult<bool>;
+
+    /// Search articles by text content.
+    async fn search(&self, query: &str, limit: usize) -> CoreResult<Vec<Article>>;
+
+    /// Count total articles.
+    async fn count(&self) -> CoreResult<usize>;
+}
+
+/// Repository for claim storage and retrieval.
+#[async_trait]
+pub trait ClaimRepository: Send + Sync {
+    /// Save a new claim.
+    async fn save(&self, claim: &Claim) -> CoreResult<()>;
+
+    /// Update an existing claim.
+    async fn update(&self, claim: &Claim) -> CoreResult<()>;
+
+    /// Find a claim by ID.
+    async fn find_by_id(&self, id: Uuid) -> CoreResult<Option<Claim>>;
+
+    /// Find all claims for an article.
+    async fn find_by_article(&self, article_id: Uuid) -> CoreResult<Vec<Claim>>;
+
+    /// Find claims by subject.
+    async fn find_by_subject(&self, subject: &str, limit: usize) -> CoreResult<Vec<Claim>>;
+
+    /// Find all hearsay claims.
+    async fn find_hearsay(&self, limit: usize, offset: usize) -> CoreResult<Vec<Claim>>;
+
+    /// Delete a claim by ID.
+    async fn delete(&self, id: Uuid) -> CoreResult<bool>;
+
+    /// Delete all claims for an article.
+    async fn delete_by_article(&self, article_id: Uuid) -> CoreResult<usize>;
+
+    /// Search claims by content.
+    async fn search(&self, query: &str, limit: usize) -> CoreResult<Vec<Claim>>;
+}
+
+/// Repository for evidence chain storage.
+#[async_trait]
+pub trait EvidenceChainRepository: Send + Sync {
+    /// Save a new evidence chain.
+    async fn save(&self, chain: &StoredEvidenceChain) -> CoreResult<()>;
+
+    /// Find an evidence chain by ID.
+    async fn find_by_id(&self, id: Uuid) -> CoreResult<Option<StoredEvidenceChain>>;
+
+    /// Find evidence chains for a claim.
+    async fn find_by_claim(&self, claim_id: Uuid) -> CoreResult<Vec<StoredEvidenceChain>>;
+
+    /// Find verified chains (with primary sources).
+    async fn find_verified(
+        &self,
+        limit: usize,
+        offset: usize,
+    ) -> CoreResult<Vec<StoredEvidenceChain>>;
+
+    /// Delete an evidence chain by ID.
+    async fn delete(&self, id: Uuid) -> CoreResult<bool>;
+}
+
+/// Repository for feed subscription management.
+#[async_trait]
+pub trait SubscriptionRepository: Send + Sync {
+    /// Save a new subscription.
+    async fn save(&self, subscription: &Subscription) -> CoreResult<()>;
+
+    /// Update an existing subscription.
+    async fn update(&self, subscription: &Subscription) -> CoreResult<()>;
+
+    /// Find a subscription by ID.
+    async fn find_by_id(&self, id: Uuid) -> CoreResult<Option<Subscription>>;
+
+    /// Find a subscription by feed URL.
+    async fn find_by_url(&self, url: &Url) -> CoreResult<Option<Subscription>>;
+
+    /// Get all active subscriptions.
+    async fn find_active(&self) -> CoreResult<Vec<Subscription>>;
+
+    /// Get all subscriptions by source type.
+    async fn find_by_source_type(&self, source_type: &str) -> CoreResult<Vec<Subscription>>;
+
+    /// Delete a subscription by ID.
+    async fn delete(&self, id: Uuid) -> CoreResult<bool>;
+
+    /// Update the last_fetched timestamp.
+    async fn mark_fetched(&self, id: Uuid) -> CoreResult<()>;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Verify traits are object-safe
+    fn _assert_object_safe(
+        _article: &dyn ArticleRepository,
+        _claim: &dyn ClaimRepository,
+        _chain: &dyn EvidenceChainRepository,
+        _sub: &dyn SubscriptionRepository,
+    ) {
+    }
+}

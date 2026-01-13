@@ -1,0 +1,303 @@
+// TypeScript types matching Rust types from veracity-core.
+// Keep in sync with crates/core/src/[module]/types.rs
+
+// ============================================================================
+// Ingestion Types (crates/core/src/ingestion/types.rs)
+// ============================================================================
+
+/** A single item from an RSS/Atom feed */
+export interface FeedItem {
+  /** Unique identifier (from feed or generated) */
+  id: string;
+  /** Article title */
+  title: string;
+  /** URL to the full article */
+  link: string;
+  /** Publication date (ISO 8601) */
+  published: string | null;
+  /** Brief summary or description from feed */
+  summary: string | null;
+  /** Author name(s) */
+  authors: string[];
+  /** Categories/tags from feed */
+  categories: string[];
+  /** Source feed URL */
+  source_feed: string;
+}
+
+/** Metadata about a feed source */
+export interface FeedMetadata {
+  /** Unique identifier for this feed */
+  id: string;
+  /** The feed URL */
+  url: string;
+  /** Human-readable title of the feed */
+  title: string;
+  /** Optional description */
+  description: string | null;
+  /** Last time this feed was fetched (ISO 8601) */
+  last_fetched: string | null;
+}
+
+/** Extracted content from a scraped web page */
+export interface ScrapedContent {
+  /** Original URL */
+  url: string;
+  /** Extracted title */
+  title: string;
+  /** Main article text (cleaned of boilerplate) */
+  text: string;
+  /** HTML content (if preserved) */
+  html: string | null;
+  /** Byline/author if detected */
+  byline: string | null;
+  /** Detected publication date (ISO 8601) */
+  published: string | null;
+  /** Excerpt/lead paragraph */
+  excerpt: string | null;
+  /** URLs found within the content (for provenance tracking) */
+  links: string[];
+  /** Time when content was scraped (ISO 8601) */
+  scraped_at: string;
+  /** Word count of extracted text */
+  word_count: number;
+}
+
+// ============================================================================
+// Storage Types (crates/core/src/storage/types.rs)
+// ============================================================================
+
+/** A stored article with analysis results */
+export interface Article {
+  /** Unique identifier (UUID) */
+  id: string;
+  /** Original URL */
+  url: string;
+  /** Article title */
+  title: string;
+  /** Cleaned article text (after de-fluffing) */
+  text: string;
+  /** Original raw text */
+  raw_text: string | null;
+  /** Author/byline */
+  author: string | null;
+  /** Publication date (ISO 8601) */
+  published_at: string | null;
+  /** When this article was fetched (ISO 8601) */
+  fetched_at: string;
+  /** Emotional score from de-fluffing (0.0 to 1.0) */
+  emotional_score: number;
+  /** Overall provenance score (0-100) */
+  provenance_score: number;
+  /** Source feed URL (if from RSS) */
+  source_feed: string | null;
+}
+
+/** A stored claim extracted from an article */
+export interface Claim {
+  /** Unique identifier (UUID) */
+  id: string;
+  /** Subject of the claim (e.g., "Senator Smith") */
+  subject: string;
+  /** Predicate/action (e.g., "introduced") */
+  predicate: string;
+  /** Object of the claim (e.g., "Bill 2024-456") */
+  object: string;
+  /** Date the claim refers to (ISO 8601) */
+  claim_date: string | null;
+  /** URL to primary source (if found) */
+  primary_source_url: string | null;
+  /** Whether this is hearsay */
+  is_hearsay: boolean;
+  /** Confidence level */
+  confidence: FactConfidence;
+  /** Associated article ID (UUID) */
+  article_id: string;
+  /** Associated Community Note ID (if any) */
+  community_note_id: string | null;
+  /** When this claim was extracted (ISO 8601) */
+  created_at: string;
+}
+
+/** A feed subscription */
+export interface Subscription {
+  /** Unique identifier (UUID) */
+  id: string;
+  /** Feed URL */
+  feed_url: string;
+  /** Display name */
+  name: string;
+  /** Source type (e.g., "independent", "msm", "substack") */
+  source_type: SourceType;
+  /** Associated journalist name (if applicable) */
+  journalist_name: string | null;
+  /** Topic tags */
+  tags: string[];
+  /** Whether this subscription is active */
+  is_active: boolean;
+  /** Last successful fetch time (ISO 8601) */
+  last_fetched: string | null;
+  /** When this subscription was created (ISO 8601) */
+  created_at: string;
+}
+
+// ============================================================================
+// Analysis Types (crates/core/src/analysis/types.rs)
+// ============================================================================
+
+/** Result of de-fluffing an article */
+export interface DefluffedContent {
+  /** Original text that was analyzed */
+  original: string;
+  /** Cleaned text with emotional language removed */
+  cleaned: string;
+  /** List of removed/flagged phrases */
+  removed_phrases: RemovedPhrase[];
+  /** Detected logical fallacies */
+  fallacies: DetectedFallacy[];
+  /** Overall emotional intensity score (0.0 = neutral, 1.0 = highly emotional) */
+  emotional_score: number;
+}
+
+/** A phrase that was removed or flagged during de-fluffing */
+export interface RemovedPhrase {
+  /** The original phrase */
+  phrase: string;
+  /** Why it was flagged */
+  reason: string;
+  /** Category of the phrase */
+  category: PhraseCategory;
+  /** Position in original text (character offset) */
+  position: number;
+}
+
+/** Categories of flagged phrases */
+export type PhraseCategory =
+  | 'EmotionalAdjective'
+  | 'LoadedAdverb'
+  | 'WeaselWord'
+  | 'AppealToEmotion'
+  | 'UnattributedClaim';
+
+/** A detected logical fallacy in the text */
+export interface DetectedFallacy {
+  /** Type of fallacy */
+  fallacy_type: FallacyType;
+  /** The text segment containing the fallacy */
+  text: string;
+  /** Explanation of why this is a fallacy */
+  explanation: string;
+  /** Confidence in the detection (0.0 to 1.0) */
+  confidence: number;
+}
+
+/** Types of logical fallacies that can be detected */
+export type FallacyType =
+  | 'AdHominem'
+  | 'StrawMan'
+  | 'AppealToAuthority'
+  | 'BeggingTheQuestion'
+  | 'FalseDichotomy'
+  | 'FalseCause'
+  | 'Bandwagon'
+  | 'WeakAnalogy'
+  | 'AppealToEmotion'
+  | 'CircularReasoning';
+
+/** Confidence level for extracted facts */
+export type FactConfidence = 'VeryHigh' | 'High' | 'Medium' | 'Low';
+
+/** Get numeric score for confidence level */
+export function getConfidenceScore(confidence: FactConfidence): number {
+  switch (confidence) {
+    case 'VeryHigh':
+      return 100;
+    case 'High':
+      return 80;
+    case 'Medium':
+      return 50;
+    case 'Low':
+      return 10;
+  }
+}
+
+/** An extracted factual assertion (subject-verb-object) */
+export interface ExtractedFact {
+  /** The subject of the assertion */
+  subject: string;
+  /** The predicate/action */
+  predicate: string;
+  /** The object */
+  object: string;
+  /** Original sentence this was extracted from */
+  source_sentence: string;
+  /** Confidence level in this extraction */
+  confidence: FactConfidence;
+  /** Hearsay indicators found */
+  hearsay_indicators: HearsayIndicator[];
+  /** Whether this fact is considered hearsay (unverified) */
+  is_hearsay: boolean;
+}
+
+/** Indicators of hearsay/unverified claims */
+export interface HearsayIndicator {
+  /** The indicator phrase (e.g., "sources say") */
+  phrase: string;
+  /** Type of hearsay indicator */
+  indicator_type: HearsayType;
+}
+
+/** Types of hearsay indicators */
+export type HearsayType =
+  | 'AnonymousSource'
+  | 'Reportedly'
+  | 'WeaselPhrase'
+  | 'UnnamedOfficial'
+  | 'PassiveVoiceHedge';
+
+// ============================================================================
+// UI-Specific Types
+// ============================================================================
+
+/** Source type classification */
+export type SourceType = 'independent' | 'msm' | 'substack' | 'government' | 'other';
+
+/** Get display label for source type */
+export function getSourceTypeLabel(type: SourceType): string {
+  switch (type) {
+    case 'independent':
+      return 'Independent';
+    case 'msm':
+      return 'Mainstream Media';
+    case 'substack':
+      return 'Substack';
+    case 'government':
+      return 'Government';
+    case 'other':
+      return 'Other';
+  }
+}
+
+/** Get provenance score color class */
+export function getProvenanceColor(score: number): string {
+  if (score >= 80) return 'provenance-high';
+  if (score >= 50) return 'provenance-medium';
+  return 'provenance-low';
+}
+
+/** View state for the application */
+export type ViewState = 'feed' | 'article' | 'settings';
+
+/** Application state */
+export interface AppState {
+  /** Currently selected subscription ID */
+  selectedSubscription: string | null;
+  /** Currently selected article */
+  selectedArticle: Article | null;
+  /** Current view */
+  currentView: ViewState;
+  /** Loading state */
+  isLoading: boolean;
+  /** Error message if any */
+  error: string | null;
+}

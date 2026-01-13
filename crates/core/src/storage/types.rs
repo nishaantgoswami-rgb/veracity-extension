@@ -1,0 +1,199 @@
+//! Data types for storage entities.
+
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use url::Url;
+use uuid::Uuid;
+
+use crate::analysis::FactConfidence;
+
+/// A stored article with analysis results.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Article {
+    /// Unique identifier
+    pub id: Uuid,
+    /// Original URL
+    pub url: Url,
+    /// Article title
+    pub title: String,
+    /// Cleaned article text (after de-fluffing)
+    pub text: String,
+    /// Original raw text
+    pub raw_text: Option<String>,
+    /// Author/byline
+    pub author: Option<String>,
+    /// Publication date
+    pub published_at: Option<DateTime<Utc>>,
+    /// When this article was fetched
+    pub fetched_at: DateTime<Utc>,
+    /// Emotional score from de-fluffing (0.0 to 1.0)
+    pub emotional_score: f32,
+    /// Overall provenance score (0-100)
+    pub provenance_score: u8,
+    /// Source feed URL (if from RSS)
+    pub source_feed: Option<Url>,
+}
+
+impl Article {
+    /// Create a new article with required fields.
+    pub fn new(url: Url, title: impl Into<String>, text: impl Into<String>) -> Self {
+        Self {
+            id: Uuid::new_v4(),
+            url,
+            title: title.into(),
+            text: text.into(),
+            raw_text: None,
+            author: None,
+            published_at: None,
+            fetched_at: Utc::now(),
+            emotional_score: 0.0,
+            provenance_score: 0,
+            source_feed: None,
+        }
+    }
+}
+
+/// A stored claim extracted from an article.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Claim {
+    /// Unique identifier
+    pub id: Uuid,
+    /// Subject of the claim (e.g., "Senator Smith")
+    pub subject: String,
+    /// Predicate/action (e.g., "introduced")
+    pub predicate: String,
+    /// Object of the claim (e.g., "Bill 2024-456")
+    pub object: String,
+    /// Date the claim refers to (if applicable)
+    pub claim_date: Option<DateTime<Utc>>,
+    /// URL to primary source (if found)
+    pub primary_source_url: Option<Url>,
+    /// Whether this is hearsay
+    pub is_hearsay: bool,
+    /// Confidence score
+    pub confidence: FactConfidence,
+    /// Associated article ID
+    pub article_id: Uuid,
+    /// Associated Community Note ID (if any)
+    pub community_note_id: Option<String>,
+    /// When this claim was extracted
+    pub created_at: DateTime<Utc>,
+}
+
+impl Claim {
+    /// Create a new claim.
+    pub fn new(
+        subject: impl Into<String>,
+        predicate: impl Into<String>,
+        object: impl Into<String>,
+        article_id: Uuid,
+    ) -> Self {
+        Self {
+            id: Uuid::new_v4(),
+            subject: subject.into(),
+            predicate: predicate.into(),
+            object: object.into(),
+            claim_date: None,
+            primary_source_url: None,
+            is_hearsay: false,
+            confidence: FactConfidence::Medium,
+            article_id,
+            community_note_id: None,
+            created_at: Utc::now(),
+        }
+    }
+
+    /// Format as a simple statement.
+    pub fn as_statement(&self) -> String {
+        format!("{} {} {}", self.subject, self.predicate, self.object)
+    }
+}
+
+/// A stored evidence chain.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StoredEvidenceChain {
+    /// Unique identifier
+    pub id: Uuid,
+    /// The claim this chain supports
+    pub claim_id: Uuid,
+    /// JSON-serialized chain data
+    pub chain_data: String,
+    /// Overall credibility score
+    pub credibility_score: u8,
+    /// Whether a primary source was found
+    pub has_primary_source: bool,
+    /// Maximum depth of the chain
+    pub max_depth: u8,
+    /// When this chain was created
+    pub created_at: DateTime<Utc>,
+}
+
+/// A feed subscription.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Subscription {
+    /// Unique identifier
+    pub id: Uuid,
+    /// Feed URL
+    pub feed_url: Url,
+    /// Display name
+    pub name: String,
+    /// Source type (e.g., "independent", "msm", "substack")
+    pub source_type: String,
+    /// Associated journalist name (if applicable)
+    pub journalist_name: Option<String>,
+    /// Topic tags
+    pub tags: Vec<String>,
+    /// Whether this subscription is active
+    pub is_active: bool,
+    /// Last successful fetch time
+    pub last_fetched: Option<DateTime<Utc>>,
+    /// When this subscription was created
+    pub created_at: DateTime<Utc>,
+}
+
+impl Subscription {
+    /// Create a new subscription.
+    pub fn new(feed_url: Url, name: impl Into<String>, source_type: impl Into<String>) -> Self {
+        Self {
+            id: Uuid::new_v4(),
+            feed_url,
+            name: name.into(),
+            source_type: source_type.into(),
+            journalist_name: None,
+            tags: Vec::new(),
+            is_active: true,
+            last_fetched: None,
+            created_at: Utc::now(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_article_creation() {
+        let url = Url::parse("https://example.com/article").unwrap();
+        let article = Article::new(url.clone(), "Test Title", "Article content");
+
+        assert_eq!(article.url, url);
+        assert_eq!(article.title, "Test Title");
+        assert_eq!(article.emotional_score, 0.0);
+    }
+
+    #[test]
+    fn test_claim_as_statement() {
+        let claim = Claim::new("John", "said", "hello", Uuid::new_v4());
+        assert_eq!(claim.as_statement(), "John said hello");
+    }
+
+    #[test]
+    fn test_subscription_creation() {
+        let url = Url::parse("https://example.substack.com/feed").unwrap();
+        let sub = Subscription::new(url, "Example Blog", "substack");
+
+        assert!(sub.is_active);
+        assert!(sub.tags.is_empty());
+    }
+}
