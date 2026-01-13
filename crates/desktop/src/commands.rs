@@ -7,8 +7,9 @@ use serde::{Deserialize, Serialize};
 use url::Url;
 use uuid::Uuid;
 use veracity_core::{
+    discovery::{FeedCatalog, FeedFinder},
     ingestion::{RssFeedFetcher, WebContentScraper},
-    ContentScraper, FeedFetcher, FeedItem, ScrapedContent,
+    CatalogEntry, Category, ContentScraper, FeedFetcher, FeedItem, ScrapedContent,
 };
 
 /// Error type for Tauri commands.
@@ -193,6 +194,133 @@ pub async fn remove_subscription(id: String) -> CommandResult<bool> {
     tracing::info!(subscription_id = %id, "Removing subscription (placeholder implementation)");
 
     Ok(true)
+}
+
+// ============================================================================
+// Feed Discovery Commands
+// ============================================================================
+
+/// Search the curated feed catalog by name or keyword.
+///
+/// # Arguments
+/// * `query` - Search query (source name, tag, description)
+///
+/// # Returns
+/// Matching catalog entries
+#[tauri::command]
+pub async fn search_feeds(query: String) -> CommandResult<Vec<CatalogEntry>> {
+    let catalog = FeedCatalog::new();
+    let results = catalog.search(&query);
+    
+    tracing::debug!(query = %query, results = results.len(), "Feed catalog search");
+    
+    Ok(results.into_iter().cloned().collect())
+}
+
+/// Get all feeds in a category.
+///
+/// # Arguments
+/// * `category` - Category name (wire_service, mainstream, independent, etc.)
+///
+/// # Returns
+/// Catalog entries in that category
+#[tauri::command]
+pub async fn get_feeds_by_category(category: String) -> CommandResult<Vec<CatalogEntry>> {
+    let catalog = FeedCatalog::new();
+    
+    let cat = match category.as_str() {
+        "wire_service" => Category::WireService,
+        "mainstream" => Category::Mainstream,
+        "independent" => Category::Independent,
+        "technology" => Category::Technology,
+        "business" => Category::Business,
+        "science" => Category::Science,
+        "politics" => Category::Politics,
+        "world" => Category::World,
+        "newsletter" => Category::Newsletter,
+        "government" => Category::Government,
+        "fact_check" => Category::FactCheck,
+        _ => return Ok(vec![]),
+    };
+    
+    let results = catalog.by_category(cat);
+    Ok(results.into_iter().cloned().collect())
+}
+
+/// Get featured/popular feeds.
+///
+/// # Returns
+/// Featured catalog entries for discovery
+#[tauri::command]
+pub async fn get_featured_feeds() -> CommandResult<Vec<CatalogEntry>> {
+    let catalog = FeedCatalog::new();
+    let featured = catalog.featured();
+    
+    tracing::debug!(count = featured.len(), "Returning featured feeds");
+    
+    Ok(featured.into_iter().cloned().collect())
+}
+
+/// Get all available categories.
+///
+/// # Returns
+/// List of category names and display names
+#[tauri::command]
+pub async fn get_categories() -> CommandResult<Vec<CategoryInfo>> {
+    let categories: Vec<CategoryInfo> = Category::all()
+        .iter()
+        .map(|c| CategoryInfo {
+            id: format!("{:?}", c).to_lowercase(),
+            name: c.display_name().to_string(),
+        })
+        .collect();
+    
+    Ok(categories)
+}
+
+/// Category info for the frontend
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CategoryInfo {
+    pub id: String,
+    pub name: String,
+}
+
+/// Auto-discover RSS feeds from a website URL.
+///
+/// # Arguments
+/// * `url` - Website URL to discover feeds from
+///
+/// # Returns
+/// List of discovered feed URLs
+#[tauri::command]
+pub async fn discover_feeds(url: String) -> CommandResult<Vec<DiscoveredFeedInfo>> {
+    let parsed_url =
+        Url::parse(&url).map_err(|e| CommandError::InvalidUrl(format!("{}: {}", url, e)))?;
+    
+    let finder = FeedFinder::new();
+    let feeds = finder
+        .discover(parsed_url.as_str())
+        .await
+        .map_err(|e| CommandError::FeedFetch(format!("Feed discovery failed: {}", e)))?;
+    
+    tracing::info!(url = %url, count = feeds.len(), "Discovered feeds");
+    
+    Ok(feeds
+        .into_iter()
+        .map(|f| DiscoveredFeedInfo {
+            url: f.url,
+            title: f.title,
+            feed_type: f.feed_type,
+        })
+        .collect())
+}
+
+/// Discovered feed info for frontend
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DiscoveredFeedInfo {
+    pub url: String,
+    pub title: Option<String>,
+    pub feed_type: String,
 }
 
 #[cfg(test)]

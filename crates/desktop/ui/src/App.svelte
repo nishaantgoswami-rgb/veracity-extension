@@ -2,6 +2,7 @@
   import Sidebar from './lib/components/Sidebar.svelte';
   import ArticleList from './lib/components/ArticleList.svelte';
   import ArticleDetail from './lib/components/ArticleDetail.svelte';
+  import FeedDiscovery from './lib/components/FeedDiscovery.svelte';
   import { scrapeArticle, fetchFeed } from './lib/api';
   import type {
     Article,
@@ -9,7 +10,7 @@
     FeedItem,
     Claim,
     DefluffedContent,
-    SourceType,
+    CatalogEntry,
   } from './lib/types';
 
   // ============================================================================
@@ -33,57 +34,29 @@
   let isLoadingSubscriptions = $state(false);
   let isLoadingArticles = $state(false);
   let isLoadingAnalysis = $state(false);
-  let showAddFeedModal = $state(false);
+  let showFeedDiscovery = $state(false);
   let errorMessage: string | null = $state(null);
 
-  // Add feed form
-  let newFeedUrl = $state('');
-  let newFeedName = $state('');
-  let newFeedType: SourceType = $state('independent');
-
   // ============================================================================
-  // Mock Data (for development without backend)
+  // Persistence (localStorage for now, SQLite later)
   // ============================================================================
 
-  // Initialize with mock data for development
+  // Load subscriptions from localStorage on mount
   $effect(() => {
-    // Load mock subscriptions on mount
-    subscriptions = [
-      {
-        id: '1',
-        feed_url: 'https://propublica.org/feeds/propublica/main',
-        name: 'ProPublica',
-        source_type: 'independent',
-        journalist_name: null,
-        tags: ['investigative'],
-        is_active: true,
-        last_fetched: new Date().toISOString(),
-        created_at: new Date().toISOString(),
-      },
-      {
-        id: '2',
-        feed_url: 'https://example.substack.com/feed',
-        name: 'Independent Analysis',
-        source_type: 'substack',
-        journalist_name: 'Jane Doe',
-        tags: ['politics', 'analysis'],
-        is_active: true,
-        last_fetched: new Date(Date.now() - 86400000).toISOString(),
-        created_at: new Date().toISOString(),
-      },
-      {
-        id: '3',
-        feed_url: 'https://feeds.reuters.com/reuters/topNews',
-        name: 'Reuters',
-        source_type: 'msm',
-        journalist_name: null,
-        tags: ['news'],
-        is_active: true,
-        last_fetched: new Date().toISOString(),
-        created_at: new Date().toISOString(),
-      },
-    ];
+    const saved = localStorage.getItem('veracity_subscriptions');
+    if (saved) {
+      try {
+        subscriptions = JSON.parse(saved);
+      } catch {
+        subscriptions = [];
+      }
+    }
   });
+
+  // Save subscriptions when they change
+  function saveSubscriptions() {
+    localStorage.setItem('veracity_subscriptions', JSON.stringify(subscriptions));
+  }
 
   // ============================================================================
   // Handlers
@@ -180,29 +153,36 @@
   }
 
   function handleAddFeed() {
-    showAddFeedModal = true;
+    showFeedDiscovery = true;
   }
 
-  function handleAddFeedSubmit() {
-    if (!newFeedUrl || !newFeedName) return;
+  function handleSubscribeFromCatalog(entry: CatalogEntry) {
+    // Check if already subscribed
+    if (subscriptions.some(s => s.feed_url === entry.feed_url)) {
+      errorMessage = `Already subscribed to ${entry.name}`;
+      return;
+    }
 
     const newSub: Subscription = {
       id: crypto.randomUUID(),
-      feed_url: newFeedUrl,
-      name: newFeedName,
-      source_type: newFeedType,
+      feed_url: entry.feed_url,
+      name: entry.name,
+      source_type: entry.category === 'mainstream' ? 'msm' : 
+                   entry.category === 'newsletter' ? 'substack' :
+                   entry.category === 'government' ? 'government' : 'independent',
       journalist_name: null,
-      tags: [],
+      tags: entry.tags,
       is_active: true,
       last_fetched: null,
       created_at: new Date().toISOString(),
     };
 
     subscriptions = [...subscriptions, newSub];
-    showAddFeedModal = false;
-    newFeedUrl = '';
-    newFeedName = '';
-    newFeedType = 'independent';
+    saveSubscriptions();
+    showFeedDiscovery = false;
+    
+    // Auto-select the new subscription
+    handleSubscriptionSelect(newSub.id);
   }
 
   function handleCloseArticle() {
@@ -242,77 +222,12 @@
   </main>
 </div>
 
-<!-- Add Feed Modal -->
-{#if showAddFeedModal}
-  <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions a11y_no_noninteractive_element_interactions -->
-  <div
-    class="modal-backdrop"
-    onclick={() => (showAddFeedModal = false)}
-    onkeydown={(e) => e.key === 'Escape' && (showAddFeedModal = false)}
-    role="presentation"
-  >
-    <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-    <div
-      class="modal"
-      onclick={(e) => e.stopPropagation()}
-      onkeydown={(e) => e.stopPropagation()}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="modal-title"
-      tabindex="-1"
-    >
-      <header class="modal-header">
-        <h2 id="modal-title">Add Feed</h2>
-        <button class="close-btn" onclick={() => (showAddFeedModal = false)} aria-label="Close modal">
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
-            <path
-              d="M4.646 4.646a.5.5 0 0 1 .708 0L8 7.293l2.646-2.647a.5.5 0 0 1 .708.708L8.707 8l2.647 2.646a.5.5 0 0 1-.708.708L8 8.707l-2.646 2.647a.5.5 0 0 1-.708-.708L7.293 8 4.646 5.354a.5.5 0 0 1 0-.708z"
-            />
-          </svg>
-        </button>
-      </header>
-
-      <form class="modal-body" onsubmit={(e) => { e.preventDefault(); handleAddFeedSubmit(); }}>
-        <div class="form-group">
-          <label for="feed-url">Feed URL</label>
-          <input
-            id="feed-url"
-            type="url"
-            bind:value={newFeedUrl}
-            placeholder="https://example.com/feed.xml"
-            required
-          />
-        </div>
-
-        <div class="form-group">
-          <label for="feed-name">Display Name</label>
-          <input
-            id="feed-name"
-            type="text"
-            bind:value={newFeedName}
-            placeholder="My Feed"
-            required
-          />
-        </div>
-
-        <div class="form-group">
-          <label for="feed-type">Source Type</label>
-          <select id="feed-type" bind:value={newFeedType}>
-            <option value="independent">Independent</option>
-            <option value="substack">Substack</option>
-            <option value="msm">Mainstream Media</option>
-            <option value="government">Government</option>
-            <option value="other">Other</option>
-          </select>
-        </div>
-
-        <div class="form-actions">
-          <button type="button" onclick={() => (showAddFeedModal = false)}>Cancel</button>
-          <button type="submit" class="primary">Add Feed</button>
-        </div>
-      </form>
-    </div>
-  </div>
+<!-- Feed Discovery -->
+{#if showFeedDiscovery}
+  <FeedDiscovery
+    onSubscribe={handleSubscribeFromCatalog}
+    onClose={() => (showFeedDiscovery = false)}
+  />
 {/if}
 
 <!-- Error Toast -->
@@ -334,88 +249,6 @@
     flex: 1;
     display: flex;
     overflow: hidden;
-  }
-
-  /* Modal */
-  .modal-backdrop {
-    position: fixed;
-    inset: 0;
-    background-color: rgba(0, 0, 0, 0.6);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    z-index: 100;
-  }
-
-  .modal {
-    width: 100%;
-    max-width: 420px;
-    background-color: var(--bg-secondary);
-    border: 1px solid var(--border-color);
-    border-radius: var(--border-radius);
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
-  }
-
-  .modal-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: var(--spacing-md);
-    border-bottom: 1px solid var(--border-color);
-  }
-
-  .modal-header h2 {
-    font-size: var(--font-size-lg);
-  }
-
-  .close-btn {
-    padding: var(--spacing-xs);
-    background: transparent;
-    color: var(--text-secondary);
-  }
-
-  .close-btn:hover {
-    color: var(--text-primary);
-    background-color: var(--bg-hover);
-  }
-
-  .modal-body {
-    padding: var(--spacing-lg);
-  }
-
-  .form-group {
-    margin-bottom: var(--spacing-md);
-  }
-
-  .form-group label {
-    display: block;
-    margin-bottom: var(--spacing-xs);
-    font-size: var(--font-size-sm);
-    font-weight: 500;
-    color: var(--text-secondary);
-  }
-
-  .form-group input,
-  .form-group select {
-    width: 100%;
-  }
-
-  .form-group select {
-    font-family: inherit;
-    font-size: var(--font-size-md);
-    padding: var(--spacing-sm) var(--spacing-md);
-    border: 1px solid var(--border-color);
-    border-radius: var(--border-radius);
-    background-color: var(--bg-secondary);
-    color: var(--text-primary);
-    cursor: pointer;
-  }
-
-  .form-actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: var(--spacing-sm);
-    margin-top: var(--spacing-lg);
   }
 
   /* Error Toast */

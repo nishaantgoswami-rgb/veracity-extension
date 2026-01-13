@@ -301,3 +301,60 @@ export interface AppState {
   /** Error message if any */
   error: string | null;
 }
+
+// ============================================================================
+// Feed Discovery Types
+// ============================================================================
+
+/** Category of news source */
+export type FeedCategory =
+  | 'wire_service'
+  | 'mainstream'
+  | 'independent'
+  | 'technology'
+  | 'business'
+  | 'science'
+  | 'politics'
+  | 'world'
+  | 'newsletter'
+  | 'government'
+  | 'fact_check';
+
+/** Category info from backend */
+export interface CategoryInfo {
+  id: string;
+  name: string;
+}
+
+/** A curated feed entry from the catalog */
+export interface CatalogEntry {
+  /** Unique identifier */
+  id: string;
+  /** Display name of the source */
+  name: string;
+  /** RSS/Atom feed URL */
+  feed_url: string;
+  /** Website URL */
+  website_url: string;
+  /** Short description */
+  description: string;
+  /** Primary category */
+  category: FeedCategory;
+  /** Additional tags */
+  tags: string[];
+  /** Country/region */
+  region: string | null;
+  /** Language code */
+  language: string;
+  /** Icon URL */
+  icon_url: string | null;
+  /** Is featured/popular */
+  featured: boolean;
+}
+
+/** Discovered feed from auto-discovery */
+export interface DiscoveredFeed {
+  url: string;
+  title: string | null;
+  feed_type: string;
+}

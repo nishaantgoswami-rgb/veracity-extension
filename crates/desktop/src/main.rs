@@ -49,6 +49,12 @@ fn main() {
             commands::get_subscriptions,
             commands::add_subscription,
             commands::remove_subscription,
+            // Feed discovery
+            commands::search_feeds,
+            commands::get_feeds_by_category,
+            commands::get_featured_feeds,
+            commands::get_categories,
+            commands::discover_feeds,
         ])
         .setup(|app| {
             tracing::info!(

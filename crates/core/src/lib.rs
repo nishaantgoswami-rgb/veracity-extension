@@ -34,12 +34,14 @@
 //! ```
 
 pub mod analysis;
+pub mod discovery;
 pub mod ingestion;
 pub mod provenance;
 pub mod storage;
 
 // Re-export commonly used types at crate root
 pub use analysis::{DeFluffer, ExtractedFact, FactExtractor};
+pub use discovery::{CatalogEntry, Category, FeedCatalog, FeedFinder};
 pub use ingestion::{ContentScraper, FeedFetcher, FeedItem, ScrapedContent};
 pub use provenance::{EvidenceChain, SourceRank};
 pub use storage::{ArticleRepository, ClaimRepository};
@@ -47,6 +49,7 @@ pub use storage::{ArticleRepository, ClaimRepository};
 /// Prelude module for convenient imports
 pub mod prelude {
     pub use crate::analysis::{DeFluffer, ExtractedFact, FactExtractor};
+    pub use crate::discovery::{CatalogEntry, Category, FeedCatalog, FeedFinder};
     pub use crate::ingestion::{ContentScraper, FeedFetcher, FeedItem, ScrapedContent};
     pub use crate::provenance::{EvidenceChain, SourceRank};
     pub use crate::storage::{ArticleRepository, ClaimRepository};

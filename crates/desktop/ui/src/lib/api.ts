@@ -4,7 +4,16 @@
  */
 
 import { invoke } from '@tauri-apps/api/core';
-import type { FeedItem, FeedMetadata, ScrapedContent, Article, Subscription } from './types';
+import type {
+  FeedItem,
+  FeedMetadata,
+  ScrapedContent,
+  Article,
+  Subscription,
+  CatalogEntry,
+  CategoryInfo,
+  DiscoveredFeed,
+} from './types';
 
 // ============================================================================
 // Feed Operations
@@ -122,6 +131,53 @@ export async function defluffArticle(articleId: string): Promise<Article> {
  */
 export async function refreshAllFeeds(): Promise<number> {
   return invoke<number>('refresh_all_feeds');
+}
+
+// ============================================================================
+// Feed Discovery Operations
+// ============================================================================
+
+/**
+ * Search the curated feed catalog.
+ * @param query - Search query (name, tag, description)
+ * @returns Matching catalog entries
+ */
+export async function searchFeeds(query: string): Promise<CatalogEntry[]> {
+  return invoke<CatalogEntry[]>('search_feeds', { query });
+}
+
+/**
+ * Get feeds by category.
+ * @param category - Category ID
+ * @returns Catalog entries in that category
+ */
+export async function getFeedsByCategory(category: string): Promise<CatalogEntry[]> {
+  return invoke<CatalogEntry[]>('get_feeds_by_category', { category });
+}
+
+/**
+ * Get featured/popular feeds for discovery.
+ * @returns Featured catalog entries
+ */
+export async function getFeaturedFeeds(): Promise<CatalogEntry[]> {
+  return invoke<CatalogEntry[]>('get_featured_feeds');
+}
+
+/**
+ * Get all available categories.
+ * @returns List of categories with display names
+ */
+export async function getCategories(): Promise<CategoryInfo[]> {
+  return invoke<CategoryInfo[]>('get_categories');
+}
+
+/**
+ * Auto-discover RSS feeds from a website URL.
+ * @param url - Website URL
+ * @returns Discovered feed URLs
+ */
+export async function discoverFeeds(url: string): Promise<DiscoveredFeed[]> {
+  return invoke<DiscoveredFeed[]>('discover_feeds', { url });
 }
 
 // ============================================================================
