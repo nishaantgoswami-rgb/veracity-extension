@@ -34,7 +34,7 @@
   let isLoadingArticles = $state(false);
   let isLoadingAnalysis = $state(false);
   let showAddFeedModal = $state(false);
-  let error: string | null = $state(null);
+  let errorMessage: string | null = $state(null);
 
   // Add feed form
   let newFeedUrl = $state('');
@@ -89,146 +89,45 @@
   // Handlers
   // ============================================================================
 
-  function handleSubscriptionSelect(id: string) {
+  async function handleSubscriptionSelect(id: string) {
     selectedSubscriptionId = id;
     selectedArticle = null;
     claims = [];
     defluffedContent = null;
+    articles = [];
+    feedItems = [];
+    errorMessage = null;
 
-    // Load mock articles for the selected subscription
+    const sub = subscriptions.find(s => s.id === id);
+    if (!sub) return;
+
+    // Automatically fetch feed items when subscription is selected
     isLoadingArticles = true;
 
-    // Simulate API call
-    setTimeout(() => {
-      articles = [
-        {
-          id: 'a1',
-          url: 'https://example.com/article-1',
-          title: 'Major Policy Change Announced by Government Officials',
-          text: 'Government officials announced a significant policy change today. The new policy will affect millions of citizens. Senator Smith stated that the policy was necessary for national security.',
-          raw_text:
-            'Government officials announced a controversial and shocking policy change today. The unprecedented new policy will dramatically affect millions of citizens. Senator Smith boldly stated that the policy was absolutely necessary for national security.',
-          author: 'John Reporter',
-          published_at: new Date().toISOString(),
-          fetched_at: new Date().toISOString(),
-          emotional_score: 0.45,
-          provenance_score: 65,
-          source_feed: 'https://example.com/feed',
-        },
-        {
-          id: 'a2',
-          url: 'https://example.com/article-2',
-          title: 'Economic Report Shows Mixed Results',
-          text: 'The latest economic report shows mixed results across different sectors. Manufacturing increased by 2.3% while services declined by 1.1%.',
-          raw_text: null,
-          author: 'Economics Desk',
-          published_at: new Date(Date.now() - 3600000).toISOString(),
-          fetched_at: new Date().toISOString(),
-          emotional_score: 0.15,
-          provenance_score: 85,
-          source_feed: 'https://example.com/feed',
-        },
-      ];
-      feedItems = [
-        {
-          id: 'f1',
-          title: 'Breaking: New Development in Ongoing Investigation',
-          link: 'https://example.com/article-3',
-          published: new Date(Date.now() - 1800000).toISOString(),
-          summary: 'Sources report new developments in the ongoing investigation...',
-          authors: ['News Team'],
-          categories: ['politics'],
-          source_feed: 'https://example.com/feed',
-        },
-      ];
+    try {
+      const items = await fetchFeed(sub.feed_url);
+      feedItems = items;
+    } catch (err) {
+      console.error('Failed to fetch feed:', err);
+      errorMessage = `Failed to fetch feed: ${err instanceof Error ? err.message : String(err)}`;
+    } finally {
       isLoadingArticles = false;
-    }, 500);
+    }
   }
 
   function handleArticleSelect(article: Article) {
+    // For already-loaded articles, just display them
     selectedArticle = article;
-    isLoadingAnalysis = true;
-
-    // Simulate loading analysis
-    setTimeout(() => {
-      claims = [
-        {
-          id: 'c1',
-          subject: 'Senator Smith',
-          predicate: 'stated',
-          object: 'the policy was necessary for national security',
-          claim_date: null,
-          primary_source_url: 'https://senate.gov/statement/123',
-          is_hearsay: false,
-          confidence: 'High',
-          article_id: article.id,
-          community_note_id: null,
-          created_at: new Date().toISOString(),
-        },
-        {
-          id: 'c2',
-          subject: 'The policy',
-          predicate: 'will affect',
-          object: 'millions of citizens',
-          claim_date: null,
-          primary_source_url: null,
-          is_hearsay: true,
-          confidence: 'Low',
-          article_id: article.id,
-          community_note_id: null,
-          created_at: new Date().toISOString(),
-        },
-      ];
-
-      defluffedContent = {
-        original: article.raw_text || article.text,
-        cleaned: article.text,
-        removed_phrases: [
-          {
-            phrase: 'controversial and shocking',
-            reason: 'Emotionally charged adjectives',
-            category: 'EmotionalAdjective',
-            position: 30,
-          },
-          {
-            phrase: 'unprecedented',
-            reason: 'Loaded intensifier without evidence',
-            category: 'EmotionalAdjective',
-            position: 65,
-          },
-          {
-            phrase: 'dramatically',
-            reason: 'Loaded adverb',
-            category: 'LoadedAdverb',
-            position: 95,
-          },
-          {
-            phrase: 'boldly',
-            reason: 'Loaded adverb',
-            category: 'LoadedAdverb',
-            position: 135,
-          },
-          {
-            phrase: 'absolutely',
-            reason: 'Loaded intensifier',
-            category: 'LoadedAdverb',
-            position: 175,
-          },
-        ],
-        fallacies: [
-          {
-            fallacy_type: 'AppealToAuthority',
-            text: "Senator Smith stated that the policy was necessary for national security",
-            explanation:
-              'Claims authority without providing supporting evidence or allowing for verification',
-            confidence: 0.7,
-          },
-        ],
-        emotional_score: 0.45,
-      };
-
-      isLoadingAnalysis = false;
-    }, 800);
+    
+    // Show existing analysis if available
+    defluffedContent = {
+      original: article.raw_text || article.text,
+      cleaned: article.text,
+      removed_phrases: [],
+      fallacies: [],
+      emotional_score: article.emotional_score || 0,
+    };
+    claims = [];
   }
 
   async function handleFeedItemSelect(item: FeedItem) {
@@ -276,24 +175,8 @@
 
   async function handleRefresh() {
     if (!selectedSubscriptionId) return;
-    
-    const sub = subscriptions.find(s => s.id === selectedSubscriptionId);
-    if (!sub) return;
-
-    isLoadingArticles = true;
-    errorMessage = null;
-
-    try {
-      // Fetch real feed items
-      const items = await fetchFeed(sub.feed_url);
-      feedItems = items;
-      articles = []; // Clear mock articles when showing real feed
-    } catch (err) {
-      console.error('Failed to fetch feed:', err);
-      errorMessage = `Failed to fetch feed: ${err instanceof Error ? err.message : String(err)}`;
-    } finally {
-      isLoadingArticles = false;
-    }
+    // Re-fetch the currently selected subscription
+    await handleSubscriptionSelect(selectedSubscriptionId);
   }
 
   function handleAddFeed() {
@@ -433,10 +316,10 @@
 {/if}
 
 <!-- Error Toast -->
-{#if error}
+{#if errorMessage}
   <div class="error-toast" role="alert">
-    <span>{error}</span>
-    <button onclick={() => (error = null)}>Dismiss</button>
+    <span>{errorMessage}</span>
+    <button onclick={() => (errorMessage = null)}>Dismiss</button>
   </div>
 {/if}
 

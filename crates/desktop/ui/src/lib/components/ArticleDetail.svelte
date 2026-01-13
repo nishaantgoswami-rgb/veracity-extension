@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Article, Claim, DefluffedContent } from '../types';
-  import { getProvenanceColor, getConfidenceScore } from '../types';
+  import { getProvenanceColor } from '../types';
 
   interface Props {
     article: Article | null;
