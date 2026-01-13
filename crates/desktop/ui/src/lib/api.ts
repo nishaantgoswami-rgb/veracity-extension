@@ -15,6 +15,7 @@ import type {
   DiscoveredFeed,
   DefluffedContent,
   OllamaStatus,
+  EvidenceChainInfo,
 } from './types';
 
 // ============================================================================
@@ -150,6 +151,45 @@ export async function quickEmotionalScore(text: string): Promise<number> {
  */
 export async function checkOllamaStatus(): Promise<OllamaStatus> {
   return invoke<OllamaStatus>('check_ollama_status');
+}
+
+// ============================================================================
+// Provenance Operations (Primary Source Hunter)
+// ============================================================================
+
+/**
+ * Trace the provenance of an article by following its links to find primary sources.
+ * @param articleUrl - URL of the article being analyzed
+ * @param articleTitle - Title of the article
+ * @param links - URLs extracted from the article content
+ * @param claim - Optional claim text to trace (defaults to article title)
+ * @returns Evidence chain showing the path from article to primary sources
+ */
+export async function traceProvenance(
+  articleUrl: string,
+  articleTitle: string,
+  links: string[],
+  claim?: string
+): Promise<EvidenceChainInfo> {
+  return invoke<EvidenceChainInfo>('trace_provenance', {
+    articleUrl,
+    articleTitle,
+    links,
+    claim: claim ?? null,
+  });
+}
+
+/**
+ * Get a quick provenance score without full chain building.
+ * @param articleUrl - URL of the article
+ * @param links - URLs extracted from the article
+ * @returns Credibility score from 0-100
+ */
+export async function quickProvenanceScore(
+  articleUrl: string,
+  links: string[]
+): Promise<number> {
+  return invoke<number>('quick_provenance_score', { articleUrl, links });
 }
 
 /**

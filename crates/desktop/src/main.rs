@@ -62,6 +62,9 @@ fn main() {
             commands::defluff_article,
             commands::quick_emotional_score,
             commands::check_ollama_status,
+            // Provenance (Primary Source Hunter)
+            commands::trace_provenance,
+            commands::quick_provenance_score,
         ])
         .setup(|app| {
             let handle = app.handle().clone();

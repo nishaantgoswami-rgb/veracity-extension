@@ -12,6 +12,7 @@
     removeSubscription,
     defluffArticle,
     checkOllamaStatus,
+    traceProvenance,
   } from './lib/api';
   import type {
     Article,
@@ -21,6 +22,7 @@
     DefluffedContent,
     CatalogEntry,
     OllamaStatus,
+    EvidenceChainInfo,
   } from './lib/types';
 
   // ============================================================================
@@ -39,6 +41,7 @@
   // Analysis results
   let claims: Claim[] = $state([]);
   let defluffedContent: DefluffedContent | null = $state(null);
+  let evidenceChain: EvidenceChainInfo | null = $state(null);
 
   // UI state
   let isLoadingSubscriptions = $state(false);
@@ -104,6 +107,7 @@
     selectedArticle = null;
     claims = [];
     defluffedContent = null;
+    evidenceChain = null;
     articles = [];
     feedItems = [];
     errorMessage = null;
@@ -138,12 +142,14 @@
       emotional_score: article.emotional_score || 0,
     };
     claims = [];
+    evidenceChain = null;
   }
 
   async function handleFeedItemSelect(item: FeedItem) {
     console.log('Selected feed item:', item.title);
     isLoadingAnalysis = true;
     errorMessage = null;
+    evidenceChain = null;
 
     try {
       // Scrape the article using real Tauri command
@@ -163,6 +169,31 @@
         provenance_score: 50, // Default until analyzed
         source_feed: item.source_feed,
       };
+
+      // Run provenance tracing to find primary sources
+      try {
+        console.log('Tracing provenance...', { links: scraped.links.length });
+        evidenceChain = await traceProvenance(
+          item.link,
+          scraped.title || item.title,
+          scraped.links
+        );
+        
+        // Update article with provenance score
+        selectedArticle = {
+          ...selectedArticle,
+          provenance_score: evidenceChain.credibility_score,
+        };
+        
+        console.log('Provenance trace complete:', {
+          score: evidenceChain.credibility_score,
+          nodes: evidenceChain.nodes.length,
+          has_primary: evidenceChain.has_primary_source,
+        });
+      } catch (provErr) {
+        console.error('Provenance tracing failed:', provErr);
+        // Continue without provenance - not critical
+      }
 
       // Run LLM analysis if Ollama is available
       if (ollamaStatus?.available) {
@@ -260,6 +291,7 @@
     selectedArticle = null;
     claims = [];
     defluffedContent = null;
+    evidenceChain = null;
   }
 
   async function handleUnsubscribe(id: string) {
@@ -307,6 +339,7 @@
       article={selectedArticle}
       {claims}
       {defluffedContent}
+      {evidenceChain}
       isLoading={isLoadingAnalysis}
       onClose={handleCloseArticle}
     />

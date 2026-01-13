@@ -11,6 +11,7 @@ use veracity_core::{
     analysis::{DeFluffer, DefluffedContent, OllamaDeFluffer},
     discovery::{FeedCatalog, FeedFinder},
     ingestion::{RssFeedFetcher, WebContentScraper},
+    provenance::{ChainSummary, EvidenceChain, PrimarySourceHunter},
     storage::Subscription as CoreSubscription,
     CatalogEntry, Category, ContentScraper, FeedFetcher, FeedItem, ScrapedContent,
 };
@@ -544,6 +545,177 @@ pub struct OllamaStatus {
     pub default_model: String,
     /// Whether the default model is installed
     pub has_default_model: bool,
+}
+
+// ============================================================================
+// Provenance Commands (Primary Source Hunter)
+// ============================================================================
+
+/// Trace the provenance of an article by following its links to find primary sources.
+///
+/// # Arguments
+/// * `article_url` - URL of the article being analyzed
+/// * `article_title` - Title of the article
+/// * `links` - URLs extracted from the article content
+/// * `claim` - Optional claim text to trace (defaults to article title)
+///
+/// # Returns
+/// Evidence chain showing the path from article to primary sources.
+#[tauri::command]
+pub async fn trace_provenance(
+    article_url: String,
+    article_title: String,
+    links: Vec<String>,
+    claim: Option<String>,
+) -> CommandResult<EvidenceChainInfo> {
+    let parsed_url = Url::parse(&article_url)
+        .map_err(|e| CommandError::InvalidUrl(format!("{}: {}", article_url, e)))?;
+
+    // Parse all links, skipping invalid ones
+    let parsed_links: Vec<Url> = links.iter().filter_map(|l| Url::parse(l).ok()).collect();
+
+    tracing::info!(
+        url = %article_url,
+        link_count = parsed_links.len(),
+        "Tracing provenance"
+    );
+
+    let hunter = PrimarySourceHunter::new();
+    let claim_text = claim.unwrap_or_else(|| article_title.clone());
+
+    let chain = hunter
+        .build_chain(&parsed_url, &article_title, &parsed_links, &claim_text)
+        .await
+        .map_err(|e| CommandError::Internal(format!("Provenance tracing failed: {}", e)))?;
+
+    tracing::info!(
+        nodes = chain.nodes.len(),
+        has_primary = chain.has_primary_source,
+        score = chain.credibility_score,
+        "Provenance trace complete"
+    );
+
+    Ok(EvidenceChainInfo::from(chain))
+}
+
+/// Get a quick provenance score without full chain building.
+///
+/// Classifies the article URL and its direct links to estimate credibility.
+#[tauri::command]
+pub async fn quick_provenance_score(article_url: String, links: Vec<String>) -> CommandResult<u8> {
+    let parsed_url = Url::parse(&article_url)
+        .map_err(|e| CommandError::InvalidUrl(format!("{}: {}", article_url, e)))?;
+
+    let parsed_links: Vec<Url> = links.iter().filter_map(|l| Url::parse(l).ok()).collect();
+
+    let hunter = PrimarySourceHunter::new();
+    let chain = hunter
+        .build_chain(&parsed_url, "Quick check", &parsed_links, "")
+        .await
+        .map_err(|e| CommandError::Internal(format!("Quick provenance failed: {}", e)))?;
+
+    Ok(chain.credibility_score)
+}
+
+/// Evidence chain info for frontend (serializable version)
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EvidenceChainInfo {
+    /// Unique identifier
+    pub id: String,
+    /// The claim being traced
+    pub claim: String,
+    /// Nodes in the chain
+    pub nodes: Vec<EvidenceNodeInfo>,
+    /// Overall credibility score (0-100)
+    pub credibility_score: u8,
+    /// Whether a primary source was found
+    pub has_primary_source: bool,
+    /// Maximum depth traversed
+    pub max_depth: u8,
+    /// Summary for display
+    pub summary: ChainSummaryInfo,
+}
+
+impl From<EvidenceChain> for EvidenceChainInfo {
+    fn from(chain: EvidenceChain) -> Self {
+        let summary = chain.summary();
+        Self {
+            id: chain.id.to_string(),
+            claim: chain.claim.clone(),
+            nodes: chain
+                .nodes
+                .into_iter()
+                .map(EvidenceNodeInfo::from)
+                .collect(),
+            credibility_score: chain.credibility_score,
+            has_primary_source: chain.has_primary_source,
+            max_depth: chain.max_depth,
+            summary: ChainSummaryInfo::from(summary),
+        }
+    }
+}
+
+/// Evidence node info for frontend
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EvidenceNodeInfo {
+    /// Unique identifier
+    pub id: String,
+    /// URL of this source
+    pub url: String,
+    /// Title or description
+    pub title: String,
+    /// Source rank (Primary, Secondary, Tertiary, Hearsay)
+    pub rank: String,
+    /// Credibility score for this rank
+    pub rank_score: u8,
+    /// Artifact type
+    pub artifact_type: String,
+    /// Depth in the chain
+    pub depth: u8,
+}
+
+impl From<veracity_core::provenance::EvidenceNode> for EvidenceNodeInfo {
+    fn from(node: veracity_core::provenance::EvidenceNode) -> Self {
+        Self {
+            id: node.id.to_string(),
+            url: node.url.to_string(),
+            title: node.title,
+            rank: format!("{:?}", node.rank),
+            rank_score: node.rank.credibility_score(),
+            artifact_type: format!("{:?}", node.artifact_type),
+            depth: node.depth,
+        }
+    }
+}
+
+/// Chain summary info for frontend
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ChainSummaryInfo {
+    /// The claim being traced
+    pub claim: String,
+    /// Total number of sources found
+    pub total_sources: usize,
+    /// Number of primary sources
+    pub primary_sources: usize,
+    /// Maximum depth traversed
+    pub max_depth: u8,
+    /// Overall credibility score
+    pub credibility_score: u8,
+    /// Whether verified (has primary source)
+    pub is_verified: bool,
+}
+
+impl From<ChainSummary> for ChainSummaryInfo {
+    fn from(summary: ChainSummary) -> Self {
+        Self {
+            claim: summary.claim,
+            total_sources: summary.total_sources,
+            primary_sources: summary.primary_sources,
+            max_depth: summary.max_depth,
+            credibility_score: summary.credibility_score,
+            is_verified: summary.is_verified,
+        }
+    }
 }
 
 #[cfg(test)]

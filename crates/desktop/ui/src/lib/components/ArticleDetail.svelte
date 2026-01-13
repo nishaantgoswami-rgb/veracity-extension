@@ -1,19 +1,20 @@
 <script lang="ts">
-  import type { Article, Claim, DefluffedContent } from '../types';
-  import { getProvenanceColor } from '../types';
+  import type { Article, Claim, DefluffedContent, EvidenceChainInfo } from '../types';
+  import { getProvenanceColor, getSourceRankLabel, getSourceRankColor } from '../types';
 
   interface Props {
     article: Article | null;
     claims: Claim[];
     defluffedContent: DefluffedContent | null;
+    evidenceChain: EvidenceChainInfo | null;
     isLoading: boolean;
     onClose: () => void;
   }
 
-  let { article, claims, defluffedContent, isLoading, onClose }: Props = $props();
+  let { article, claims, defluffedContent, evidenceChain, isLoading, onClose }: Props = $props();
 
   // Tab state
-  let activeTab: 'cleaned' | 'original' | 'claims' = $state('cleaned');
+  let activeTab: 'cleaned' | 'original' | 'claims' | 'provenance' = $state('cleaned');
 
   function formatDate(dateStr: string | null): string {
     if (!dateStr) return 'Unknown date';
@@ -135,6 +136,9 @@
       <button class="tab" class:active={activeTab === 'claims'} onclick={() => (activeTab = 'claims')}>
         Claims ({claims.length})
       </button>
+      <button class="tab" class:active={activeTab === 'provenance'} onclick={() => (activeTab = 'provenance')}>
+        Sources ({evidenceChain?.nodes.length ?? 0})
+      </button>
     </nav>
 
     <!-- Tab Content -->
@@ -200,6 +204,63 @@
                     View primary source
                   </a>
                 {/if}
+              </li>
+            {/each}
+          </ul>
+        {/if}
+      {:else if activeTab === 'provenance'}
+        {#if !evidenceChain || evidenceChain.nodes.length === 0}
+          <div class="empty-state">
+            <p class="text-secondary">No sources found in article</p>
+          </div>
+        {:else}
+          <div class="provenance-summary">
+            <div class="summary-stats">
+              <div class="stat">
+                <span class="stat-value {getProvenanceColor(evidenceChain.credibility_score)}">
+                  {evidenceChain.credibility_score}%
+                </span>
+                <span class="stat-label">Credibility</span>
+              </div>
+              <div class="stat">
+                <span class="stat-value">{evidenceChain.summary.total_sources}</span>
+                <span class="stat-label">Sources Found</span>
+              </div>
+              <div class="stat">
+                <span class="stat-value provenance-high">{evidenceChain.summary.primary_sources}</span>
+                <span class="stat-label">Primary Sources</span>
+              </div>
+              <div class="stat">
+                <span class="stat-value" class:provenance-high={evidenceChain.summary.is_verified}>
+                  {evidenceChain.summary.is_verified ? 'Yes' : 'No'}
+                </span>
+                <span class="stat-label">Verified</span>
+              </div>
+            </div>
+          </div>
+
+          <ul class="evidence-chain">
+            {#each evidenceChain.nodes as node, idx}
+              <li class="evidence-node" class:primary={node.rank === 'Primary'}>
+                <div class="node-connector">
+                  <span class="depth-badge">{node.depth}</span>
+                  {#if idx < evidenceChain.nodes.length - 1}
+                    <div class="connector-line"></div>
+                  {/if}
+                </div>
+                <div class="node-content">
+                  <div class="node-header">
+                    <span class="rank-badge {getSourceRankColor(node.rank)}">
+                      {getSourceRankLabel(node.rank)}
+                    </span>
+                    <span class="artifact-type">{node.artifact_type}</span>
+                    <span class="rank-score">{node.rank_score}%</span>
+                  </div>
+                  <h4 class="node-title">{node.title || 'Untitled'}</h4>
+                  <a href={node.url} class="node-url" target="_blank" rel="noopener">
+                    {node.url}
+                  </a>
+                </div>
               </li>
             {/each}
           </ul>
@@ -445,5 +506,153 @@
     align-items: center;
     gap: var(--spacing-xs);
     font-size: var(--font-size-sm);
+  }
+
+  /* Provenance Tab Styles */
+  .provenance-summary {
+    margin-bottom: var(--spacing-lg);
+    padding: var(--spacing-md);
+    background-color: var(--bg-secondary);
+    border-radius: var(--border-radius);
+  }
+
+  .summary-stats {
+    display: flex;
+    gap: var(--spacing-lg);
+  }
+
+  .stat {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-xs);
+  }
+
+  .stat-value {
+    font-size: var(--font-size-lg);
+    font-weight: 600;
+  }
+
+  .stat-label {
+    font-size: var(--font-size-xs);
+    color: var(--text-muted);
+    text-transform: uppercase;
+  }
+
+  .evidence-chain {
+    list-style: none;
+    padding: 0;
+  }
+
+  .evidence-node {
+    display: flex;
+    gap: var(--spacing-md);
+    margin-bottom: var(--spacing-sm);
+  }
+
+  .evidence-node.primary .node-content {
+    border-left-color: var(--accent-success);
+  }
+
+  .node-connector {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 32px;
+  }
+
+  .depth-badge {
+    width: 24px;
+    height: 24px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background-color: var(--bg-tertiary);
+    border-radius: 50%;
+    font-size: var(--font-size-xs);
+    font-weight: 500;
+    color: var(--text-secondary);
+  }
+
+  .connector-line {
+    flex: 1;
+    width: 2px;
+    background-color: var(--border-color);
+    margin: var(--spacing-xs) 0;
+  }
+
+  .node-content {
+    flex: 1;
+    padding: var(--spacing-md);
+    background-color: var(--bg-secondary);
+    border-radius: var(--border-radius);
+    border-left: 3px solid var(--border-color);
+  }
+
+  .node-header {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-sm);
+    margin-bottom: var(--spacing-sm);
+  }
+
+  .rank-badge {
+    font-size: var(--font-size-xs);
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-weight: 500;
+  }
+
+  .rank-primary {
+    background-color: rgba(63, 185, 80, 0.2);
+    color: var(--accent-success);
+  }
+
+  .rank-secondary {
+    background-color: rgba(136, 198, 190, 0.2);
+    color: var(--accent-secondary);
+  }
+
+  .rank-tertiary {
+    background-color: rgba(210, 153, 34, 0.2);
+    color: var(--accent-warning);
+  }
+
+  .rank-hearsay {
+    background-color: rgba(248, 81, 73, 0.2);
+    color: var(--accent-danger);
+  }
+
+  .artifact-type {
+    font-size: var(--font-size-xs);
+    color: var(--text-muted);
+  }
+
+  .rank-score {
+    margin-left: auto;
+    font-size: var(--font-size-sm);
+    font-weight: 500;
+    color: var(--text-secondary);
+  }
+
+  .node-title {
+    font-size: var(--font-size-md);
+    font-weight: 500;
+    margin-bottom: var(--spacing-xs);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .node-url {
+    font-size: var(--font-size-sm);
+    color: var(--accent-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    display: block;
+  }
+
+  .node-url:hover {
+    text-decoration: underline;
   }
 </style>

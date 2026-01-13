@@ -374,3 +374,90 @@ export interface OllamaStatus {
   /** Whether the default model is installed */
   has_default_model: boolean;
 }
+
+// ============================================================================
+// Provenance Types (crates/core/src/provenance/)
+// ============================================================================
+
+/** Evidence chain showing path from article to primary sources */
+export interface EvidenceChainInfo {
+  /** Unique identifier */
+  id: string;
+  /** The claim being traced */
+  claim: string;
+  /** Nodes in the chain */
+  nodes: EvidenceNodeInfo[];
+  /** Overall credibility score (0-100) */
+  credibility_score: number;
+  /** Whether a primary source was found */
+  has_primary_source: boolean;
+  /** Maximum depth traversed */
+  max_depth: number;
+  /** Summary for display */
+  summary: ChainSummaryInfo;
+}
+
+/** A node in the evidence chain representing a source */
+export interface EvidenceNodeInfo {
+  /** Unique identifier */
+  id: string;
+  /** URL of this source */
+  url: string;
+  /** Title or description */
+  title: string;
+  /** Source rank (Primary, Secondary, Tertiary, Hearsay) */
+  rank: SourceRank;
+  /** Credibility score for this rank (0-100) */
+  rank_score: number;
+  /** Artifact type (GovernmentRecord, CourtDocument, etc.) */
+  artifact_type: string;
+  /** Depth in the chain (0 = root article) */
+  depth: number;
+}
+
+/** Summary of an evidence chain for quick display */
+export interface ChainSummaryInfo {
+  /** The claim being traced */
+  claim: string;
+  /** Total number of sources found */
+  total_sources: number;
+  /** Number of primary sources */
+  primary_sources: number;
+  /** Maximum depth traversed */
+  max_depth: number;
+  /** Overall credibility score */
+  credibility_score: number;
+  /** Whether verified (has primary source) */
+  is_verified: boolean;
+}
+
+/** Source rank classification */
+export type SourceRank = 'Primary' | 'Secondary' | 'Tertiary' | 'Hearsay';
+
+/** Get display label for source rank */
+export function getSourceRankLabel(rank: SourceRank): string {
+  switch (rank) {
+    case 'Primary':
+      return 'Primary Source';
+    case 'Secondary':
+      return 'Secondary Source';
+    case 'Tertiary':
+      return 'Tertiary Source';
+    case 'Hearsay':
+      return 'Hearsay/Unverified';
+  }
+}
+
+/** Get color class for source rank */
+export function getSourceRankColor(rank: SourceRank): string {
+  switch (rank) {
+    case 'Primary':
+      return 'rank-primary';
+    case 'Secondary':
+      return 'rank-secondary';
+    case 'Tertiary':
+      return 'rank-tertiary';
+    case 'Hearsay':
+      return 'rank-hearsay';
+  }
+}
