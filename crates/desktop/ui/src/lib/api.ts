@@ -223,6 +223,20 @@ export async function refreshAllFeeds(): Promise<number> {
 }
 
 // ============================================================================
+// Narrative Clustering Operations
+// ============================================================================
+
+/**
+ * Generate a heuristic label for a set of article titles.
+ * This is a fast, offline operation that doesn't require Ollama.
+ * @param titles - Array of article titles to analyze
+ * @returns A short descriptive label for the narrative theme
+ */
+export async function generateHeuristicLabel(titles: string[]): Promise<string> {
+  return invoke<string>('generate_heuristic_label', { titles });
+}
+
+// ============================================================================
 // Feed Discovery Operations
 // ============================================================================
 

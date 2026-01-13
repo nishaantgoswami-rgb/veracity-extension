@@ -1,0 +1,268 @@
+<script lang="ts">
+  import type { NarrativeClusterInfo } from '../types';
+  import { getClusterColor } from '../types';
+
+  // Props
+  interface Props {
+    clusters: NarrativeClusterInfo[];
+    selectedClusterId: number | null;
+    onSelect: (id: number) => void;
+    onClearFilter: () => void;
+    isLoading?: boolean;
+  }
+
+  let { 
+    clusters, 
+    selectedClusterId, 
+    onSelect, 
+    onClearFilter,
+    isLoading = false 
+  }: Props = $props();
+
+  // Computed: total articles across all clusters
+  const totalArticles = $derived(
+    clusters.reduce((sum, c) => sum + c.article_count, 0)
+  );
+</script>
+
+<aside class="narrative-sidebar">
+  <header class="sidebar-header">
+    <h2>Narratives</h2>
+    {#if selectedClusterId !== null}
+      <button class="clear-filter" onclick={onClearFilter} title="Show all articles">
+        Clear filter
+      </button>
+    {/if}
+  </header>
+
+  <div class="sidebar-content">
+    {#if isLoading}
+      <div class="loading-state">
+        <div class="spinner"></div>
+        <span>Analyzing narratives...</span>
+      </div>
+    {:else if clusters.length === 0}
+      <div class="empty-state">
+        <p>No narratives detected yet.</p>
+        <p class="hint">Read more articles to discover narrative patterns.</p>
+      </div>
+    {:else}
+      <ul class="cluster-list">
+        {#each clusters as cluster, index}
+          <li>
+            <button
+              class="cluster-item"
+              class:selected={selectedClusterId === cluster.id}
+              onclick={() => onSelect(cluster.id)}
+              style="--cluster-color: {getClusterColor(index)}"
+            >
+              <div class="cluster-header">
+                <span class="cluster-indicator"></span>
+                <span class="cluster-label">{cluster.label}</span>
+              </div>
+              
+              <div class="cluster-stats">
+                <span class="article-count">{cluster.article_count} articles</span>
+                <span class="percentage">{cluster.percentage.toFixed(0)}%</span>
+              </div>
+
+              {#if cluster.description}
+                <p class="cluster-description">{cluster.description}</p>
+              {/if}
+
+              <div class="progress-bar">
+                <div 
+                  class="progress-fill" 
+                  style="width: {cluster.percentage}%"
+                ></div>
+              </div>
+            </button>
+          </li>
+        {/each}
+      </ul>
+
+      <footer class="sidebar-footer">
+        <span>{totalArticles} articles in {clusters.length} narratives</span>
+      </footer>
+    {/if}
+  </div>
+</aside>
+
+<style>
+  .narrative-sidebar {
+    width: 240px;
+    min-width: 200px;
+    max-width: 280px;
+    height: 100%;
+    background-color: var(--color-bg-secondary);
+    border-left: 1px solid var(--color-border);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .sidebar-header {
+    padding: var(--spacing-md);
+    border-bottom: 1px solid var(--color-border);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .sidebar-header h2 {
+    margin: 0;
+    font-size: var(--font-size-md);
+    font-weight: 600;
+    color: var(--color-text-primary);
+  }
+
+  .clear-filter {
+    font-size: var(--font-size-xs);
+    color: var(--color-text-secondary);
+    background: none;
+    border: none;
+    cursor: pointer;
+    padding: var(--spacing-xs);
+  }
+
+  .clear-filter:hover {
+    color: var(--color-primary);
+    text-decoration: underline;
+  }
+
+  .sidebar-content {
+    flex: 1;
+    overflow-y: auto;
+    padding: var(--spacing-sm);
+  }
+
+  .loading-state,
+  .empty-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: var(--spacing-lg);
+    text-align: center;
+    color: var(--color-text-secondary);
+  }
+
+  .spinner {
+    width: 24px;
+    height: 24px;
+    border: 2px solid var(--color-border);
+    border-top-color: var(--color-primary);
+    border-radius: 50%;
+    animation: spin 1s linear infinite;
+    margin-bottom: var(--spacing-sm);
+  }
+
+  @keyframes spin {
+    to { transform: rotate(360deg); }
+  }
+
+  .hint {
+    font-size: var(--font-size-xs);
+    margin-top: var(--spacing-xs);
+  }
+
+  .cluster-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-xs);
+  }
+
+  .cluster-item {
+    width: 100%;
+    padding: var(--spacing-sm);
+    background-color: var(--color-bg-primary);
+    border: 1px solid var(--color-border);
+    border-radius: var(--border-radius);
+    cursor: pointer;
+    text-align: left;
+    transition: all 0.15s ease;
+  }
+
+  .cluster-item:hover {
+    border-color: var(--cluster-color, var(--color-primary));
+    background-color: var(--color-bg-hover);
+  }
+
+  .cluster-item.selected {
+    border-color: var(--cluster-color, var(--color-primary));
+    background-color: color-mix(in srgb, var(--cluster-color, var(--color-primary)) 10%, transparent);
+  }
+
+  .cluster-header {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-xs);
+    margin-bottom: var(--spacing-xs);
+  }
+
+  .cluster-indicator {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background-color: var(--cluster-color, var(--color-primary));
+    flex-shrink: 0;
+  }
+
+  .cluster-label {
+    font-weight: 500;
+    font-size: var(--font-size-sm);
+    color: var(--color-text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .cluster-stats {
+    display: flex;
+    justify-content: space-between;
+    font-size: var(--font-size-xs);
+    color: var(--color-text-secondary);
+    margin-bottom: var(--spacing-xs);
+  }
+
+  .percentage {
+    font-weight: 500;
+    color: var(--cluster-color, var(--color-primary));
+  }
+
+  .cluster-description {
+    font-size: var(--font-size-xs);
+    color: var(--color-text-secondary);
+    margin: 0 0 var(--spacing-xs) 0;
+    line-height: 1.4;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .progress-bar {
+    height: 3px;
+    background-color: var(--color-border);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+
+  .progress-fill {
+    height: 100%;
+    background-color: var(--cluster-color, var(--color-primary));
+    border-radius: 2px;
+    transition: width 0.3s ease;
+  }
+
+  .sidebar-footer {
+    padding: var(--spacing-sm);
+    border-top: 1px solid var(--color-border);
+    font-size: var(--font-size-xs);
+    color: var(--color-text-secondary);
+    text-align: center;
+  }
+</style>

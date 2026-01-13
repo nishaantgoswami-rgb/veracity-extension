@@ -507,3 +507,52 @@ export interface CommunityNoteMatchInfo {
   /** The best (most helpful) note, if any */
   best_note: CommunityNoteInfo | null;
 }
+
+// ============================================================================
+// Narrative Clustering Types
+// ============================================================================
+
+/** A cluster of articles representing a narrative theme */
+export interface NarrativeClusterInfo {
+  /** Cluster ID */
+  id: number;
+  /** Human-readable label for the narrative */
+  label: string;
+  /** Optional longer description */
+  description: string | null;
+  /** Number of articles in this cluster */
+  article_count: number;
+  /** Article IDs in this cluster */
+  article_ids: string[];
+  /** Representative article titles */
+  representative_titles: string[];
+  /** Percentage of total articles (0-100) */
+  percentage: number;
+}
+
+/** Result of clustering articles */
+export interface ClusterResultInfo {
+  /** The narrative clusters */
+  clusters: NarrativeClusterInfo[];
+  /** Total number of articles clustered */
+  total_articles: number;
+  /** Number of clusters */
+  num_clusters: number;
+}
+
+/** Get a color for a cluster based on its index */
+export function getClusterColor(index: number): string {
+  const colors = [
+    '#3b82f6', // blue
+    '#10b981', // emerald
+    '#f59e0b', // amber
+    '#ef4444', // red
+    '#8b5cf6', // violet
+    '#ec4899', // pink
+    '#06b6d4', // cyan
+    '#84cc16', // lime
+    '#f97316', // orange
+    '#6366f1', // indigo
+  ];
+  return colors[index % colors.length];
+}

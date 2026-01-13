@@ -1000,6 +1000,75 @@ impl CommunityNoteInfo {
     }
 }
 
+// ============================================================================
+// Narrative Clustering Commands
+// ============================================================================
+
+/// Narrative cluster info for frontend.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NarrativeClusterInfo {
+    /// Cluster ID
+    pub id: usize,
+    /// Human-readable label
+    pub label: String,
+    /// Optional description
+    pub description: Option<String>,
+    /// Number of articles in cluster
+    pub article_count: usize,
+    /// Article IDs in this cluster
+    pub article_ids: Vec<String>,
+    /// Representative article titles
+    pub representative_titles: Vec<String>,
+    /// Percentage of total articles
+    pub percentage: f32,
+}
+
+impl From<veracity_core::NarrativeCluster> for NarrativeClusterInfo {
+    fn from(cluster: veracity_core::NarrativeCluster) -> Self {
+        Self {
+            id: cluster.id,
+            label: cluster.label,
+            description: cluster.description,
+            article_count: cluster.article_ids.len(),
+            article_ids: cluster.article_ids,
+            representative_titles: cluster.representative_titles,
+            percentage: cluster.percentage,
+        }
+    }
+}
+
+/// Cluster result for frontend.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ClusterResultInfo {
+    /// The narrative clusters
+    pub clusters: Vec<NarrativeClusterInfo>,
+    /// Total number of articles clustered
+    pub total_articles: usize,
+    /// Number of clusters
+    pub num_clusters: usize,
+}
+
+impl From<veracity_core::ClusterResult> for ClusterResultInfo {
+    fn from(result: veracity_core::ClusterResult) -> Self {
+        Self {
+            clusters: result
+                .clusters
+                .into_iter()
+                .map(NarrativeClusterInfo::from)
+                .collect(),
+            total_articles: result.total_articles,
+            num_clusters: result.num_clusters,
+        }
+    }
+}
+
+/// Generate a heuristic label for a set of article titles.
+/// This is a fast, offline fallback that doesn't require Ollama.
+#[tauri::command]
+pub fn generate_heuristic_label(titles: Vec<String>) -> String {
+    veracity_core::narrative::heuristic_label(&titles)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

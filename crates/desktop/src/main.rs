@@ -68,6 +68,8 @@ fn main() {
             // Community Notes
             commands::find_community_notes,
             commands::get_community_notes_count,
+            // Narrative Clustering
+            commands::generate_heuristic_label,
         ])
         .setup(|app| {
             let handle = app.handle().clone();
