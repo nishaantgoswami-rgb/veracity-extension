@@ -718,6 +718,127 @@ impl From<ChainSummary> for ChainSummaryInfo {
     }
 }
 
+// ============================================================================
+// Community Notes Commands
+// ============================================================================
+
+/// Search for Community Notes matching a URL.
+///
+/// # Arguments
+/// * `url` - The article URL to check for notes
+///
+/// # Returns
+/// Matching community notes if any exist.
+#[tauri::command]
+pub async fn find_community_notes(
+    state: State<'_, AppState>,
+    url: String,
+) -> CommandResult<CommunityNoteMatchInfo> {
+    let matcher = state.note_matcher.read().await;
+
+    let result = matcher.find(&url);
+
+    tracing::info!(
+        url = %url,
+        has_notes = result.has_notes(),
+        exact_match = result.exact_match,
+        "Community notes search"
+    );
+
+    Ok(CommunityNoteMatchInfo::from(result))
+}
+
+/// Get the count of loaded community notes.
+#[tauri::command]
+pub async fn get_community_notes_count(state: State<'_, AppState>) -> CommandResult<usize> {
+    let matcher = state.note_matcher.read().await;
+    Ok(matcher.note_count())
+}
+
+/// Community note info for frontend
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CommunityNoteInfo {
+    /// Note ID
+    pub note_id: String,
+    /// Target URL
+    pub target_url: String,
+    /// Note text
+    pub note_text: String,
+    /// Status (e.g., "Rated Helpful")
+    pub status: String,
+    /// Is currently shown
+    pub is_shown: bool,
+    /// Helpful count
+    pub helpful_count: u32,
+    /// Not helpful count
+    pub not_helpful_count: u32,
+    /// Helpful ratio (0-100)
+    pub helpful_percentage: u32,
+    /// Display summary
+    pub summary: String,
+    /// Helpfulness display string
+    pub helpfulness_display: String,
+}
+
+impl From<veracity_core::CommunityNote> for CommunityNoteInfo {
+    fn from(note: veracity_core::CommunityNote) -> Self {
+        Self {
+            note_id: note.note_id.clone(),
+            target_url: note.target_url.clone(),
+            note_text: note.note_text.clone(),
+            status: note.status.display_label().to_string(),
+            is_shown: note.is_shown(),
+            helpful_count: note.helpful_count,
+            not_helpful_count: note.not_helpful_count,
+            helpful_percentage: (note.helpful_ratio * 100.0) as u32,
+            summary: note.display_summary().to_string(),
+            helpfulness_display: note.helpfulness_display(),
+        }
+    }
+}
+
+/// Match result info for frontend
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CommunityNoteMatchInfo {
+    /// Original URL searched
+    pub original_url: String,
+    /// Normalized URL used for matching
+    pub normalized_url: String,
+    /// Whether notes were found
+    pub has_notes: bool,
+    /// Whether it was an exact match
+    pub exact_match: bool,
+    /// Number of notes found
+    pub note_count: usize,
+    /// The notes found
+    pub notes: Vec<CommunityNoteInfo>,
+    /// The best (most helpful) note, if any
+    pub best_note: Option<CommunityNoteInfo>,
+}
+
+impl From<veracity_core::MatchResult> for CommunityNoteMatchInfo {
+    fn from(result: veracity_core::MatchResult) -> Self {
+        let best_note = result
+            .best_note()
+            .map(|n| CommunityNoteInfo::from(n.clone()));
+        let has_notes = result.has_notes();
+        let note_count = result.notes.len();
+        Self {
+            original_url: result.original_url,
+            normalized_url: result.normalized_url,
+            has_notes,
+            exact_match: result.exact_match,
+            note_count,
+            notes: result
+                .notes
+                .into_iter()
+                .map(CommunityNoteInfo::from)
+                .collect(),
+            best_note,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

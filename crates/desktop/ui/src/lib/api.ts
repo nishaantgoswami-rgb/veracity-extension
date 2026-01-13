@@ -16,6 +16,7 @@ import type {
   DefluffedContent,
   OllamaStatus,
   EvidenceChainInfo,
+  CommunityNoteMatchInfo,
 } from './types';
 
 // ============================================================================
@@ -190,6 +191,27 @@ export async function quickProvenanceScore(
   links: string[]
 ): Promise<number> {
   return invoke<number>('quick_provenance_score', { articleUrl, links });
+}
+
+// ============================================================================
+// Community Notes Operations
+// ============================================================================
+
+/**
+ * Search for Community Notes matching a URL.
+ * @param url - The article URL to check for notes
+ * @returns Match result with any found notes
+ */
+export async function findCommunityNotes(url: string): Promise<CommunityNoteMatchInfo> {
+  return invoke<CommunityNoteMatchInfo>('find_community_notes', { url });
+}
+
+/**
+ * Get the count of loaded community notes.
+ * @returns Number of notes in the database
+ */
+export async function getCommunityNotesCount(): Promise<number> {
+  return invoke<number>('get_community_notes_count');
 }
 
 /**

@@ -461,3 +461,49 @@ export function getSourceRankColor(rank: SourceRank): string {
       return 'rank-hearsay';
   }
 }
+
+// ============================================================================
+// Community Notes Types
+// ============================================================================
+
+/** A Community Note from X (Twitter) */
+export interface CommunityNoteInfo {
+  /** Note ID */
+  note_id: string;
+  /** Target URL this note is attached to */
+  target_url: string;
+  /** Full note text */
+  note_text: string;
+  /** Status (e.g., "Rated Helpful") */
+  status: string;
+  /** Whether the note is currently shown */
+  is_shown: boolean;
+  /** Number of helpful ratings */
+  helpful_count: number;
+  /** Number of not helpful ratings */
+  not_helpful_count: number;
+  /** Helpful percentage (0-100) */
+  helpful_percentage: number;
+  /** Display summary (shortened version) */
+  summary: string;
+  /** Helpfulness display string */
+  helpfulness_display: string;
+}
+
+/** Result of matching a URL against Community Notes */
+export interface CommunityNoteMatchInfo {
+  /** Original URL searched */
+  original_url: string;
+  /** Normalized URL used for matching */
+  normalized_url: string;
+  /** Whether any notes were found */
+  has_notes: boolean;
+  /** Whether it was an exact match */
+  exact_match: boolean;
+  /** Number of notes found */
+  note_count: number;
+  /** The notes found */
+  notes: CommunityNoteInfo[];
+  /** The best (most helpful) note, if any */
+  best_note: CommunityNoteInfo | null;
+}

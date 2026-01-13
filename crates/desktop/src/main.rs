@@ -65,6 +65,9 @@ fn main() {
             // Provenance (Primary Source Hunter)
             commands::trace_provenance,
             commands::quick_provenance_score,
+            // Community Notes
+            commands::find_community_notes,
+            commands::get_community_notes_count,
         ])
         .setup(|app| {
             let handle = app.handle().clone();

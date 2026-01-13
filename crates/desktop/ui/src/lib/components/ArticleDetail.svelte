@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Article, Claim, DefluffedContent, EvidenceChainInfo } from '../types';
+  import type { Article, Claim, DefluffedContent, EvidenceChainInfo, CommunityNoteMatchInfo } from '../types';
   import { getProvenanceColor, getSourceRankLabel, getSourceRankColor } from '../types';
 
   interface Props {
@@ -7,11 +7,12 @@
     claims: Claim[];
     defluffedContent: DefluffedContent | null;
     evidenceChain: EvidenceChainInfo | null;
+    communityNotes: CommunityNoteMatchInfo | null;
     isLoading: boolean;
     onClose: () => void;
   }
 
-  let { article, claims, defluffedContent, evidenceChain, isLoading, onClose }: Props = $props();
+  let { article, claims, defluffedContent, evidenceChain, communityNotes, isLoading, onClose }: Props = $props();
 
   // Tab state
   let activeTab: 'cleaned' | 'original' | 'claims' | 'provenance' = $state('cleaned');
@@ -81,6 +82,23 @@
       </div>
     </header>
 
+    <!-- Community Notes Alert (shown prominently if found) -->
+    {#if communityNotes?.has_notes && communityNotes.best_note}
+      <section class="community-note-alert">
+        <div class="cn-header">
+          <svg width="20" height="20" viewBox="0 0 16 16" fill="currentColor">
+            <path d="M8 16A8 8 0 1 0 8 0a8 8 0 0 0 0 16zm.93-9.412-1 4.705c-.07.34.029.533.304.533.194 0 .487-.07.686-.246l-.088.416c-.287.346-.92.598-1.465.598-.703 0-1.002-.422-.808-1.319l.738-3.468c.064-.293.006-.399-.287-.47l-.451-.081.082-.381 2.29-.287zM8 5.5a1 1 0 1 1 0-2 1 1 0 0 1 0 2z"/>
+          </svg>
+          <span class="cn-title">Community Note</span>
+          <span class="cn-helpful">{communityNotes.best_note.helpfulness_display}</span>
+        </div>
+        <p class="cn-text">{communityNotes.best_note.summary}</p>
+        {#if communityNotes.note_count > 1}
+          <span class="cn-more">+{communityNotes.note_count - 1} more notes</span>
+        {/if}
+      </section>
+    {/if}
+
     <!-- Scores Section -->
     <section class="scores">
       <div class="score-card">
@@ -100,6 +118,14 @@
           {getEmotionalScoreLabel(article.emotional_score)}
         </span>
       </div>
+      {#if communityNotes?.has_notes}
+        <div class="score-card">
+          <span class="score-label">Community</span>
+          <span class="score-value cn-badge">
+            {communityNotes.note_count} Note{communityNotes.note_count !== 1 ? 's' : ''}
+          </span>
+        </div>
+      {/if}
     </section>
 
     <!-- Fallacies Warning -->
@@ -654,5 +680,52 @@
 
   .node-url:hover {
     text-decoration: underline;
+  }
+
+  /* Community Notes Styles */
+  .community-note-alert {
+    margin: var(--spacing-md) var(--spacing-lg);
+    padding: var(--spacing-md);
+    background-color: rgba(88, 166, 255, 0.15);
+    border: 1px solid rgba(88, 166, 255, 0.4);
+    border-radius: var(--border-radius);
+    border-left: 4px solid var(--accent-primary);
+  }
+
+  .cn-header {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-sm);
+    margin-bottom: var(--spacing-sm);
+    color: var(--accent-primary);
+  }
+
+  .cn-title {
+    font-weight: 600;
+    font-size: var(--font-size-sm);
+  }
+
+  .cn-helpful {
+    margin-left: auto;
+    font-size: var(--font-size-xs);
+    color: var(--text-secondary);
+  }
+
+  .cn-text {
+    font-size: var(--font-size-sm);
+    line-height: 1.5;
+    color: var(--text-primary);
+    margin: 0;
+  }
+
+  .cn-more {
+    display: block;
+    margin-top: var(--spacing-sm);
+    font-size: var(--font-size-xs);
+    color: var(--text-muted);
+  }
+
+  .cn-badge {
+    color: var(--accent-primary);
   }
 </style>

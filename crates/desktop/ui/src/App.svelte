@@ -13,6 +13,7 @@
     defluffArticle,
     checkOllamaStatus,
     traceProvenance,
+    findCommunityNotes,
   } from './lib/api';
   import type {
     Article,
@@ -23,6 +24,7 @@
     CatalogEntry,
     OllamaStatus,
     EvidenceChainInfo,
+    CommunityNoteMatchInfo,
   } from './lib/types';
 
   // ============================================================================
@@ -42,6 +44,7 @@
   let claims: Claim[] = $state([]);
   let defluffedContent: DefluffedContent | null = $state(null);
   let evidenceChain: EvidenceChainInfo | null = $state(null);
+  let communityNotes: CommunityNoteMatchInfo | null = $state(null);
 
   // UI state
   let isLoadingSubscriptions = $state(false);
@@ -108,6 +111,7 @@
     claims = [];
     defluffedContent = null;
     evidenceChain = null;
+    communityNotes = null;
     articles = [];
     feedItems = [];
     errorMessage = null;
@@ -143,6 +147,7 @@
     };
     claims = [];
     evidenceChain = null;
+    communityNotes = null;
   }
 
   async function handleFeedItemSelect(item: FeedItem) {
@@ -150,6 +155,7 @@
     isLoadingAnalysis = true;
     errorMessage = null;
     evidenceChain = null;
+    communityNotes = null;
 
     try {
       // Scrape the article using real Tauri command
@@ -193,6 +199,22 @@
       } catch (provErr) {
         console.error('Provenance tracing failed:', provErr);
         // Continue without provenance - not critical
+      }
+
+      // Check for Community Notes
+      try {
+        console.log('Checking for Community Notes...');
+        communityNotes = await findCommunityNotes(item.link);
+        
+        if (communityNotes.has_notes) {
+          console.log('Community Notes found:', {
+            count: communityNotes.note_count,
+            exact_match: communityNotes.exact_match,
+          });
+        }
+      } catch (cnErr) {
+        console.error('Community Notes search failed:', cnErr);
+        // Continue without notes - not critical
       }
 
       // Run LLM analysis if Ollama is available
@@ -292,6 +314,7 @@
     claims = [];
     defluffedContent = null;
     evidenceChain = null;
+    communityNotes = null;
   }
 
   async function handleUnsubscribe(id: string) {
@@ -340,6 +363,7 @@
       {claims}
       {defluffedContent}
       {evidenceChain}
+      {communityNotes}
       isLoading={isLoadingAnalysis}
       onClose={handleCloseArticle}
     />

@@ -6,11 +6,12 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use tokio::sync::RwLock;
 use veracity_core::storage::sqlite::{
     SqliteArticleRepository, SqlitePool, SqliteSubscriptionRepository,
 };
 use veracity_core::storage::{ArticleRepository, SubscriptionRepository};
-use veracity_core::CoreResult;
+use veracity_core::{CoreResult, NoteMatcher};
 
 /// Application state shared across Tauri commands.
 ///
@@ -23,6 +24,8 @@ pub struct AppState {
     pub subscriptions: Arc<dyn SubscriptionRepository>,
     /// Article repository
     pub articles: Arc<dyn ArticleRepository>,
+    /// Community Notes matcher (protected by RwLock for async access)
+    pub note_matcher: RwLock<NoteMatcher>,
 }
 
 impl AppState {
@@ -52,10 +55,14 @@ impl AppState {
 
         tracing::info!("Database initialized successfully");
 
+        // Initialize empty note matcher (notes loaded separately/on demand)
+        let note_matcher = RwLock::new(NoteMatcher::new());
+
         Ok(Self {
             pool,
             subscriptions,
             articles,
+            note_matcher,
         })
     }
 

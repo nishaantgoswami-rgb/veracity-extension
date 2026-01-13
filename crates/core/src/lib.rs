@@ -34,6 +34,7 @@
 //! ```
 
 pub mod analysis;
+pub mod community;
 pub mod discovery;
 pub mod ingestion;
 pub mod provenance;
@@ -41,6 +42,7 @@ pub mod storage;
 
 // Re-export commonly used types at crate root
 pub use analysis::{DeFluffer, ExtractedFact, FactExtractor};
+pub use community::{CommunityNote, MatchResult, NoteMatcher, NoteParser, NoteStatus};
 pub use discovery::{CatalogEntry, Category, FeedCatalog, FeedFinder};
 pub use ingestion::{ContentScraper, FeedFetcher, FeedItem, ScrapedContent};
 pub use provenance::{ChainSummary, EvidenceChain, PrimarySourceHunter, SourceRank};
@@ -49,6 +51,7 @@ pub use storage::{ArticleRepository, ClaimRepository};
 /// Prelude module for convenient imports
 pub mod prelude {
     pub use crate::analysis::{DeFluffer, ExtractedFact, FactExtractor};
+    pub use crate::community::{CommunityNote, MatchResult, NoteMatcher, NoteStatus};
     pub use crate::discovery::{CatalogEntry, Category, FeedCatalog, FeedFinder};
     pub use crate::ingestion::{ContentScraper, FeedFetcher, FeedItem, ScrapedContent};
     pub use crate::provenance::{ChainSummary, EvidenceChain, PrimarySourceHunter, SourceRank};
