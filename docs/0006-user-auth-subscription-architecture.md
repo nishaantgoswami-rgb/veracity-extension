@@ -74,7 +74,7 @@ Implement a three-tier subscription model with OAuth authentication, supporting 
 │  BACKEND SERVICES                                               │
 │  ────────────────────────────────────────────────────────────── │
 │                                                                 │
-│  api.veracity.app (NEW)                                         │
+│  api.veracity.life (NEW)                                        │
 │  ├── Auth Service                                               │
 │  │   ├── OAuth2 (Google, GitHub)                                │
 │  │   ├── Magic Link (Email)                                     │
@@ -99,10 +99,10 @@ Implement a three-tier subscription model with OAuth authentication, supporting 
 │      ├── VCN API proxy (hides API key)                          │
 │      └── Cloud LLM proxy (for web users)                        │
 │                                                                 │
-│  vcn.mahakalp.dev (EXISTING)                                    │
+│  vcn.veracity.life (EXISTING - migrate from mahakalp.dev)       │
 │  └── Community Notes API (internal, not user-facing)            │
 │                                                                 │
-│  app.veracity.app (NEW)                                         │
+│  app.veracity.life (NEW)                                        │
 │  └── Static hosting for web frontend                            │
 │                                                                 │
 └─────────────────────────────────────────────────────────────────┘
@@ -200,7 +200,7 @@ Implement a three-tier subscription model with OAuth authentication, supporting 
 └─────────────────────────────────────────────────────────────────┘
 ```
 
-### Database Schema (api.veracity.app)
+### Database Schema (api.veracity.life)
 
 ```sql
 -- Users
@@ -274,7 +274,7 @@ CREATE TABLE usage (
 );
 ```
 
-### API Endpoints (api.veracity.app)
+### API Endpoints (api.veracity.life)
 
 ```
 Authentication
@@ -382,21 +382,21 @@ POST   /proxy/llm/analyze     - Cloud LLM analysis
 │                                                                 │
 │  LOGGED IN USER (Desktop, Free)                                 │
 │  ──────────────────────────────                                 │
-│  User → Desktop App → Local Ollama OR api.veracity.app/llm      │
-│                    → api.veracity.app/vcn (Community Notes)     │
-│                    → api.veracity.app/sync (bidirectional)      │
+│  User → Desktop App → Local Ollama OR api.veracity.life/llm     │
+│                    → api.veracity.life/vcn (Community Notes)    │
+│                    → api.veracity.life/sync (bidirectional)     │
 │                    → Local SQLite (cache)                       │
 │                                                                 │
 │  LOGGED IN USER (Web, Free)                                     │
 │  ─────────────────────────                                      │
-│  User → Web App → api.veracity.app/llm (Cloud LLM)              │
-│               → api.veracity.app/vcn (Community Notes)          │
-│               → api.veracity.app/sync (all storage)             │
+│  User → Web App → api.veracity.life/llm (Cloud LLM)             │
+│               → api.veracity.life/vcn (Community Notes)         │
+│               → api.veracity.life/sync (all storage)            │
 │                                                                 │
 │  PREMIUM USER                                                   │
 │  ────────────                                                   │
 │  Same as Free + Video Forensics compute jobs                    │
-│  → compute.veracity.app (heavy processing)                      │
+│  → compute.veracity.life (heavy processing)                     │
 │                                                                 │
 └─────────────────────────────────────────────────────────────────┘
 ```
@@ -424,14 +424,15 @@ POST   /proxy/llm/analyze     - Cloud LLM analysis
 
 ## Implementation Order
 
-1. **api.veracity.app skeleton** (Axum server)
+1. **api.veracity.life skeleton** (Axum server)
 2. **OAuth authentication** (Google, GitHub, Email)
 3. **User profile sync** (settings, sources)
 4. **Subscription management** (Razorpay, PayPal)
 5. **Login UI** (desktop & web)
-6. **Web deployment** (app.veracity.app)
+6. **Web deployment** (app.veracity.life)
 7. **Feature gating** (tier-based access)
 8. **Regional pricing** (IP detection, pricing table)
+9. **Migrate VCN** (vcn.mahakalp.dev → vcn.veracity.life)
 
 ## References
 
