@@ -2,6 +2,7 @@
 
 use axum::{
     extract::{Query, State},
+    response::Redirect,
     routing::{get, post},
     Json, Router,
 };
@@ -92,18 +93,30 @@ async fn google_auth(State(state): State<AppState>) -> ApiResult<Json<serde_json
 }
 
 /// GET /auth/google/callback - Google OAuth callback.
+/// Redirects to frontend with tokens in URL params.
 async fn google_callback(
     State(state): State<AppState>,
     Query(params): Query<OAuthCallback>,
-) -> ApiResult<Json<AuthResponse>> {
+) -> Result<Redirect, Redirect> {
+    let frontend_url = &state.config.frontend_url;
+
+    // Helper to create error redirect
+    let error_redirect = |msg: &str| {
+        Redirect::to(&format!(
+            "{}?error={}",
+            frontend_url,
+            urlencoding::encode(msg)
+        ))
+    };
+
     if !state.config.has_google_oauth() {
-        return Err(ApiError::BadRequest("Google OAuth not configured".into()));
+        return Err(error_redirect("Google OAuth not configured"));
     }
 
     let redirect_uri = format!("{}/auth/google/callback", state.config.api_base_url);
 
     // Exchange code for tokens
-    let token_response = oauth::exchange_google_code(
+    let token_response = match oauth::exchange_google_code(
         &state.http_client,
         state.config.google_client_id.as_ref().unwrap(),
         state.config.google_client_secret.as_ref().unwrap(),
@@ -111,81 +124,80 @@ async fn google_callback(
         &redirect_uri,
     )
     .await
-    .map_err(|e| ApiError::Internal(format!("Google OAuth failed: {}", e)))?;
+    {
+        Ok(t) => t,
+        Err(e) => return Err(error_redirect(&format!("Google OAuth failed: {}", e))),
+    };
 
     // Fetch user info
-    let user_info = oauth::fetch_google_user_info(&state.http_client, &token_response.access_token)
-        .await
-        .map_err(|e| ApiError::Internal(format!("Failed to fetch Google user info: {}", e)))?;
+    let user_info =
+        match oauth::fetch_google_user_info(&state.http_client, &token_response.access_token).await
+        {
+            Ok(u) => u,
+            Err(e) => return Err(error_redirect(&format!("Failed to fetch user info: {}", e))),
+        };
 
     // Find or create user
-    let user = match state
-        .db
-        .find_user_by_oauth("google", &user_info.id)
-        .await
-        .map_err(|e| ApiError::Internal(e.to_string()))?
-    {
-        Some(user) => {
+    let user = match state.db.find_user_by_oauth("google", &user_info.id).await {
+        Ok(Some(user)) => {
             // Update user info if changed
-            state
+            let _ = state
                 .db
                 .update_user(
                     &user.id,
                     user_info.name.as_deref(),
                     user_info.picture.as_deref(),
                 )
-                .await
-                .map_err(|e| ApiError::Internal(e.to_string()))?;
-            state
-                .db
-                .find_user_by_id(&user.id)
-                .await
-                .map_err(|e| ApiError::Internal(e.to_string()))?
-                .unwrap()
-        }
-        None => {
-            // Check if user exists with same email
-            if let Some(existing) = state
-                .db
-                .find_user_by_email(&user_info.email)
-                .await
-                .map_err(|e| ApiError::Internal(e.to_string()))?
-            {
-                // Link Google to existing account (in production, should verify ownership)
-                tracing::warn!(
-                    "Linking Google account to existing email user: {}",
-                    existing.id
-                );
-                existing
-            } else {
-                // Create new user
-                state
-                    .db
-                    .create_user(&NewUser {
-                        email: user_info.email.clone(),
-                        name: user_info.name,
-                        avatar_url: user_info.picture,
-                        oauth_provider: Some("google".to_string()),
-                        oauth_id: Some(user_info.id),
-                    })
-                    .await
-                    .map_err(|e| ApiError::Internal(e.to_string()))?
+                .await;
+            match state.db.find_user_by_id(&user.id).await {
+                Ok(Some(u)) => u,
+                _ => return Err(error_redirect("Failed to load user")),
             }
         }
+        Ok(None) => {
+            // Check if user exists with same email
+            match state.db.find_user_by_email(&user_info.email).await {
+                Ok(Some(existing)) => {
+                    tracing::warn!(
+                        "Linking Google account to existing email user: {}",
+                        existing.id
+                    );
+                    existing
+                }
+                Ok(None) => {
+                    // Create new user
+                    match state
+                        .db
+                        .create_user(&NewUser {
+                            email: user_info.email.clone(),
+                            name: user_info.name,
+                            avatar_url: user_info.picture,
+                            oauth_provider: Some("google".to_string()),
+                            oauth_id: Some(user_info.id),
+                        })
+                        .await
+                    {
+                        Ok(u) => u,
+                        Err(e) => {
+                            return Err(error_redirect(&format!("Failed to create user: {}", e)))
+                        }
+                    }
+                }
+                Err(e) => return Err(error_redirect(&format!("Database error: {}", e))),
+            }
+        }
+        Err(e) => return Err(error_redirect(&format!("Database error: {}", e))),
     };
 
     // Get user's subscription plan
-    let subscription = state
-        .db
-        .get_subscription(&user.id)
-        .await
-        .map_err(|e| ApiError::Internal(e.to_string()))?;
-    let plan = subscription
-        .map(|s| s.plan)
-        .unwrap_or_else(|| "free".to_string());
+    let plan = match state.db.get_subscription(&user.id).await {
+        Ok(Some(s)) => s.plan,
+        Ok(None) => "free".to_string(),
+        Err(_) => "free".to_string(),
+    };
 
-    // Generate tokens
-    issue_tokens(&state, &user, &plan).await
+    // Generate tokens and redirect
+    issue_tokens_redirect(&state, &user, &plan, frontend_url).await
 }
 
 /// GET /auth/github - Initiate GitHub OAuth flow.
@@ -204,106 +216,131 @@ async fn github_auth(State(state): State<AppState>) -> ApiResult<Json<serde_json
 }
 
 /// GET /auth/github/callback - GitHub OAuth callback.
+/// Redirects to frontend with tokens in URL params.
 async fn github_callback(
     State(state): State<AppState>,
     Query(params): Query<OAuthCallback>,
-) -> ApiResult<Json<AuthResponse>> {
+) -> Result<Redirect, Redirect> {
+    let frontend_url = &state.config.frontend_url;
+
+    // Helper to create error redirect
+    let error_redirect = |msg: &str| {
+        Redirect::to(&format!(
+            "{}?error={}",
+            frontend_url,
+            urlencoding::encode(msg)
+        ))
+    };
+
     if !state.config.has_github_oauth() {
-        return Err(ApiError::BadRequest("GitHub OAuth not configured".into()));
+        return Err(error_redirect("GitHub OAuth not configured"));
     }
 
     // Exchange code for tokens
-    let token_response = oauth::exchange_github_code(
+    let token_response = match oauth::exchange_github_code(
         &state.http_client,
         state.config.github_client_id.as_ref().unwrap(),
         state.config.github_client_secret.as_ref().unwrap(),
         &params.code,
     )
     .await
-    .map_err(|e| ApiError::Internal(format!("GitHub OAuth failed: {}", e)))?;
+    {
+        Ok(t) => t,
+        Err(e) => return Err(error_redirect(&format!("GitHub OAuth failed: {}", e))),
+    };
 
     // Fetch user info
-    let user_info = oauth::fetch_github_user_info(&state.http_client, &token_response.access_token)
-        .await
-        .map_err(|e| ApiError::Internal(format!("Failed to fetch GitHub user info: {}", e)))?;
+    let user_info =
+        match oauth::fetch_github_user_info(&state.http_client, &token_response.access_token).await
+        {
+            Ok(u) => u,
+            Err(e) => return Err(error_redirect(&format!("Failed to fetch user info: {}", e))),
+        };
 
     // Get email (might need separate API call if not public)
     let email = match user_info.email {
         Some(email) => email,
-        None => oauth::fetch_github_primary_email(&state.http_client, &token_response.access_token)
+        None => {
+            match oauth::fetch_github_primary_email(
+                &state.http_client,
+                &token_response.access_token,
+            )
             .await
-            .map_err(|e| ApiError::Internal(format!("Failed to fetch GitHub email: {}", e)))?,
+            {
+                Ok(e) => e,
+                Err(e) => {
+                    return Err(error_redirect(&format!(
+                        "Failed to fetch GitHub email: {}",
+                        e
+                    )))
+                }
+            }
+        }
     };
 
     let oauth_id = user_info.id.to_string();
 
     // Find or create user
-    let user = match state
-        .db
-        .find_user_by_oauth("github", &oauth_id)
-        .await
-        .map_err(|e| ApiError::Internal(e.to_string()))?
-    {
-        Some(user) => {
+    let user = match state.db.find_user_by_oauth("github", &oauth_id).await {
+        Ok(Some(user)) => {
             // Update user info if changed
-            state
+            let _ = state
                 .db
                 .update_user(
                     &user.id,
                     user_info.name.as_deref(),
                     user_info.avatar_url.as_deref(),
                 )
-                .await
-                .map_err(|e| ApiError::Internal(e.to_string()))?;
-            state
-                .db
-                .find_user_by_id(&user.id)
-                .await
-                .map_err(|e| ApiError::Internal(e.to_string()))?
-                .unwrap()
-        }
-        None => {
-            // Check if user exists with same email
-            if let Some(existing) = state
-                .db
-                .find_user_by_email(&email)
-                .await
-                .map_err(|e| ApiError::Internal(e.to_string()))?
-            {
-                tracing::warn!(
-                    "Linking GitHub account to existing email user: {}",
-                    existing.id
-                );
-                existing
-            } else {
-                // Create new user
-                state
-                    .db
-                    .create_user(&NewUser {
-                        email,
-                        name: user_info.name,
-                        avatar_url: user_info.avatar_url,
-                        oauth_provider: Some("github".to_string()),
-                        oauth_id: Some(oauth_id),
-                    })
-                    .await
-                    .map_err(|e| ApiError::Internal(e.to_string()))?
+                .await;
+            match state.db.find_user_by_id(&user.id).await {
+                Ok(Some(u)) => u,
+                _ => return Err(error_redirect("Failed to load user")),
             }
         }
+        Ok(None) => {
+            // Check if user exists with same email
+            match state.db.find_user_by_email(&email).await {
+                Ok(Some(existing)) => {
+                    tracing::warn!(
+                        "Linking GitHub account to existing email user: {}",
+                        existing.id
+                    );
+                    existing
+                }
+                Ok(None) => {
+                    // Create new user
+                    match state
+                        .db
+                        .create_user(&NewUser {
+                            email,
+                            name: user_info.name,
+                            avatar_url: user_info.avatar_url,
+                            oauth_provider: Some("github".to_string()),
+                            oauth_id: Some(oauth_id),
+                        })
+                        .await
+                    {
+                        Ok(u) => u,
+                        Err(e) => {
+                            return Err(error_redirect(&format!("Failed to create user: {}", e)))
+                        }
+                    }
+                }
+                Err(e) => return Err(error_redirect(&format!("Database error: {}", e))),
+            }
+        }
+        Err(e) => return Err(error_redirect(&format!("Database error: {}", e))),
     };
 
     // Get user's subscription plan
-    let subscription = state
-        .db
-        .get_subscription(&user.id)
-        .await
-        .map_err(|e| ApiError::Internal(e.to_string()))?;
-    let plan = subscription
-        .map(|s| s.plan)
-        .unwrap_or_else(|| "free".to_string());
+    let plan = match state.db.get_subscription(&user.id).await {
+        Ok(Some(s)) => s.plan,
+        Ok(None) => "free".to_string(),
+        Err(_) => "free".to_string(),
+    };
 
-    // Generate tokens
-    issue_tokens(&state, &user, &plan).await
+    // Generate tokens and redirect
+    issue_tokens_redirect(&state, &user, &plan, frontend_url).await
 }
 
 /// POST /auth/magic-link - Send magic link email.
@@ -426,6 +463,48 @@ async fn issue_tokens(
             plan: plan.to_string(),
         },
     }))
+}
+
+/// Helper to issue tokens and redirect to frontend.
+async fn issue_tokens_redirect(
+    state: &AppState,
+    user: &crate::db::User,
+    plan: &str,
+    frontend_url: &str,
+) -> Result<Redirect, Redirect> {
+    let error_redirect = |msg: &str| {
+        Redirect::to(&format!(
+            "{}?error={}",
+            frontend_url,
+            urlencoding::encode(msg)
+        ))
+    };
+
+    // Generate access token (JWT)
+    let claims = Claims::new(&user.id, &user.email, plan, state.config.jwt_expiry_secs);
+    let access_token = match state.jwt_keys.encode(&claims) {
+        Ok(t) => t,
+        Err(e) => return Err(error_redirect(&format!("Failed to generate token: {}", e))),
+    };
+
+    // Generate refresh token
+    let refresh_token = generate_token();
+    let refresh_token_hash = hash_token(&refresh_token);
+
+    // Store session
+    if let Err(e) = state.db.create_session(&user.id, &refresh_token_hash).await {
+        return Err(error_redirect(&format!("Failed to create session: {}", e)));
+    }
+
+    // Redirect to frontend with tokens
+    let redirect_url = format!(
+        "{}?access_token={}&refresh_token={}",
+        frontend_url,
+        urlencoding::encode(&access_token),
+        urlencoding::encode(&refresh_token)
+    );
+
+    Ok(Redirect::to(&redirect_url))
 }
 
 /// Build auth routes.

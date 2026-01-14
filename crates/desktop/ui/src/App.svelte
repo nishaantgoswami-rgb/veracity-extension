@@ -5,6 +5,9 @@
   import ArticleDetail from './lib/components/ArticleDetail.svelte';
   import FeedDiscovery from './lib/components/FeedDiscovery.svelte';
   import NarrativeSidebar from './lib/components/NarrativeSidebar.svelte';
+  import LoginModal from './lib/components/LoginModal.svelte';
+  import AccountDropdown from './lib/components/AccountDropdown.svelte';
+  import { auth, handleOAuthCallback } from './lib/stores/auth';
   import { 
     scrapeArticle, 
     fetchFeed, 
@@ -59,6 +62,7 @@
   let isLoadingArticles = $state(false);
   let isLoadingAnalysis = $state(false);
   let showFeedDiscovery = $state(false);
+  let showLoginModal = $state(false);
   let errorMessage: string | null = $state(null);
   
   // Ollama status
@@ -80,8 +84,19 @@
   // Persistence (SQLite via Tauri)
   // ============================================================================
 
-  // Load subscriptions and check Ollama on mount
+  // Load subscriptions, check Ollama, and init auth on mount
   onMount(async () => {
+    // Initialize auth state
+    await auth.init();
+    
+    // Check for OAuth callback params in URL
+    const params = new URLSearchParams(window.location.search);
+    if (params.has('access_token')) {
+      await handleOAuthCallback(params);
+      // Clean up URL
+      window.history.replaceState({}, '', window.location.pathname);
+    }
+    
     await loadSubscriptions();
     await checkOllama();
   });
@@ -519,7 +534,18 @@
     isLoading={isLoadingSubscriptions}
   />
 
-  <main class="main-content">
+  <div class="content-area">
+    <!-- Top bar with account -->
+    <header class="top-bar">
+      <div class="top-bar-left">
+        <h1 class="app-title">Veracity</h1>
+      </div>
+      <div class="top-bar-right">
+        <AccountDropdown onShowLogin={() => (showLoginModal = true)} />
+      </div>
+    </header>
+
+    <main class="main-content">
     <ArticleList
       {articles}
       feedItems={filteredFeedItems}
@@ -538,7 +564,8 @@
       isLoading={isLoadingAnalysis}
       onClose={handleCloseArticle}
     />
-  </main>
+    </main>
+  </div>
 
   <!-- Narrative Sidebar (right side) -->
   {#if feedItems.length > 0}
@@ -560,6 +587,11 @@
   />
 {/if}
 
+<!-- Login Modal -->
+{#if showLoginModal}
+  <LoginModal onClose={() => (showLoginModal = false)} />
+{/if}
+
 <!-- Error Toast -->
 {#if errorMessage}
   <div class="error-toast" role="alert">
@@ -573,6 +605,42 @@
     display: flex;
     height: 100%;
     overflow: hidden;
+  }
+
+  .content-area {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .top-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 16px;
+    background: var(--color-surface);
+    border-bottom: 1px solid var(--color-border);
+    min-height: 48px;
+  }
+
+  .top-bar-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .app-title {
+    font-size: 1.1rem;
+    font-weight: 600;
+    color: var(--color-text);
+    margin: 0;
+  }
+
+  .top-bar-right {
+    display: flex;
+    align-items: center;
+    gap: 12px;
   }
 
   .main-content {
