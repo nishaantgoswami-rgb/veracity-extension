@@ -9,11 +9,14 @@ User=deploy
 Group=deploy
 WorkingDirectory=/home/deploy/veracity
 
-# Environment - bind to Docker bridge IP so Caddy container can reach us
+# Environment
 Environment=VCN_HOST=0.0.0.0
 Environment=VCN_PORT=8080
 Environment=VCN_DATABASE_PATH=/home/deploy/veracity/data/community_notes.db
 Environment=RUST_LOG=veracity_server=info,tower_http=info
+
+# Secrets loaded from env file (deploy user can manage this)
+EnvironmentFile=-/home/deploy/veracity/.env
 
 # Main executable with background sync every 24 hours
 ExecStart=/home/deploy/veracity/veracity-server --sync-interval-hours 24
