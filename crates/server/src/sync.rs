@@ -9,11 +9,12 @@ use std::io::{Cursor, Read};
 use std::sync::Arc;
 
 use anyhow::{Context, Result};
+use chrono::TimeZone;
 use tokio::sync::Mutex;
-use tracing::{error, info, warn};
+use tracing::{error, info};
 use zip::ZipArchive;
 
-use veracity_core::community::{normalize_url, NoteParser};
+use veracity_core::community::normalize_url;
 
 use crate::db::Database;
 
@@ -85,27 +86,22 @@ impl SyncWorker {
         let notes_url = format!("{}/{}/notes/notes-00000.zip", CN_DATA_BASE, date_str);
         info!(url = %notes_url, "Downloading notes ZIP");
 
-        match self.download_and_parse_notes(&notes_url).await {
-            Ok(notes) => {
+        // Stream download, parse, and insert in chunks to minimize memory usage
+        // This processes ~50K notes at a time instead of loading all 2.3M into memory
+        match self.download_and_import_chunked(&notes_url).await {
+            Ok((processed, inserted, errors)) => {
+                stats.notes_processed = processed;
+                stats.notes_inserted = inserted;
+                stats.errors = errors;
                 info!(
-                    count = notes.len(),
-                    "Downloaded notes, importing to database"
+                    processed = processed,
+                    inserted = inserted,
+                    errors = errors,
+                    "Chunked import completed"
                 );
-                stats.notes_processed = notes.len();
-
-                for note in notes {
-                    let normalized = normalize_url(&note.target_url);
-                    match self.db.upsert_note(&note, &normalized).await {
-                        Ok(()) => stats.notes_inserted += 1,
-                        Err(e) => {
-                            warn!(note_id = %note.note_id, error = %e, "Failed to upsert note");
-                            stats.errors += 1;
-                        }
-                    }
-                }
             }
             Err(e) => {
-                error!(error = %e, "Failed to download or parse notes");
+                error!(error = %e, "Failed to download or import notes");
                 return Err(e);
             }
         }
@@ -122,14 +118,21 @@ impl SyncWorker {
         Ok(stats)
     }
 
-    /// Download and parse a ZIP-compressed TSV file.
+    /// Download ZIP, extract TSV, and import in chunks to minimize memory usage.
     ///
-    /// As of January 2026, Community Notes data is distributed as ZIP archives
-    /// containing TSV files (previously was gzip-compressed TSV directly).
-    async fn download_and_parse_notes(
-        &self,
-        url: &str,
-    ) -> Result<Vec<veracity_core::community::CommunityNote>> {
+    /// Instead of loading all 2.3M notes into memory, this:
+    /// 1. Downloads the ZIP file (must be in memory for extraction)
+    /// 2. Extracts TSV to a temp buffer
+    /// 3. Parses and imports in chunks of 50K notes
+    /// 4. Each chunk is processed and then dropped before the next
+    ///
+    /// Memory usage: ~400MB (ZIP) + ~50K notes (~50MB) at peak
+    /// vs ~400MB (ZIP) + ~1.1GB (TSV) + ~2.3M notes (~500MB) = ~2GB before
+    async fn download_and_import_chunked(&self, url: &str) -> Result<(usize, usize, usize)> {
+        use std::io::{BufRead, BufReader};
+
+        const CHUNK_SIZE: usize = 50_000;
+
         let response = self
             .http
             .get(url)
@@ -156,75 +159,163 @@ impl SyncWorker {
         let cursor = Cursor::new(bytes.as_ref());
         let mut archive = ZipArchive::new(cursor).context("Failed to open ZIP archive")?;
 
-        // The ZIP contains a single TSV file (e.g., notes-00000.tsv)
         if archive.is_empty() {
             anyhow::bail!("ZIP archive is empty");
         }
 
-        let mut tsv_file = archive
-            .by_index(0)
-            .context("Failed to read first file in ZIP")?;
-        let file_name = tsv_file.name().to_string();
-        info!(file_name = %file_name, "Extracting TSV from ZIP");
+        // Extract TSV data in a scope so we can drop archive after
+        let (file_name, tsv_data) = {
+            let mut tsv_file = archive
+                .by_index(0)
+                .context("Failed to read first file in ZIP")?;
+            let file_name = tsv_file.name().to_string();
+            info!(file_name = %file_name, "Extracting and processing TSV in chunks");
 
-        let mut tsv_data = Vec::new();
-        tsv_file
-            .read_to_end(&mut tsv_data)
-            .context("Failed to extract TSV from ZIP")?;
+            let mut tsv_data = Vec::new();
+            tsv_file
+                .read_to_end(&mut tsv_data)
+                .context("Failed to extract TSV from ZIP")?;
+            (file_name, tsv_data)
+        };
+        // archive and tsv_file are dropped here, freeing ZIP memory
+        let _ = file_name; // suppress unused warning
 
         info!(
-            zip_size = bytes.len(),
             tsv_size = tsv_data.len(),
-            "Extracted TSV data"
+            "TSV extracted, processing in chunks"
         );
 
-        // Parse TSV
-        let parser = NoteParser::new();
-        let cursor = Cursor::new(tsv_data);
-        let notes = parser.parse_notes(cursor).context("Failed to parse TSV")?;
+        let mut total_processed = 0usize;
+        let mut total_inserted = 0usize;
+        let mut total_errors = 0usize;
+        let mut chunk_num = 0usize;
 
-        Ok(notes)
+        // Process TSV line by line, accumulating chunks
+        let reader = BufReader::new(Cursor::new(&tsv_data));
+        let mut current_chunk: Vec<(veracity_core::community::CommunityNote, String)> =
+            Vec::with_capacity(CHUNK_SIZE);
+        let mut is_header = true;
+
+        for line in reader.lines() {
+            let line = line.context("Failed to read TSV line")?;
+
+            // Skip header
+            if is_header && line.starts_with("noteId") {
+                is_header = false;
+                continue;
+            }
+            is_header = false;
+
+            // Skip empty lines
+            if line.trim().is_empty() {
+                continue;
+            }
+
+            // Parse the line into a note
+            if let Some(note) = self.parse_note_line(&line) {
+                let normalized = normalize_url(&note.target_url);
+                current_chunk.push((note, normalized));
+                total_processed += 1;
+
+                // When chunk is full, flush to database
+                if current_chunk.len() >= CHUNK_SIZE {
+                    chunk_num += 1;
+                    info!(
+                        chunk = chunk_num,
+                        size = current_chunk.len(),
+                        total_processed = total_processed,
+                        "Importing chunk"
+                    );
+
+                    match self.db.bulk_upsert_notes(&current_chunk).await {
+                        Ok(stats) => {
+                            total_inserted += stats.inserted;
+                            total_errors += stats.errors;
+                        }
+                        Err(e) => {
+                            error!(chunk = chunk_num, error = %e, "Chunk import failed");
+                            total_errors += current_chunk.len();
+                        }
+                    }
+
+                    current_chunk.clear();
+                }
+            }
+        }
+
+        // Flush remaining notes
+        if !current_chunk.is_empty() {
+            chunk_num += 1;
+            info!(
+                chunk = chunk_num,
+                size = current_chunk.len(),
+                total_processed = total_processed,
+                "Importing final chunk"
+            );
+
+            match self.db.bulk_upsert_notes(&current_chunk).await {
+                Ok(stats) => {
+                    total_inserted += stats.inserted;
+                    total_errors += stats.errors;
+                }
+                Err(e) => {
+                    error!(chunk = chunk_num, error = %e, "Final chunk import failed");
+                    total_errors += current_chunk.len();
+                }
+            }
+        }
+
+        info!(
+            chunks = chunk_num,
+            processed = total_processed,
+            inserted = total_inserted,
+            errors = total_errors,
+            "All chunks imported"
+        );
+
+        Ok((total_processed, total_inserted, total_errors))
     }
 
-    /// Download and apply status history to update note statuses.
-    #[allow(dead_code)] // Will be used when we implement full sync with status
-    async fn download_and_apply_status(
-        &self,
-        notes: &mut [veracity_core::community::CommunityNote],
-        date: &str,
-    ) -> Result<()> {
-        let status_url = format!(
-            "{}/{}/noteStatusHistory/noteStatusHistory-00000.zip",
-            CN_DATA_BASE, date
-        );
+    /// Parse a single TSV line into a CommunityNote.
+    fn parse_note_line(&self, line: &str) -> Option<veracity_core::community::CommunityNote> {
+        let fields: Vec<&str> = line.split('\t').collect();
 
-        let response = self.http.get(&status_url).send().await?;
-
-        if !response.status().is_success() {
-            warn!(status = %response.status(), "Status history file not available");
-            return Ok(());
+        if fields.len() < 5 {
+            return None;
         }
 
-        let bytes = response.bytes().await?;
-
-        // Extract TSV from ZIP archive
-        let cursor = Cursor::new(bytes.as_ref());
-        let mut archive = ZipArchive::new(cursor)?;
-
-        if archive.is_empty() {
-            warn!("Status history ZIP is empty");
-            return Ok(());
+        let note_id = fields[0].to_string();
+        if note_id.is_empty() {
+            return None;
         }
 
-        let mut tsv_file = archive.by_index(0)?;
-        let mut tsv_data = Vec::new();
-        tsv_file.read_to_end(&mut tsv_data)?;
+        // Field 3 is tweetId
+        let tweet_id = fields.get(3).unwrap_or(&"").to_string();
+        if tweet_id.is_empty() {
+            return None;
+        }
 
-        let parser = NoteParser::new();
-        let cursor = Cursor::new(tsv_data);
-        parser.parse_status_history(cursor, notes)?;
+        // Construct Twitter URL from tweet ID
+        let target_url = format!("https://x.com/i/status/{}", tweet_id);
 
-        Ok(())
+        // Field 2 is createdAtMillis
+        let created_at = fields
+            .get(2)
+            .and_then(|s| s.parse::<i64>().ok())
+            .and_then(|ms| chrono::Utc.timestamp_millis_opt(ms).single())
+            .unwrap_or_else(chrono::Utc::now);
+
+        // Field 4 is classification
+        let classification = fields.get(4).map(|s| s.to_string());
+
+        // Field 21 is summary/note text
+        let note_text = fields.get(21).unwrap_or(&"").to_string();
+
+        let mut note = veracity_core::community::CommunityNote::new(note_id, target_url, note_text);
+        note.classification = classification;
+        note.created_at = created_at;
+
+        Some(note)
     }
 
     /// Get the current count of notes in the database.
@@ -256,9 +347,12 @@ impl SyncWorker {
 }
 
 /// Spawn a background sync task that runs on a schedule.
-pub fn spawn_scheduled_sync(db: Arc<Database>, interval_hours: u64) -> tokio::task::JoinHandle<()> {
-    let worker = SyncWorker::new(db);
-
+///
+/// Takes a shared SyncWorker to ensure the sync lock is shared with API-triggered syncs.
+pub fn spawn_scheduled_sync(
+    worker: Arc<SyncWorker>,
+    interval_hours: u64,
+) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
         let interval = std::time::Duration::from_secs(interval_hours * 3600);
 

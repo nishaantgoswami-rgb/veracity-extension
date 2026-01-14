@@ -141,7 +141,7 @@ async fn main() -> anyhow::Result<()> {
             interval_hours = args.sync_interval_hours,
             "Starting background sync worker"
         );
-        sync::spawn_scheduled_sync(db.clone(), args.sync_interval_hours);
+        sync::spawn_scheduled_sync(sync_worker.clone(), args.sync_interval_hours);
     }
 
     // Create application state
