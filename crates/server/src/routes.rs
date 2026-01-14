@@ -2,23 +2,43 @@
 
 use axum::{
     extract::{Query, State},
+    middleware,
     routing::{get, post},
     Json, Router,
 };
 use serde::{Deserialize, Serialize};
 use veracity_core::community::{normalize_url, CommunityNote};
 
+use crate::auth::{rate_limit_middleware, require_api_key};
 use crate::error::{ApiError, ApiResult};
 use crate::sync::SyncStats;
 use crate::AppState;
 
 /// Build the API router.
-pub fn router() -> Router<AppState> {
-    Router::new()
-        .route("/health", get(health))
+pub fn router(state: AppState) -> Router<AppState> {
+    // Public routes with rate limiting
+    let public_routes = Router::new()
         .route("/v1/notes", get(find_notes))
         .route("/v1/stats", get(stats))
-        .route("/v1/sync", post(trigger_sync))
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            rate_limit_middleware,
+        ));
+
+    // Admin routes requiring API key
+    let admin_routes =
+        Router::new()
+            .route("/v1/sync", post(trigger_sync))
+            .layer(middleware::from_fn_with_state(
+                state.clone(),
+                require_api_key,
+            ));
+
+    // Health check (no auth, no rate limit)
+    Router::new()
+        .route("/health", get(health))
+        .merge(public_routes)
+        .merge(admin_routes)
 }
 
 // ============================================================================

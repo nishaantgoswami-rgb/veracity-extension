@@ -3,6 +3,7 @@
 //! A lightweight API service for looking up X Community Notes by URL.
 //! Designed to be deployed on a single VPS with SQLite backend.
 
+mod auth;
 mod config;
 mod db;
 mod error;
@@ -10,6 +11,7 @@ mod routes;
 mod sync;
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use axum::Router;
 use clap::Parser;
@@ -21,6 +23,7 @@ use tower_http::{
 };
 use tracing_subscriber::{fmt, prelude::*, EnvFilter};
 
+use crate::auth::{RateLimitConfig, RateLimiter};
 use crate::config::Config;
 use crate::db::Database;
 use crate::sync::SyncWorker;
@@ -53,6 +56,7 @@ pub struct AppState {
     pub db: Arc<Database>,
     pub config: Arc<Config>,
     pub sync_worker: Arc<SyncWorker>,
+    pub rate_limiter: Arc<RateLimiter>,
 }
 
 #[tokio::main]
@@ -144,16 +148,27 @@ async fn main() -> anyhow::Result<()> {
         sync::spawn_scheduled_sync(sync_worker.clone(), args.sync_interval_hours);
     }
 
+    // Create rate limiter
+    let rate_limiter = Arc::new(RateLimiter::new(RateLimitConfig {
+        free_requests_per_window: config.rate_limit_free,
+        premium_requests_per_window: config.rate_limit_premium,
+        window_duration: Duration::from_secs(3600), // 1 hour
+    }));
+
+    // Spawn rate limiter cleanup task
+    auth::spawn_cleanup_task(rate_limiter.clone());
+
     // Create application state
     let state = AppState {
         db,
         config: Arc::new(config.clone()),
         sync_worker,
+        rate_limiter,
     };
 
     // Build router
     let app = Router::new()
-        .merge(routes::router())
+        .merge(routes::router(state.clone()))
         .layer(CompressionLayer::new())
         .layer(TraceLayer::new_for_http())
         .layer(

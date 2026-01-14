@@ -19,8 +19,14 @@ pub struct Config {
     /// URL to Community Notes TSV data (for sync)
     pub cn_data_url: Option<String>,
 
-    /// API key for premium features (optional)
-    pub api_key: Option<String>,
+    /// Valid API keys for premium tier (comma-separated in env var)
+    pub api_keys: Option<Vec<String>>,
+
+    /// Rate limit: requests per hour for free tier
+    pub rate_limit_free: u32,
+
+    /// Rate limit: requests per hour for premium tier
+    pub rate_limit_premium: u32,
 }
 
 impl Config {
@@ -39,14 +45,32 @@ impl Config {
 
         let cn_data_url = std::env::var("VCN_DATA_URL").ok();
 
-        let api_key = std::env::var("VCN_API_KEY").ok();
+        // Parse API keys from comma-separated string
+        let api_keys = std::env::var("VCN_API_KEYS").ok().map(|s| {
+            s.split(',')
+                .map(|k| k.trim().to_string())
+                .filter(|k| !k.is_empty())
+                .collect()
+        });
+
+        let rate_limit_free = std::env::var("VCN_RATE_LIMIT_FREE")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(100);
+
+        let rate_limit_premium = std::env::var("VCN_RATE_LIMIT_PREMIUM")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(10000);
 
         Ok(Self {
             host,
             port,
             database_path,
             cn_data_url,
-            api_key,
+            api_keys,
+            rate_limit_free,
+            rate_limit_premium,
         })
     }
 }
@@ -58,7 +82,9 @@ impl Default for Config {
             port: 8080,
             database_path: PathBuf::from("data/community_notes.db"),
             cn_data_url: None,
-            api_key: None,
+            api_keys: None,
+            rate_limit_free: 100,
+            rate_limit_premium: 10000,
         }
     }
 }
