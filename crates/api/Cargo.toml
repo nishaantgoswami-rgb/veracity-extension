@@ -1,0 +1,61 @@
+[package]
+name = "veracity-api"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Veracity API server - authentication, subscriptions, and sync"
+
+[[bin]]
+name = "veracity-api"
+path = "src/main.rs"
+
+[dependencies]
+# Workspace dependencies
+tokio.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+anyhow.workspace = true
+chrono.workspace = true
+uuid.workspace = true
+url.workspace = true
+tracing.workspace = true
+
+# Web framework
+axum = { version = "0.8", features = ["macros"] }
+axum-extra = { version = "0.10", features = ["typed-header"] }
+tower = "0.5"
+tower-http = { version = "0.6", features = ["cors", "trace", "compression-gzip"] }
+
+# Database
+sqlx = { version = "0.8", features = ["runtime-tokio", "sqlite", "migrate"] }
+
+# Authentication
+oauth2 = "5.0.0-rc.1"
+jsonwebtoken = "9"
+argon2 = "0.5"
+rand = "0.8"
+
+# Email
+lettre = { version = "0.11", features = ["tokio1-native-tls", "builder"] }
+
+# HTTP client (for payment providers, VCN proxy)
+reqwest = { version = "0.12", features = ["json"] }
+
+# IP Geolocation
+maxminddb = "0.24"
+
+# Configuration
+dotenvy = "0.15"
+
+# Logging
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+# CLI
+clap = { version = "4", features = ["derive"] }
+
+# Utilities
+base64 = "0.22"
+
+[dev-dependencies]
+tempfile = "3"
