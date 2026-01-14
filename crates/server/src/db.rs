@@ -158,9 +158,10 @@ impl Database {
     }
 
     /// Get count of notes with helpful status.
+    /// Note: X uses CURRENTLY_RATED_HELPFUL in the status history TSV.
     pub async fn count_helpful(&self) -> Result<i64> {
         let row: (i64,) = sqlx::query_as(
-            "SELECT COUNT(*) FROM community_notes WHERE status = 'CurrentlyRatedHelpful'",
+            "SELECT COUNT(*) FROM community_notes WHERE status = 'CURRENTLY_RATED_HELPFUL'",
         )
         .fetch_one(&self.pool)
         .await?;
