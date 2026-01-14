@@ -56,6 +56,9 @@ clap = { version = "4", features = ["derive"] }
 
 # Utilities
 base64 = "0.22"
+hex = "0.4"
+hmac = "0.12"
+sha2 = "0.10"
 
 [dev-dependencies]
 tempfile = "3"
