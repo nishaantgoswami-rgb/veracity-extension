@@ -28,8 +28,24 @@ impl Database {
             .await
             .context("Failed to connect to database")?;
 
-        // Enable WAL mode for better concurrent read performance
+        // SQLite performance and reliability pragmas
+        // WAL mode: better concurrent read performance
         sqlx::query("PRAGMA journal_mode = WAL")
+            .execute(&pool)
+            .await?;
+
+        // Busy timeout: wait up to 30 seconds for locks instead of failing immediately
+        sqlx::query("PRAGMA busy_timeout = 30000")
+            .execute(&pool)
+            .await?;
+
+        // Synchronous NORMAL: faster writes, still safe with WAL mode
+        sqlx::query("PRAGMA synchronous = NORMAL")
+            .execute(&pool)
+            .await?;
+
+        // Cache size: 64MB for better performance on large datasets
+        sqlx::query("PRAGMA cache_size = -65536")
             .execute(&pool)
             .await?;
 
@@ -154,48 +170,56 @@ impl Database {
     /// Bulk update note statuses from status history data.
     ///
     /// Takes pairs of (note_id, status) and updates the status column.
+    /// Commits every 5000 updates to prevent transaction timeouts.
     /// Returns the number of notes updated.
     pub async fn bulk_update_status(&self, updates: &[(String, String)]) -> Result<usize> {
+        const BATCH_SIZE: usize = 5000;
+
         if updates.is_empty() {
             return Ok(0);
         }
 
-        let mut tx = self.pool.begin().await?;
-        let mut updated = 0usize;
+        let mut total_updated = 0usize;
+        let now = chrono::Utc::now().to_rfc3339();
 
-        for (note_id, status) in updates {
-            let result = sqlx::query(
-                "UPDATE community_notes SET status = ?, updated_at = ? WHERE note_id = ?",
-            )
-            .bind(status)
-            .bind(chrono::Utc::now().to_rfc3339())
-            .bind(note_id)
-            .execute(&mut *tx)
-            .await;
+        for chunk in updates.chunks(BATCH_SIZE) {
+            let mut tx = self.pool.begin().await?;
+            let mut batch_updated = 0usize;
 
-            if let Ok(r) = result {
-                if r.rows_affected() > 0 {
-                    updated += 1;
+            for (note_id, status) in chunk {
+                let result = sqlx::query(
+                    "UPDATE community_notes SET status = ?, updated_at = ? WHERE note_id = ?",
+                )
+                .bind(status)
+                .bind(&now)
+                .bind(note_id)
+                .execute(&mut *tx)
+                .await;
+
+                if let Ok(r) = result {
+                    if r.rows_affected() > 0 {
+                        batch_updated += 1;
+                    }
                 }
             }
+
+            tx.commit().await?;
+            total_updated += batch_updated;
         }
 
-        tx.commit().await?;
-        Ok(updated)
+        Ok(total_updated)
     }
 
-    /// Bulk upsert notes using batch INSERT statements within a single transaction.
+    /// Bulk upsert notes using batch INSERT statements.
     ///
-    /// This is much faster than individual upserts because:
-    /// 1. Single transaction = single fsync at the end
-    /// 2. Batch INSERT reduces SQL parsing overhead (1 statement per 2000 rows vs 1 per row)
-    /// 3. SQLite can optimize multi-row inserts
+    /// Each batch of 2000 rows is committed separately to:
+    /// 1. Prevent transaction timeouts on large datasets
+    /// 2. Allow progress to be preserved if interrupted
+    /// 3. Avoid holding locks for too long
     ///
     /// Batch size of 2000 rows chosen because:
     /// - 13 params per row × 2000 = 26,000 params (under SQLite's 32,766 limit)
-    /// - Provides good balance between SQL parsing overhead and memory usage
-    ///
-    /// For 2.3M notes, this reduces sync time from ~48 min to ~2-3 min.
+    /// - Small enough to commit quickly, large enough to reduce overhead
     pub async fn bulk_upsert_notes(
         &self,
         notes: &[(CommunityNote, String)],
@@ -203,19 +227,24 @@ impl Database {
         const BATCH_SIZE: usize = 2000;
 
         let mut stats = BulkUpsertStats::default();
-        let mut tx = self.pool.begin().await?;
 
         for chunk in notes.chunks(BATCH_SIZE) {
+            // Each batch gets its own transaction - commits immediately
+            let mut tx = self.pool.begin().await?;
+
             match self.execute_batch_upsert(&mut tx, chunk).await {
-                Ok(count) => stats.inserted += count,
+                Ok(count) => {
+                    tx.commit().await?;
+                    stats.inserted += count;
+                }
                 Err(e) => {
-                    // If batch fails, fall back to individual inserts for this chunk
+                    // If batch fails, rollback and try individual inserts
+                    drop(tx);
                     tracing::warn!(error = %e, "Batch insert failed, falling back to individual inserts");
+
                     for (note, normalized_url) in chunk {
-                        match self
-                            .execute_single_upsert(&mut tx, note, normalized_url)
-                            .await
-                        {
+                        // Each individual insert in its own transaction
+                        match self.upsert_note(note, normalized_url).await {
                             Ok(()) => stats.inserted += 1,
                             Err(e) => {
                                 tracing::warn!(note_id = %note.note_id, error = %e, "Failed to upsert note");
@@ -227,7 +256,6 @@ impl Database {
             }
         }
 
-        tx.commit().await?;
         Ok(stats)
     }
 
@@ -292,52 +320,6 @@ impl Database {
 
         query.execute(&mut **tx).await?;
         Ok(notes.len())
-    }
-
-    /// Execute a single INSERT statement for one note (fallback).
-    async fn execute_single_upsert(
-        &self,
-        tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
-        note: &CommunityNote,
-        normalized_url: &str,
-    ) -> Result<()> {
-        sqlx::query(
-            r#"
-            INSERT INTO community_notes (
-                note_id, target_url, normalized_url, note_text, status,
-                helpful_count, not_helpful_count, helpful_ratio, is_bridging,
-                classification, created_at, updated_at, summary
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT(note_id) DO UPDATE SET
-                target_url = excluded.target_url,
-                normalized_url = excluded.normalized_url,
-                note_text = excluded.note_text,
-                status = excluded.status,
-                helpful_count = excluded.helpful_count,
-                not_helpful_count = excluded.not_helpful_count,
-                helpful_ratio = excluded.helpful_ratio,
-                is_bridging = excluded.is_bridging,
-                classification = excluded.classification,
-                updated_at = excluded.updated_at,
-                summary = excluded.summary
-            "#,
-        )
-        .bind(&note.note_id)
-        .bind(&note.target_url)
-        .bind(normalized_url)
-        .bind(&note.note_text)
-        .bind(format!("{:?}", note.status))
-        .bind(note.helpful_count as i64)
-        .bind(note.not_helpful_count as i64)
-        .bind(note.helpful_ratio as f64)
-        .bind(note.is_bridging)
-        .bind(&note.classification)
-        .bind(note.created_at.to_rfc3339())
-        .bind(note.updated_at.map(|dt| dt.to_rfc3339()))
-        .bind(&note.summary)
-        .execute(&mut **tx)
-        .await?;
-        Ok(())
     }
 }
 
