@@ -1,7 +1,9 @@
 //! Database connection and migrations.
 
 use anyhow::{Context, Result};
-use sqlx::{sqlite::SqlitePoolOptions, SqlitePool};
+use chrono::{Duration, Utc};
+use serde::{Deserialize, Serialize};
+use sqlx::{sqlite::SqlitePoolOptions, FromRow, SqlitePool};
 
 /// Database connection wrapper.
 #[derive(Clone)]
@@ -199,4 +201,232 @@ impl Database {
         tracing::info!("Database migrations complete");
         Ok(())
     }
+
+    // ========== User Operations ==========
+
+    /// Find user by email.
+    pub async fn find_user_by_email(&self, email: &str) -> Result<Option<User>> {
+        let user = sqlx::query_as::<_, User>("SELECT * FROM users WHERE email = ?")
+            .bind(email)
+            .fetch_optional(&self.pool)
+            .await
+            .context("Failed to find user by email")?;
+        Ok(user)
+    }
+
+    /// Find user by OAuth provider and ID.
+    pub async fn find_user_by_oauth(&self, provider: &str, oauth_id: &str) -> Result<Option<User>> {
+        let user = sqlx::query_as::<_, User>(
+            "SELECT * FROM users WHERE oauth_provider = ? AND oauth_id = ?",
+        )
+        .bind(provider)
+        .bind(oauth_id)
+        .fetch_optional(&self.pool)
+        .await
+        .context("Failed to find user by OAuth")?;
+        Ok(user)
+    }
+
+    /// Find user by ID.
+    pub async fn find_user_by_id(&self, id: &str) -> Result<Option<User>> {
+        let user = sqlx::query_as::<_, User>("SELECT * FROM users WHERE id = ?")
+            .bind(id)
+            .fetch_optional(&self.pool)
+            .await
+            .context("Failed to find user by ID")?;
+        Ok(user)
+    }
+
+    /// Create a new user.
+    pub async fn create_user(&self, user: &NewUser) -> Result<User> {
+        let id = uuid::Uuid::new_v4().to_string();
+        let now = Utc::now().to_rfc3339();
+
+        sqlx::query(
+            r#"
+            INSERT INTO users (id, email, name, avatar_url, oauth_provider, oauth_id, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            "#,
+        )
+        .bind(&id)
+        .bind(&user.email)
+        .bind(&user.name)
+        .bind(&user.avatar_url)
+        .bind(&user.oauth_provider)
+        .bind(&user.oauth_id)
+        .bind(&now)
+        .bind(&now)
+        .execute(&self.pool)
+        .await
+        .context("Failed to create user")?;
+
+        // Create default free subscription
+        let sub_id = uuid::Uuid::new_v4().to_string();
+        sqlx::query(
+            r#"
+            INSERT INTO subscriptions (id, user_id, plan, status, created_at, updated_at)
+            VALUES (?, ?, 'free', 'active', ?, ?)
+            "#,
+        )
+        .bind(&sub_id)
+        .bind(&id)
+        .bind(&now)
+        .bind(&now)
+        .execute(&self.pool)
+        .await
+        .context("Failed to create default subscription")?;
+
+        self.find_user_by_id(&id)
+            .await?
+            .ok_or_else(|| anyhow::anyhow!("User not found after creation"))
+    }
+
+    /// Update user profile.
+    pub async fn update_user(
+        &self,
+        id: &str,
+        name: Option<&str>,
+        avatar_url: Option<&str>,
+    ) -> Result<()> {
+        let now = Utc::now().to_rfc3339();
+        sqlx::query(
+            "UPDATE users SET name = COALESCE(?, name), avatar_url = COALESCE(?, avatar_url), updated_at = ? WHERE id = ?",
+        )
+        .bind(name)
+        .bind(avatar_url)
+        .bind(&now)
+        .bind(id)
+        .execute(&self.pool)
+        .await
+        .context("Failed to update user")?;
+        Ok(())
+    }
+
+    // ========== Session Operations ==========
+
+    /// Create a new session with refresh token.
+    pub async fn create_session(&self, user_id: &str, refresh_token_hash: &str) -> Result<Session> {
+        let id = uuid::Uuid::new_v4().to_string();
+        let now = Utc::now();
+        let expires_at = (now + Duration::days(30)).to_rfc3339();
+        let created_at = now.to_rfc3339();
+
+        sqlx::query(
+            r#"
+            INSERT INTO sessions (id, user_id, refresh_token_hash, expires_at, created_at)
+            VALUES (?, ?, ?, ?, ?)
+            "#,
+        )
+        .bind(&id)
+        .bind(user_id)
+        .bind(refresh_token_hash)
+        .bind(&expires_at)
+        .bind(&created_at)
+        .execute(&self.pool)
+        .await
+        .context("Failed to create session")?;
+
+        Ok(Session {
+            id,
+            user_id: user_id.to_string(),
+            refresh_token_hash: refresh_token_hash.to_string(),
+            expires_at,
+            created_at,
+        })
+    }
+
+    /// Find session by refresh token hash.
+    pub async fn find_session_by_token_hash(&self, token_hash: &str) -> Result<Option<Session>> {
+        let session = sqlx::query_as::<_, Session>(
+            "SELECT * FROM sessions WHERE refresh_token_hash = ? AND expires_at > datetime('now')",
+        )
+        .bind(token_hash)
+        .fetch_optional(&self.pool)
+        .await
+        .context("Failed to find session")?;
+        Ok(session)
+    }
+
+    /// Delete a session (logout).
+    pub async fn delete_session(&self, id: &str) -> Result<()> {
+        sqlx::query("DELETE FROM sessions WHERE id = ?")
+            .bind(id)
+            .execute(&self.pool)
+            .await
+            .context("Failed to delete session")?;
+        Ok(())
+    }
+
+    /// Delete all sessions for a user (logout everywhere).
+    pub async fn delete_user_sessions(&self, user_id: &str) -> Result<()> {
+        sqlx::query("DELETE FROM sessions WHERE user_id = ?")
+            .bind(user_id)
+            .execute(&self.pool)
+            .await
+            .context("Failed to delete user sessions")?;
+        Ok(())
+    }
+
+    // ========== Subscription Operations ==========
+
+    /// Get user's subscription.
+    pub async fn get_subscription(&self, user_id: &str) -> Result<Option<Subscription>> {
+        let sub =
+            sqlx::query_as::<_, Subscription>("SELECT * FROM subscriptions WHERE user_id = ?")
+                .bind(user_id)
+                .fetch_optional(&self.pool)
+                .await
+                .context("Failed to get subscription")?;
+        Ok(sub)
+    }
+}
+
+// ========== Models ==========
+
+/// User record from the database.
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+pub struct User {
+    pub id: String,
+    pub email: String,
+    pub name: Option<String>,
+    pub avatar_url: Option<String>,
+    pub oauth_provider: Option<String>,
+    pub oauth_id: Option<String>,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+/// Data for creating a new user.
+#[derive(Debug)]
+pub struct NewUser {
+    pub email: String,
+    pub name: Option<String>,
+    pub avatar_url: Option<String>,
+    pub oauth_provider: Option<String>,
+    pub oauth_id: Option<String>,
+}
+
+/// Session record from the database.
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+pub struct Session {
+    pub id: String,
+    pub user_id: String,
+    pub refresh_token_hash: String,
+    pub expires_at: String,
+    pub created_at: String,
+}
+
+/// Subscription record from the database.
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+pub struct Subscription {
+    pub id: String,
+    pub user_id: String,
+    pub plan: String,
+    pub status: String,
+    pub payment_provider: Option<String>,
+    pub provider_subscription_id: Option<String>,
+    pub current_period_start: Option<String>,
+    pub current_period_end: Option<String>,
+    pub created_at: String,
+    pub updated_at: String,
 }

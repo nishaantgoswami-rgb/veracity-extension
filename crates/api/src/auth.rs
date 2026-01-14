@@ -1,10 +1,15 @@
 //! JWT authentication and token handling.
 
+use axum::{
+    extract::FromRequestParts,
+    http::{header::AUTHORIZATION, request::Parts, StatusCode},
+};
 use chrono::{Duration, Utc};
 use jsonwebtoken::{decode, encode, DecodingKey, EncodingKey, Header, Validation};
 use serde::{Deserialize, Serialize};
 
 use crate::error::{ApiError, ApiResult};
+use crate::AppState;
 
 /// JWT signing keys.
 pub struct JwtKeys {
@@ -105,6 +110,70 @@ pub fn hash_token(token: &str) -> String {
     let mut hasher = DefaultHasher::new();
     token.hash(&mut hasher);
     format!("{:x}", hasher.finish())
+}
+
+/// Authenticated user extracted from JWT in Authorization header.
+///
+/// Use this as an extractor in route handlers to require authentication:
+/// ```ignore
+/// async fn protected_route(user: AuthUser) -> impl IntoResponse {
+///     // user.id, user.email, user.plan are available
+/// }
+/// ```
+#[derive(Debug, Clone)]
+pub struct AuthUser {
+    pub id: String,
+    pub email: String,
+    pub plan: String,
+}
+
+impl<S> FromRequestParts<S> for AuthUser
+where
+    S: Send + Sync,
+    AppState: FromRef<S>,
+{
+    type Rejection = (StatusCode, &'static str);
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
+        // Get AppState
+        let app_state = AppState::from_ref(state);
+
+        // Extract Authorization header
+        let auth_header = parts
+            .headers
+            .get(AUTHORIZATION)
+            .and_then(|h| h.to_str().ok())
+            .ok_or((StatusCode::UNAUTHORIZED, "Missing Authorization header"))?;
+
+        // Parse Bearer token
+        let token = auth_header.strip_prefix("Bearer ").ok_or((
+            StatusCode::UNAUTHORIZED,
+            "Invalid Authorization header format",
+        ))?;
+
+        // Decode and validate JWT
+        let claims = app_state
+            .jwt_keys
+            .decode(token)
+            .map_err(|_| (StatusCode::UNAUTHORIZED, "Invalid or expired token"))?;
+
+        Ok(AuthUser {
+            id: claims.sub,
+            email: claims.email,
+            plan: claims.plan,
+        })
+    }
+}
+
+/// Helper trait to extract AppState from state.
+pub trait FromRef<T> {
+    fn from_ref(input: &T) -> Self;
+}
+
+impl FromRef<AppState> for AppState {
+    fn from_ref(input: &AppState) -> Self {
+        input.clone()
+    }
 }
 
 #[cfg(test)]

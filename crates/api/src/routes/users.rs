@@ -3,6 +3,7 @@
 use axum::{extract::State, routing::get, Json, Router};
 use serde::{Deserialize, Serialize};
 
+use crate::auth::AuthUser;
 use crate::error::{ApiError, ApiResult};
 use crate::AppState;
 
@@ -24,24 +25,72 @@ pub struct UpdateProfile {
 }
 
 /// GET /users/me - Get current user's profile.
-async fn get_me(State(state): State<AppState>) -> ApiResult<Json<UserProfile>> {
-    // TODO: Extract user ID from JWT, fetch from DB
-    Err(ApiError::Unauthorized("Not authenticated".into()))
+async fn get_me(State(state): State<AppState>, user: AuthUser) -> ApiResult<Json<UserProfile>> {
+    // Fetch user from database
+    let db_user = state
+        .db
+        .find_user_by_id(&user.id)
+        .await
+        .map_err(|e| ApiError::Internal(e.to_string()))?
+        .ok_or_else(|| ApiError::NotFound("User not found".into()))?;
+
+    // Get subscription
+    let subscription = state
+        .db
+        .get_subscription(&user.id)
+        .await
+        .map_err(|e| ApiError::Internal(e.to_string()))?;
+    let plan = subscription
+        .map(|s| s.plan)
+        .unwrap_or_else(|| "free".to_string());
+
+    Ok(Json(UserProfile {
+        id: db_user.id,
+        email: db_user.email,
+        name: db_user.name,
+        avatar_url: db_user.avatar_url,
+        plan,
+        created_at: db_user.created_at,
+    }))
 }
 
 /// PUT /users/me - Update current user's profile.
 async fn update_me(
     State(state): State<AppState>,
+    user: AuthUser,
     Json(update): Json<UpdateProfile>,
 ) -> ApiResult<Json<UserProfile>> {
-    // TODO: Extract user ID from JWT, update in DB
-    Err(ApiError::Unauthorized("Not authenticated".into()))
+    // Update user in database
+    state
+        .db
+        .update_user(&user.id, update.name.as_deref(), None)
+        .await
+        .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+    // Re-fetch and return updated profile
+    get_me(State(state), user).await
 }
 
 /// DELETE /users/me - Delete current user's account.
-async fn delete_me(State(state): State<AppState>) -> ApiResult<Json<serde_json::Value>> {
-    // TODO: Extract user ID from JWT, delete user and all associated data
-    Err(ApiError::Unauthorized("Not authenticated".into()))
+async fn delete_me(
+    State(state): State<AppState>,
+    user: AuthUser,
+) -> ApiResult<Json<serde_json::Value>> {
+    // Delete all sessions first
+    state
+        .db
+        .delete_user_sessions(&user.id)
+        .await
+        .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+    // Delete user (cascades to subscriptions, sources, etc.)
+    sqlx::query("DELETE FROM users WHERE id = ?")
+        .bind(&user.id)
+        .execute(&state.db.pool)
+        .await
+        .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+    Ok(Json(serde_json::json!({ "message": "Account deleted" })))
 }
 
 /// Build user routes.
