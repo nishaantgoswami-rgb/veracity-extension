@@ -151,6 +151,39 @@ impl Database {
         Ok(row.0)
     }
 
+    /// Bulk update note statuses from status history data.
+    ///
+    /// Takes pairs of (note_id, status) and updates the status column.
+    /// Returns the number of notes updated.
+    pub async fn bulk_update_status(&self, updates: &[(String, String)]) -> Result<usize> {
+        if updates.is_empty() {
+            return Ok(0);
+        }
+
+        let mut tx = self.pool.begin().await?;
+        let mut updated = 0usize;
+
+        for (note_id, status) in updates {
+            let result = sqlx::query(
+                "UPDATE community_notes SET status = ?, updated_at = ? WHERE note_id = ?",
+            )
+            .bind(status)
+            .bind(chrono::Utc::now().to_rfc3339())
+            .bind(note_id)
+            .execute(&mut *tx)
+            .await;
+
+            if let Ok(r) = result {
+                if r.rows_affected() > 0 {
+                    updated += 1;
+                }
+            }
+        }
+
+        tx.commit().await?;
+        Ok(updated)
+    }
+
     /// Bulk upsert notes using batch INSERT statements within a single transaction.
     ///
     /// This is much faster than individual upserts because:

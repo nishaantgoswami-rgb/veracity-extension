@@ -97,7 +97,7 @@ impl SyncWorker {
                     processed = processed,
                     inserted = inserted,
                     errors = errors,
-                    "Chunked import completed"
+                    "Notes import completed"
                 );
             }
             Err(e) => {
@@ -106,10 +106,29 @@ impl SyncWorker {
             }
         }
 
+        // Download and apply status history to update helpful/not helpful status
+        let status_url = format!(
+            "{}/{}/noteStatusHistory/noteStatusHistory-00000.zip",
+            CN_DATA_BASE, date_str
+        );
+        info!(url = %status_url, "Downloading status history");
+
+        match self.download_and_apply_status_chunked(&status_url).await {
+            Ok(updated) => {
+                stats.notes_updated = updated;
+                info!(updated = updated, "Status history applied");
+            }
+            Err(e) => {
+                // Status history is optional - log warning but don't fail sync
+                error!(error = %e, "Failed to apply status history (continuing)");
+            }
+        }
+
         stats.duration_secs = start.elapsed().as_secs_f64();
         info!(
             processed = stats.notes_processed,
             inserted = stats.notes_inserted,
+            updated = stats.notes_updated,
             errors = stats.errors,
             duration = format!("{:.2}s", stats.duration_secs),
             "Sync completed"
@@ -318,6 +337,148 @@ impl SyncWorker {
         Some(note)
     }
 
+    /// Download and apply status history in chunks.
+    ///
+    /// Updates the status field for notes that have a helpful/not helpful status.
+    async fn download_and_apply_status_chunked(&self, url: &str) -> Result<usize> {
+        use std::io::{BufRead, BufReader};
+
+        const CHUNK_SIZE: usize = 50_000;
+
+        let response = self
+            .http
+            .get(url)
+            .send()
+            .await
+            .context("Failed to download status ZIP")?;
+
+        if !response.status().is_success() {
+            anyhow::bail!(
+                "Failed to download status ZIP: HTTP {} - {}",
+                response.status(),
+                url
+            );
+        }
+
+        let bytes = response
+            .bytes()
+            .await
+            .context("Failed to read response body")?;
+
+        info!(
+            size_bytes = bytes.len(),
+            "Downloaded status ZIP, extracting"
+        );
+
+        // Extract TSV from ZIP
+        let cursor = Cursor::new(bytes.as_ref());
+        let mut archive = ZipArchive::new(cursor).context("Failed to open ZIP archive")?;
+
+        if archive.is_empty() {
+            anyhow::bail!("Status ZIP archive is empty");
+        }
+
+        let tsv_data = {
+            let mut tsv_file = archive
+                .by_index(0)
+                .context("Failed to read first file in ZIP")?;
+            let mut data = Vec::new();
+            tsv_file
+                .read_to_end(&mut data)
+                .context("Failed to extract TSV from ZIP")?;
+            data
+        };
+
+        info!(
+            tsv_size = tsv_data.len(),
+            "Status TSV extracted, processing in chunks"
+        );
+
+        let mut total_updated = 0usize;
+        let mut chunk_num = 0usize;
+
+        // Process line by line, accumulating status updates
+        let reader = BufReader::new(Cursor::new(&tsv_data));
+        let mut current_chunk: Vec<(String, String)> = Vec::with_capacity(CHUNK_SIZE);
+        let mut is_header = true;
+
+        for line in reader.lines() {
+            let line = line.context("Failed to read status TSV line")?;
+
+            // Skip header
+            if is_header && line.starts_with("noteId") {
+                is_header = false;
+                continue;
+            }
+            is_header = false;
+
+            if line.trim().is_empty() {
+                continue;
+            }
+
+            // Parse status line: noteId (0), ..., currentStatus (6)
+            if let Some((note_id, status)) = self.parse_status_line(&line) {
+                // Only update if status is meaningful (not NEEDS_MORE_RATINGS)
+                if status != "NEEDS_MORE_RATINGS" {
+                    current_chunk.push((note_id, status));
+                }
+
+                if current_chunk.len() >= CHUNK_SIZE {
+                    chunk_num += 1;
+                    match self.db.bulk_update_status(&current_chunk).await {
+                        Ok(count) => total_updated += count,
+                        Err(e) => {
+                            error!(chunk = chunk_num, error = %e, "Status update chunk failed");
+                        }
+                    }
+                    current_chunk.clear();
+                }
+            }
+        }
+
+        // Flush remaining
+        if !current_chunk.is_empty() {
+            chunk_num += 1;
+            match self.db.bulk_update_status(&current_chunk).await {
+                Ok(count) => total_updated += count,
+                Err(e) => {
+                    error!(chunk = chunk_num, error = %e, "Final status chunk failed");
+                }
+            }
+        }
+
+        info!(
+            chunks = chunk_num,
+            updated = total_updated,
+            "Status history applied"
+        );
+
+        Ok(total_updated)
+    }
+
+    /// Parse a status history TSV line.
+    /// Returns (note_id, currentStatus) if valid.
+    fn parse_status_line(&self, line: &str) -> Option<(String, String)> {
+        let fields: Vec<&str> = line.split('\t').collect();
+
+        if fields.len() < 7 {
+            return None;
+        }
+
+        let note_id = fields[0].to_string();
+        if note_id.is_empty() {
+            return None;
+        }
+
+        // Field 6 is currentStatus
+        let status = fields.get(6).unwrap_or(&"").to_string();
+        if status.is_empty() {
+            return None;
+        }
+
+        Some((note_id, status))
+    }
+
     /// Get the current count of notes in the database.
     pub async fn note_count(&self) -> Result<i64> {
         self.db.count().await
@@ -346,18 +507,27 @@ impl SyncWorker {
     }
 }
 
-/// Spawn a background sync task that runs on a schedule.
+/// Spawn a background sync task that runs daily at a specific UTC hour.
 ///
 /// Takes a shared SyncWorker to ensure the sync lock is shared with API-triggered syncs.
+/// Default sync time is 02:00 UTC, right after X typically publishes new data (~01:00-05:30 UTC).
 pub fn spawn_scheduled_sync(
     worker: Arc<SyncWorker>,
     interval_hours: u64,
 ) -> tokio::task::JoinHandle<()> {
+    const SYNC_HOUR_UTC: u32 = 2; // 02:00 UTC
+
     tokio::spawn(async move {
         let interval = std::time::Duration::from_secs(interval_hours * 3600);
 
-        // Initial delay - wait a bit before first sync
-        tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+        // Calculate delay until next sync time (02:00 UTC)
+        let initial_delay = calculate_delay_until_hour(SYNC_HOUR_UTC);
+        info!(
+            delay_secs = initial_delay.as_secs(),
+            sync_hour_utc = SYNC_HOUR_UTC,
+            "Waiting until scheduled sync time"
+        );
+        tokio::time::sleep(initial_delay).await;
 
         loop {
             info!("Running scheduled Community Notes sync");
@@ -379,6 +549,38 @@ pub fn spawn_scheduled_sync(
     })
 }
 
+/// Calculate the duration until the next occurrence of a specific UTC hour.
+fn calculate_delay_until_hour(target_hour: u32) -> std::time::Duration {
+    use chrono::{Timelike, Utc};
+
+    let now = Utc::now();
+    let current_hour = now.hour();
+    let current_minute = now.minute();
+    let current_second = now.second();
+
+    // Calculate hours until target
+    let hours_until = if current_hour < target_hour {
+        target_hour - current_hour
+    } else if current_hour == target_hour && current_minute == 0 && current_second == 0 {
+        // Exactly at target time, run immediately
+        0
+    } else {
+        // Past target hour today, wait until tomorrow
+        24 - current_hour + target_hour
+    };
+
+    // Convert to seconds, accounting for current minutes/seconds
+    let seconds_until = if hours_until == 0 {
+        0
+    } else {
+        (hours_until as u64 * 3600)
+            .saturating_sub(current_minute as u64 * 60)
+            .saturating_sub(current_second as u64)
+    };
+
+    std::time::Duration::from_secs(seconds_until)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -393,5 +595,12 @@ mod tests {
             duration_secs: 0.0,
         };
         assert_eq!(stats.notes_processed, 0);
+    }
+
+    #[test]
+    fn test_calculate_delay_until_hour() {
+        // The function should return a duration between 0 and 24 hours
+        let delay = calculate_delay_until_hour(2);
+        assert!(delay.as_secs() <= 24 * 3600);
     }
 }
