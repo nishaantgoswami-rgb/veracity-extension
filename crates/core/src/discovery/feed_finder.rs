@@ -57,6 +57,9 @@ impl FeedFinder {
         feeds.sort_by(|a, b| a.url.cmp(&b.url));
         feeds.dedup_by(|a, b| a.url == b.url);
 
+        // Sort to prioritize main feeds over comments/specialized feeds
+        Self::prioritize_main_feeds(&mut feeds);
+
         Ok(feeds)
     }
 
@@ -147,6 +150,57 @@ impl FeedFinder {
             "xml".into()
         }
     }
+
+    /// Prioritize main content feeds over comments, embeds, and specialized feeds
+    fn prioritize_main_feeds(feeds: &mut Vec<DiscoveredFeed>) {
+        feeds.sort_by(|a, b| {
+            let score_a = Self::feed_priority_score(&a.url, a.title.as_deref());
+            let score_b = Self::feed_priority_score(&b.url, b.title.as_deref());
+            score_b.cmp(&score_a) // Higher score = higher priority
+        });
+    }
+
+    /// Score a feed URL to prioritize main feeds
+    /// Higher score = more likely to be the main content feed
+    fn feed_priority_score(url: &str, title: Option<&str>) -> i32 {
+        let url_lower = url.to_lowercase();
+        let title_lower = title.map(|t| t.to_lowercase()).unwrap_or_default();
+
+        let mut score = 0;
+
+        // Penalize comments feeds
+        if url_lower.contains("comment") || title_lower.contains("comment") {
+            score -= 100;
+        }
+
+        // Penalize oEmbed and other specialized formats
+        if url_lower.contains("oembed") || url_lower.contains("embed") {
+            score -= 100;
+        }
+
+        // Penalize podcasts if we're looking for news
+        if url_lower.contains("podcast") {
+            score -= 50;
+        }
+
+        // Bonus for simple /feed or /rss paths (main feed)
+        if url_lower.ends_with("/feed") || url_lower.ends_with("/feed/") {
+            score += 50;
+        }
+        if url_lower.ends_with("/rss") || url_lower.ends_with("/rss/") {
+            score += 50;
+        }
+        if url_lower.ends_with("/atom.xml") || url_lower.ends_with("/atom") {
+            score += 50;
+        }
+
+        // Prefer RSS over Atom (RSS is more common for news)
+        if url_lower.contains("rss") {
+            score += 10;
+        }
+
+        score
+    }
 }
 
 impl Default for FeedFinder {
@@ -173,5 +227,18 @@ mod tests {
         let finder = FeedFinder::new();
         let feeds = finder.discover("https://www.nytimes.com").await.unwrap();
         assert!(!feeds.is_empty());
+    }
+
+    #[tokio::test]
+    #[ignore = "Requires network access"]
+    async fn test_discover_opindia() {
+        let finder = FeedFinder::new();
+        let feeds = finder.discover("https://www.opindia.com").await.unwrap();
+        println!("OpIndia feeds found: {:?}", feeds);
+        assert!(!feeds.is_empty(), "Should find OpIndia RSS feed");
+        assert!(
+            feeds.iter().any(|f| f.url.contains("feed")),
+            "Should contain /feed URL"
+        );
     }
 }
