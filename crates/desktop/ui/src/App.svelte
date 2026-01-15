@@ -948,11 +948,12 @@
     align-items: center;
     justify-content: space-between;
     padding: 8px 16px;
-    background: var(--glass-bg);
-    backdrop-filter: blur(var(--blur-amount));
-    -webkit-backdrop-filter: blur(var(--blur-amount));
+    background: linear-gradient(90deg, var(--glass-bg) 0%, var(--glass-bg-dark) 100%);
+    backdrop-filter: blur(16px) saturate(180%);
+    -webkit-backdrop-filter: blur(16px) saturate(180%);
     border-bottom: 1px solid var(--glass-border);
     min-height: 48px;
+    box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.03);
   }
 
   .top-bar-left {

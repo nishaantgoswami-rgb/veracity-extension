@@ -155,10 +155,11 @@
     height: 100%;
     display: flex;
     flex-direction: column;
-    background: var(--glass-bg);
-    backdrop-filter: blur(var(--blur-amount));
-    -webkit-backdrop-filter: blur(var(--blur-amount));
+    background: linear-gradient(180deg, var(--glass-bg) 0%, var(--glass-bg-dark) 100%);
+    backdrop-filter: blur(16px) saturate(180%);
+    -webkit-backdrop-filter: blur(16px) saturate(180%);
     border-right: 1px solid var(--glass-border);
+    box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.03);
   }
 
   .sidebar-header {
@@ -167,7 +168,7 @@
     justify-content: space-between;
     padding: var(--spacing-md);
     border-bottom: 1px solid var(--glass-border-light);
-    background: linear-gradient(180deg, rgba(255,255,255,0.03) 0%, transparent 100%);
+    background: linear-gradient(180deg, rgba(255,255,255,0.04) 0%, transparent 100%);
   }
 
   .logo {
@@ -175,7 +176,7 @@
     font-weight: 700;
     letter-spacing: 0.1em;
     color: var(--accent-primary);
-    text-shadow: 0 0 20px rgba(88, 166, 255, 0.4);
+    text-shadow: 0 0 30px rgba(88, 166, 255, 0.5);
   }
 
   .icon-btn {
@@ -230,9 +231,10 @@
   }
 
   .feed-item.selected {
-    background: linear-gradient(90deg, rgba(88, 166, 255, 0.15) 0%, rgba(88, 166, 255, 0.05) 100%);
+    background: linear-gradient(90deg, rgba(88, 166, 255, 0.18) 0%, rgba(88, 166, 255, 0.05) 100%);
     border-left: 2px solid var(--accent-primary);
     color: var(--text-primary);
+    box-shadow: inset 0 0 20px rgba(88, 166, 255, 0.08);
   }
 
   .feed-item.inactive {
@@ -289,15 +291,15 @@
     gap: var(--spacing-sm);
     width: 100%;
     padding: var(--spacing-sm) var(--spacing-md);
-    background: var(--glass-bg-light);
-    border: 1px solid var(--glass-border);
+    background: linear-gradient(135deg, rgba(88, 166, 255, 0.08) 0%, rgba(88, 166, 255, 0.03) 100%);
+    border: 1px solid rgba(88, 166, 255, 0.2);
     transition: all 0.2s ease;
   }
 
   .add-feed-btn:hover {
-    background: rgba(88, 166, 255, 0.1);
-    border-color: rgba(88, 166, 255, 0.3);
-    box-shadow: 0 0 12px rgba(88, 166, 255, 0.15);
+    background: linear-gradient(135deg, rgba(88, 166, 255, 0.15) 0%, rgba(88, 166, 255, 0.08) 100%);
+    border-color: rgba(88, 166, 255, 0.4);
+    box-shadow: 0 0 20px rgba(88, 166, 255, 0.2), inset 0 0 20px rgba(88, 166, 255, 0.05);
   }
 
   .empty-state {

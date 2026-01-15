@@ -94,14 +94,15 @@
     min-width: 200px;
     max-width: 280px;
     height: 100%;
-    background: var(--glass-bg);
-    backdrop-filter: blur(var(--blur-amount));
-    -webkit-backdrop-filter: blur(var(--blur-amount));
+    background: linear-gradient(180deg, var(--glass-bg) 0%, var(--glass-bg-dark) 100%);
+    backdrop-filter: blur(16px) saturate(180%);
+    -webkit-backdrop-filter: blur(16px) saturate(180%);
     border-left: 1px solid var(--glass-border);
     display: flex;
     flex-direction: column;
     overflow: hidden;
     flex-shrink: 0;
+    box-shadow: inset 1px 0 0 rgba(255, 255, 255, 0.03);
   }
 
   .sidebar-header {
@@ -111,7 +112,7 @@
     justify-content: space-between;
     align-items: center;
     min-height: 48px; /* Match top-bar height */
-    background: linear-gradient(180deg, rgba(255,255,255,0.03) 0%, transparent 100%);
+    background: linear-gradient(180deg, rgba(255,255,255,0.04) 0%, transparent 100%);
   }
 
   .sidebar-header h2 {

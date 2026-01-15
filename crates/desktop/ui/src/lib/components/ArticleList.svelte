@@ -154,8 +154,11 @@
     height: 100%;
     display: flex;
     flex-direction: column;
-    background: linear-gradient(180deg, rgba(13, 17, 23, 0.95) 0%, rgba(10, 14, 20, 0.98) 100%);
+    background: linear-gradient(180deg, var(--glass-bg-dark) 0%, rgba(8, 11, 16, 0.95) 100%);
+    backdrop-filter: blur(12px) saturate(150%);
+    -webkit-backdrop-filter: blur(12px) saturate(150%);
     border-right: 1px solid var(--glass-border);
+    box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.02);
   }
 
   .list-header {
@@ -164,7 +167,7 @@
     justify-content: space-between;
     padding: var(--spacing-md);
     border-bottom: 1px solid var(--glass-border-light);
-    background: linear-gradient(180deg, rgba(255,255,255,0.02) 0%, transparent 100%);
+    background: linear-gradient(180deg, rgba(255,255,255,0.03) 0%, transparent 100%);
   }
 
   .list-header h2 {
@@ -209,8 +212,9 @@
   }
 
   .article-item.selected {
-    background: linear-gradient(90deg, rgba(88, 166, 255, 0.1) 0%, rgba(88, 166, 255, 0.03) 100%);
+    background: linear-gradient(90deg, rgba(88, 166, 255, 0.15) 0%, rgba(88, 166, 255, 0.03) 100%);
     border-left: 2px solid var(--accent-primary);
+    box-shadow: inset 0 0 30px rgba(88, 166, 255, 0.08);
   }
 
   .article-item.unprocessed {

@@ -12,11 +12,13 @@
   --bg-hover: rgba(48, 54, 61, 0.95);
 
   /* Glass effect backgrounds */
-  --glass-bg: rgba(22, 27, 34, 0.7);
-  --glass-bg-light: rgba(33, 38, 45, 0.6);
-  --glass-border: rgba(99, 110, 123, 0.3);
-  --glass-border-light: rgba(139, 148, 158, 0.15);
-  --glass-glow: rgba(88, 166, 255, 0.1);
+  --glass-bg: rgba(16, 20, 26, 0.75);
+  --glass-bg-light: rgba(24, 30, 38, 0.65);
+  --glass-bg-dark: rgba(10, 14, 18, 0.85);
+  --glass-border: rgba(99, 110, 123, 0.25);
+  --glass-border-light: rgba(139, 148, 158, 0.12);
+  --glass-border-glow: rgba(88, 166, 255, 0.3);
+  --glass-glow: rgba(88, 166, 255, 0.15);
 
   --text-primary: #e6edf3;
   --text-secondary: #9ba4ae;
@@ -118,7 +120,11 @@ body {
   font-size: var(--font-size-md);
   line-height: 1.5;
   color: var(--text-primary);
-  background: linear-gradient(135deg, #0a0e14 0%, #0d1117 50%, #0f1318 100%);
+  background: 
+    radial-gradient(ellipse at 20% 20%, rgba(88, 166, 255, 0.08) 0%, transparent 50%),
+    radial-gradient(ellipse at 80% 80%, rgba(163, 113, 247, 0.06) 0%, transparent 50%),
+    radial-gradient(ellipse at 50% 50%, rgba(63, 185, 80, 0.04) 0%, transparent 60%),
+    linear-gradient(135deg, #080b10 0%, #0d1117 40%, #101820 100%);
   background-attachment: fixed;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -128,6 +134,22 @@ body {
   height: 100%;
   display: flex;
   flex-direction: column;
+  position: relative;
+}
+
+/* Subtle animated ambient glow */
+#app::before {
+  content: '';
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: 
+    radial-gradient(ellipse 600px 400px at 10% 10%, rgba(88, 166, 255, 0.06) 0%, transparent 70%),
+    radial-gradient(ellipse 500px 500px at 90% 90%, rgba(163, 113, 247, 0.05) 0%, transparent 70%);
+  pointer-events: none;
+  z-index: -1;
 }
 
 /* Typography */

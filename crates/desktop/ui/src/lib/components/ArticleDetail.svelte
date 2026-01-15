@@ -340,7 +340,9 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    background: linear-gradient(180deg, rgba(10, 14, 20, 0.95) 0%, rgba(13, 17, 23, 0.98) 100%);
+    background: linear-gradient(135deg, rgba(8, 11, 16, 0.92) 0%, rgba(13, 17, 23, 0.95) 50%, rgba(10, 14, 20, 0.98) 100%);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
   }
 
   .empty-state,
