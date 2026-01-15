@@ -14,11 +14,9 @@
     isLoading: boolean;
     isLoggedIn: boolean;
     userName?: string;
-    collapsed?: boolean;
-    onToggleCollapse?: () => void;
   }
 
-  let { subscriptions, selectedId, onSelect, onAddFeed, onRefresh, onUnsubscribe, onShowLogin, onShowSettings, isLoading, isLoggedIn, userName, collapsed = false, onToggleCollapse }: Props = $props();
+  let { subscriptions, selectedId, onSelect, onAddFeed, onRefresh, onUnsubscribe, onShowLogin, onShowSettings, isLoading, isLoggedIn, userName }: Props = $props();
 
   // Extract short name from full feed title
   function getShortName(name: string): string {
@@ -54,40 +52,24 @@
 
 </script>
 
-<aside class="sidebar" class:collapsed>
+<aside class="sidebar">
   <header class="sidebar-header">
-    {#if !collapsed}
-      <h1 class="logo">VERACITY</h1>
-    {/if}
+    <h1 class="logo">VERACITY</h1>
     <div class="header-actions">
-      {#if !collapsed}
-        <button class="icon-btn" onclick={onRefresh} disabled={isLoading} title="Refresh all feeds">
-          {#if isLoading}
-            <span class="spinner"></span>
-          {:else}
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
-              <path d="M8 3a5 5 0 1 0 4.546 2.914.5.5 0 0 1 .908-.417A6 6 0 1 1 8 2v1z" />
-              <path d="M8 4.466V.534a.25.25 0 0 1 .41-.192l2.36 1.966c.12.1.12.284 0 .384L8.41 4.658A.25.25 0 0 1 8 4.466z" />
-            </svg>
-          {/if}
-        </button>
-      {/if}
-      {#if onToggleCollapse}
-        <button class="icon-btn collapse-btn" onclick={onToggleCollapse} title={collapsed ? "Expand sidebar" : "Collapse sidebar"}>
+      <button class="icon-btn" onclick={onRefresh} disabled={isLoading} title="Refresh all feeds">
+        {#if isLoading}
+          <span class="spinner"></span>
+        {:else}
           <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
-            {#if collapsed}
-              <path d="M6 12.796V3.204L11.481 8 6 12.796zm.659.753l5.48-4.796a1 1 0 0 0 0-1.506L6.66 2.451C6.011 1.885 5 2.345 5 3.204v9.592a1 1 0 0 0 1.659.753z"/>
-            {:else}
-              <path d="M10 12.796V3.204L4.519 8 10 12.796zm-.659.753l-5.48-4.796a1 1 0 0 1 0-1.506l5.48-4.796A1 1 0 0 1 11 3.204v9.592a1 1 0 0 1-1.659.753z"/>
-            {/if}
+            <path d="M8 3a5 5 0 1 0 4.546 2.914.5.5 0 0 1 .908-.417A6 6 0 1 1 8 2v1z" />
+            <path d="M8 4.466V.534a.25.25 0 0 1 .41-.192l2.36 1.966c.12.1.12.284 0 .384L8.41 4.658A.25.25 0 0 1 8 4.466z" />
           </svg>
-        </button>
-      {/if}
+        {/if}
+      </button>
     </div>
   </header>
 
-  {#if !collapsed}
-    <nav class="sidebar-nav">
+  <nav class="sidebar-nav">
       {#each Object.entries(groupedSubscriptions) as [type, subs]}
         {#if subs.length > 0}
           <section class="feed-group">
@@ -163,7 +145,6 @@
         </button>
       </div>
     </footer>
-  {/if}
 </aside>
 
 <style>
@@ -177,11 +158,6 @@
     -webkit-backdrop-filter: blur(16px) saturate(180%);
     border-right: 1px solid var(--glass-border);
     box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.03);
-    transition: width 0.2s ease;
-  }
-
-  .sidebar.collapsed {
-    width: 48px;
   }
 
   .sidebar-header {
@@ -191,11 +167,6 @@
     padding: var(--spacing-md);
     border-bottom: 1px solid var(--glass-border-light);
     background: linear-gradient(180deg, rgba(255,255,255,0.04) 0%, transparent 100%);
-  }
-
-  .sidebar.collapsed .sidebar-header {
-    justify-content: center;
-    padding: var(--spacing-sm);
   }
 
   .header-actions {
@@ -226,14 +197,6 @@
   .icon-btn:hover {
     color: var(--text-primary);
     background-color: var(--bg-hover);
-  }
-
-  .collapse-btn {
-    opacity: 0.6;
-  }
-
-  .collapse-btn:hover {
-    opacity: 1;
   }
 
   .sidebar-nav {

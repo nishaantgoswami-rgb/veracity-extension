@@ -4,7 +4,6 @@
   import ArticleList from './lib/components/ArticleList.svelte';
   import ArticleDetail from './lib/components/ArticleDetail.svelte';
   import FeedDiscovery from './lib/components/FeedDiscovery.svelte';
-  import NarrativeSidebar from './lib/components/NarrativeSidebar.svelte';
   import LoginModal from './lib/components/LoginModal.svelte';
   import SettingsModal from './lib/components/SettingsModal.svelte';
   import { auth, isAuthenticated, handleOAuthCallback } from './lib/stores/auth';
@@ -55,7 +54,6 @@
   // Narrative clustering state
   let narrativeClusters: NarrativeClusterInfo[] = $state([]);
   let selectedClusterId: number | null = $state(null);
-  let isClusteringNarratives = $state(false);
 
   // UI state
   let isLoadingSubscriptions = $state(false);
@@ -77,10 +75,6 @@
   let isSearching = $state(false);
   let searchResults: FeedItem[] = $state([]);
   let showSearchResults = $state(false);
-
-  // Panel collapse state
-  let leftSidebarCollapsed = $state(false);
-  let rightSidebarCollapsed = $state(false);
 
   // Derived: feed items filtered by selected cluster
   const filteredFeedItems = $derived.by(() => {
@@ -204,7 +198,6 @@
       return;
     }
 
-    isClusteringNarratives = true;
     try {
       // Simple keyword-based grouping using title analysis
       // Group by dominant topic words
@@ -214,8 +207,6 @@
     } catch (err) {
       console.error('Clustering failed:', err);
       narrativeClusters = [];
-    } finally {
-      isClusteringNarratives = false;
     }
   }
 
@@ -785,143 +776,141 @@
     isLoading={isLoadingSubscriptions}
     isLoggedIn={$isAuthenticated}
     userName={$auth.user?.name ?? undefined}
-    collapsed={leftSidebarCollapsed}
-    onToggleCollapse={() => (leftSidebarCollapsed = !leftSidebarCollapsed)}
   />
 
-  <div class="content-area">
-    <!-- Top bar with search -->
-    <header class="top-bar">
-      <div class="top-bar-left">
-        <h1 class="app-title">Veracity</h1>
+  <main class="main-content">
+    <!-- Content Header -->
+    <header class="content-header">
+      <div class="header-left">
+        {#if selectedSubscriptionId}
+          {@const selectedSub = subscriptions.find(s => s.id === selectedSubscriptionId)}
+          <h1 class="content-title">{selectedSub?.name || 'Articles'}</h1>
+          <span class="article-count">{filteredFeedItems.length} articles</span>
+        {:else}
+          <h1 class="content-title">Today</h1>
+          <span class="subtitle">Select a source to read articles</span>
+        {/if}
       </div>
-      <div class="top-bar-center">
-        <div class="search-container">
-          <div class="search-input-wrapper">
-            <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <circle cx="11" cy="11" r="8"/>
-              <path d="m21 21-4.35-4.35"/>
-            </svg>
-            <input
-              type="text"
-              class="search-input"
-              placeholder="Search all sources..."
-              bind:value={searchQuery}
-              onkeydown={handleSearchKeydown}
-            />
-            {#if searchQuery}
-              <button class="search-clear" onclick={clearSearch} title="Clear search">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <path d="M18 6L6 18M6 6l12 12"/>
-                </svg>
-              </button>
-            {/if}
-            <button 
-              class="search-button" 
-              onclick={handleSearch}
-              disabled={isSearching || !searchQuery.trim()}
-              title="Search"
+      <div class="header-right">
+        <!-- Search -->
+        <div class="search-box">
+          <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="11" cy="11" r="8"/>
+            <path d="m21 21-4.35-4.35"/>
+          </svg>
+          <input
+            type="text"
+            class="search-input"
+            placeholder="Search..."
+            bind:value={searchQuery}
+            onkeydown={handleSearchKeydown}
+          />
+          {#if searchQuery}
+            <button class="search-clear" onclick={clearSearch} title="Clear">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M18 6L6 18M6 6l12 12"/>
+              </svg>
+            </button>
+          {/if}
+        </div>
+        
+        <!-- Topic Filter (inline, not separate panel) -->
+        {#if narrativeClusters.length > 1}
+          <div class="topic-filter">
+            <select 
+              class="topic-select"
+              onchange={(e) => {
+                const val = (e.target as HTMLSelectElement).value;
+                if (val === '') handleClearClusterFilter();
+                else handleClusterSelect(Number(val));
+              }}
             >
+              <option value="">All Topics</option>
+              {#each narrativeClusters as cluster}
+                <option value={cluster.id} selected={selectedClusterId === cluster.id}>
+                  {cluster.label} ({cluster.article_count})
+                </option>
+              {/each}
+            </select>
+          </div>
+        {/if}
+
+        <button class="icon-button" onclick={handleRefresh} disabled={isLoadingArticles} title="Refresh">
+          <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor">
+            <path d="M8 3a5 5 0 1 0 4.546 2.914.5.5 0 0 1 .908-.417A6 6 0 1 1 8 2v1z" />
+            <path d="M8 4.466V.534a.25.25 0 0 1 .41-.192l2.36 1.966c.12.1.12.284 0 .384L8.41 4.658A.25.25 0 0 1 8 4.466z" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Search Results Overlay -->
+    {#if showSearchResults && searchQuery}
+      <div class="search-results-overlay">
+        <div class="search-results-panel">
+          <div class="search-results-header">
+            <span class="results-count">
               {#if isSearching}
-                <span class="spinner"></span>
+                Searching...
               {:else}
-                Search
+                {filteredSearchResults.length} result{filteredSearchResults.length === 1 ? '' : 's'} for "{searchQuery}"
               {/if}
+            </span>
+            <button class="close-btn" onclick={() => (showSearchResults = false)} aria-label="Close search results">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M18 6L6 18M6 6l12 12"/>
+              </svg>
             </button>
           </div>
           
-          {#if showSearchResults}
-            <div class="search-results-dropdown">
-              <div class="search-results-header">
-                <span class="results-count">
-                  {#if isSearching}
-                    Searching...
-                  {:else}
-                    {filteredSearchResults.length} result{filteredSearchResults.length === 1 ? '' : 's'}
-                  {/if}
-                </span>
-                <button class="close-results" onclick={() => (showSearchResults = false)} aria-label="Close search results">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M18 6L6 18M6 6l12 12"/>
-                  </svg>
+          {#if filteredSearchResults.length === 0 && !isSearching}
+            <div class="no-results">No articles found</div>
+          {:else}
+            <div class="search-results-list">
+              {#each filteredSearchResults.slice(0, 30) as item}
+                <button class="search-result-item" onclick={() => handleSearchResultSelect(item)}>
+                  <span class="result-title">{item.title}</span>
+                  <span class="result-meta">
+                    {#if item.published}
+                      {new Date(item.published).toLocaleDateString()}
+                    {/if}
+                    <span class="result-source">
+                      {subscriptions.find(s => s.feed_url === item.source_feed)?.name || ''}
+                    </span>
+                  </span>
                 </button>
-              </div>
-              
-              {#if filteredSearchResults.length === 0 && !isSearching}
-                <div class="no-results">
-                  No articles found matching "{searchQuery}"
-                </div>
-              {:else}
-                <div class="search-results-list">
-                  {#each filteredSearchResults.slice(0, 20) as item}
-                    <button 
-                      class="search-result-item"
-                      onclick={() => handleSearchResultSelect(item)}
-                    >
-                      <span class="result-title">{item.title}</span>
-                      <span class="result-meta">
-                        {#if item.published}
-                          {new Date(item.published).toLocaleDateString()}
-                        {/if}
-                        {#if item.source_feed}
-                          <span class="result-source">
-                            {subscriptions.find(s => s.feed_url === item.source_feed)?.name || 'Unknown'}
-                          </span>
-                        {/if}
-                      </span>
-                    </button>
-                  {/each}
-                  {#if filteredSearchResults.length > 20}
-                    <div class="more-results">
-                      + {filteredSearchResults.length - 20} more results
-                    </div>
-                  {/if}
-                </div>
-              {/if}
+              {/each}
             </div>
           {/if}
         </div>
       </div>
-      <div class="top-bar-right">
-        <!-- Reserved for future actions -->
-      </div>
-    </header>
+    {/if}
 
-    <main class="main-content">
-    <ArticleList
-      {articles}
-      feedItems={filteredFeedItems}
-      selectedId={selectedArticle?.id ?? null}
-      onSelect={handleArticleSelect}
-      onFeedItemSelect={handleFeedItemSelect}
-      isLoading={isLoadingArticles}
-      {readArticleIds}
-    />
+    <!-- Article Area -->
+    <div class="article-area" class:has-selection={selectedArticle !== null}>
+      <ArticleList
+        {articles}
+        feedItems={filteredFeedItems}
+        selectedId={selectedArticle?.id ?? null}
+        onSelect={handleArticleSelect}
+        onFeedItemSelect={handleFeedItemSelect}
+        isLoading={isLoadingArticles}
+        {readArticleIds}
+      />
 
-    <ArticleDetail
-      article={selectedArticle}
-      {claims}
-      {defluffedContent}
-      {evidenceChain}
-      {communityNotes}
-      isLoading={isLoadingAnalysis}
-      onClose={handleCloseArticle}
-    />
-    </main>
-  </div>
-
-  <!-- Narrative Sidebar (right side) - shows topic grouping -->
-  {#if feedItems.length > 0}
-    <NarrativeSidebar
-      clusters={narrativeClusters}
-      selectedClusterId={selectedClusterId}
-      onSelect={handleClusterSelect}
-      onClearFilter={handleClearClusterFilter}
-      isLoading={isClusteringNarratives}
-      collapsed={rightSidebarCollapsed}
-      onToggleCollapse={() => (rightSidebarCollapsed = !rightSidebarCollapsed)}
-    />
-  {/if}
+      {#if selectedArticle}
+        <ArticleDetail
+          article={selectedArticle}
+          {claims}
+          {defluffedContent}
+          {evidenceChain}
+          {communityNotes}
+          isLoading={isLoadingAnalysis}
+          onClose={handleCloseArticle}
+        />
+      {/if}
+    </div>
+  </main>
 </div>
 
 <!-- Feed Discovery -->
@@ -959,58 +948,336 @@
     overflow: hidden;
   }
 
-  .content-area {
+  /* Main content area (everything except left sidebar) */
+  .main-content {
     flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: var(--bg-primary);
+  }
+
+  /* Content header with source name, search, and controls */
+  .content-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 20px;
+    background: linear-gradient(180deg, var(--glass-bg) 0%, var(--glass-bg-dark) 100%);
+    backdrop-filter: blur(16px) saturate(180%);
+    -webkit-backdrop-filter: blur(16px) saturate(180%);
+    border-bottom: 1px solid var(--glass-border);
+    min-height: 56px;
+    flex-shrink: 0;
+  }
+
+  .header-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+  }
+
+  .content-title {
+    font-size: 1.25rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    margin: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .article-count {
+    font-size: 0.8rem;
+    color: var(--text-tertiary);
+    background: var(--bg-tertiary);
+    padding: 2px 8px;
+    border-radius: 12px;
+    flex-shrink: 0;
+  }
+
+  .subtitle {
+    font-size: 0.875rem;
+    color: var(--text-secondary);
+  }
+
+  .header-right {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-shrink: 0;
+  }
+
+  /* Compact inline search */
+  .search-box {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: var(--glass-bg-light);
+    border: 1px solid var(--glass-border);
+    border-radius: 8px;
+    padding: 6px 12px;
+    transition: all 0.2s ease;
+    width: 200px;
+  }
+
+  .search-box:focus-within {
+    border-color: var(--accent-color);
+    box-shadow: 0 0 0 2px rgba(88, 166, 255, 0.15);
+    width: 280px;
+  }
+
+  .search-box .search-icon {
+    width: 16px;
+    height: 16px;
+    color: var(--text-tertiary);
+    flex-shrink: 0;
+  }
+
+  .search-box .search-input {
+    flex: 1;
+    border: none;
+    background: transparent;
+    color: var(--text-primary);
+    font-size: 0.875rem;
+    outline: none;
+    min-width: 0;
+  }
+
+  .search-box .search-input::placeholder {
+    color: var(--text-tertiary);
+  }
+
+  .search-box .search-clear {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    background: transparent;
+    border: none;
+    border-radius: 50%;
+    cursor: pointer;
+    color: var(--text-tertiary);
+    transition: color 0.2s;
+  }
+
+  .search-box .search-clear:hover {
+    color: var(--text-primary);
+  }
+
+  .search-box .search-clear svg {
+    width: 12px;
+    height: 12px;
+  }
+
+  /* Topic filter dropdown */
+  .topic-filter {
+    position: relative;
+  }
+
+  .topic-select {
+    appearance: none;
+    background: var(--glass-bg-light);
+    border: 1px solid var(--glass-border);
+    border-radius: 8px;
+    padding: 6px 32px 6px 12px;
+    color: var(--text-primary);
+    font-size: 0.875rem;
+    cursor: pointer;
+    min-width: 140px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238b949e' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 10px center;
+    transition: border-color 0.2s;
+  }
+
+  .topic-select:hover {
+    border-color: var(--glass-border-hover);
+  }
+
+  .topic-select:focus {
+    outline: none;
+    border-color: var(--accent-color);
+  }
+
+  /* Icon button in header */
+  .icon-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    background: var(--glass-bg-light);
+    border: 1px solid var(--glass-border);
+    border-radius: 8px;
+    cursor: pointer;
+    color: var(--text-secondary);
+    transition: all 0.2s;
+  }
+
+  .icon-button:hover:not(:disabled) {
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    border-color: var(--glass-border-hover);
+  }
+
+  .icon-button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  /* Article area - flexible 2-panel layout */
+  .article-area {
+    flex: 1;
+    display: flex;
+    overflow: hidden;
+  }
+
+  /* When no article selected, list expands */
+  .article-area :global(.article-list) {
+    flex: 1;
+    max-width: 100%;
+  }
+
+  /* When article selected, list shrinks to fixed width */
+  .article-area.has-selection :global(.article-list) {
+    flex: 0 0 380px;
+    max-width: 380px;
+    border-right: 1px solid var(--glass-border);
+  }
+
+  .article-area.has-selection :global(.article-detail) {
+    flex: 1;
+  }
+
+  /* Search Results Overlay */
+  .search-results-overlay {
+    position: absolute;
+    top: 56px;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(0, 0, 0, 0.5);
+    z-index: 50;
+    display: flex;
+    justify-content: center;
+    padding-top: 20px;
+  }
+
+  .search-results-panel {
+    width: 600px;
+    max-height: 70vh;
+    background: var(--glass-bg);
+    backdrop-filter: blur(var(--blur-heavy));
+    -webkit-backdrop-filter: blur(var(--blur-heavy));
+    border: 1px solid var(--glass-border);
+    border-radius: var(--border-radius-lg);
+    box-shadow: var(--shadow-lg), var(--shadow-glow);
     display: flex;
     flex-direction: column;
     overflow: hidden;
   }
 
-  .top-bar {
+  .search-results-header {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 8px 16px;
-    background: linear-gradient(90deg, var(--glass-bg) 0%, var(--glass-bg-dark) 100%);
-    backdrop-filter: blur(16px) saturate(180%);
-    -webkit-backdrop-filter: blur(16px) saturate(180%);
-    border-bottom: 1px solid var(--glass-border);
-    min-height: 48px;
-    box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.03);
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--glass-border-light);
+    background: linear-gradient(180deg, rgba(255,255,255,0.03) 0%, transparent 100%);
   }
 
-  .top-bar-left {
+  .results-count {
+    font-size: 0.875rem;
+    color: var(--text-secondary);
+  }
+
+  .close-btn {
     display: flex;
     align-items: center;
-    gap: 12px;
-    flex-shrink: 0;
-  }
-
-  .app-title {
-    font-size: 1.1rem;
-    font-weight: 600;
-    color: var(--text-primary);
-    margin: 0;
-  }
-
-  .top-bar-center {
-    flex: 1;
-    display: flex;
     justify-content: center;
-    padding: 0 var(--spacing-lg);
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    background: transparent;
+    border: none;
+    border-radius: 50%;
+    cursor: pointer;
+    color: var(--text-tertiary);
+    transition: all 0.2s;
   }
 
-  .top-bar-right {
+  .close-btn:hover {
+    color: var(--text-primary);
+    background: var(--bg-secondary);
+  }
+
+  .close-btn svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  .search-results-list {
+    overflow-y: auto;
+    flex: 1;
+  }
+
+  .search-result-item {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    width: 100%;
+    padding: 12px 16px;
+    background: transparent;
+    border: none;
+    border-bottom: 1px solid var(--glass-border-light);
+    cursor: pointer;
+    text-align: left;
+    transition: all 0.15s ease;
+  }
+
+  .search-result-item:hover {
+    background: linear-gradient(90deg, rgba(88, 166, 255, 0.08) 0%, transparent 100%);
+  }
+
+  .search-result-item:last-child {
+    border-bottom: none;
+  }
+
+  .result-title {
+    font-size: 0.9rem;
+    color: var(--text-primary);
+    line-height: 1.4;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .result-meta {
     display: flex;
     align-items: center;
-    gap: 12px;
-    flex-shrink: 0;
+    gap: 8px;
+    font-size: 0.75rem;
+    color: var(--text-tertiary);
   }
 
-  .main-content {
-    flex: 1;
-    display: flex;
-    overflow: hidden;
+  .result-source {
+    padding: 2px 6px;
+    background: var(--bg-tertiary);
+    border-radius: 4px;
+  }
+
+  .no-results {
+    padding: 32px;
+    text-align: center;
+    color: var(--text-secondary);
+    font-size: 0.9rem;
   }
 
   /* Error Toast */
@@ -1039,234 +1306,4 @@
     background-color: rgba(255, 255, 255, 0.3);
   }
 
-  /* Search Styles */
-  .search-container {
-    position: relative;
-    width: 100%;
-    max-width: 500px;
-  }
-
-  .search-input-wrapper {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    background: var(--glass-bg-light);
-    border: 1px solid var(--glass-border);
-    border-radius: var(--border-radius);
-    padding: 4px 8px;
-    transition: all 0.2s ease;
-  }
-
-  .search-input-wrapper:focus-within {
-    border-color: var(--accent-color);
-    box-shadow: 0 0 0 2px rgba(88, 166, 255, 0.15), 0 0 20px rgba(88, 166, 255, 0.1);
-  }
-
-  .search-icon {
-    width: 16px;
-    height: 16px;
-    color: var(--text-tertiary);
-    flex-shrink: 0;
-  }
-
-  .search-input {
-    flex: 1;
-    border: none;
-    background: transparent;
-    color: var(--text-primary);
-    font-size: 0.875rem;
-    outline: none;
-    min-width: 0;
-  }
-
-  .search-input::placeholder {
-    color: var(--text-tertiary);
-  }
-
-  .search-clear {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 20px;
-    height: 20px;
-    padding: 0;
-    background: transparent;
-    border: none;
-    border-radius: 50%;
-    cursor: pointer;
-    color: var(--text-tertiary);
-    transition: color 0.2s, background 0.2s;
-  }
-
-  .search-clear:hover {
-    color: var(--text-primary);
-    background: var(--bg-secondary);
-  }
-
-  .search-clear svg {
-    width: 14px;
-    height: 14px;
-  }
-
-  .search-button {
-    padding: 4px 12px;
-    background: var(--accent-color);
-    color: white;
-    border: none;
-    border-radius: var(--border-radius);
-    font-size: 0.8rem;
-    font-weight: 500;
-    cursor: pointer;
-    transition: opacity 0.2s;
-    flex-shrink: 0;
-  }
-
-  .search-button:hover:not(:disabled) {
-    opacity: 0.9;
-  }
-
-  .search-button:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-
-  .spinner {
-    display: inline-block;
-    width: 12px;
-    height: 12px;
-    border: 2px solid rgba(255, 255, 255, 0.3);
-    border-top-color: white;
-    border-radius: 50%;
-    animation: spin 0.8s linear infinite;
-  }
-
-  @keyframes spin {
-    to {
-      transform: rotate(360deg);
-    }
-  }
-
-  /* Search Results Dropdown */
-  .search-results-dropdown {
-    position: absolute;
-    top: calc(100% + 4px);
-    left: 0;
-    right: 0;
-    background: var(--glass-bg);
-    backdrop-filter: blur(var(--blur-heavy));
-    -webkit-backdrop-filter: blur(var(--blur-heavy));
-    border: 1px solid var(--glass-border);
-    border-radius: var(--border-radius-lg);
-    box-shadow: var(--shadow-lg), var(--shadow-glow);
-    z-index: 100;
-    max-height: 400px;
-    display: flex;
-    flex-direction: column;
-  }
-
-  .search-results-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 8px 12px;
-    border-bottom: 1px solid var(--glass-border-light);
-    flex-shrink: 0;
-    background: linear-gradient(180deg, rgba(255,255,255,0.03) 0%, transparent 100%);
-  }
-
-  .results-count {
-    font-size: 0.75rem;
-    color: var(--text-secondary);
-  }
-
-  .close-results {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 20px;
-    height: 20px;
-    padding: 0;
-    background: transparent;
-    border: none;
-    border-radius: 50%;
-    cursor: pointer;
-    color: var(--text-tertiary);
-  }
-
-  .close-results:hover {
-    color: var(--text-primary);
-    background: var(--bg-secondary);
-  }
-
-  .close-results svg {
-    width: 14px;
-    height: 14px;
-  }
-
-  .search-results-list {
-    overflow-y: auto;
-    flex: 1;
-  }
-
-  .search-result-item {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 4px;
-    width: 100%;
-    padding: 10px 12px;
-    background: transparent;
-    border: none;
-    border-bottom: 1px solid var(--glass-border-light);
-    cursor: pointer;
-    text-align: left;
-    transition: all 0.15s ease;
-  }
-
-  .search-result-item:hover {
-    background: linear-gradient(90deg, rgba(88, 166, 255, 0.08) 0%, transparent 100%);
-  }
-
-  .search-result-item:last-child {
-    border-bottom: none;
-  }
-
-  .result-title {
-    font-size: 0.875rem;
-    color: var(--text-primary);
-    line-height: 1.4;
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-  }
-
-  .result-meta {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 0.75rem;
-    color: var(--text-tertiary);
-  }
-
-  .result-source {
-    padding: 2px 6px;
-    background: var(--bg-tertiary);
-    border-radius: 4px;
-  }
-
-  .no-results {
-    padding: 24px;
-    text-align: center;
-    color: var(--text-secondary);
-    font-size: 0.875rem;
-  }
-
-  .more-results {
-    padding: 10px 12px;
-    text-align: center;
-    font-size: 0.75rem;
-    color: var(--text-tertiary);
-    background: var(--bg-secondary);
-  }
 </style>
