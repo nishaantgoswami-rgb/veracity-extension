@@ -5,9 +5,10 @@
   interface Props {
     onSubscribe: (entry: CatalogEntry) => void;
     onClose: () => void;
+    subscribedFeedUrls?: Set<string>;
   }
 
-  let { onSubscribe, onClose }: Props = $props();
+  let { onSubscribe, onClose, subscribedFeedUrls = new Set() }: Props = $props();
 
   // State
   let searchQuery = $state('');
@@ -18,6 +19,7 @@
   let categoryFeeds = $state<CatalogEntry[]>([]);
   let isLoading = $state(false);
   let isSearching = $state(false);
+  let addingFeedId = $state<string | null>(null);
 
   // Load initial data
   $effect(() => {
@@ -74,8 +76,20 @@
     }
   }
 
-  function handleSubscribe(entry: CatalogEntry) {
-    onSubscribe(entry);
+  async function handleSubscribe(entry: CatalogEntry, event: MouseEvent) {
+    event.stopPropagation();
+    if (isSubscribed(entry)) return;
+    
+    addingFeedId = entry.id;
+    try {
+      await onSubscribe(entry);
+    } finally {
+      addingFeedId = null;
+    }
+  }
+
+  function isSubscribed(entry: CatalogEntry): boolean {
+    return subscribedFeedUrls.has(entry.feed_url);
   }
 
   // Debounced search
@@ -124,16 +138,43 @@
           <h3>Search Results</h3>
           <div class="feed-grid">
             {#each searchResults as entry}
-              <button class="feed-card" onclick={() => handleSubscribe(entry)}>
-                <div class="feed-card-header">
-                  <span class="feed-name">{entry.name}</span>
-                  <span class="feed-category">{entry.category.replace('_', ' ')}</span>
+              <div class="feed-card" class:subscribed={isSubscribed(entry)}>
+                <div class="feed-card-content">
+                  <div class="feed-card-header">
+                    <span class="feed-name">{entry.name}</span>
+                    <span class="feed-category">{entry.category.replace('_', ' ')}</span>
+                  </div>
+                  <p class="feed-description">{entry.description}</p>
+                  {#if entry.region}
+                    <span class="feed-region">{entry.region}</span>
+                  {/if}
                 </div>
-                <p class="feed-description">{entry.description}</p>
-                {#if entry.region}
-                  <span class="feed-region">{entry.region}</span>
-                {/if}
-              </button>
+                <div class="feed-card-actions">
+                  {#if isSubscribed(entry)}
+                    <span class="subscribed-badge">
+                      <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
+                        <path d="M13.78 4.22a.75.75 0 010 1.06l-7.25 7.25a.75.75 0 01-1.06 0L2.22 9.28a.75.75 0 011.06-1.06L6 10.94l6.72-6.72a.75.75 0 011.06 0z"/>
+                      </svg>
+                      Added
+                    </span>
+                  {:else}
+                    <button 
+                      class="add-btn" 
+                      onclick={(e) => handleSubscribe(entry, e)}
+                      disabled={addingFeedId === entry.id}
+                    >
+                      {#if addingFeedId === entry.id}
+                        <span class="btn-spinner"></span>
+                      {:else}
+                        <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
+                          <path d="M8 2a.75.75 0 01.75.75v4.5h4.5a.75.75 0 010 1.5h-4.5v4.5a.75.75 0 01-1.5 0v-4.5h-4.5a.75.75 0 010-1.5h4.5v-4.5A.75.75 0 018 2z"/>
+                        </svg>
+                        Add
+                      {/if}
+                    </button>
+                  {/if}
+                </div>
+              </div>
             {/each}
           </div>
         </section>
@@ -163,18 +204,45 @@
           <section class="results-section">
             <div class="feed-grid">
               {#each categoryFeeds as entry}
-                <button class="feed-card" onclick={() => handleSubscribe(entry)}>
-                  <div class="feed-card-header">
-                    <span class="feed-name">{entry.name}</span>
-                    {#if entry.featured}
-                      <span class="featured-badge">Popular</span>
+                <div class="feed-card" class:subscribed={isSubscribed(entry)}>
+                  <div class="feed-card-content">
+                    <div class="feed-card-header">
+                      <span class="feed-name">{entry.name}</span>
+                      {#if entry.featured}
+                        <span class="featured-badge">Popular</span>
+                      {/if}
+                    </div>
+                    <p class="feed-description">{entry.description}</p>
+                    {#if entry.region}
+                      <span class="feed-region">{entry.region}</span>
                     {/if}
                   </div>
-                  <p class="feed-description">{entry.description}</p>
-                  {#if entry.region}
-                    <span class="feed-region">{entry.region}</span>
-                  {/if}
-                </button>
+                  <div class="feed-card-actions">
+                    {#if isSubscribed(entry)}
+                      <span class="subscribed-badge">
+                        <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
+                          <path d="M13.78 4.22a.75.75 0 010 1.06l-7.25 7.25a.75.75 0 01-1.06 0L2.22 9.28a.75.75 0 011.06-1.06L6 10.94l6.72-6.72a.75.75 0 011.06 0z"/>
+                        </svg>
+                        Added
+                      </span>
+                    {:else}
+                      <button 
+                        class="add-btn" 
+                        onclick={(e) => handleSubscribe(entry, e)}
+                        disabled={addingFeedId === entry.id}
+                      >
+                        {#if addingFeedId === entry.id}
+                          <span class="btn-spinner"></span>
+                        {:else}
+                          <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
+                            <path d="M8 2a.75.75 0 01.75.75v4.5h4.5a.75.75 0 010 1.5h-4.5v4.5a.75.75 0 01-1.5 0v-4.5h-4.5a.75.75 0 010-1.5h4.5v-4.5A.75.75 0 018 2z"/>
+                          </svg>
+                          Add
+                        {/if}
+                      </button>
+                    {/if}
+                  </div>
+                </div>
               {/each}
             </div>
           </section>
@@ -186,16 +254,43 @@
             <h3>Popular Sources</h3>
             <div class="feed-grid">
               {#each featuredFeeds as entry}
-                <button class="feed-card" onclick={() => handleSubscribe(entry)}>
-                  <div class="feed-card-header">
-                    <span class="feed-name">{entry.name}</span>
-                    <span class="feed-category">{entry.category.replace('_', ' ')}</span>
+                <div class="feed-card" class:subscribed={isSubscribed(entry)}>
+                  <div class="feed-card-content">
+                    <div class="feed-card-header">
+                      <span class="feed-name">{entry.name}</span>
+                      <span class="feed-category">{entry.category.replace('_', ' ')}</span>
+                    </div>
+                    <p class="feed-description">{entry.description}</p>
+                    {#if entry.region}
+                      <span class="feed-region">{entry.region}</span>
+                    {/if}
                   </div>
-                  <p class="feed-description">{entry.description}</p>
-                  {#if entry.region}
-                    <span class="feed-region">{entry.region}</span>
-                  {/if}
-                </button>
+                  <div class="feed-card-actions">
+                    {#if isSubscribed(entry)}
+                      <span class="subscribed-badge">
+                        <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
+                          <path d="M13.78 4.22a.75.75 0 010 1.06l-7.25 7.25a.75.75 0 01-1.06 0L2.22 9.28a.75.75 0 011.06-1.06L6 10.94l6.72-6.72a.75.75 0 011.06 0z"/>
+                        </svg>
+                        Added
+                      </span>
+                    {:else}
+                      <button 
+                        class="add-btn" 
+                        onclick={(e) => handleSubscribe(entry, e)}
+                        disabled={addingFeedId === entry.id}
+                      >
+                        {#if addingFeedId === entry.id}
+                          <span class="btn-spinner"></span>
+                        {:else}
+                          <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
+                            <path d="M8 2a.75.75 0 01.75.75v4.5h4.5a.75.75 0 010 1.5h-4.5v4.5a.75.75 0 01-1.5 0v-4.5h-4.5a.75.75 0 010-1.5h4.5v-4.5A.75.75 0 018 2z"/>
+                          </svg>
+                          Add
+                        {/if}
+                      </button>
+                    {/if}
+                  </div>
+                </div>
               {/each}
             </div>
           </section>
@@ -361,18 +456,37 @@
   }
 
   .feed-card {
-    padding: var(--spacing-md);
+    display: flex;
+    align-items: stretch;
     background-color: var(--bg-secondary);
     border: 1px solid var(--border-color);
     border-radius: var(--border-radius);
     text-align: left;
-    cursor: pointer;
     transition: all 0.15s ease;
+    overflow: hidden;
   }
 
   .feed-card:hover {
-    border-color: var(--accent-color);
-    background-color: var(--bg-hover);
+    border-color: var(--border-color-hover, #555);
+  }
+
+  .feed-card.subscribed {
+    border-color: var(--success-color, #22c55e);
+    background-color: rgba(34, 197, 94, 0.05);
+  }
+
+  .feed-card-content {
+    flex: 1;
+    padding: var(--spacing-md);
+    min-width: 0;
+  }
+
+  .feed-card-actions {
+    display: flex;
+    align-items: center;
+    padding: var(--spacing-sm);
+    border-left: 1px solid var(--border-color);
+    background-color: var(--bg-tertiary, rgba(0,0,0,0.1));
   }
 
   .feed-card-header {
@@ -380,6 +494,7 @@
     align-items: center;
     justify-content: space-between;
     margin-bottom: var(--spacing-xs);
+    gap: var(--spacing-sm);
   }
 
   .feed-name {
@@ -423,5 +538,51 @@
     text-align: center;
     color: var(--text-secondary);
     padding: var(--spacing-lg);
+  }
+
+  .add-btn {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-xs);
+    padding: var(--spacing-sm) var(--spacing-md);
+    background-color: var(--accent-color);
+    color: white;
+    border: none;
+    border-radius: var(--border-radius);
+    font-size: var(--font-size-sm);
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    white-space: nowrap;
+  }
+
+  .add-btn:hover:not(:disabled) {
+    background-color: var(--accent-color-hover, #3b82f6);
+    transform: scale(1.02);
+  }
+
+  .add-btn:disabled {
+    opacity: 0.7;
+    cursor: not-allowed;
+  }
+
+  .btn-spinner {
+    width: 14px;
+    height: 14px;
+    border: 2px solid rgba(255,255,255,0.3);
+    border-top-color: white;
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+
+  .subscribed-badge {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-xs);
+    padding: var(--spacing-sm) var(--spacing-md);
+    color: var(--success-color, #22c55e);
+    font-size: var(--font-size-sm);
+    font-weight: 500;
+    white-space: nowrap;
   }
 </style>

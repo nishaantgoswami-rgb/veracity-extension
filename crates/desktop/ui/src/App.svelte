@@ -80,6 +80,9 @@
     return feedItems.filter((_, idx) => cluster.article_ids.includes(String(idx)));
   });
 
+  // Derived: set of subscribed feed URLs for quick lookup
+  const subscribedFeedUrls = $derived(new Set(subscriptions.map(s => s.feed_url)));
+
   // ============================================================================
   // Persistence (SQLite via Tauri)
   // ============================================================================
@@ -584,6 +587,7 @@
   <FeedDiscovery
     onSubscribe={handleSubscribeFromCatalog}
     onClose={() => (showFeedDiscovery = false)}
+    {subscribedFeedUrls}
   />
 {/if}
 
