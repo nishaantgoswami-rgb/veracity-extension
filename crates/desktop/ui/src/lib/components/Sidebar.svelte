@@ -155,8 +155,10 @@
     height: 100%;
     display: flex;
     flex-direction: column;
-    background-color: var(--bg-secondary);
-    border-right: 1px solid var(--border-color);
+    background: var(--glass-bg);
+    backdrop-filter: blur(var(--blur-amount));
+    -webkit-backdrop-filter: blur(var(--blur-amount));
+    border-right: 1px solid var(--glass-border);
   }
 
   .sidebar-header {
@@ -164,7 +166,8 @@
     align-items: center;
     justify-content: space-between;
     padding: var(--spacing-md);
-    border-bottom: 1px solid var(--border-color);
+    border-bottom: 1px solid var(--glass-border-light);
+    background: linear-gradient(180deg, rgba(255,255,255,0.03) 0%, transparent 100%);
   }
 
   .logo {
@@ -172,6 +175,7 @@
     font-weight: 700;
     letter-spacing: 0.1em;
     color: var(--accent-primary);
+    text-shadow: 0 0 20px rgba(88, 166, 255, 0.4);
   }
 
   .icon-btn {
@@ -226,7 +230,8 @@
   }
 
   .feed-item.selected {
-    background-color: var(--bg-tertiary);
+    background: linear-gradient(90deg, rgba(88, 166, 255, 0.15) 0%, rgba(88, 166, 255, 0.05) 100%);
+    border-left: 2px solid var(--accent-primary);
     color: var(--text-primary);
   }
 
@@ -273,7 +278,8 @@
 
   .sidebar-footer {
     padding: var(--spacing-md);
-    border-top: 1px solid var(--border-color);
+    border-top: 1px solid var(--glass-border-light);
+    background: linear-gradient(0deg, rgba(0,0,0,0.2) 0%, transparent 100%);
   }
 
   .add-feed-btn {
@@ -283,6 +289,15 @@
     gap: var(--spacing-sm);
     width: 100%;
     padding: var(--spacing-sm) var(--spacing-md);
+    background: var(--glass-bg-light);
+    border: 1px solid var(--glass-border);
+    transition: all 0.2s ease;
+  }
+
+  .add-feed-btn:hover {
+    background: rgba(88, 166, 255, 0.1);
+    border-color: rgba(88, 166, 255, 0.3);
+    box-shadow: 0 0 12px rgba(88, 166, 255, 0.15);
   }
 
   .empty-state {

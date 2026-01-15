@@ -1,22 +1,29 @@
 /**
  * Veracity UI - Base Styles
- * Dark theme friendly, minimal CSS
+ * Dark Glass Theme - Glassmorphism aesthetic
  */
 
 /* CSS Variables for theming */
 :root {
   /* Colors - Dark Glass Theme */
-  --bg-primary: #0d1117;
-  --bg-secondary: #161b22;
-  --bg-tertiary: #21262d;
-  --bg-hover: #30363d;
+  --bg-primary: #0a0e14;
+  --bg-secondary: rgba(22, 27, 34, 0.85);
+  --bg-tertiary: rgba(33, 38, 45, 0.9);
+  --bg-hover: rgba(48, 54, 61, 0.95);
+
+  /* Glass effect backgrounds */
+  --glass-bg: rgba(22, 27, 34, 0.7);
+  --glass-bg-light: rgba(33, 38, 45, 0.6);
+  --glass-border: rgba(99, 110, 123, 0.3);
+  --glass-border-light: rgba(139, 148, 158, 0.15);
+  --glass-glow: rgba(88, 166, 255, 0.1);
 
   --text-primary: #e6edf3;
-  --text-secondary: #8b949e;
+  --text-secondary: #9ba4ae;
   --text-muted: #6e7681;
 
-  --border-color: #30363d;
-  --border-color-muted: #21262d;
+  --border-color: rgba(48, 54, 61, 0.8);
+  --border-color-muted: rgba(33, 38, 45, 0.6);
 
   /* Alias for components using different naming */
   --color-bg-primary: var(--bg-primary);
@@ -77,7 +84,18 @@
   /* Layout */
   --sidebar-width: 260px;
   --header-height: 48px;
-  --border-radius: 6px;
+  --border-radius: 8px;
+  --border-radius-lg: 12px;
+
+  /* Glass effects */
+  --blur-amount: 12px;
+  --blur-heavy: 20px;
+  
+  /* Shadows */
+  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.3);
+  --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.4);
+  --shadow-lg: 0 8px 32px rgba(0, 0, 0, 0.5);
+  --shadow-glow: 0 0 20px var(--glass-glow);
 }
 
 /* Reset */
@@ -100,7 +118,8 @@ body {
   font-size: var(--font-size-md);
   line-height: 1.5;
   color: var(--text-primary);
-  background-color: var(--bg-primary);
+  background: linear-gradient(135deg, #0a0e14 0%, #0d1117 50%, #0f1318 100%);
+  background-attachment: fixed;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -351,7 +370,9 @@ select option {
 .modal-overlay {
   position: fixed;
   inset: 0;
-  background-color: rgba(0, 0, 0, 0.7);
+  background-color: rgba(0, 0, 0, 0.6);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -359,13 +380,15 @@ select option {
 }
 
 .modal {
-  background-color: var(--bg-secondary);
-  border: 1px solid var(--border-color);
-  border-radius: var(--border-radius);
+  background: var(--glass-bg);
+  backdrop-filter: blur(var(--blur-heavy));
+  -webkit-backdrop-filter: blur(var(--blur-heavy));
+  border: 1px solid var(--glass-border);
+  border-radius: var(--border-radius-lg);
   padding: var(--spacing-lg);
   min-width: 400px;
   max-width: 500px;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+  box-shadow: var(--shadow-lg), var(--shadow-glow);
 }
 
 .modal-header {

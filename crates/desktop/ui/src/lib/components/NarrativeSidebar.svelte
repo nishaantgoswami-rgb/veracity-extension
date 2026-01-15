@@ -94,8 +94,10 @@
     min-width: 200px;
     max-width: 280px;
     height: 100%;
-    background-color: var(--bg-secondary);
-    border-left: 1px solid var(--border-color);
+    background: var(--glass-bg);
+    backdrop-filter: blur(var(--blur-amount));
+    -webkit-backdrop-filter: blur(var(--blur-amount));
+    border-left: 1px solid var(--glass-border);
     display: flex;
     flex-direction: column;
     overflow: hidden;
@@ -104,12 +106,12 @@
 
   .sidebar-header {
     padding: var(--spacing-md);
-    border-bottom: 1px solid var(--border-color);
+    border-bottom: 1px solid var(--glass-border-light);
     display: flex;
     justify-content: space-between;
     align-items: center;
     min-height: 48px; /* Match top-bar height */
-    background-color: var(--bg-secondary);
+    background: linear-gradient(180deg, rgba(255,255,255,0.03) 0%, transparent 100%);
   }
 
   .sidebar-header h2 {
@@ -181,22 +183,24 @@
   .cluster-item {
     width: 100%;
     padding: var(--spacing-sm);
-    background-color: var(--bg-primary);
-    border: 1px solid var(--border-color);
+    background: var(--glass-bg-light);
+    border: 1px solid var(--glass-border-light);
     border-radius: var(--border-radius);
     cursor: pointer;
     text-align: left;
-    transition: all 0.15s ease;
+    transition: all 0.2s ease;
   }
 
   .cluster-item:hover {
     border-color: var(--cluster-color, var(--accent-primary));
-    background-color: var(--bg-hover);
+    background: rgba(255, 255, 255, 0.05);
+    box-shadow: 0 0 12px color-mix(in srgb, var(--cluster-color, var(--accent-primary)) 20%, transparent);
   }
 
   .cluster-item.selected {
     border-color: var(--cluster-color, var(--accent-primary));
-    background-color: color-mix(in srgb, var(--cluster-color, var(--accent-primary)) 10%, transparent);
+    background: color-mix(in srgb, var(--cluster-color, var(--accent-primary)) 15%, transparent);
+    box-shadow: 0 0 16px color-mix(in srgb, var(--cluster-color, var(--accent-primary)) 25%, transparent);
   }
 
   .cluster-header {
@@ -264,10 +268,10 @@
 
   .sidebar-footer {
     padding: var(--spacing-sm) var(--spacing-md);
-    border-top: 1px solid var(--border-color);
+    border-top: 1px solid var(--glass-border-light);
     font-size: var(--font-size-xs);
     color: var(--text-secondary);
     text-align: center;
-    background-color: var(--bg-secondary);
+    background: linear-gradient(0deg, rgba(0,0,0,0.15) 0%, transparent 100%);
   }
 </style>

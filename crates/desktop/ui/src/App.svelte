@@ -948,8 +948,10 @@
     align-items: center;
     justify-content: space-between;
     padding: 8px 16px;
-    background: var(--color-surface);
-    border-bottom: 1px solid var(--color-border);
+    background: var(--glass-bg);
+    backdrop-filter: blur(var(--blur-amount));
+    -webkit-backdrop-filter: blur(var(--blur-amount));
+    border-bottom: 1px solid var(--glass-border);
     min-height: 48px;
   }
 
@@ -1024,16 +1026,16 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    background: var(--bg-tertiary);
-    border: 1px solid var(--color-border);
+    background: var(--glass-bg-light);
+    border: 1px solid var(--glass-border);
     border-radius: var(--border-radius);
     padding: 4px 8px;
-    transition: border-color 0.2s, box-shadow 0.2s;
+    transition: all 0.2s ease;
   }
 
   .search-input-wrapper:focus-within {
     border-color: var(--accent-color);
-    box-shadow: 0 0 0 2px rgba(88, 166, 255, 0.2);
+    box-shadow: 0 0 0 2px rgba(88, 166, 255, 0.15), 0 0 20px rgba(88, 166, 255, 0.1);
   }
 
   .search-icon {
@@ -1126,10 +1128,12 @@
     top: calc(100% + 4px);
     left: 0;
     right: 0;
-    background: var(--color-surface);
-    border: 1px solid var(--color-border);
-    border-radius: var(--border-radius);
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+    background: var(--glass-bg);
+    backdrop-filter: blur(var(--blur-heavy));
+    -webkit-backdrop-filter: blur(var(--blur-heavy));
+    border: 1px solid var(--glass-border);
+    border-radius: var(--border-radius-lg);
+    box-shadow: var(--shadow-lg), var(--shadow-glow);
     z-index: 100;
     max-height: 400px;
     display: flex;
@@ -1141,8 +1145,9 @@
     align-items: center;
     justify-content: space-between;
     padding: 8px 12px;
-    border-bottom: 1px solid var(--color-border);
+    border-bottom: 1px solid var(--glass-border-light);
     flex-shrink: 0;
+    background: linear-gradient(180deg, rgba(255,255,255,0.03) 0%, transparent 100%);
   }
 
   .results-count {
@@ -1188,14 +1193,14 @@
     padding: 10px 12px;
     background: transparent;
     border: none;
-    border-bottom: 1px solid var(--color-border);
+    border-bottom: 1px solid var(--glass-border-light);
     cursor: pointer;
     text-align: left;
-    transition: background 0.2s;
+    transition: all 0.15s ease;
   }
 
   .search-result-item:hover {
-    background: var(--bg-secondary);
+    background: linear-gradient(90deg, rgba(88, 166, 255, 0.08) 0%, transparent 100%);
   }
 
   .search-result-item:last-child {

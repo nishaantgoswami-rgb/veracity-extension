@@ -340,7 +340,7 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    background-color: var(--bg-primary);
+    background: linear-gradient(180deg, rgba(10, 14, 20, 0.95) 0%, rgba(13, 17, 23, 0.98) 100%);
   }
 
   .empty-state,
@@ -358,7 +358,8 @@
     align-items: flex-start;
     gap: var(--spacing-md);
     padding: var(--spacing-lg);
-    border-bottom: 1px solid var(--border-color);
+    border-bottom: 1px solid var(--glass-border-light);
+    background: linear-gradient(180deg, rgba(255,255,255,0.02) 0%, transparent 100%);
   }
 
   .back-btn {
@@ -400,7 +401,8 @@
     display: flex;
     gap: var(--spacing-md);
     padding: var(--spacing-md) var(--spacing-lg);
-    border-bottom: 1px solid var(--border-color);
+    border-bottom: 1px solid var(--glass-border-light);
+    background: rgba(0, 0, 0, 0.15);
   }
 
   .score-card {
