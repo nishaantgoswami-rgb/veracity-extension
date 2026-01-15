@@ -6,8 +6,7 @@
   import FeedDiscovery from './lib/components/FeedDiscovery.svelte';
   import NarrativeSidebar from './lib/components/NarrativeSidebar.svelte';
   import LoginModal from './lib/components/LoginModal.svelte';
-  import AccountDropdown from './lib/components/AccountDropdown.svelte';
-  import { auth, handleOAuthCallback } from './lib/stores/auth';
+  import { auth, isAuthenticated, handleOAuthCallback } from './lib/stores/auth';
   import { 
     scrapeArticle, 
     fetchFeed, 
@@ -65,6 +64,9 @@
   let showLoginModal = $state(false);
   let errorMessage: string | null = $state(null);
   
+  // Read state tracking
+  let readArticleIds: Set<string> = $state(new Set());
+  
   // Ollama status
   let ollamaStatus: OllamaStatus | null = $state(null);
 
@@ -91,6 +93,9 @@
   onMount(async () => {
     // Initialize auth state
     await auth.init();
+    
+    // Load read state from localStorage
+    loadReadState();
     
     // Check for OAuth callback params in URL
     const params = new URLSearchParams(window.location.search);
@@ -136,6 +141,32 @@
       }
     } finally {
       isLoadingSubscriptions = false;
+    }
+  }
+
+  // ============================================================================
+  // Read State Persistence
+  // ============================================================================
+
+  function loadReadState() {
+    try {
+      const saved = localStorage.getItem('veracity_read_articles');
+      if (saved) {
+        const ids = JSON.parse(saved);
+        // Keep only last 500 read IDs to prevent unbounded growth
+        readArticleIds = new Set(ids.slice(-500));
+      }
+    } catch {
+      readArticleIds = new Set();
+    }
+  }
+
+  function saveReadState() {
+    try {
+      const ids = [...readArticleIds].slice(-500);
+      localStorage.setItem('veracity_read_articles', JSON.stringify(ids));
+    } catch {
+      // Ignore storage errors
     }
   }
 
@@ -339,6 +370,38 @@
     communityNotes = null;
   }
 
+  /**
+   * Detect if scraped content is a bot protection page (Cloudflare, etc.)
+   */
+  function isBotProtectionPage(title: string, text: string): boolean {
+    const botProtectionIndicators = [
+      'just a moment',
+      'checking your browser',
+      'please wait',
+      'cloudflare',
+      'access denied',
+      'please verify',
+      'captcha',
+      'human verification',
+      'ddos protection',
+    ];
+    
+    const lowerTitle = title.toLowerCase();
+    const lowerText = text.toLowerCase().slice(0, 500); // Check first 500 chars
+    
+    // Check title for bot protection phrases
+    if (botProtectionIndicators.some(phrase => lowerTitle.includes(phrase))) {
+      return true;
+    }
+    
+    // Check if text is suspiciously short and contains bot protection keywords
+    if (text.length < 200 && botProtectionIndicators.some(phrase => lowerText.includes(phrase))) {
+      return true;
+    }
+    
+    return false;
+  }
+
   async function handleFeedItemSelect(item: FeedItem) {
     console.log('Selected feed item:', item.title);
     isLoadingAnalysis = true;
@@ -346,17 +409,37 @@
     evidenceChain = null;
     communityNotes = null;
 
+    // Mark as read
+    const itemId = item.id || item.link;
+    readArticleIds = new Set([...readArticleIds, itemId]);
+    // Persist read state
+    saveReadState();
+
     try {
       // Scrape the article using real Tauri command
       const scraped = await scrapeArticle(item.link);
+      
+      // Detect bot protection pages (Cloudflare, etc.) and fall back to RSS summary
+      let articleText = scraped.text;
+      let articleTitle = scraped.title || item.title;
+      let scrapingFailed = false;
+      
+      if (isBotProtectionPage(scraped.title, scraped.text)) {
+        console.warn('Bot protection detected, falling back to RSS summary');
+        scrapingFailed = true;
+        articleTitle = item.title;
+        articleText = item.summary 
+          ? `[Content blocked by site protection. Showing RSS summary]\n\n${item.summary}`
+          : '[Content unavailable - this site uses bot protection that prevents scraping. Try opening the article directly in your browser.]';
+      }
       
       // Convert to Article format (initial state before analysis)
       selectedArticle = {
         id: crypto.randomUUID(),
         url: item.link,
-        title: scraped.title || item.title,
-        text: scraped.text,
-        raw_text: scraped.html || scraped.text,
+        title: articleTitle,
+        text: articleText,
+        raw_text: scrapingFailed ? articleText : (scraped.html || scraped.text),
         author: scraped.byline || (item.authors?.join(', ') ?? null),
         published_at: item.published || null,
         fetched_at: new Date().toISOString(),
@@ -365,86 +448,104 @@
         source_feed: item.source_feed,
       };
 
-      // Run provenance tracing to find primary sources
-      try {
-        console.log('Tracing provenance...', { links: scraped.links.length });
-        evidenceChain = await traceProvenance(
-          item.link,
-          scraped.title || item.title,
-          scraped.links
-        );
-        
-        // Update article with provenance score
-        selectedArticle = {
-          ...selectedArticle,
-          provenance_score: evidenceChain.credibility_score,
-        };
-        
-        console.log('Provenance trace complete:', {
-          score: evidenceChain.credibility_score,
-          nodes: evidenceChain.nodes.length,
-          has_primary: evidenceChain.has_primary_source,
-        });
-      } catch (provErr) {
-        console.error('Provenance tracing failed:', provErr);
-        // Continue without provenance - not critical
-      }
-
-      // Check for Community Notes
-      try {
-        console.log('Checking for Community Notes...');
-        communityNotes = await findCommunityNotes(item.link);
-        
-        if (communityNotes.has_notes) {
-          console.log('Community Notes found:', {
-            count: communityNotes.note_count,
-            exact_match: communityNotes.exact_match,
-          });
-        }
-      } catch (cnErr) {
-        console.error('Community Notes search failed:', cnErr);
-        // Continue without notes - not critical
-      }
-
-      // Run LLM analysis if Ollama is available
-      if (ollamaStatus?.available) {
-        try {
-          console.log('Starting defluff analysis...');
-          defluffedContent = await defluffArticle(scraped.text);
-          
-          // Update article with analysis results
-          selectedArticle = {
-            ...selectedArticle,
-            text: defluffedContent.cleaned,
-            emotional_score: defluffedContent.emotional_score,
-          };
-          
-          console.log('Defluff complete:', {
-            emotional_score: defluffedContent.emotional_score,
-            removed_phrases: defluffedContent.removed_phrases.length,
-            fallacies: defluffedContent.fallacies.length,
-          });
-        } catch (analysisErr) {
-          console.error('Analysis failed:', analysisErr);
-          // Show scraped content without analysis
-          defluffedContent = {
-            original: scraped.text,
-            cleaned: scraped.text,
-            removed_phrases: [],
-            fallacies: [],
-            emotional_score: 0,
-          };
-          // Don't show error toast for analysis failure, just log it
-        }
-      } else {
-        // No Ollama - show raw content
+      // Skip analysis features if scraping failed (bot protection detected)
+      if (scrapingFailed) {
+        console.log('Skipping analysis - content was blocked by bot protection');
         defluffedContent = {
-          original: scraped.text,
-          cleaned: scraped.text,
+          original: articleText,
+          cleaned: articleText,
           removed_phrases: [],
           fallacies: [],
           emotional_score: 0,
         };
+        // Still check Community Notes - URL-based, doesn't need scraped content
+        try {
+          communityNotes = await findCommunityNotes(item.link);
+        } catch {
+          // Ignore errors
+        }
+      } else {
+        // Run provenance tracing to find primary sources
+        try {
+          console.log('Tracing provenance...', { links: scraped.links.length });
+          evidenceChain = await traceProvenance(
+            item.link,
+            scraped.title || item.title,
+            scraped.links
+          );
+          
+          // Update article with provenance score
+          selectedArticle = {
+            ...selectedArticle,
+            provenance_score: evidenceChain.credibility_score,
+          };
+          
+          console.log('Provenance trace complete:', {
+            score: evidenceChain.credibility_score,
+            nodes: evidenceChain.nodes.length,
+            has_primary: evidenceChain.has_primary_source,
+          });
+        } catch (provErr) {
+          console.error('Provenance tracing failed:', provErr);
+          // Continue without provenance - not critical
+        }
+
+        // Check for Community Notes
+        try {
+          console.log('Checking for Community Notes...');
+          communityNotes = await findCommunityNotes(item.link);
+          
+          if (communityNotes.has_notes) {
+            console.log('Community Notes found:', {
+              count: communityNotes.note_count,
+              exact_match: communityNotes.exact_match,
+            });
+          }
+        } catch (cnErr) {
+          console.error('Community Notes search failed:', cnErr);
+          // Continue without notes - not critical
+        }
+
+        // Run LLM analysis if Ollama is available
+        if (ollamaStatus?.available) {
+          try {
+            console.log('Starting defluff analysis...');
+            defluffedContent = await defluffArticle(articleText);
+            
+            // Update article with analysis results
+            selectedArticle = {
+              ...selectedArticle,
+              text: defluffedContent.cleaned,
+              emotional_score: defluffedContent.emotional_score,
+            };
+            
+            console.log('Defluff complete:', {
+              emotional_score: defluffedContent.emotional_score,
+              removed_phrases: defluffedContent.removed_phrases.length,
+              fallacies: defluffedContent.fallacies.length,
+            });
+          } catch (analysisErr) {
+            console.error('Analysis failed:', analysisErr);
+            // Show scraped content without analysis
+            defluffedContent = {
+              original: articleText,
+              cleaned: articleText,
+              removed_phrases: [],
+              fallacies: [],
+              emotional_score: 0,
+            };
+            // Don't show error toast for analysis failure, just log it
+          }
+        } else {
+          // No Ollama - show raw content
+          defluffedContent = {
+            original: articleText,
+            cleaned: articleText,
+            removed_phrases: [],
+            fallacies: [],
+            emotional_score: 0,
+          };
+        }
       }
 
       claims = []; // Will be populated by fact extractor (future task)
@@ -560,17 +661,23 @@
     onAddFeed={handleAddFeed}
     onRefresh={handleRefresh}
     onUnsubscribe={handleUnsubscribe}
+    onShowLogin={() => (showLoginModal = true)}
     isLoading={isLoadingSubscriptions}
+    isLoggedIn={$isAuthenticated}
+    userName={$auth.user?.name ?? undefined}
   />
 
   <div class="content-area">
-    <!-- Top bar with account -->
+    <!-- Top bar with search -->
     <header class="top-bar">
       <div class="top-bar-left">
         <h1 class="app-title">Veracity</h1>
       </div>
+      <div class="top-bar-center">
+        <!-- Master search will go here -->
+      </div>
       <div class="top-bar-right">
-        <AccountDropdown onShowLogin={() => (showLoginModal = true)} />
+        <!-- Reserved for future actions -->
       </div>
     </header>
 
@@ -582,6 +689,7 @@
       onSelect={handleArticleSelect}
       onFeedItemSelect={handleFeedItemSelect}
       isLoading={isLoadingArticles}
+      {readArticleIds}
     />
 
     <ArticleDetail
@@ -659,19 +767,28 @@
     display: flex;
     align-items: center;
     gap: 12px;
+    flex-shrink: 0;
   }
 
   .app-title {
     font-size: 1.1rem;
     font-weight: 600;
-    color: var(--color-text);
+    color: var(--text-primary);
     margin: 0;
+  }
+
+  .top-bar-center {
+    flex: 1;
+    display: flex;
+    justify-content: center;
+    padding: 0 var(--spacing-lg);
   }
 
   .top-bar-right {
     display: flex;
     align-items: center;
     gap: 12px;
+    flex-shrink: 0;
   }
 
   .main-content {

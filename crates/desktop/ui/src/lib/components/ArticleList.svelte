@@ -9,9 +9,22 @@
     onSelect: (article: Article) => void;
     onFeedItemSelect: (item: FeedItem) => void;
     isLoading: boolean;
+    readArticleIds: Set<string>;
   }
 
-  let { articles, feedItems, selectedId, onSelect, onFeedItemSelect, isLoading }: Props = $props();
+  let { 
+    articles, 
+    feedItems, 
+    selectedId, 
+    onSelect, 
+    onFeedItemSelect, 
+    isLoading,
+    readArticleIds = new Set(),
+  }: Props = $props();
+
+  function isRead(id: string): boolean {
+    return readArticleIds.has(id);
+  }
 
   // Combine articles and feed items, prioritizing stored articles
   let displayItems = $derived.by(() => {
@@ -54,10 +67,6 @@
     return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
   }
 
-  function truncateText(text: string, maxLength: number): string {
-    if (text.length <= maxLength) return text;
-    return text.substring(0, maxLength).trim() + '...';
-  }
 </script>
 
 <section class="article-list">
@@ -79,13 +88,14 @@
       </div>
     {:else}
       <ul class="articles">
-        {#each displayItems as item}
+        {#each displayItems as item (item.type === 'article' ? item.data.id : item.data.link)}
           {#if item.type === 'article'}
             {@const article = item.data}
             <li>
               <button
                 class="article-item"
                 class:selected={selectedId === article.id}
+                class:read={isRead(article.id)}
                 onclick={() => onSelect(article)}
               >
                 <div class="article-header">
@@ -101,36 +111,39 @@
                 {#if article.author}
                   <p class="article-author text-muted">{article.author}</p>
                 {/if}
-                <p class="article-excerpt text-secondary">
-                  {truncateText(article.text, 120)}
-                </p>
               </button>
             </li>
           {:else}
             {@const feedItem = item.data}
+            {@const itemId = feedItem.id || feedItem.link}
             <li>
               <button
-                class="article-item unprocessed"
+                class="article-item"
+                class:read={isRead(itemId)}
                 onclick={() => onFeedItemSelect(feedItem)}
               >
                 <div class="article-header">
                   <span class="article-date">{formatDate(feedItem.published)}</span>
-                  <span class="unprocessed-badge">New</span>
+                  {#if !isRead(itemId)}
+                    <span class="unprocessed-badge">New</span>
+                  {/if}
                 </div>
                 <h3 class="article-title">{feedItem.title}</h3>
                 {#if feedItem.authors.length > 0}
                   <p class="article-author text-muted">{feedItem.authors.join(', ')}</p>
-                {/if}
-                {#if feedItem.summary}
-                  <p class="article-excerpt text-secondary">
-                    {truncateText(feedItem.summary, 120)}
-                  </p>
                 {/if}
               </button>
             </li>
           {/if}
         {/each}
       </ul>
+
+      <!-- Feed Info -->
+      <div class="feed-info">
+        <span class="feed-info-text">
+          Showing all {displayItems.length} items from feed
+        </span>
+      </div>
     {/if}
   </div>
 </section>
@@ -244,7 +257,33 @@
     line-height: 1.4;
     display: -webkit-box;
     -webkit-line-clamp: 2;
+    line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
+  }
+
+  /* Read state */
+  .article-item.read {
+    opacity: 0.7;
+  }
+
+  .article-item.read .article-title {
+    color: var(--text-secondary);
+  }
+
+  .article-item.read:hover {
+    opacity: 1;
+  }
+
+  /* Feed info */
+  .feed-info {
+    padding: var(--spacing-md);
+    text-align: center;
+    border-top: 1px solid var(--border-color-muted);
+  }
+
+  .feed-info-text {
+    font-size: var(--font-size-xs);
+    color: var(--text-muted);
   }
 </style>

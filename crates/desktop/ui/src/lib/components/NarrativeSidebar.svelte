@@ -94,31 +94,34 @@
     min-width: 200px;
     max-width: 280px;
     height: 100%;
-    background-color: var(--color-bg-secondary);
-    border-left: 1px solid var(--color-border);
+    background-color: var(--bg-secondary);
+    border-left: 1px solid var(--border-color);
     display: flex;
     flex-direction: column;
     overflow: hidden;
+    flex-shrink: 0;
   }
 
   .sidebar-header {
     padding: var(--spacing-md);
-    border-bottom: 1px solid var(--color-border);
+    border-bottom: 1px solid var(--border-color);
     display: flex;
     justify-content: space-between;
     align-items: center;
+    min-height: 48px; /* Match top-bar height */
+    background-color: var(--bg-secondary);
   }
 
   .sidebar-header h2 {
     margin: 0;
     font-size: var(--font-size-md);
     font-weight: 600;
-    color: var(--color-text-primary);
+    color: var(--text-primary);
   }
 
   .clear-filter {
     font-size: var(--font-size-xs);
-    color: var(--color-text-secondary);
+    color: var(--text-secondary);
     background: none;
     border: none;
     cursor: pointer;
@@ -126,7 +129,7 @@
   }
 
   .clear-filter:hover {
-    color: var(--color-primary);
+    color: var(--accent-primary);
     text-decoration: underline;
   }
 
@@ -144,14 +147,14 @@
     justify-content: center;
     padding: var(--spacing-lg);
     text-align: center;
-    color: var(--color-text-secondary);
+    color: var(--text-secondary);
   }
 
   .spinner {
     width: 24px;
     height: 24px;
-    border: 2px solid var(--color-border);
-    border-top-color: var(--color-primary);
+    border: 2px solid var(--border-color);
+    border-top-color: var(--accent-primary);
     border-radius: 50%;
     animation: spin 1s linear infinite;
     margin-bottom: var(--spacing-sm);
@@ -178,8 +181,8 @@
   .cluster-item {
     width: 100%;
     padding: var(--spacing-sm);
-    background-color: var(--color-bg-primary);
-    border: 1px solid var(--color-border);
+    background-color: var(--bg-primary);
+    border: 1px solid var(--border-color);
     border-radius: var(--border-radius);
     cursor: pointer;
     text-align: left;
@@ -187,13 +190,13 @@
   }
 
   .cluster-item:hover {
-    border-color: var(--cluster-color, var(--color-primary));
-    background-color: var(--color-bg-hover);
+    border-color: var(--cluster-color, var(--accent-primary));
+    background-color: var(--bg-hover);
   }
 
   .cluster-item.selected {
-    border-color: var(--cluster-color, var(--color-primary));
-    background-color: color-mix(in srgb, var(--cluster-color, var(--color-primary)) 10%, transparent);
+    border-color: var(--cluster-color, var(--accent-primary));
+    background-color: color-mix(in srgb, var(--cluster-color, var(--accent-primary)) 10%, transparent);
   }
 
   .cluster-header {
@@ -207,14 +210,14 @@
     width: 8px;
     height: 8px;
     border-radius: 50%;
-    background-color: var(--cluster-color, var(--color-primary));
+    background-color: var(--cluster-color, var(--accent-primary));
     flex-shrink: 0;
   }
 
   .cluster-label {
     font-weight: 500;
     font-size: var(--font-size-sm);
-    color: var(--color-text-primary);
+    color: var(--text-primary);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -224,45 +227,47 @@
     display: flex;
     justify-content: space-between;
     font-size: var(--font-size-xs);
-    color: var(--color-text-secondary);
+    color: var(--text-secondary);
     margin-bottom: var(--spacing-xs);
   }
 
   .percentage {
     font-weight: 500;
-    color: var(--cluster-color, var(--color-primary));
+    color: var(--cluster-color, var(--accent-primary));
   }
 
   .cluster-description {
     font-size: var(--font-size-xs);
-    color: var(--color-text-secondary);
+    color: var(--text-secondary);
     margin: 0 0 var(--spacing-xs) 0;
     line-height: 1.4;
     display: -webkit-box;
     -webkit-line-clamp: 2;
+    line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
   }
 
   .progress-bar {
-    height: 3px;
-    background-color: var(--color-border);
+    height: 4px;
+    background-color: var(--bg-tertiary);
     border-radius: 2px;
     overflow: hidden;
   }
 
   .progress-fill {
     height: 100%;
-    background-color: var(--cluster-color, var(--color-primary));
+    background-color: var(--cluster-color, var(--accent-primary));
     border-radius: 2px;
     transition: width 0.3s ease;
   }
 
   .sidebar-footer {
-    padding: var(--spacing-sm);
-    border-top: 1px solid var(--color-border);
+    padding: var(--spacing-sm) var(--spacing-md);
+    border-top: 1px solid var(--border-color);
     font-size: var(--font-size-xs);
-    color: var(--color-text-secondary);
+    color: var(--text-secondary);
     text-align: center;
+    background-color: var(--bg-secondary);
   }
 </style>

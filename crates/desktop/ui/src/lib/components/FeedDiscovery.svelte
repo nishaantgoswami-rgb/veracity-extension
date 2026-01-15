@@ -759,12 +759,12 @@
   }
 
   .feed-badge.rss {
-    background-color: #f97316;
-    color: white;
+    background-color: var(--source-substack);
+    color: var(--bg-primary);
   }
 
   .feed-badge.web {
-    background-color: var(--bg-tertiary, #374151);
+    background-color: var(--bg-tertiary);
     color: var(--text-secondary);
   }
 

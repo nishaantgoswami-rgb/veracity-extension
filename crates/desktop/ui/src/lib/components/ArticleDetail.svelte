@@ -48,6 +48,12 @@
         return confidence;
     }
   }
+
+  // Check if content was blocked by bot protection
+  const isContentBlocked = $derived(
+    article?.text?.startsWith('[Content blocked') || 
+    article?.text?.startsWith('[Content unavailable')
+  );
 </script>
 
 <article class="article-detail">
@@ -81,6 +87,22 @@
         </div>
       </div>
     </header>
+
+    <!-- Content Blocked Warning -->
+    {#if isContentBlocked}
+      <section class="content-blocked-alert">
+        <div class="blocked-header">
+          <svg width="20" height="20" viewBox="0 0 16 16" fill="currentColor">
+            <path d="M8.982 1.566a1.13 1.13 0 0 0-1.96 0L.165 13.233c-.457.778.091 1.767.98 1.767h13.713c.889 0 1.438-.99.98-1.767L8.982 1.566zM8 5c.535 0 .954.462.9.995l-.35 3.507a.552.552 0 0 1-1.1 0L7.1 5.995A.905.905 0 0 1 8 5zm.002 6a1 1 0 1 1 0 2 1 1 0 0 1 0-2z"/>
+          </svg>
+          <span class="blocked-title">Content Protected</span>
+        </div>
+        <p class="blocked-text">
+          This website uses bot protection (like Cloudflare) that prevents automated access. 
+          The RSS summary is shown below. Click "View original article" to read the full content in your browser.
+        </p>
+      </section>
+    {/if}
 
     <!-- Community Notes Alert (shown prominently if found) -->
     {#if communityNotes?.has_notes && communityNotes.best_note}
@@ -544,13 +566,16 @@
 
   .summary-stats {
     display: flex;
+    flex-wrap: wrap;
     gap: var(--spacing-lg);
+    justify-content: flex-start;
   }
 
   .stat {
     display: flex;
     flex-direction: column;
     gap: var(--spacing-xs);
+    min-width: 80px;
   }
 
   .stat-value {
@@ -562,6 +587,7 @@
     font-size: var(--font-size-xs);
     color: var(--text-muted);
     text-transform: uppercase;
+    white-space: nowrap;
   }
 
   .evidence-chain {
@@ -572,7 +598,11 @@
   .evidence-node {
     display: flex;
     gap: var(--spacing-md);
-    margin-bottom: var(--spacing-sm);
+    margin-bottom: var(--spacing-md);
+  }
+
+  .evidence-node:last-child {
+    margin-bottom: 0;
   }
 
   .evidence-node.primary .node-content {
@@ -584,19 +614,26 @@
     flex-direction: column;
     align-items: center;
     width: 32px;
+    flex-shrink: 0;
   }
 
   .depth-badge {
-    width: 24px;
-    height: 24px;
+    width: 28px;
+    height: 28px;
     display: flex;
     align-items: center;
     justify-content: center;
     background-color: var(--bg-tertiary);
     border-radius: 50%;
-    font-size: var(--font-size-xs);
-    font-weight: 500;
+    font-size: var(--font-size-sm);
+    font-weight: 600;
     color: var(--text-secondary);
+    border: 2px solid var(--border-color);
+  }
+
+  .evidence-node.primary .depth-badge {
+    border-color: var(--accent-success);
+    color: var(--accent-success);
   }
 
   .connector-line {
@@ -604,10 +641,12 @@
     width: 2px;
     background-color: var(--border-color);
     margin: var(--spacing-xs) 0;
+    min-height: 16px;
   }
 
   .node-content {
     flex: 1;
+    min-width: 0; /* Allow flex item to shrink below content size */
     padding: var(--spacing-md);
     background-color: var(--bg-secondary);
     border-radius: var(--border-radius);
@@ -617,6 +656,7 @@
   .node-header {
     display: flex;
     align-items: center;
+    flex-wrap: wrap;
     gap: var(--spacing-sm);
     margin-bottom: var(--spacing-sm);
   }
@@ -727,5 +767,35 @@
 
   .cn-badge {
     color: var(--accent-primary);
+  }
+
+  /* Content Blocked Warning */
+  .content-blocked-alert {
+    margin: var(--spacing-md) var(--spacing-lg);
+    padding: var(--spacing-md);
+    background-color: rgba(210, 153, 34, 0.15);
+    border: 1px solid rgba(210, 153, 34, 0.4);
+    border-radius: var(--border-radius);
+    border-left: 4px solid var(--accent-warning);
+  }
+
+  .blocked-header {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-sm);
+    margin-bottom: var(--spacing-sm);
+    color: var(--accent-warning);
+  }
+
+  .blocked-title {
+    font-weight: 600;
+    font-size: var(--font-size-sm);
+  }
+
+  .blocked-text {
+    font-size: var(--font-size-sm);
+    line-height: 1.5;
+    color: var(--text-secondary);
+    margin: 0;
   }
 </style>

@@ -9,10 +9,23 @@
     onAddFeed: () => void;
     onRefresh: () => void;
     onUnsubscribe: (id: string) => void;
+    onShowLogin: () => void;
     isLoading: boolean;
+    isLoggedIn: boolean;
+    userName?: string;
   }
 
-  let { subscriptions, selectedId, onSelect, onAddFeed, onRefresh, onUnsubscribe, isLoading }: Props = $props();
+  let { subscriptions, selectedId, onSelect, onAddFeed, onRefresh, onUnsubscribe, onShowLogin, isLoading, isLoggedIn, userName }: Props = $props();
+
+  // Extract short name from full feed title
+  function getShortName(name: string): string {
+    // Remove common suffixes like "- News", "| Latest", etc.
+    const cleaned = name
+      .replace(/\s*[-|:]\s*(Latest|News|Updates|Feed|RSS|Blog|Home|Headlines).*$/i, '')
+      .replace(/\s*».*$/, '')
+      .trim();
+    return cleaned || name;
+  }
 
   // Group subscriptions by source type
   let groupedSubscriptions = $derived.by(() => {
@@ -36,11 +49,6 @@
     return groups;
   });
 
-  function formatDate(dateStr: string | null): string {
-    if (!dateStr) return 'Never';
-    const date = new Date(dateStr);
-    return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-  }
 </script>
 
 <aside class="sidebar">
@@ -77,9 +85,9 @@
                 <button
                   class="feed-btn"
                   onclick={() => onSelect(sub.id)}
+                  title={sub.name}
                 >
-                  <span class="feed-name">{sub.name}</span>
-                  <span class="feed-meta">{formatDate(sub.last_fetched)}</span>
+                  <span class="feed-name">{getShortName(sub.name)}</span>
                 </button>
                 <button
                   class="unsubscribe-btn"
@@ -111,6 +119,24 @@
       </svg>
       Add Feed
     </button>
+    
+    <div class="footer-divider"></div>
+    
+    {#if isLoggedIn}
+      <button class="user-btn">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
+          <path d="M8 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm2-3a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm4 8c0 1-1 1-1 1H3s-1 0-1-1 1-4 6-4 6 3 6 4zm-1-.004c-.001-.246-.154-.986-.832-1.664C11.516 10.68 10.289 10 8 10c-2.29 0-3.516.68-4.168 1.332-.678.678-.83 1.418-.832 1.664h10z"/>
+        </svg>
+        <span class="user-name">{userName || 'Account'}</span>
+      </button>
+    {:else}
+      <button class="signin-btn" onclick={onShowLogin}>
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
+          <path d="M8 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm2-3a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm4 8c0 1-1 1-1 1H3s-1 0-1-1 1-4 6-4 6 3 6 4zm-1-.004c-.001-.246-.154-.986-.832-1.664C11.516 10.68 10.289 10 8 10c-2.29 0-3.516.68-4.168 1.332-.678.678-.83 1.418-.832 1.664h10z"/>
+        </svg>
+        Sign In
+      </button>
+    {/if}
   </footer>
 </aside>
 
@@ -218,12 +244,6 @@
     white-space: nowrap;
   }
 
-  .feed-meta {
-    font-size: var(--font-size-xs);
-    color: var(--text-muted);
-    margin-left: var(--spacing-sm);
-  }
-
   .unsubscribe-btn {
     display: none;
     align-items: center;
@@ -258,5 +278,35 @@
 
   .empty-state {
     padding: var(--spacing-lg);
+  }
+
+  .footer-divider {
+    height: 1px;
+    background-color: var(--border-color);
+    margin: var(--spacing-sm) 0;
+  }
+
+  .signin-btn,
+  .user-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--spacing-sm);
+    width: 100%;
+    padding: var(--spacing-sm) var(--spacing-md);
+    background: transparent;
+    color: var(--text-secondary);
+  }
+
+  .signin-btn:hover,
+  .user-btn:hover {
+    background-color: var(--bg-hover);
+    color: var(--text-primary);
+  }
+
+  .user-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 </style>
