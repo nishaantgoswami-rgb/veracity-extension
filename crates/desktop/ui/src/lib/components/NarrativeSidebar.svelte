@@ -9,6 +9,8 @@
     onSelect: (id: number) => void;
     onClearFilter: () => void;
     isLoading?: boolean;
+    collapsed?: boolean;
+    onToggleCollapse?: () => void;
   }
 
   let { 
@@ -16,7 +18,9 @@
     selectedClusterId, 
     onSelect, 
     onClearFilter,
-    isLoading = false 
+    isLoading = false,
+    collapsed = false,
+    onToggleCollapse
   }: Props = $props();
 
   // Computed: total articles across all clusters
@@ -25,74 +29,87 @@
   );
 </script>
 
-<aside class="narrative-sidebar">
+<aside class="narrative-sidebar" class:collapsed>
   <header class="sidebar-header">
-    <h2>Narratives</h2>
-    {#if selectedClusterId !== null}
-      <button class="clear-filter" onclick={onClearFilter} title="Show all articles">
-        Clear filter
+    {#if onToggleCollapse}
+      <button class="collapse-btn" onclick={onToggleCollapse} title={collapsed ? "Show topics" : "Hide topics"}>
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
+          {#if collapsed}
+            <path d="M10 12.796V3.204L4.519 8 10 12.796zm-.659.753l-5.48-4.796a1 1 0 0 1 0-1.506l5.48-4.796A1 1 0 0 1 11 3.204v9.592a1 1 0 0 1-1.659.753z"/>
+          {:else}
+            <path d="M6 12.796V3.204L11.481 8 6 12.796zm.659.753l5.48-4.796a1 1 0 0 0 0-1.506L6.66 2.451C6.011 1.885 5 2.345 5 3.204v9.592a1 1 0 0 0 1.659.753z"/>
+          {/if}
+        </svg>
       </button>
+    {/if}
+    {#if !collapsed}
+      <div class="header-content">
+        <h2>Topics</h2>
+        <span class="header-hint">Click to filter articles</span>
+      </div>
+      {#if selectedClusterId !== null}
+        <button class="clear-filter" onclick={onClearFilter} title="Show all articles">
+          Clear
+        </button>
+      {/if}
     {/if}
   </header>
 
-  <div class="sidebar-content">
-    {#if isLoading}
-      <div class="loading-state">
-        <div class="spinner"></div>
-        <span>Analyzing narratives...</span>
-      </div>
-    {:else if clusters.length === 0}
-      <div class="empty-state">
-        <p>No narratives detected yet.</p>
-        <p class="hint">Read more articles to discover narrative patterns.</p>
-      </div>
-    {:else}
-      <ul class="cluster-list">
-        {#each clusters as cluster, index}
-          <li>
-            <button
-              class="cluster-item"
-              class:selected={selectedClusterId === cluster.id}
-              onclick={() => onSelect(cluster.id)}
-              style="--cluster-color: {getClusterColor(index)}"
-            >
-              <div class="cluster-header">
-                <span class="cluster-indicator"></span>
-                <span class="cluster-label">{cluster.label}</span>
-              </div>
-              
-              <div class="cluster-stats">
-                <span class="article-count">{cluster.article_count} articles</span>
-                <span class="percentage">{cluster.percentage.toFixed(0)}%</span>
-              </div>
+  {#if !collapsed}
+    <div class="sidebar-content">
+      {#if isLoading}
+        <div class="loading-state">
+          <div class="spinner"></div>
+          <span>Grouping by topic...</span>
+        </div>
+      {:else if clusters.length === 0}
+        <div class="empty-state">
+          <p>No topics detected.</p>
+          <p class="hint">Topics appear when similar articles are found.</p>
+        </div>
+      {:else}
+        <ul class="cluster-list">
+          {#each clusters as cluster, index}
+            <li>
+              <button
+                class="cluster-item"
+                class:selected={selectedClusterId === cluster.id}
+                onclick={() => onSelect(cluster.id)}
+                style="--cluster-color: {getClusterColor(index)}"
+                title="Filter to show only '{cluster.label}' articles"
+              >
+                <div class="cluster-header">
+                  <span class="cluster-indicator"></span>
+                  <span class="cluster-label">{cluster.label}</span>
+                </div>
+                
+                <div class="cluster-stats">
+                  <span class="article-count">{cluster.article_count} articles</span>
+                  <span class="percentage">{cluster.percentage.toFixed(0)}%</span>
+                </div>
 
-              {#if cluster.description}
-                <p class="cluster-description">{cluster.description}</p>
-              {/if}
+                <div class="progress-bar">
+                  <div 
+                    class="progress-fill" 
+                    style="width: {cluster.percentage}%"
+                  ></div>
+                </div>
+              </button>
+            </li>
+          {/each}
+        </ul>
 
-              <div class="progress-bar">
-                <div 
-                  class="progress-fill" 
-                  style="width: {cluster.percentage}%"
-                ></div>
-              </div>
-            </button>
-          </li>
-        {/each}
-      </ul>
-
-      <footer class="sidebar-footer">
-        <span>{totalArticles} articles in {clusters.length} narratives</span>
-      </footer>
-    {/if}
-  </div>
+        <footer class="sidebar-footer">
+          <span>{totalArticles} articles grouped into {clusters.length} topics</span>
+        </footer>
+      {/if}
+    </div>
+  {/if}
 </aside>
 
 <style>
   .narrative-sidebar {
-    width: 240px;
-    min-width: 200px;
-    max-width: 280px;
+    width: 220px;
     height: 100%;
     background: linear-gradient(180deg, var(--glass-bg) 0%, var(--glass-bg-dark) 100%);
     backdrop-filter: blur(16px) saturate(180%);
@@ -103,36 +120,74 @@
     overflow: hidden;
     flex-shrink: 0;
     box-shadow: inset 1px 0 0 rgba(255, 255, 255, 0.03);
+    transition: width 0.2s ease;
+  }
+
+  .narrative-sidebar.collapsed {
+    width: 40px;
   }
 
   .sidebar-header {
-    padding: var(--spacing-md);
+    padding: var(--spacing-sm) var(--spacing-md);
     border-bottom: 1px solid var(--glass-border-light);
     display: flex;
-    justify-content: space-between;
     align-items: center;
-    min-height: 48px; /* Match top-bar height */
+    gap: var(--spacing-sm);
+    min-height: 48px;
     background: linear-gradient(180deg, rgba(255,255,255,0.04) 0%, transparent 100%);
+  }
+
+  .narrative-sidebar.collapsed .sidebar-header {
+    justify-content: center;
+    padding: var(--spacing-sm);
+  }
+
+  .collapse-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    background: transparent;
+    color: var(--text-secondary);
+    opacity: 0.6;
+    flex-shrink: 0;
+  }
+
+  .collapse-btn:hover {
+    color: var(--text-primary);
+    opacity: 1;
+  }
+
+  .header-content {
+    flex: 1;
+    min-width: 0;
   }
 
   .sidebar-header h2 {
     margin: 0;
-    font-size: var(--font-size-md);
+    font-size: var(--font-size-sm);
     font-weight: 600;
     color: var(--text-primary);
   }
 
+  .header-hint {
+    font-size: var(--font-size-xs);
+    color: var(--text-muted);
+  }
+
   .clear-filter {
     font-size: var(--font-size-xs);
-    color: var(--text-secondary);
+    color: var(--accent-primary);
     background: none;
     border: none;
     cursor: pointer;
     padding: var(--spacing-xs);
+    flex-shrink: 0;
   }
 
   .clear-filter:hover {
-    color: var(--accent-primary);
     text-decoration: underline;
   }
 

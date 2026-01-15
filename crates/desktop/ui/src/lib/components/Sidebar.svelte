@@ -14,9 +14,11 @@
     isLoading: boolean;
     isLoggedIn: boolean;
     userName?: string;
+    collapsed?: boolean;
+    onToggleCollapse?: () => void;
   }
 
-  let { subscriptions, selectedId, onSelect, onAddFeed, onRefresh, onUnsubscribe, onShowLogin, onShowSettings, isLoading, isLoggedIn, userName }: Props = $props();
+  let { subscriptions, selectedId, onSelect, onAddFeed, onRefresh, onUnsubscribe, onShowLogin, onShowSettings, isLoading, isLoggedIn, userName, collapsed = false, onToggleCollapse }: Props = $props();
 
   // Extract short name from full feed title
   function getShortName(name: string): string {
@@ -52,101 +54,116 @@
 
 </script>
 
-<aside class="sidebar">
+<aside class="sidebar" class:collapsed>
   <header class="sidebar-header">
-    <h1 class="logo">VERACITY</h1>
-    <button class="icon-btn" onclick={onRefresh} disabled={isLoading} title="Refresh all feeds">
-      {#if isLoading}
-        <span class="spinner"></span>
-      {:else}
-        <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
-          <path
-            d="M8 3a5 5 0 1 0 4.546 2.914.5.5 0 0 1 .908-.417A6 6 0 1 1 8 2v1z"
-          />
-          <path
-            d="M8 4.466V.534a.25.25 0 0 1 .41-.192l2.36 1.966c.12.1.12.284 0 .384L8.41 4.658A.25.25 0 0 1 8 4.466z"
-          />
-        </svg>
+    {#if !collapsed}
+      <h1 class="logo">VERACITY</h1>
+    {/if}
+    <div class="header-actions">
+      {#if !collapsed}
+        <button class="icon-btn" onclick={onRefresh} disabled={isLoading} title="Refresh all feeds">
+          {#if isLoading}
+            <span class="spinner"></span>
+          {:else}
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
+              <path d="M8 3a5 5 0 1 0 4.546 2.914.5.5 0 0 1 .908-.417A6 6 0 1 1 8 2v1z" />
+              <path d="M8 4.466V.534a.25.25 0 0 1 .41-.192l2.36 1.966c.12.1.12.284 0 .384L8.41 4.658A.25.25 0 0 1 8 4.466z" />
+            </svg>
+          {/if}
+        </button>
       {/if}
-    </button>
+      {#if onToggleCollapse}
+        <button class="icon-btn collapse-btn" onclick={onToggleCollapse} title={collapsed ? "Expand sidebar" : "Collapse sidebar"}>
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
+            {#if collapsed}
+              <path d="M6 12.796V3.204L11.481 8 6 12.796zm.659.753l5.48-4.796a1 1 0 0 0 0-1.506L6.66 2.451C6.011 1.885 5 2.345 5 3.204v9.592a1 1 0 0 0 1.659.753z"/>
+            {:else}
+              <path d="M10 12.796V3.204L4.519 8 10 12.796zm-.659.753l-5.48-4.796a1 1 0 0 1 0-1.506l5.48-4.796A1 1 0 0 1 11 3.204v9.592a1 1 0 0 1-1.659.753z"/>
+            {/if}
+          </svg>
+        </button>
+      {/if}
+    </div>
   </header>
 
-  <nav class="sidebar-nav">
-    {#each Object.entries(groupedSubscriptions) as [type, subs]}
-      {#if subs.length > 0}
-        <section class="feed-group">
-          <h2 class="group-title">{getSourceTypeLabel(type as SourceType)}</h2>
-          <ul class="feed-list">
-            {#each subs as sub (sub.id)}
-              <li
-                class="feed-item"
-                class:selected={selectedId === sub.id}
-                class:inactive={!sub.is_active}
-              >
-                <button
-                  class="feed-btn"
-                  onclick={() => onSelect(sub.id)}
-                  title={sub.name}
+  {#if !collapsed}
+    <nav class="sidebar-nav">
+      {#each Object.entries(groupedSubscriptions) as [type, subs]}
+        {#if subs.length > 0}
+          <section class="feed-group">
+            <h2 class="group-title">{getSourceTypeLabel(type as SourceType)}</h2>
+            <ul class="feed-list">
+              {#each subs as sub (sub.id)}
+                <li
+                  class="feed-item"
+                  class:selected={selectedId === sub.id}
+                  class:inactive={!sub.is_active}
                 >
-                  <span class="feed-name">{getShortName(sub.name)}</span>
-                </button>
-                <button
-                  class="unsubscribe-btn"
-                  title="Unsubscribe"
-                  onclick={() => onUnsubscribe(sub.id)}
-                >
-                  <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor">
-                    <path d="M4.646 4.646a.5.5 0 0 1 .708 0L8 7.293l2.646-2.647a.5.5 0 0 1 .708.708L8.707 8l2.647 2.646a.5.5 0 0 1-.708.708L8 8.707l-2.646 2.647a.5.5 0 0 1-.708-.708L7.293 8 4.646 5.354a.5.5 0 0 1 0-.708z"/>
-                  </svg>
-                </button>
-              </li>
-            {/each}
-          </ul>
-        </section>
-      {/if}
-    {/each}
+                  <button
+                    class="feed-btn"
+                    onclick={() => onSelect(sub.id)}
+                    title={sub.name}
+                  >
+                    <span class="feed-name">{getShortName(sub.name)}</span>
+                  </button>
+                  <button
+                    class="unsubscribe-btn"
+                    title="Unsubscribe"
+                    onclick={() => onUnsubscribe(sub.id)}
+                  >
+                    <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor">
+                      <path d="M4.646 4.646a.5.5 0 0 1 .708 0L8 7.293l2.646-2.647a.5.5 0 0 1 .708.708L8.707 8l2.647 2.646a.5.5 0 0 1-.708.708L8 8.707l-2.646 2.647a.5.5 0 0 1-.708-.708L7.293 8 4.646 5.354a.5.5 0 0 1 0-.708z"/>
+                    </svg>
+                  </button>
+                </li>
+              {/each}
+            </ul>
+          </section>
+        {/if}
+      {/each}
 
-    {#if subscriptions.length === 0}
-      <div class="empty-state">
-        <p class="text-secondary">No subscriptions yet</p>
-      </div>
-    {/if}
-  </nav>
-
-  <footer class="sidebar-footer">
-    <button class="add-feed-btn" onclick={onAddFeed}>
-      <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
-        <path d="M8 2a.5.5 0 0 1 .5.5v5h5a.5.5 0 0 1 0 1h-5v5a.5.5 0 0 1-1 0v-5h-5a.5.5 0 0 1 0-1h5v-5A.5.5 0 0 1 8 2z" />
-      </svg>
-      Add Feed
-    </button>
-    
-    <div class="footer-divider"></div>
-    
-    <div class="footer-row">
-      {#if isLoggedIn}
-        <button class="user-btn">
-          <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
-            <path d="M8 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm2-3a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm4 8c0 1-1 1-1 1H3s-1 0-1-1 1-4 6-4 6 3 6 4zm-1-.004c-.001-.246-.154-.986-.832-1.664C11.516 10.68 10.289 10 8 10c-2.29 0-3.516.68-4.168 1.332-.678.678-.83 1.418-.832 1.664h10z"/>
-          </svg>
-          <span class="user-name">{userName || 'Account'}</span>
-        </button>
-      {:else}
-        <button class="signin-btn" onclick={onShowLogin}>
-          <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
-            <path d="M8 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm2-3a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm4 8c0 1-1 1-1 1H3s-1 0-1-1 1-4 6-4 6 3 6 4zm-1-.004c-.001-.246-.154-.986-.832-1.664C11.516 10.68 10.289 10 8 10c-2.29 0-3.516.68-4.168 1.332-.678.678-.83 1.418-.832 1.664h10z"/>
-          </svg>
-          Sign In
-        </button>
+      {#if subscriptions.length === 0}
+        <div class="empty-state">
+          <p class="text-secondary">No subscriptions yet</p>
+        </div>
       {/if}
-      
-      <button class="settings-btn" onclick={onShowSettings} title="Settings">
+    </nav>
+
+    <footer class="sidebar-footer">
+      <button class="add-feed-btn" onclick={onAddFeed}>
         <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
-          <path d="M9.405 1.05c-.413-1.4-2.397-1.4-2.81 0l-.1.34a1.464 1.464 0 0 1-2.105.872l-.31-.17c-1.283-.698-2.686.705-1.987 1.987l.169.311c.446.82.023 1.841-.872 2.105l-.34.1c-1.4.413-1.4 2.397 0 2.81l.34.1a1.464 1.464 0 0 1 .872 2.105l-.17.31c-.698 1.283.705 2.686 1.987 1.987l.311-.169a1.464 1.464 0 0 1 2.105.872l.1.34c.413 1.4 2.397 1.4 2.81 0l.1-.34a1.464 1.464 0 0 1 2.105-.872l.31.17c1.283.698 2.686-.705 1.987-1.987l-.169-.311a1.464 1.464 0 0 1 .872-2.105l.34-.1c1.4-.413 1.4-2.397 0-2.81l-.34-.1a1.464 1.464 0 0 1-.872-2.105l.17-.31c.698-1.283-.705-2.686-1.987-1.987l-.311.169a1.464 1.464 0 0 1-2.105-.872l-.1-.34zM8 10.93a2.929 2.929 0 1 1 0-5.858 2.929 2.929 0 0 1 0 5.858z"/>
+          <path d="M8 2a.5.5 0 0 1 .5.5v5h5a.5.5 0 0 1 0 1h-5v5a.5.5 0 0 1-1 0v-5h-5a.5.5 0 0 1 0-1h5v-5A.5.5 0 0 1 8 2z" />
         </svg>
+        Add Feed
       </button>
-    </div>
-  </footer>
+      
+      <div class="footer-divider"></div>
+      
+      <div class="footer-row">
+        {#if isLoggedIn}
+          <button class="user-btn">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
+              <path d="M8 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm2-3a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm4 8c0 1-1 1-1 1H3s-1 0-1-1 1-4 6-4 6 3 6 4zm-1-.004c-.001-.246-.154-.986-.832-1.664C11.516 10.68 10.289 10 8 10c-2.29 0-3.516.68-4.168 1.332-.678.678-.83 1.418-.832 1.664h10z"/>
+            </svg>
+            <span class="user-name">{userName || 'Account'}</span>
+          </button>
+        {:else}
+          <button class="signin-btn" onclick={onShowLogin}>
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
+              <path d="M8 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm2-3a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm4 8c0 1-1 1-1 1H3s-1 0-1-1 1-4 6-4 6 3 6 4zm-1-.004c-.001-.246-.154-.986-.832-1.664C11.516 10.68 10.289 10 8 10c-2.29 0-3.516.68-4.168 1.332-.678.678-.83 1.418-.832 1.664h10z"/>
+            </svg>
+            Sign In
+          </button>
+        {/if}
+        
+        <button class="settings-btn" onclick={onShowSettings} title="Settings">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
+            <path d="M9.405 1.05c-.413-1.4-2.397-1.4-2.81 0l-.1.34a1.464 1.464 0 0 1-2.105.872l-.31-.17c-1.283-.698-2.686.705-1.987 1.987l.169.311c.446.82.023 1.841-.872 2.105l-.34.1c-1.4.413-1.4 2.397 0 2.81l.34.1a1.464 1.464 0 0 1 .872 2.105l-.17.31c-.698 1.283.705 2.686 1.987 1.987l.311-.169a1.464 1.464 0 0 1 2.105.872l.1.34c.413 1.4 2.397 1.4 2.81 0l.1-.34a1.464 1.464 0 0 1 2.105-.872l.31.17c1.283.698 2.686-.705 1.987-1.987l-.169-.311a1.464 1.464 0 0 1 .872-2.105l.34-.1c1.4-.413 1.4-2.397 0-2.81l-.34-.1a1.464 1.464 0 0 1-.872-2.105l.17-.31c.698-1.283-.705-2.686-1.987-1.987l-.311.169a1.464 1.464 0 0 1-2.105-.872l-.1-.34zM8 10.93a2.929 2.929 0 1 1 0-5.858 2.929 2.929 0 0 1 0 5.858z"/>
+          </svg>
+        </button>
+      </div>
+    </footer>
+  {/if}
 </aside>
 
 <style>
@@ -160,6 +177,11 @@
     -webkit-backdrop-filter: blur(16px) saturate(180%);
     border-right: 1px solid var(--glass-border);
     box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.03);
+    transition: width 0.2s ease;
+  }
+
+  .sidebar.collapsed {
+    width: 48px;
   }
 
   .sidebar-header {
@@ -169,6 +191,17 @@
     padding: var(--spacing-md);
     border-bottom: 1px solid var(--glass-border-light);
     background: linear-gradient(180deg, rgba(255,255,255,0.04) 0%, transparent 100%);
+  }
+
+  .sidebar.collapsed .sidebar-header {
+    justify-content: center;
+    padding: var(--spacing-sm);
+  }
+
+  .header-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
   }
 
   .logo {
@@ -193,6 +226,14 @@
   .icon-btn:hover {
     color: var(--text-primary);
     background-color: var(--bg-hover);
+  }
+
+  .collapse-btn {
+    opacity: 0.6;
+  }
+
+  .collapse-btn:hover {
+    opacity: 1;
   }
 
   .sidebar-nav {

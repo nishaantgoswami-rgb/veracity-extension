@@ -78,6 +78,10 @@
   let searchResults: FeedItem[] = $state([]);
   let showSearchResults = $state(false);
 
+  // Panel collapse state
+  let leftSidebarCollapsed = $state(false);
+  let rightSidebarCollapsed = $state(false);
+
   // Derived: feed items filtered by selected cluster
   const filteredFeedItems = $derived.by(() => {
     if (selectedClusterId === null || narrativeClusters.length === 0) {
@@ -781,6 +785,8 @@
     isLoading={isLoadingSubscriptions}
     isLoggedIn={$isAuthenticated}
     userName={$auth.user?.name ?? undefined}
+    collapsed={leftSidebarCollapsed}
+    onToggleCollapse={() => (leftSidebarCollapsed = !leftSidebarCollapsed)}
   />
 
   <div class="content-area">
@@ -904,7 +910,7 @@
     </main>
   </div>
 
-  <!-- Narrative Sidebar (right side) -->
+  <!-- Narrative Sidebar (right side) - shows topic grouping -->
   {#if feedItems.length > 0}
     <NarrativeSidebar
       clusters={narrativeClusters}
@@ -912,6 +918,8 @@
       onSelect={handleClusterSelect}
       onClearFilter={handleClearClusterFilter}
       isLoading={isClusteringNarratives}
+      collapsed={rightSidebarCollapsed}
+      onToggleCollapse={() => (rightSidebarCollapsed = !rightSidebarCollapsed)}
     />
   {/if}
 </div>
