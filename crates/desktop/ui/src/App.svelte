@@ -72,6 +72,12 @@
   // Ollama status
   let ollamaStatus: OllamaStatus | null = $state(null);
 
+  // Search state
+  let searchQuery = $state('');
+  let isSearching = $state(false);
+  let searchResults: FeedItem[] = $state([]);
+  let showSearchResults = $state(false);
+
   // Derived: feed items filtered by selected cluster
   const filteredFeedItems = $derived.by(() => {
     if (selectedClusterId === null || narrativeClusters.length === 0) {
@@ -86,6 +92,14 @@
 
   // Derived: set of subscribed feed URLs for quick lookup
   const subscribedFeedUrls = $derived(new Set(subscriptions.map(s => s.feed_url)));
+
+  // Derived: search results filtered by query (local search across all feeds)
+  const filteredSearchResults = $derived.by(() => {
+    if (!searchQuery.trim() || searchResults.length === 0) {
+      return [];
+    }
+    return searchResults;
+  });
 
   // ============================================================================
   // Persistence (SQLite via Tauri)
@@ -653,6 +667,90 @@
       errorMessage = `Failed to unsubscribe: ${err instanceof Error ? err.message : String(err)}`;
     }
   }
+
+  // ============================================================================
+  // Search Handlers
+  // ============================================================================
+
+  /**
+   * Search across all subscribed feeds.
+   * Fetches items from all subscriptions and filters by query.
+   */
+  async function handleSearch() {
+    const query = searchQuery.trim().toLowerCase();
+    if (!query) {
+      searchResults = [];
+      showSearchResults = false;
+      return;
+    }
+
+    isSearching = true;
+    showSearchResults = true;
+
+    try {
+      // Fetch items from all subscriptions
+      const allItems: FeedItem[] = [];
+      
+      for (const sub of subscriptions) {
+        try {
+          const items = await fetchFeed(sub.feed_url);
+          allItems.push(...items);
+        } catch (err) {
+          console.warn(`Failed to fetch ${sub.name}:`, err);
+          // Continue with other feeds
+        }
+      }
+
+      // Filter by search query (title, summary, authors)
+      const filtered = allItems.filter(item => {
+        const title = item.title.toLowerCase();
+        const summary = (item.summary || '').toLowerCase();
+        const authors = item.authors.join(' ').toLowerCase();
+        const categories = item.categories.join(' ').toLowerCase();
+        
+        return title.includes(query) || 
+               summary.includes(query) || 
+               authors.includes(query) ||
+               categories.includes(query);
+      });
+
+      // Sort by publication date (newest first)
+      filtered.sort((a, b) => {
+        if (!a.published) return 1;
+        if (!b.published) return -1;
+        return new Date(b.published).getTime() - new Date(a.published).getTime();
+      });
+
+      searchResults = filtered;
+      console.log(`Search for "${query}": ${filtered.length} results from ${allItems.length} total items`);
+    } catch (err) {
+      console.error('Search failed:', err);
+      errorMessage = `Search failed: ${err instanceof Error ? err.message : String(err)}`;
+    } finally {
+      isSearching = false;
+    }
+  }
+
+  function handleSearchKeydown(event: KeyboardEvent) {
+    if (event.key === 'Enter') {
+      handleSearch();
+    } else if (event.key === 'Escape') {
+      clearSearch();
+    }
+  }
+
+  function clearSearch() {
+    searchQuery = '';
+    searchResults = [];
+    showSearchResults = false;
+  }
+
+  function handleSearchResultSelect(item: FeedItem) {
+    // Close search results
+    showSearchResults = false;
+    // Select the article
+    handleFeedItemSelect(item);
+  }
 </script>
 
 <div class="app">
@@ -677,7 +775,91 @@
         <h1 class="app-title">Veracity</h1>
       </div>
       <div class="top-bar-center">
-        <!-- Master search will go here -->
+        <div class="search-container">
+          <div class="search-input-wrapper">
+            <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="11" cy="11" r="8"/>
+              <path d="m21 21-4.35-4.35"/>
+            </svg>
+            <input
+              type="text"
+              class="search-input"
+              placeholder="Search all sources..."
+              bind:value={searchQuery}
+              onkeydown={handleSearchKeydown}
+            />
+            {#if searchQuery}
+              <button class="search-clear" onclick={clearSearch} title="Clear search">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M18 6L6 18M6 6l12 12"/>
+                </svg>
+              </button>
+            {/if}
+            <button 
+              class="search-button" 
+              onclick={handleSearch}
+              disabled={isSearching || !searchQuery.trim()}
+              title="Search"
+            >
+              {#if isSearching}
+                <span class="spinner"></span>
+              {:else}
+                Search
+              {/if}
+            </button>
+          </div>
+          
+          {#if showSearchResults}
+            <div class="search-results-dropdown">
+              <div class="search-results-header">
+                <span class="results-count">
+                  {#if isSearching}
+                    Searching...
+                  {:else}
+                    {filteredSearchResults.length} result{filteredSearchResults.length === 1 ? '' : 's'}
+                  {/if}
+                </span>
+                <button class="close-results" onclick={() => (showSearchResults = false)} aria-label="Close search results">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M18 6L6 18M6 6l12 12"/>
+                  </svg>
+                </button>
+              </div>
+              
+              {#if filteredSearchResults.length === 0 && !isSearching}
+                <div class="no-results">
+                  No articles found matching "{searchQuery}"
+                </div>
+              {:else}
+                <div class="search-results-list">
+                  {#each filteredSearchResults.slice(0, 20) as item}
+                    <button 
+                      class="search-result-item"
+                      onclick={() => handleSearchResultSelect(item)}
+                    >
+                      <span class="result-title">{item.title}</span>
+                      <span class="result-meta">
+                        {#if item.published}
+                          {new Date(item.published).toLocaleDateString()}
+                        {/if}
+                        {#if item.source_feed}
+                          <span class="result-source">
+                            {subscriptions.find(s => s.feed_url === item.source_feed)?.name || 'Unknown'}
+                          </span>
+                        {/if}
+                      </span>
+                    </button>
+                  {/each}
+                  {#if filteredSearchResults.length > 20}
+                    <div class="more-results">
+                      + {filteredSearchResults.length - 20} more results
+                    </div>
+                  {/if}
+                </div>
+              {/if}
+            </div>
+          {/if}
+        </div>
       </div>
       <div class="top-bar-right">
         <!-- Reserved for future actions -->
@@ -829,5 +1011,233 @@
 
   .error-toast button:hover {
     background-color: rgba(255, 255, 255, 0.3);
+  }
+
+  /* Search Styles */
+  .search-container {
+    position: relative;
+    width: 100%;
+    max-width: 500px;
+  }
+
+  .search-input-wrapper {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--color-border);
+    border-radius: var(--border-radius);
+    padding: 4px 8px;
+    transition: border-color 0.2s, box-shadow 0.2s;
+  }
+
+  .search-input-wrapper:focus-within {
+    border-color: var(--accent-color);
+    box-shadow: 0 0 0 2px rgba(88, 166, 255, 0.2);
+  }
+
+  .search-icon {
+    width: 16px;
+    height: 16px;
+    color: var(--text-tertiary);
+    flex-shrink: 0;
+  }
+
+  .search-input {
+    flex: 1;
+    border: none;
+    background: transparent;
+    color: var(--text-primary);
+    font-size: 0.875rem;
+    outline: none;
+    min-width: 0;
+  }
+
+  .search-input::placeholder {
+    color: var(--text-tertiary);
+  }
+
+  .search-clear {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    background: transparent;
+    border: none;
+    border-radius: 50%;
+    cursor: pointer;
+    color: var(--text-tertiary);
+    transition: color 0.2s, background 0.2s;
+  }
+
+  .search-clear:hover {
+    color: var(--text-primary);
+    background: var(--bg-secondary);
+  }
+
+  .search-clear svg {
+    width: 14px;
+    height: 14px;
+  }
+
+  .search-button {
+    padding: 4px 12px;
+    background: var(--accent-color);
+    color: white;
+    border: none;
+    border-radius: var(--border-radius);
+    font-size: 0.8rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: opacity 0.2s;
+    flex-shrink: 0;
+  }
+
+  .search-button:hover:not(:disabled) {
+    opacity: 0.9;
+  }
+
+  .search-button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  .spinner {
+    display: inline-block;
+    width: 12px;
+    height: 12px;
+    border: 2px solid rgba(255, 255, 255, 0.3);
+    border-top-color: white;
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  /* Search Results Dropdown */
+  .search-results-dropdown {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    right: 0;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--border-radius);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+    z-index: 100;
+    max-height: 400px;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .search-results-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--color-border);
+    flex-shrink: 0;
+  }
+
+  .results-count {
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+  }
+
+  .close-results {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    background: transparent;
+    border: none;
+    border-radius: 50%;
+    cursor: pointer;
+    color: var(--text-tertiary);
+  }
+
+  .close-results:hover {
+    color: var(--text-primary);
+    background: var(--bg-secondary);
+  }
+
+  .close-results svg {
+    width: 14px;
+    height: 14px;
+  }
+
+  .search-results-list {
+    overflow-y: auto;
+    flex: 1;
+  }
+
+  .search-result-item {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    width: 100%;
+    padding: 10px 12px;
+    background: transparent;
+    border: none;
+    border-bottom: 1px solid var(--color-border);
+    cursor: pointer;
+    text-align: left;
+    transition: background 0.2s;
+  }
+
+  .search-result-item:hover {
+    background: var(--bg-secondary);
+  }
+
+  .search-result-item:last-child {
+    border-bottom: none;
+  }
+
+  .result-title {
+    font-size: 0.875rem;
+    color: var(--text-primary);
+    line-height: 1.4;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .result-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.75rem;
+    color: var(--text-tertiary);
+  }
+
+  .result-source {
+    padding: 2px 6px;
+    background: var(--bg-tertiary);
+    border-radius: 4px;
+  }
+
+  .no-results {
+    padding: 24px;
+    text-align: center;
+    color: var(--text-secondary);
+    font-size: 0.875rem;
+  }
+
+  .more-results {
+    padding: 10px 12px;
+    text-align: center;
+    font-size: 0.75rem;
+    color: var(--text-tertiary);
+    background: var(--bg-secondary);
   }
 </style>
