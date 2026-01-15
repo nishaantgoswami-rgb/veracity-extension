@@ -10,12 +10,13 @@
     onRefresh: () => void;
     onUnsubscribe: (id: string) => void;
     onShowLogin: () => void;
+    onShowSettings: () => void;
     isLoading: boolean;
     isLoggedIn: boolean;
     userName?: string;
   }
 
-  let { subscriptions, selectedId, onSelect, onAddFeed, onRefresh, onUnsubscribe, onShowLogin, isLoading, isLoggedIn, userName }: Props = $props();
+  let { subscriptions, selectedId, onSelect, onAddFeed, onRefresh, onUnsubscribe, onShowLogin, onShowSettings, isLoading, isLoggedIn, userName }: Props = $props();
 
   // Extract short name from full feed title
   function getShortName(name: string): string {
@@ -122,21 +123,29 @@
     
     <div class="footer-divider"></div>
     
-    {#if isLoggedIn}
-      <button class="user-btn">
+    <div class="footer-row">
+      {#if isLoggedIn}
+        <button class="user-btn">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
+            <path d="M8 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm2-3a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm4 8c0 1-1 1-1 1H3s-1 0-1-1 1-4 6-4 6 3 6 4zm-1-.004c-.001-.246-.154-.986-.832-1.664C11.516 10.68 10.289 10 8 10c-2.29 0-3.516.68-4.168 1.332-.678.678-.83 1.418-.832 1.664h10z"/>
+          </svg>
+          <span class="user-name">{userName || 'Account'}</span>
+        </button>
+      {:else}
+        <button class="signin-btn" onclick={onShowLogin}>
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
+            <path d="M8 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm2-3a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm4 8c0 1-1 1-1 1H3s-1 0-1-1 1-4 6-4 6 3 6 4zm-1-.004c-.001-.246-.154-.986-.832-1.664C11.516 10.68 10.289 10 8 10c-2.29 0-3.516.68-4.168 1.332-.678.678-.83 1.418-.832 1.664h10z"/>
+          </svg>
+          Sign In
+        </button>
+      {/if}
+      
+      <button class="settings-btn" onclick={onShowSettings} title="Settings">
         <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
-          <path d="M8 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm2-3a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm4 8c0 1-1 1-1 1H3s-1 0-1-1 1-4 6-4 6 3 6 4zm-1-.004c-.001-.246-.154-.986-.832-1.664C11.516 10.68 10.289 10 8 10c-2.29 0-3.516.68-4.168 1.332-.678.678-.83 1.418-.832 1.664h10z"/>
+          <path d="M9.405 1.05c-.413-1.4-2.397-1.4-2.81 0l-.1.34a1.464 1.464 0 0 1-2.105.872l-.31-.17c-1.283-.698-2.686.705-1.987 1.987l.169.311c.446.82.023 1.841-.872 2.105l-.34.1c-1.4.413-1.4 2.397 0 2.81l.34.1a1.464 1.464 0 0 1 .872 2.105l-.17.31c-.698 1.283.705 2.686 1.987 1.987l.311-.169a1.464 1.464 0 0 1 2.105.872l.1.34c.413 1.4 2.397 1.4 2.81 0l.1-.34a1.464 1.464 0 0 1 2.105-.872l.31.17c1.283.698 2.686-.705 1.987-1.987l-.169-.311a1.464 1.464 0 0 1 .872-2.105l.34-.1c1.4-.413 1.4-2.397 0-2.81l-.34-.1a1.464 1.464 0 0 1-.872-2.105l.17-.31c.698-1.283-.705-2.686-1.987-1.987l-.311.169a1.464 1.464 0 0 1-2.105-.872l-.1-.34zM8 10.93a2.929 2.929 0 1 1 0-5.858 2.929 2.929 0 0 1 0 5.858z"/>
         </svg>
-        <span class="user-name">{userName || 'Account'}</span>
       </button>
-    {:else}
-      <button class="signin-btn" onclick={onShowLogin}>
-        <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
-          <path d="M8 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm2-3a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm4 8c0 1-1 1-1 1H3s-1 0-1-1 1-4 6-4 6 3 6 4zm-1-.004c-.001-.246-.154-.986-.832-1.664C11.516 10.68 10.289 10 8 10c-2.29 0-3.516.68-4.168 1.332-.678.678-.83 1.418-.832 1.664h10z"/>
-        </svg>
-        Sign In
-      </button>
-    {/if}
+    </div>
   </footer>
 </aside>
 
@@ -286,13 +295,19 @@
     margin: var(--spacing-sm) 0;
   }
 
+  .footer-row {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-xs);
+  }
+
   .signin-btn,
   .user-btn {
     display: flex;
     align-items: center;
     justify-content: center;
     gap: var(--spacing-sm);
-    width: 100%;
+    flex: 1;
     padding: var(--spacing-sm) var(--spacing-md);
     background: transparent;
     color: var(--text-secondary);
@@ -300,6 +315,23 @@
 
   .signin-btn:hover,
   .user-btn:hover {
+    background-color: var(--bg-hover);
+    color: var(--text-primary);
+  }
+
+  .settings-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    background: transparent;
+    color: var(--text-secondary);
+    flex-shrink: 0;
+  }
+
+  .settings-btn:hover {
     background-color: var(--bg-hover);
     color: var(--text-primary);
   }

@@ -6,6 +6,7 @@
   import FeedDiscovery from './lib/components/FeedDiscovery.svelte';
   import NarrativeSidebar from './lib/components/NarrativeSidebar.svelte';
   import LoginModal from './lib/components/LoginModal.svelte';
+  import SettingsModal from './lib/components/SettingsModal.svelte';
   import { auth, isAuthenticated, handleOAuthCallback } from './lib/stores/auth';
   import { 
     scrapeArticle, 
@@ -62,6 +63,7 @@
   let isLoadingAnalysis = $state(false);
   let showFeedDiscovery = $state(false);
   let showLoginModal = $state(false);
+  let showSettingsModal = $state(false);
   let errorMessage: string | null = $state(null);
   
   // Read state tracking
@@ -662,6 +664,7 @@
     onRefresh={handleRefresh}
     onUnsubscribe={handleUnsubscribe}
     onShowLogin={() => (showLoginModal = true)}
+    onShowSettings={() => (showSettingsModal = true)}
     isLoading={isLoadingSubscriptions}
     isLoggedIn={$isAuthenticated}
     userName={$auth.user?.name ?? undefined}
@@ -729,6 +732,11 @@
 <!-- Login Modal -->
 {#if showLoginModal}
   <LoginModal onClose={() => (showLoginModal = false)} />
+{/if}
+
+<!-- Settings Modal -->
+{#if showSettingsModal}
+  <SettingsModal onClose={() => (showSettingsModal = false)} />
 {/if}
 
 <!-- Error Toast -->

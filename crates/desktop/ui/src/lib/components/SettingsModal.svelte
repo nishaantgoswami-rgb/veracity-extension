@@ -1,0 +1,645 @@
+<script lang="ts">
+  import { checkOllamaStatus } from '../api';
+  import type { OllamaStatus } from '../types';
+  import { onMount } from 'svelte';
+
+  interface Props {
+    onClose: () => void;
+  }
+
+  let { onClose }: Props = $props();
+
+  // Settings state
+  let activeSection: 'general' | 'llm' | 'data' | 'about' = $state('general');
+  
+  // LLM section state
+  let ollamaStatus: OllamaStatus | null = $state(null);
+  let isCheckingOllama = $state(false);
+
+  // App info
+  const appVersion = '0.1.0';
+  const buildDate = '2026-01-15';
+
+  onMount(() => {
+    checkOllamaStatusNow();
+  });
+
+  async function checkOllamaStatusNow() {
+    isCheckingOllama = true;
+    try {
+      ollamaStatus = await checkOllamaStatus();
+    } catch {
+      ollamaStatus = null;
+    } finally {
+      isCheckingOllama = false;
+    }
+  }
+
+  function handleBackdropClick(e: MouseEvent) {
+    if (e.target === e.currentTarget) {
+      onClose();
+    }
+  }
+
+  function handleKeydown(e: KeyboardEvent) {
+    if (e.key === 'Escape') {
+      onClose();
+    }
+  }
+</script>
+
+<svelte:window on:keydown={handleKeydown} />
+
+<!-- svelte-ignore a11y_click_events_have_key_events a11y_interactive_supports_focus -->
+<div class="modal-backdrop" onclick={handleBackdropClick} role="dialog" aria-modal="true">
+  <div class="settings-modal">
+    <header class="modal-header">
+      <h2>Settings</h2>
+      <button class="close-btn" onclick={onClose} aria-label="Close settings">
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor">
+          <path d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z"/>
+        </svg>
+      </button>
+    </header>
+
+    <div class="modal-content">
+      <!-- Sidebar navigation -->
+      <nav class="settings-nav">
+        <button
+          class="nav-item"
+          class:active={activeSection === 'general'}
+          onclick={() => activeSection = 'general'}
+        >
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
+            <path d="M9.405 1.05c-.413-1.4-2.397-1.4-2.81 0l-.1.34a1.464 1.464 0 0 1-2.105.872l-.31-.17c-1.283-.698-2.686.705-1.987 1.987l.169.311c.446.82.023 1.841-.872 2.105l-.34.1c-1.4.413-1.4 2.397 0 2.81l.34.1a1.464 1.464 0 0 1 .872 2.105l-.17.31c-.698 1.283.705 2.686 1.987 1.987l.311-.169a1.464 1.464 0 0 1 2.105.872l.1.34c.413 1.4 2.397 1.4 2.81 0l.1-.34a1.464 1.464 0 0 1 2.105-.872l.31.17c1.283.698 2.686-.705 1.987-1.987l-.169-.311a1.464 1.464 0 0 1 .872-2.105l.34-.1c1.4-.413 1.4-2.397 0-2.81l-.34-.1a1.464 1.464 0 0 1-.872-2.105l.17-.31c.698-1.283-.705-2.686-1.987-1.987l-.311.169a1.464 1.464 0 0 1-2.105-.872l-.1-.34zM8 10.93a2.929 2.929 0 1 1 0-5.858 2.929 2.929 0 0 1 0 5.858z"/>
+          </svg>
+          General
+        </button>
+        <button
+          class="nav-item"
+          class:active={activeSection === 'llm'}
+          onclick={() => activeSection = 'llm'}
+        >
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
+            <path d="M6 12.5a.5.5 0 0 1 .5-.5h3a.5.5 0 0 1 0 1h-3a.5.5 0 0 1-.5-.5ZM3 8.062C3 6.76 4.235 5.765 5.53 5.886a26.58 26.58 0 0 0 4.94 0C11.765 5.765 13 6.76 13 8.062v1.157a.933.933 0 0 1-.765.935c-.845.147-2.34.346-4.235.346-1.895 0-3.39-.2-4.235-.346A.933.933 0 0 1 3 9.219V8.062Zm4.542-.827a.25.25 0 0 0-.217.068l-.92.9a24.767 24.767 0 0 1-1.871-.183.25.25 0 0 0-.068.495c.55.076 1.232.149 2.02.193a.25.25 0 0 0 .189-.071l.754-.736.847 1.71a.25.25 0 0 0 .404.062l.932-.97a25.286 25.286 0 0 0 1.922-.188.25.25 0 0 0-.068-.495c-.538.074-1.207.145-1.98.189a.25.25 0 0 0-.166.076l-.754.785-.842-1.7a.25.25 0 0 0-.182-.135Z"/>
+            <path d="M8.5 1.866a1 1 0 1 0-1 0V3h-2A4.5 4.5 0 0 0 1 7.5V8a1 1 0 0 0-1 1v2a1 1 0 0 0 1 1v1a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-1a1 1 0 0 0 1-1V9a1 1 0 0 0-1-1v-.5A4.5 4.5 0 0 0 10.5 3h-2V1.866ZM14 7.5V13a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7.5A3.5 3.5 0 0 1 5.5 4h5A3.5 3.5 0 0 1 14 7.5Z"/>
+          </svg>
+          LLM / Analysis
+        </button>
+        <button
+          class="nav-item"
+          class:active={activeSection === 'data'}
+          onclick={() => activeSection = 'data'}
+        >
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
+            <path d="M1 2.5A1.5 1.5 0 0 1 2.5 1h3A1.5 1.5 0 0 1 7 2.5v3A1.5 1.5 0 0 1 5.5 7h-3A1.5 1.5 0 0 1 1 5.5v-3zM2.5 2a.5.5 0 0 0-.5.5v3a.5.5 0 0 0 .5.5h3a.5.5 0 0 0 .5-.5v-3a.5.5 0 0 0-.5-.5h-3zm6.5.5A1.5 1.5 0 0 1 10.5 1h3A1.5 1.5 0 0 1 15 2.5v3A1.5 1.5 0 0 1 13.5 7h-3A1.5 1.5 0 0 1 9 5.5v-3zm1.5-.5a.5.5 0 0 0-.5.5v3a.5.5 0 0 0 .5.5h3a.5.5 0 0 0 .5-.5v-3a.5.5 0 0 0-.5-.5h-3zM1 10.5A1.5 1.5 0 0 1 2.5 9h3A1.5 1.5 0 0 1 7 10.5v3A1.5 1.5 0 0 1 5.5 15h-3A1.5 1.5 0 0 1 1 13.5v-3zm1.5-.5a.5.5 0 0 0-.5.5v3a.5.5 0 0 0 .5.5h3a.5.5 0 0 0 .5-.5v-3a.5.5 0 0 0-.5-.5h-3zm6.5.5A1.5 1.5 0 0 1 10.5 9h3a1.5 1.5 0 0 1 1.5 1.5v3a1.5 1.5 0 0 1-1.5 1.5h-3A1.5 1.5 0 0 1 9 13.5v-3zm1.5-.5a.5.5 0 0 0-.5.5v3a.5.5 0 0 0 .5.5h3a.5.5 0 0 0 .5-.5v-3a.5.5 0 0 0-.5-.5h-3z"/>
+          </svg>
+          Data & Storage
+        </button>
+        <button
+          class="nav-item"
+          class:active={activeSection === 'about'}
+          onclick={() => activeSection = 'about'}
+        >
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
+            <path d="M8 15A7 7 0 1 1 8 1a7 7 0 0 1 0 14zm0 1A8 8 0 1 0 8 0a8 8 0 0 0 0 16z"/>
+            <path d="m8.93 6.588-2.29.287-.082.38.45.083c.294.07.352.176.288.469l-.738 3.468c-.194.897.105 1.319.808 1.319.545 0 1.178-.252 1.465-.598l.088-.416c-.2.176-.492.246-.686.246-.275 0-.375-.193-.304-.533L8.93 6.588zM9 4.5a1 1 0 1 1-2 0 1 1 0 0 1 2 0z"/>
+          </svg>
+          About
+        </button>
+      </nav>
+
+      <!-- Settings content -->
+      <div class="settings-content">
+        {#if activeSection === 'general'}
+          <section class="settings-section">
+            <h3>General Settings</h3>
+            
+            <div class="setting-group">
+              <label class="setting-label">
+                <span class="setting-name">Theme</span>
+                <span class="setting-description">Choose your preferred appearance</span>
+              </label>
+              <select class="setting-select" disabled>
+                <option value="dark">Dark (Default)</option>
+                <option value="light">Light</option>
+                <option value="system">System</option>
+              </select>
+              <p class="coming-soon">Theme switching coming soon</p>
+            </div>
+
+            <div class="setting-group">
+              <label class="setting-label">
+                <span class="setting-name">Auto-refresh</span>
+                <span class="setting-description">Automatically check for new articles</span>
+              </label>
+              <select class="setting-select" disabled>
+                <option value="never">Never</option>
+                <option value="15">Every 15 minutes</option>
+                <option value="30">Every 30 minutes</option>
+                <option value="60">Every hour</option>
+              </select>
+              <p class="coming-soon">Auto-refresh coming soon</p>
+            </div>
+          </section>
+        {:else if activeSection === 'llm'}
+          <section class="settings-section">
+            <h3>LLM / Analysis Settings</h3>
+            
+            <div class="setting-group">
+              <label class="setting-label">
+                <span class="setting-name">Ollama Status</span>
+                <span class="setting-description">Local LLM for article analysis</span>
+              </label>
+              <div class="ollama-status">
+                {#if isCheckingOllama}
+                  <span class="status-checking">
+                    <span class="spinner small"></span>
+                    Checking...
+                  </span>
+                {:else if ollamaStatus?.available}
+                  <span class="status-available">
+                    <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
+                      <path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0zm-3.97-3.03a.75.75 0 0 0-1.08.022L7.477 9.417 5.384 7.323a.75.75 0 0 0-1.06 1.06L6.97 11.03a.75.75 0 0 0 1.079-.02l3.992-4.99a.75.75 0 0 0-.01-1.05z"/>
+                    </svg>
+                    Connected
+                  </span>
+                {:else}
+                  <span class="status-unavailable">
+                    <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
+                      <path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0zM5.354 4.646a.5.5 0 1 0-.708.708L7.293 8l-2.647 2.646a.5.5 0 0 0 .708.708L8 8.707l2.646 2.647a.5.5 0 0 0 .708-.708L8.707 8l2.647-2.646a.5.5 0 0 0-.708-.708L8 7.293 5.354 4.646z"/>
+                    </svg>
+                    Not Connected
+                  </span>
+                {/if}
+                <button class="btn-small" onclick={checkOllamaStatusNow} disabled={isCheckingOllama}>
+                  Refresh
+                </button>
+              </div>
+            </div>
+
+            {#if ollamaStatus?.available}
+              <div class="setting-group">
+                <label class="setting-label">
+                  <span class="setting-name">Default Model</span>
+                  <span class="setting-description">Model used for article analysis</span>
+                </label>
+                <div class="model-info">
+                  {#if ollamaStatus.has_default_model}
+                    <span class="model-name">{ollamaStatus.default_model}</span>
+                  {:else}
+                    <span class="model-missing">
+                      No model installed. Run:
+                      <code>ollama pull qwen2.5-coder:7b</code>
+                    </span>
+                  {/if}
+                </div>
+              </div>
+            {:else}
+              <div class="info-box">
+                <h4>How to enable AI analysis:</h4>
+                <ol>
+                  <li>Install Ollama from <a href="https://ollama.ai" target="_blank">ollama.ai</a></li>
+                  <li>Run <code>ollama serve</code> in a terminal</li>
+                  <li>Pull a model: <code>ollama pull qwen2.5-coder:7b</code></li>
+                </ol>
+              </div>
+            {/if}
+          </section>
+        {:else if activeSection === 'data'}
+          <section class="settings-section">
+            <h3>Data & Storage</h3>
+            
+            <div class="setting-group">
+              <label class="setting-label">
+                <span class="setting-name">Clear Read History</span>
+                <span class="setting-description">Remove all read article markers</span>
+              </label>
+              <button 
+                class="btn-danger"
+                onclick={() => {
+                  localStorage.removeItem('veracity_read_articles');
+                  alert('Read history cleared');
+                }}
+              >
+                Clear History
+              </button>
+            </div>
+
+            <div class="setting-group">
+              <label class="setting-label">
+                <span class="setting-name">Export Data</span>
+                <span class="setting-description">Download your subscriptions and settings</span>
+              </label>
+              <button class="btn-secondary" disabled>
+                Export (Coming Soon)
+              </button>
+            </div>
+          </section>
+        {:else if activeSection === 'about'}
+          <section class="settings-section">
+            <h3>About Veracity</h3>
+            
+            <div class="about-info">
+              <div class="app-logo">
+                <span class="logo-text">V</span>
+              </div>
+              <h4>Veracity</h4>
+              <p class="version">Version {appVersion}</p>
+              <p class="build-date">Built {buildDate}</p>
+            </div>
+
+            <div class="about-description">
+              <p>
+                Veracity is an AI-powered forensic news analysis platform that helps 
+                you identify misinformation by analyzing articles, detecting emotional 
+                language, tracing provenance to primary sources, and showing Community Notes.
+              </p>
+            </div>
+
+            <div class="about-links">
+              <a href="https://veracity.life" target="_blank">Website</a>
+              <span class="separator">|</span>
+              <a href="https://veracity.life/privacy" target="_blank">Privacy Policy</a>
+              <span class="separator">|</span>
+              <a href="https://veracity.life/terms" target="_blank">Terms of Service</a>
+            </div>
+
+            <div class="credits">
+              <p class="text-muted">
+                Built with Tauri, Svelte, and Rust.
+                <br/>
+                Community Notes data provided by X/Twitter.
+              </p>
+            </div>
+          </section>
+        {/if}
+      </div>
+    </div>
+  </div>
+</div>
+
+<style>
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.7);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 1000;
+    backdrop-filter: blur(4px);
+  }
+
+  .settings-modal {
+    width: 90%;
+    max-width: 700px;
+    max-height: 80vh;
+    background: var(--bg-primary);
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    box-shadow: 0 20px 40px rgba(0, 0, 0, 0.4);
+  }
+
+  .modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: var(--spacing-md) var(--spacing-lg);
+    border-bottom: 1px solid var(--border-color);
+  }
+
+  .modal-header h2 {
+    margin: 0;
+    font-size: var(--font-size-lg);
+  }
+
+  .close-btn {
+    background: none;
+    border: none;
+    color: var(--text-secondary);
+    cursor: pointer;
+    padding: var(--spacing-xs);
+    border-radius: 4px;
+  }
+
+  .close-btn:hover {
+    color: var(--text-primary);
+    background: var(--bg-hover);
+  }
+
+  .modal-content {
+    display: flex;
+    flex: 1;
+    overflow: hidden;
+  }
+
+  .settings-nav {
+    width: 180px;
+    padding: var(--spacing-md);
+    background: var(--bg-secondary);
+    border-right: 1px solid var(--border-color);
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-xs);
+  }
+
+  .nav-item {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-sm);
+    padding: var(--spacing-sm) var(--spacing-md);
+    background: transparent;
+    border: none;
+    border-radius: var(--border-radius);
+    color: var(--text-secondary);
+    font-size: var(--font-size-sm);
+    cursor: pointer;
+    text-align: left;
+  }
+
+  .nav-item:hover {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+  }
+
+  .nav-item.active {
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+  }
+
+  .settings-content {
+    flex: 1;
+    padding: var(--spacing-lg);
+    overflow-y: auto;
+  }
+
+  .settings-section h3 {
+    margin: 0 0 var(--spacing-lg) 0;
+    font-size: var(--font-size-md);
+    color: var(--text-primary);
+  }
+
+  .setting-group {
+    margin-bottom: var(--spacing-lg);
+  }
+
+  .setting-label {
+    display: block;
+    margin-bottom: var(--spacing-sm);
+  }
+
+  .setting-name {
+    display: block;
+    font-weight: 500;
+    color: var(--text-primary);
+    margin-bottom: var(--spacing-xs);
+  }
+
+  .setting-description {
+    font-size: var(--font-size-sm);
+    color: var(--text-secondary);
+  }
+
+  .setting-select {
+    width: 200px;
+    padding: var(--spacing-sm);
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    border-radius: var(--border-radius);
+    color: var(--text-primary);
+    font-size: var(--font-size-sm);
+  }
+
+  .setting-select:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+
+  .coming-soon {
+    font-size: var(--font-size-xs);
+    color: var(--text-muted);
+    margin-top: var(--spacing-xs);
+    font-style: italic;
+  }
+
+  .ollama-status {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-md);
+  }
+
+  .status-available {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-xs);
+    color: var(--accent-success);
+    font-size: var(--font-size-sm);
+  }
+
+  .status-unavailable {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-xs);
+    color: var(--accent-danger);
+    font-size: var(--font-size-sm);
+  }
+
+  .status-checking {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-xs);
+    color: var(--text-secondary);
+    font-size: var(--font-size-sm);
+  }
+
+  .spinner.small {
+    width: 14px;
+    height: 14px;
+  }
+
+  .btn-small {
+    padding: var(--spacing-xs) var(--spacing-sm);
+    font-size: var(--font-size-xs);
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-color);
+    color: var(--text-secondary);
+  }
+
+  .btn-small:hover:not(:disabled) {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+  }
+
+  .model-info {
+    margin-top: var(--spacing-sm);
+  }
+
+  .model-name {
+    font-family: var(--font-mono);
+    font-size: var(--font-size-sm);
+    color: var(--accent-primary);
+    background: var(--bg-secondary);
+    padding: var(--spacing-xs) var(--spacing-sm);
+    border-radius: var(--border-radius);
+  }
+
+  .model-missing {
+    font-size: var(--font-size-sm);
+    color: var(--accent-warning);
+  }
+
+  .model-missing code {
+    display: block;
+    margin-top: var(--spacing-xs);
+    font-family: var(--font-mono);
+    font-size: var(--font-size-xs);
+    background: var(--bg-secondary);
+    padding: var(--spacing-xs) var(--spacing-sm);
+    border-radius: 4px;
+  }
+
+  .info-box {
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    border-radius: var(--border-radius);
+    padding: var(--spacing-md);
+    margin-top: var(--spacing-md);
+  }
+
+  .info-box h4 {
+    margin: 0 0 var(--spacing-sm) 0;
+    font-size: var(--font-size-sm);
+    color: var(--text-primary);
+  }
+
+  .info-box ol {
+    margin: 0;
+    padding-left: var(--spacing-lg);
+    font-size: var(--font-size-sm);
+    color: var(--text-secondary);
+  }
+
+  .info-box li {
+    margin-bottom: var(--spacing-xs);
+  }
+
+  .info-box code {
+    font-family: var(--font-mono);
+    font-size: var(--font-size-xs);
+    background: var(--bg-tertiary);
+    padding: 2px 6px;
+    border-radius: 4px;
+  }
+
+  .info-box a {
+    color: var(--accent-primary);
+  }
+
+  .btn-danger {
+    background: rgba(248, 81, 73, 0.2);
+    color: var(--accent-danger);
+    border: 1px solid var(--accent-danger);
+    padding: var(--spacing-sm) var(--spacing-md);
+  }
+
+  .btn-danger:hover {
+    background: rgba(248, 81, 73, 0.3);
+  }
+
+  .btn-secondary {
+    background: var(--bg-tertiary);
+    color: var(--text-secondary);
+    border: 1px solid var(--border-color);
+    padding: var(--spacing-sm) var(--spacing-md);
+  }
+
+  .btn-secondary:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+
+  /* About section */
+  .about-info {
+    text-align: center;
+    margin-bottom: var(--spacing-lg);
+  }
+
+  .app-logo {
+    width: 64px;
+    height: 64px;
+    margin: 0 auto var(--spacing-md);
+    background: linear-gradient(135deg, var(--accent-primary), #a855f7);
+    border-radius: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .logo-text {
+    font-size: 32px;
+    font-weight: 700;
+    color: white;
+  }
+
+  .about-info h4 {
+    margin: 0 0 var(--spacing-xs) 0;
+    font-size: var(--font-size-lg);
+  }
+
+  .version {
+    font-size: var(--font-size-sm);
+    color: var(--text-secondary);
+    margin: 0;
+  }
+
+  .build-date {
+    font-size: var(--font-size-xs);
+    color: var(--text-muted);
+    margin: 0;
+  }
+
+  .about-description {
+    background: var(--bg-secondary);
+    padding: var(--spacing-md);
+    border-radius: var(--border-radius);
+    margin-bottom: var(--spacing-lg);
+  }
+
+  .about-description p {
+    margin: 0;
+    font-size: var(--font-size-sm);
+    line-height: 1.6;
+    color: var(--text-secondary);
+  }
+
+  .about-links {
+    text-align: center;
+    margin-bottom: var(--spacing-lg);
+  }
+
+  .about-links a {
+    font-size: var(--font-size-sm);
+    color: var(--accent-primary);
+  }
+
+  .separator {
+    margin: 0 var(--spacing-sm);
+    color: var(--text-muted);
+  }
+
+  .credits {
+    text-align: center;
+    padding-top: var(--spacing-md);
+    border-top: 1px solid var(--border-color);
+  }
+
+  .credits p {
+    margin: 0;
+    font-size: var(--font-size-xs);
+    line-height: 1.6;
+  }
+</style>
