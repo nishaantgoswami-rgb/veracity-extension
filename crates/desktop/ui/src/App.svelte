@@ -498,6 +498,32 @@
     }
   }
 
+  async function handleSubscribeFromUrl(websiteUrl: string, name: string, feedUrl?: string) {
+    const url = feedUrl || websiteUrl;
+    
+    // Check if already subscribed
+    if (subscriptions.some(s => s.feed_url === url)) {
+      errorMessage = `Already subscribed to ${name}`;
+      return;
+    }
+
+    try {
+      const newSub = await addSubscription(
+        url,
+        name,
+        'independent', // Default type for web-discovered sources
+        []
+      );
+
+      subscriptions = [...subscriptions, newSub];
+      showFeedDiscovery = false;
+      handleSubscriptionSelect(newSub.id);
+    } catch (err) {
+      console.error('Failed to add subscription:', err);
+      errorMessage = `Failed to subscribe: ${err instanceof Error ? err.message : String(err)}`;
+    }
+  }
+
   function handleCloseArticle() {
     selectedArticle = null;
     claims = [];
@@ -586,6 +612,7 @@
 {#if showFeedDiscovery}
   <FeedDiscovery
     onSubscribe={handleSubscribeFromCatalog}
+    onSubscribeUrl={handleSubscribeFromUrl}
     onClose={() => (showFeedDiscovery = false)}
     {subscribedFeedUrls}
   />

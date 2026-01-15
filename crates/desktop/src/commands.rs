@@ -405,6 +405,131 @@ pub struct DiscoveredFeedInfo {
     pub feed_type: String,
 }
 
+/// Search the web for news sources.
+///
+/// Uses DuckDuckGo to find websites matching the query. No API key required.
+///
+/// # Arguments
+/// * `query` - Search query (e.g., "Opindia", "tech news blog")
+///
+/// # Returns
+/// List of web search results with URLs and descriptions
+#[tauri::command]
+pub async fn search_web(query: String) -> CommandResult<Vec<WebSearchResultInfo>> {
+    use veracity_core::discovery::WebSearch;
+
+    if query.trim().is_empty() {
+        return Ok(vec![]);
+    }
+
+    let search = WebSearch::new();
+    let results = search
+        .search_source(&query)
+        .await
+        .map_err(|e| CommandError::ApiRequest(format!("Web search failed: {}", e)))?;
+
+    tracing::info!(query = %query, count = results.len(), "Web search completed");
+
+    Ok(results
+        .into_iter()
+        .map(|r| WebSearchResultInfo {
+            title: r.title,
+            url: r.url,
+            description: r.description,
+        })
+        .collect())
+}
+
+/// Web search result info for frontend
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WebSearchResultInfo {
+    pub title: String,
+    pub url: String,
+    pub description: String,
+}
+
+/// Search and discover: combined search of catalog + web + feed discovery
+///
+/// 1. First searches local catalog
+/// 2. If enabled, also searches the web
+/// 3. For web results, attempts to discover RSS feeds
+///
+/// # Arguments
+/// * `query` - Search query
+/// * `include_web_search` - Whether to also search the web (slower but more comprehensive)
+///
+/// # Returns
+/// Combined search results from catalog and web
+#[tauri::command]
+pub async fn search_and_discover(
+    query: String,
+    include_web_search: bool,
+) -> CommandResult<SourceDiscoveryResult> {
+    use veracity_core::discovery::WebSearch;
+
+    let catalog = FeedCatalog::new();
+    let catalog_results: Vec<CatalogEntry> = catalog.search(&query).into_iter().cloned().collect();
+
+    let mut web_results = Vec::new();
+
+    if include_web_search && !query.trim().is_empty() {
+        let search = WebSearch::new();
+        if let Ok(results) = search.search_source(&query).await {
+            // For each web result, try to discover feeds
+            let finder = FeedFinder::new();
+            for result in results.into_iter().take(5) {
+                // Limit to top 5
+                let feeds = finder.discover(&result.url).await.ok();
+                web_results.push(DiscoveredSourceInfo {
+                    title: result.title,
+                    url: result.url,
+                    description: result.description,
+                    feeds: feeds.map(|f| {
+                        f.into_iter()
+                            .map(|feed| DiscoveredFeedInfo {
+                                url: feed.url,
+                                title: feed.title,
+                                feed_type: feed.feed_type,
+                            })
+                            .collect()
+                    }),
+                });
+            }
+        }
+    }
+
+    tracing::info!(
+        query = %query,
+        catalog_count = catalog_results.len(),
+        web_count = web_results.len(),
+        "Search and discover completed"
+    );
+
+    Ok(SourceDiscoveryResult {
+        catalog_results,
+        web_results,
+    })
+}
+
+/// Combined source discovery result
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SourceDiscoveryResult {
+    /// Results from the curated catalog
+    pub catalog_results: Vec<CatalogEntry>,
+    /// Results from web search with discovered feeds
+    pub web_results: Vec<DiscoveredSourceInfo>,
+}
+
+/// A discovered source from web search
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DiscoveredSourceInfo {
+    pub title: String,
+    pub url: String,
+    pub description: String,
+    /// RSS/Atom feeds found on this site (None if discovery not attempted or failed)
+    pub feeds: Option<Vec<DiscoveredFeedInfo>>,
+}
+
 // ============================================================================
 // Analysis Commands (Ollama DeFluffer)
 // ============================================================================

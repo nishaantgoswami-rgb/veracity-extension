@@ -359,6 +359,30 @@ export interface DiscoveredFeed {
   feed_type: string;
 }
 
+/** Web search result */
+export interface WebSearchResult {
+  title: string;
+  url: string;
+  description: string;
+}
+
+/** A discovered source from web search */
+export interface DiscoveredSource {
+  title: string;
+  url: string;
+  description: string;
+  /** RSS/Atom feeds found on this site */
+  feeds: DiscoveredFeed[] | null;
+}
+
+/** Combined source discovery result */
+export interface SourceDiscoveryResult {
+  /** Results from the curated catalog */
+  catalog_results: CatalogEntry[];
+  /** Results from web search with discovered feeds */
+  web_results: DiscoveredSource[];
+}
+
 // ============================================================================
 // Ollama Status Types
 // ============================================================================

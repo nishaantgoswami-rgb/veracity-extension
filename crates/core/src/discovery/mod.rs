@@ -4,6 +4,8 @@
 
 mod catalog;
 mod feed_finder;
+mod web_search;
 
 pub use catalog::{CatalogEntry, Category, FeedCatalog};
-pub use feed_finder::FeedFinder;
+pub use feed_finder::{DiscoveredFeed, FeedFinder};
+pub use web_search::{WebSearch, WebSearchResult};

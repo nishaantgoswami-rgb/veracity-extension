@@ -58,6 +58,8 @@ fn main() {
             commands::get_featured_feeds,
             commands::get_categories,
             commands::discover_feeds,
+            commands::search_web,
+            commands::search_and_discover,
             // Analysis (Ollama)
             commands::defluff_article,
             commands::quick_emotional_score,

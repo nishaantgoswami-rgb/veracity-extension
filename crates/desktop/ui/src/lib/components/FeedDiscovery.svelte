@@ -1,25 +1,29 @@
 <script lang="ts">
-  import { searchFeeds, getFeaturedFeeds, getFeedsByCategory, getCategories } from '../api';
-  import type { CatalogEntry, CategoryInfo } from '../types';
+  import { searchFeeds, getFeaturedFeeds, getFeedsByCategory, getCategories, searchAndDiscover } from '../api';
+  import type { CatalogEntry, CategoryInfo, DiscoveredSource, DiscoveredFeed } from '../types';
 
   interface Props {
     onSubscribe: (entry: CatalogEntry) => void;
+    onSubscribeUrl: (url: string, name: string, feedUrl?: string) => Promise<void>;
     onClose: () => void;
     subscribedFeedUrls?: Set<string>;
   }
 
-  let { onSubscribe, onClose, subscribedFeedUrls = new Set() }: Props = $props();
+  let { onSubscribe, onSubscribeUrl, onClose, subscribedFeedUrls = new Set() }: Props = $props();
 
   // State
   let searchQuery = $state('');
   let searchResults = $state<CatalogEntry[]>([]);
+  let webResults = $state<DiscoveredSource[]>([]);
   let featuredFeeds = $state<CatalogEntry[]>([]);
   let categories = $state<CategoryInfo[]>([]);
   let selectedCategory = $state<string | null>(null);
   let categoryFeeds = $state<CatalogEntry[]>([]);
   let isLoading = $state(false);
   let isSearching = $state(false);
+  let isSearchingWeb = $state(false);
   let addingFeedId = $state<string | null>(null);
+  let addingUrl = $state<string | null>(null);
 
   // Load initial data
   $effect(() => {
@@ -45,16 +49,38 @@
   async function handleSearch() {
     if (!searchQuery.trim()) {
       searchResults = [];
+      webResults = [];
       return;
     }
 
     isSearching = true;
     try {
+      // First, search the catalog (fast)
       searchResults = await searchFeeds(searchQuery);
     } catch (err) {
-      console.error('Search failed:', err);
+      console.error('Catalog search failed:', err);
     } finally {
       isSearching = false;
+    }
+
+    // If no catalog results, automatically search the web
+    if (searchResults.length === 0) {
+      await handleWebSearch();
+    }
+  }
+
+  async function handleWebSearch() {
+    if (!searchQuery.trim()) return;
+    
+    isSearchingWeb = true;
+    try {
+      const result = await searchAndDiscover(searchQuery, true);
+      searchResults = result.catalog_results;
+      webResults = result.web_results;
+    } catch (err) {
+      console.error('Web search failed:', err);
+    } finally {
+      isSearchingWeb = false;
     }
   }
 
@@ -88,15 +114,34 @@
     }
   }
 
+  async function handleSubscribeWebSource(source: DiscoveredSource, feed?: DiscoveredFeed, event?: MouseEvent) {
+    event?.stopPropagation();
+    
+    const feedUrl = feed?.url || source.feeds?.[0]?.url;
+    if (feedUrl && subscribedFeedUrls.has(feedUrl)) return;
+    
+    addingUrl = source.url;
+    try {
+      await onSubscribeUrl(source.url, source.title, feedUrl);
+    } finally {
+      addingUrl = null;
+    }
+  }
+
   function isSubscribed(entry: CatalogEntry): boolean {
     return subscribedFeedUrls.has(entry.feed_url);
+  }
+
+  function isWebSourceSubscribed(source: DiscoveredSource): boolean {
+    if (!source.feeds?.length) return false;
+    return source.feeds.some(f => subscribedFeedUrls.has(f.url));
   }
 
   // Debounced search
   let searchTimeout: ReturnType<typeof setTimeout>;
   function onSearchInput() {
     clearTimeout(searchTimeout);
-    searchTimeout = setTimeout(handleSearch, 300);
+    searchTimeout = setTimeout(handleSearch, 500);
   }
 </script>
 
@@ -121,21 +166,29 @@
         </svg>
         <input
           type="text"
-          placeholder="Search sources... (e.g., Reuters, ProPublica)"
+          placeholder="Search any source... (e.g., Opindia, TechCrunch, any blog)"
           bind:value={searchQuery}
           oninput={onSearchInput}
         />
-        {#if isSearching}
+        {#if isSearching || isSearchingWeb}
           <span class="spinner"></span>
         {/if}
       </div>
+      {#if searchQuery && !isSearching && searchResults.length === 0 && !isSearchingWeb && webResults.length === 0}
+        <button class="search-web-btn" onclick={handleWebSearch}>
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
+            <path d="M0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8zm7.5-6.923c-.67.204-1.335.82-1.887 1.855A7.97 7.97 0 0 0 5.145 4H7.5V1.077zM4.09 4a9.267 9.267 0 0 1 .64-1.539 6.7 6.7 0 0 1 .597-.933A7.025 7.025 0 0 0 2.255 4H4.09zm-.582 3.5c.03-.877.138-1.718.312-2.5H1.674a6.958 6.958 0 0 0-.656 2.5h2.49zM4.847 5a12.5 12.5 0 0 0-.338 2.5H7.5V5H4.847zM8.5 5v2.5h2.99a12.495 12.495 0 0 0-.337-2.5H8.5zM4.51 8.5a12.5 12.5 0 0 0 .337 2.5H7.5V8.5H4.51zm3.99 0V11h2.653c.187-.765.306-1.608.338-2.5H8.5zM5.145 12c.138.386.295.744.468 1.068.552 1.035 1.218 1.65 1.887 1.855V12H5.145zm.182 2.472a6.696 6.696 0 0 1-.597-.933A9.268 9.268 0 0 1 4.09 12H2.255a7.024 7.024 0 0 0 3.072 2.472zM3.82 11a13.652 13.652 0 0 1-.312-2.5h-2.49c.062.89.291 1.733.656 2.5H3.82zm6.853 3.472A7.024 7.024 0 0 0 13.745 12H11.91a9.27 9.27 0 0 1-.64 1.539 6.688 6.688 0 0 1-.597.933zM8.5 12v2.923c.67-.204 1.335-.82 1.887-1.855.173-.324.33-.682.468-1.068H8.5zm3.68-1h2.146c.365-.767.594-1.61.656-2.5h-2.49a13.65 13.65 0 0 1-.312 2.5zm2.802-3.5a6.959 6.959 0 0 0-.656-2.5H12.18c.174.782.282 1.623.312 2.5h2.49zM11.27 2.461c.247.464.462.98.64 1.539h1.835a7.024 7.024 0 0 0-3.072-2.472c.218.284.418.598.597.933zM10.855 4a7.966 7.966 0 0 0-.468-1.068C9.835 1.897 9.17 1.282 8.5 1.077V4h2.355z"/>
+          </svg>
+          Search the web for "{searchQuery}"
+        </button>
+      {/if}
     </div>
 
     <div class="discovery-content">
-      <!-- Search Results -->
+      <!-- Catalog Search Results -->
       {#if searchQuery && searchResults.length > 0}
         <section class="results-section">
-          <h3>Search Results</h3>
+          <h3>From Catalog</h3>
           <div class="feed-grid">
             {#each searchResults as entry}
               <div class="feed-card" class:subscribed={isSubscribed(entry)}>
@@ -178,8 +231,81 @@
             {/each}
           </div>
         </section>
-      {:else if searchQuery && !isSearching}
-        <p class="no-results">No sources found for "{searchQuery}"</p>
+      {/if}
+
+      <!-- Web Search Results -->
+      {#if searchQuery && webResults.length > 0}
+        <section class="results-section web-results">
+          <h3>From Web Search</h3>
+          <div class="feed-grid">
+            {#each webResults as source}
+              <div class="feed-card web-source" class:subscribed={isWebSourceSubscribed(source)}>
+                <div class="feed-card-content">
+                  <div class="feed-card-header">
+                    <span class="feed-name">{source.title}</span>
+                    {#if source.feeds && source.feeds.length > 0}
+                      <span class="feed-badge rss">RSS</span>
+                    {:else}
+                      <span class="feed-badge web">Web</span>
+                    {/if}
+                  </div>
+                  <p class="feed-description">{source.description || source.url}</p>
+                  <span class="feed-url">{source.url}</span>
+                </div>
+                <div class="feed-card-actions">
+                  {#if isWebSourceSubscribed(source)}
+                    <span class="subscribed-badge">
+                      <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
+                        <path d="M13.78 4.22a.75.75 0 010 1.06l-7.25 7.25a.75.75 0 01-1.06 0L2.22 9.28a.75.75 0 011.06-1.06L6 10.94l6.72-6.72a.75.75 0 011.06 0z"/>
+                      </svg>
+                      Added
+                    </span>
+                  {:else if source.feeds && source.feeds.length > 0}
+                    <button 
+                      class="add-btn" 
+                      onclick={(e) => handleSubscribeWebSource(source, source.feeds![0], e)}
+                      disabled={addingUrl === source.url}
+                    >
+                      {#if addingUrl === source.url}
+                        <span class="btn-spinner"></span>
+                      {:else}
+                        <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
+                          <path d="M8 2a.75.75 0 01.75.75v4.5h4.5a.75.75 0 010 1.5h-4.5v4.5a.75.75 0 01-1.5 0v-4.5h-4.5a.75.75 0 010-1.5h4.5v-4.5A.75.75 0 018 2z"/>
+                        </svg>
+                        Add
+                      {/if}
+                    </button>
+                  {:else}
+                    <span class="no-feed-badge" title="No RSS feed found - web scraping coming soon">
+                      No feed
+                    </span>
+                  {/if}
+                </div>
+              </div>
+            {/each}
+          </div>
+        </section>
+      {/if}
+
+      <!-- Searching Web Indicator -->
+      {#if isSearchingWeb}
+        <div class="searching-web">
+          <span class="spinner"></span>
+          <span>Searching the web for "{searchQuery}"...</span>
+        </div>
+      {/if}
+
+      <!-- No Results -->
+      {#if searchQuery && !isSearching && !isSearchingWeb && searchResults.length === 0 && webResults.length === 0}
+        <div class="no-results">
+          <p>No sources found for "{searchQuery}"</p>
+          <button class="search-web-btn" onclick={handleWebSearch}>
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
+              <path d="M0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8z"/>
+            </svg>
+            Search the web
+          </button>
+        </div>
       {/if}
 
       <!-- Categories -->
@@ -584,5 +710,86 @@
     font-size: var(--font-size-sm);
     font-weight: 500;
     white-space: nowrap;
+  }
+
+  /* Web search button */
+  .search-web-btn {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-sm);
+    margin-top: var(--spacing-sm);
+    padding: var(--spacing-sm) var(--spacing-md);
+    background-color: transparent;
+    border: 1px solid var(--accent-color);
+    color: var(--accent-color);
+    border-radius: var(--border-radius);
+    font-size: var(--font-size-sm);
+    cursor: pointer;
+    transition: all 0.15s ease;
+    width: 100%;
+    justify-content: center;
+  }
+
+  .search-web-btn:hover {
+    background-color: var(--accent-color);
+    color: white;
+  }
+
+  /* Web source cards */
+  .feed-card.web-source {
+    border-color: var(--border-color);
+  }
+
+  .feed-badge {
+    font-size: var(--font-size-xs);
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-weight: 500;
+  }
+
+  .feed-badge.rss {
+    background-color: #f97316;
+    color: white;
+  }
+
+  .feed-badge.web {
+    background-color: var(--bg-tertiary, #374151);
+    color: var(--text-secondary);
+  }
+
+  .feed-url {
+    font-size: var(--font-size-xs);
+    color: var(--text-tertiary);
+    word-break: break-all;
+  }
+
+  .no-feed-badge {
+    font-size: var(--font-size-xs);
+    color: var(--text-tertiary);
+    padding: var(--spacing-sm);
+  }
+
+  /* Searching web indicator */
+  .searching-web {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--spacing-sm);
+    padding: var(--spacing-xl);
+    color: var(--text-secondary);
+  }
+
+  .no-results {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--spacing-md);
+    text-align: center;
+    color: var(--text-secondary);
+    padding: var(--spacing-xl);
+  }
+
+  .no-results p {
+    margin: 0;
   }
 </style>

@@ -17,6 +17,8 @@ import type {
   OllamaStatus,
   EvidenceChainInfo,
   CommunityNoteMatchInfo,
+  WebSearchResult,
+  SourceDiscoveryResult,
 } from './types';
 
 // ============================================================================
@@ -281,6 +283,31 @@ export async function getCategories(): Promise<CategoryInfo[]> {
  */
 export async function discoverFeeds(url: string): Promise<DiscoveredFeed[]> {
   return invoke<DiscoveredFeed[]>('discover_feeds', { url });
+}
+
+/**
+ * Search the web for news sources.
+ * @param query - Search query (source name, topic)
+ * @returns Web search results
+ */
+export async function searchWeb(query: string): Promise<WebSearchResult[]> {
+  return invoke<WebSearchResult[]>('search_web', { query });
+}
+
+/**
+ * Combined search: catalog + web + feed discovery.
+ * @param query - Search query
+ * @param includeWebSearch - Whether to also search the web
+ * @returns Combined results from catalog and web
+ */
+export async function searchAndDiscover(
+  query: string,
+  includeWebSearch: boolean = true
+): Promise<SourceDiscoveryResult> {
+  return invoke<SourceDiscoveryResult>('search_and_discover', { 
+    query, 
+    includeWebSearch 
+  });
 }
 
 // ============================================================================
