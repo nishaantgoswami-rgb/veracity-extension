@@ -141,12 +141,14 @@ impl FeedCatalog {
     fn builtin_sources() -> Vec<CatalogEntry> {
         vec![
             // === Wire Services ===
+            // Note: Major wire services (Reuters, AP, AFP) have discontinued public RSS feeds.
+            // Using Google News RSS as a workaround to aggregate their content.
             CatalogEntry {
                 id: "reuters".into(),
                 name: "Reuters".into(),
-                feed_url: "https://www.reutersagency.com/feed/?best-topics=all".into(),
+                feed_url: "https://news.google.com/rss/search?q=site:reuters.com&hl=en-US&gl=US&ceid=US:en".into(),
                 website_url: "https://www.reuters.com".into(),
-                description: "International news wire service".into(),
+                description: "International news wire service (via Google News)".into(),
                 category: Category::WireService,
                 tags: vec!["breaking".into(), "international".into()],
                 region: Some("Global".into()),
@@ -157,9 +159,9 @@ impl FeedCatalog {
             CatalogEntry {
                 id: "ap-news".into(),
                 name: "Associated Press".into(),
-                feed_url: "https://apnews.com/index.rss".into(),
+                feed_url: "https://news.google.com/rss/search?q=site:apnews.com&hl=en-US&gl=US&ceid=US:en".into(),
                 website_url: "https://apnews.com".into(),
-                description: "American news wire service".into(),
+                description: "American news wire service (via Google News)".into(),
                 category: Category::WireService,
                 tags: vec!["breaking".into(), "us".into()],
                 region: Some("US".into()),
@@ -170,9 +172,9 @@ impl FeedCatalog {
             CatalogEntry {
                 id: "afp".into(),
                 name: "AFP (Agence France-Presse)".into(),
-                feed_url: "https://www.afp.com/en/news-hub?feed=rss".into(),
+                feed_url: "https://news.google.com/rss/search?q=site:afp.com&hl=en-US&gl=US&ceid=US:en".into(),
                 website_url: "https://www.afp.com".into(),
-                description: "French international news agency".into(),
+                description: "French international news agency (via Google News)".into(),
                 category: Category::WireService,
                 tags: vec!["international".into(), "europe".into()],
                 region: Some("Global".into()),
@@ -370,7 +372,7 @@ impl FeedCatalog {
             CatalogEntry {
                 id: "ft".into(),
                 name: "Financial Times".into(),
-                feed_url: "https://www.ft.com/rss/home".into(),
+                feed_url: "https://www.ft.com/rss/home/international".into(),
                 website_url: "https://www.ft.com".into(),
                 description: "Business and financial news".into(),
                 category: Category::Business,
