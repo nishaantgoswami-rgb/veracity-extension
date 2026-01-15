@@ -387,6 +387,19 @@
   }
 
   /**
+   * Strip HTML tags from text and decode HTML entities.
+   */
+  function stripHtml(html: string): string {
+    // Create a temporary element to decode HTML entities
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    // Get text content (strips all HTML tags)
+    let text = doc.body.textContent || '';
+    // Clean up whitespace
+    text = text.replace(/\s+/g, ' ').trim();
+    return text;
+  }
+
+  /**
    * Detect if scraped content is a bot protection page (Cloudflare, etc.)
    */
   function isBotProtectionPage(title: string, text: string): boolean {
@@ -444,8 +457,10 @@
         console.warn('Bot protection detected, falling back to RSS summary');
         scrapingFailed = true;
         articleTitle = item.title;
-        articleText = item.summary 
-          ? `[Content blocked by site protection. Showing RSS summary]\n\n${item.summary}`
+        // Strip HTML from RSS summary since feeds often contain HTML content
+        const cleanSummary = item.summary ? stripHtml(item.summary) : '';
+        articleText = cleanSummary 
+          ? `[Content blocked by site protection. Showing RSS summary]\n\n${cleanSummary}`
           : '[Content unavailable - this site uses bot protection that prevents scraping. Try opening the article directly in your browser.]';
       }
       
