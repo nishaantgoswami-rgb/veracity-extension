@@ -153,20 +153,17 @@
     height: 100%;
     display: flex;
     flex-direction: column;
-    background: linear-gradient(180deg, var(--glass-bg) 0%, var(--glass-bg-dark) 100%);
-    backdrop-filter: blur(16px) saturate(180%);
-    -webkit-backdrop-filter: blur(16px) saturate(180%);
-    border-right: 1px solid var(--glass-border);
-    box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.03);
+    background: #0d1117;
+    border-right: 1px solid rgba(48, 54, 61, 0.6);
   }
 
   .sidebar-header {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: var(--spacing-md);
-    border-bottom: 1px solid var(--glass-border-light);
-    background: linear-gradient(180deg, rgba(255,255,255,0.04) 0%, transparent 100%);
+    padding: 0 var(--spacing-md);
+    height: 48px;
+    border-bottom: 1px solid rgba(48, 54, 61, 0.6);
   }
 
   .header-actions {
@@ -284,8 +281,7 @@
 
   .sidebar-footer {
     padding: var(--spacing-md);
-    border-top: 1px solid var(--glass-border-light);
-    background: linear-gradient(0deg, rgba(0,0,0,0.2) 0%, transparent 100%);
+    border-top: 1px solid rgba(48, 54, 61, 0.6);
   }
 
   .add-feed-btn {
@@ -312,7 +308,7 @@
 
   .footer-divider {
     height: 1px;
-    background-color: var(--border-color);
+    background-color: rgba(48, 54, 61, 0.6);
     margin: var(--spacing-sm) 0;
   }
 

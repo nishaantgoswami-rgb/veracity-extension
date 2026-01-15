@@ -340,9 +340,7 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    background: linear-gradient(135deg, rgba(8, 11, 16, 0.92) 0%, rgba(13, 17, 23, 0.95) 50%, rgba(10, 14, 20, 0.98) 100%);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
+    background: #0d1117;
   }
 
   .empty-state,
@@ -360,8 +358,7 @@
     align-items: flex-start;
     gap: var(--spacing-md);
     padding: var(--spacing-lg);
-    border-bottom: 1px solid var(--glass-border-light);
-    background: linear-gradient(180deg, rgba(255,255,255,0.02) 0%, transparent 100%);
+    border-bottom: 1px solid rgba(48, 54, 61, 0.6);
   }
 
   .back-btn {

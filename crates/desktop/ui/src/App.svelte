@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { getCurrentWindow } from '@tauri-apps/api/window';
   import Sidebar from './lib/components/Sidebar.svelte';
   import ArticleList from './lib/components/ArticleList.svelte';
   import ArticleDetail from './lib/components/ArticleDetail.svelte';
@@ -7,6 +8,32 @@
   import LoginModal from './lib/components/LoginModal.svelte';
   import SettingsModal from './lib/components/SettingsModal.svelte';
   import { auth, isAuthenticated, handleOAuthCallback } from './lib/stores/auth';
+
+  // Window controls
+  const appWindow = getCurrentWindow();
+  let isMaximized = $state(false);
+
+  async function minimizeWindow() {
+    await appWindow.minimize();
+  }
+
+  async function toggleMaximize() {
+    await appWindow.toggleMaximize();
+    isMaximized = await appWindow.isMaximized();
+  }
+
+  async function closeWindow() {
+    await appWindow.close();
+  }
+
+  // Check maximize state on mount
+  onMount(async () => {
+    isMaximized = await appWindow.isMaximized();
+    // Listen for maximize changes
+    await appWindow.onResized(async () => {
+      isMaximized = await appWindow.isMaximized();
+    });
+  });
   import { 
     scrapeArticle, 
     fetchFeed, 
@@ -763,6 +790,37 @@
   }
 </script>
 
+<!-- Custom Title Bar -->
+<header class="titlebar" data-tauri-drag-region>
+  <div class="titlebar-left" data-tauri-drag-region>
+    <span class="titlebar-logo">V</span>
+    <span class="titlebar-title" data-tauri-drag-region>Veracity</span>
+  </div>
+  <div class="titlebar-controls">
+    <button class="titlebar-btn minimize" onclick={minimizeWindow} aria-label="Minimize">
+      <svg width="12" height="12" viewBox="0 0 12 12">
+        <rect y="5" width="12" height="2" fill="currentColor"/>
+      </svg>
+    </button>
+    <button class="titlebar-btn maximize" onclick={toggleMaximize} aria-label={isMaximized ? "Restore" : "Maximize"}>
+      {#if isMaximized}
+        <svg width="12" height="12" viewBox="0 0 12 12">
+          <path d="M2 4h6v6H2zM4 2h6v6" stroke="currentColor" stroke-width="1.5" fill="none"/>
+        </svg>
+      {:else}
+        <svg width="12" height="12" viewBox="0 0 12 12">
+          <rect x="1" y="1" width="10" height="10" stroke="currentColor" stroke-width="1.5" fill="none"/>
+        </svg>
+      {/if}
+    </button>
+    <button class="titlebar-btn close" onclick={closeWindow} aria-label="Close">
+      <svg width="12" height="12" viewBox="0 0 12 12">
+        <path d="M1 1l10 10M11 1L1 11" stroke="currentColor" stroke-width="1.5"/>
+      </svg>
+    </button>
+  </div>
+</header>
+
 <div class="app">
   <Sidebar
     {subscriptions}
@@ -942,9 +1000,75 @@
 {/if}
 
 <style>
+  /* Custom Title Bar */
+  .titlebar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 38px;
+    background: #0a0e14;
+    border-bottom: 1px solid rgba(48, 54, 61, 0.6);
+    padding: 0 12px;
+    user-select: none;
+    -webkit-app-region: drag;
+    flex-shrink: 0;
+  }
+
+  .titlebar-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .titlebar-logo {
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--accent-primary);
+    text-shadow: 0 0 20px rgba(88, 166, 255, 0.5);
+  }
+
+  .titlebar-title {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-secondary);
+    letter-spacing: 0.02em;
+  }
+
+  .titlebar-controls {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    -webkit-app-region: no-drag;
+  }
+
+  .titlebar-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 28px;
+    background: transparent;
+    border: none;
+    border-radius: 4px;
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: all 0.15s ease;
+    padding: 0;
+  }
+
+  .titlebar-btn:hover {
+    background: rgba(255, 255, 255, 0.08);
+    color: var(--text-primary);
+  }
+
+  .titlebar-btn.close:hover {
+    background: #e81123;
+    color: white;
+  }
+
   .app {
     display: flex;
-    height: 100%;
+    height: calc(100% - 38px);
     overflow: hidden;
   }
 
@@ -954,7 +1078,7 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    background: var(--bg-primary);
+    background: #0d1117;
   }
 
   /* Content header with source name, search, and controls */
@@ -962,12 +1086,10 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 12px 20px;
-    background: linear-gradient(180deg, var(--glass-bg) 0%, var(--glass-bg-dark) 100%);
-    backdrop-filter: blur(16px) saturate(180%);
-    -webkit-backdrop-filter: blur(16px) saturate(180%);
-    border-bottom: 1px solid var(--glass-border);
-    min-height: 56px;
+    padding: 0 20px;
+    background: #0d1117;
+    border-bottom: 1px solid rgba(48, 54, 61, 0.6);
+    height: 48px;
     flex-shrink: 0;
   }
 

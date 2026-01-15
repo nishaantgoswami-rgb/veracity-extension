@@ -70,11 +70,6 @@
 </script>
 
 <section class="article-list">
-  <header class="list-header">
-    <h2>Articles</h2>
-    <span class="article-count text-secondary">{displayItems.length} items</span>
-  </header>
-
   <div class="list-content">
     {#if isLoading}
       <div class="loading-state">
@@ -154,28 +149,7 @@
     height: 100%;
     display: flex;
     flex-direction: column;
-    background: linear-gradient(180deg, var(--glass-bg-dark) 0%, rgba(8, 11, 16, 0.95) 100%);
-    backdrop-filter: blur(12px) saturate(150%);
-    -webkit-backdrop-filter: blur(12px) saturate(150%);
-    border-right: 1px solid var(--glass-border);
-    box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.02);
-  }
-
-  .list-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: var(--spacing-md);
-    border-bottom: 1px solid var(--glass-border-light);
-    background: linear-gradient(180deg, rgba(255,255,255,0.03) 0%, transparent 100%);
-  }
-
-  .list-header h2 {
-    font-size: var(--font-size-md);
-  }
-
-  .article-count {
-    font-size: var(--font-size-sm);
+    background: #0d1117;
   }
 
   .list-content {
