@@ -164,6 +164,51 @@ pub struct Subscription {
     pub created_at: DateTime<Utc>,
 }
 
+/// A followed topic for aggregated news.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Topic {
+    /// Unique identifier
+    pub id: Uuid,
+    /// Display name (e.g., "India AI")
+    pub name: String,
+    /// Search query used to find articles
+    pub query: String,
+    /// Optional description
+    pub description: Option<String>,
+    /// Optional icon/emoji
+    pub icon: Option<String>,
+    /// Whether this topic is active
+    pub is_active: bool,
+    /// Last time this topic was refreshed
+    pub last_refreshed: Option<DateTime<Utc>>,
+    /// When this topic was created
+    pub created_at: DateTime<Utc>,
+}
+
+impl Topic {
+    /// Create a new topic.
+    pub fn new(name: impl Into<String>, query: impl Into<String>) -> Self {
+        let name = name.into();
+        let query = query.into();
+        Self {
+            id: Uuid::new_v4(),
+            name,
+            query,
+            description: None,
+            icon: None,
+            is_active: true,
+            last_refreshed: None,
+            created_at: Utc::now(),
+        }
+    }
+
+    /// Create a topic with a description.
+    pub fn with_description(mut self, description: impl Into<String>) -> Self {
+        self.description = Some(description.into());
+        self
+    }
+}
+
 impl Subscription {
     /// Create a new RSS subscription.
     pub fn new(feed_url: Url, name: impl Into<String>, source_type: impl Into<String>) -> Self {

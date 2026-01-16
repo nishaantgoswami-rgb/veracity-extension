@@ -28,9 +28,11 @@ mod claim_repo;
 mod connection;
 mod evidence_chain_repo;
 mod subscription_repo;
+mod topic_repo;
 
 pub use article_repo::SqliteArticleRepository;
 pub use claim_repo::SqliteClaimRepository;
 pub use connection::SqlitePool;
 pub use evidence_chain_repo::SqliteEvidenceChainRepository;
 pub use subscription_repo::SqliteSubscriptionRepository;
+pub use topic_repo::SqliteTopicRepository;

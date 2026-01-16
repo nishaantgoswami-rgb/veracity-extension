@@ -95,3 +95,18 @@ CREATE TABLE IF NOT EXISTS narratives (
     claim_ids TEXT NOT NULL DEFAULT '[]',
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+
+-- Topics table: user-followed topics for aggregated news
+CREATE TABLE IF NOT EXISTS topics (
+    id TEXT PRIMARY KEY NOT NULL,
+    name TEXT NOT NULL,
+    query TEXT NOT NULL,
+    description TEXT,
+    icon TEXT,
+    is_active INTEGER NOT NULL DEFAULT 1,
+    last_refreshed TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_topics_name ON topics(name);
+CREATE INDEX IF NOT EXISTS idx_topics_is_active ON topics(is_active);

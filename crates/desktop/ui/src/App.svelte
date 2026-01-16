@@ -44,6 +44,8 @@
     getSubscriptions, 
     addSubscription, 
     removeSubscription,
+    getTopics,
+    unfollowTopic,
     defluffArticle,
     checkOllamaStatus,
     traceProvenance,
@@ -53,6 +55,7 @@
   import type {
     Article,
     Subscription,
+    Topic,
     FeedItem,
     Claim,
     DefluffedContent,
@@ -70,6 +73,9 @@
   // Subscriptions
   let subscriptions: Subscription[] = $state([]);
   let selectedSubscriptionId: string | null = $state(null);
+
+  // Topics
+  let topics: Topic[] = $state([]);
 
   // Articles
   let articles: Article[] = $state([]);
@@ -125,6 +131,9 @@
   // Derived: set of subscribed feed URLs for quick lookup
   const subscribedFeedUrls = $derived(new Set(subscriptions.map(s => s.feed_url)));
 
+  // Derived: set of followed topic names for quick lookup
+  const followedTopicNames = $derived(new Set(topics.map(t => t.name.toLowerCase())));
+
   // Derived: search results filtered by query (local search across all feeds)
   const filteredSearchResults = $derived.by(() => {
     if (!searchQuery.trim() || searchResults.length === 0) {
@@ -154,6 +163,7 @@
     }
     
     await loadSubscriptions();
+    await loadTopics();
     await checkOllama();
   });
   
@@ -189,6 +199,16 @@
       }
     } finally {
       isLoadingSubscriptions = false;
+    }
+  }
+
+  async function loadTopics() {
+    try {
+      topics = await getTopics();
+      console.log('Loaded topics from database:', topics.length);
+    } catch (err) {
+      console.error('Failed to load topics:', err);
+      topics = [];
     }
   }
 
@@ -685,6 +705,23 @@
     }
   }
 
+  function handleFollowTopic(topic: Topic) {
+    // Add to topics list (already saved in DB by SearchPage)
+    topics = [...topics, topic];
+    console.log('Followed topic:', topic.name);
+  }
+
+  async function handleUnfollowTopic(id: string) {
+    try {
+      await unfollowTopic(id);
+      topics = topics.filter(t => t.id !== id);
+      console.log('Unfollowed topic:', id);
+    } catch (err) {
+      console.error('Failed to unfollow topic:', err);
+      errorMessage = `Failed to unfollow: ${err instanceof Error ? err.message : String(err)}`;
+    }
+  }
+
   function handleCloseArticle() {
     selectedArticle = null;
     claims = [];
@@ -846,6 +883,7 @@
 <div class="app">
   <Sidebar
     {subscriptions}
+    {topics}
     selectedId={selectedSubscriptionId}
     {currentView}
     onSelect={(id) => { currentView = 'today'; handleSubscriptionSelect(id); }}
@@ -853,6 +891,7 @@
     onAddFeed={handleAddFeed}
     onRefresh={handleRefresh}
     onUnsubscribe={handleUnsubscribe}
+    onUnfollowTopic={handleUnfollowTopic}
     onShowLogin={() => (showLoginModal = true)}
     onShowSettings={() => (showSettingsModal = true)}
     isLoading={isLoadingSubscriptions}
@@ -865,7 +904,9 @@
       <!-- Search Page View -->
       <SearchPage 
         onSubscribeSource={handleSubscribeFromUrl}
+        onFollowTopic={handleFollowTopic}
         {subscribedFeedUrls}
+        {followedTopicNames}
       />
     {:else}
       <!-- Today / Feed View -->

@@ -13,6 +13,7 @@ use veracity_core::{
     ingestion::{RssFeedFetcher, WebContentScraper},
     provenance::{ChainSummary, EvidenceChain, PrimarySourceHunter},
     storage::Subscription as CoreSubscription,
+    storage::Topic as CoreTopic,
     CatalogEntry, Category, ContentScraper, FeedFetcher, FeedItem, ScrapedContent,
 };
 
@@ -273,6 +274,144 @@ pub async fn remove_subscription(state: State<'_, AppState>, id: String) -> Comm
         tracing::info!(subscription_id = %id, "Removed subscription from database");
     } else {
         tracing::warn!(subscription_id = %id, "Subscription not found for deletion");
+    }
+
+    Ok(deleted)
+}
+
+// ============================================================================
+// Topic Commands
+// ============================================================================
+
+/// Topic entry for a followed topic (frontend format)
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Topic {
+    /// Unique identifier
+    pub id: String,
+    /// Display name
+    pub name: String,
+    /// Search query
+    pub query: String,
+    /// Optional description
+    pub description: Option<String>,
+    /// Optional icon/emoji
+    pub icon: Option<String>,
+    /// Whether the topic is active
+    pub is_active: bool,
+    /// Last time topic was refreshed
+    pub last_refreshed: Option<String>,
+    /// When topic was created
+    pub created_at: String,
+}
+
+impl From<CoreTopic> for Topic {
+    fn from(topic: CoreTopic) -> Self {
+        Self {
+            id: topic.id.to_string(),
+            name: topic.name,
+            query: topic.query,
+            description: topic.description,
+            icon: topic.icon,
+            is_active: topic.is_active,
+            last_refreshed: topic.last_refreshed.map(|dt| dt.to_rfc3339()),
+            created_at: topic.created_at.to_rfc3339(),
+        }
+    }
+}
+
+/// Get all followed topics.
+///
+/// # Returns
+/// A vector of active topic entries from the database.
+#[tauri::command]
+pub async fn get_topics(state: State<'_, AppState>) -> CommandResult<Vec<Topic>> {
+    tracing::debug!("Fetching topics from database");
+
+    let topics = state
+        .topics
+        .get_all()
+        .await
+        .map_err(|e| CommandError::Storage(e.to_string()))?;
+
+    tracing::info!(count = topics.len(), "Loaded topics");
+
+    Ok(topics.into_iter().map(Topic::from).collect())
+}
+
+/// Follow a new topic.
+///
+/// # Arguments
+/// * `name` - Display name for the topic
+/// * `query` - Search query to find articles about this topic
+/// * `description` - Optional description
+///
+/// # Returns
+/// The created topic entry on success.
+#[tauri::command]
+pub async fn follow_topic(
+    state: State<'_, AppState>,
+    name: String,
+    query: Option<String>,
+    description: Option<String>,
+) -> CommandResult<Topic> {
+    // Use the name as the query if not provided
+    let query = query.unwrap_or_else(|| name.clone());
+
+    // Check if already following
+    if let Some(existing) = state
+        .topics
+        .get_by_name(&name)
+        .await
+        .map_err(|e| CommandError::Storage(e.to_string()))?
+    {
+        tracing::info!(name = %name, "Already following this topic");
+        return Ok(Topic::from(existing));
+    }
+
+    // Create and save topic
+    let mut core_topic = CoreTopic::new(&name, &query);
+    if let Some(desc) = description {
+        core_topic = core_topic.with_description(desc);
+    }
+
+    state
+        .topics
+        .create(&core_topic)
+        .await
+        .map_err(|e| CommandError::Storage(e.to_string()))?;
+
+    tracing::info!(
+        name = %name,
+        query = %query,
+        id = %core_topic.id,
+        "Added topic to database"
+    );
+
+    Ok(Topic::from(core_topic))
+}
+
+/// Unfollow a topic.
+///
+/// # Arguments
+/// * `id` - The topic ID to unfollow
+///
+/// # Returns
+/// `true` if unfollowed successfully.
+#[tauri::command]
+pub async fn unfollow_topic(state: State<'_, AppState>, id: String) -> CommandResult<bool> {
+    let uuid = Uuid::parse_str(&id)
+        .map_err(|e| CommandError::InvalidUrl(format!("Invalid topic ID: {}", e)))?;
+
+    let deleted = state
+        .topics
+        .delete(uuid)
+        .await
+        .map_err(|e| CommandError::Storage(e.to_string()))?;
+
+    if deleted {
+        tracing::info!(topic_id = %id, "Unfollowed topic");
+    } else {
+        tracing::warn!(topic_id = %id, "Topic not found for deletion");
     }
 
     Ok(deleted)

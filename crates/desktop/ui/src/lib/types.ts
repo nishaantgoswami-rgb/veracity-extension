@@ -141,6 +141,26 @@ export interface Subscription {
   created_at: string;
 }
 
+/** A followed topic */
+export interface Topic {
+  /** Unique identifier (UUID) */
+  id: string;
+  /** Display name (e.g., "India AI") */
+  name: string;
+  /** Search query used to find articles */
+  query: string;
+  /** Optional description */
+  description: string | null;
+  /** Optional icon/emoji */
+  icon: string | null;
+  /** Whether this topic is active */
+  is_active: boolean;
+  /** Last time this topic was refreshed (ISO 8601) */
+  last_refreshed: string | null;
+  /** When this topic was created (ISO 8601) */
+  created_at: string;
+}
+
 // ============================================================================
 // Analysis Types (crates/core/src/analysis/types.rs)
 // ============================================================================

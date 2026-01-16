@@ -1,15 +1,17 @@
 <script lang="ts">
-  import { searchAndDiscover } from '../api';
+  import { searchAndDiscover, followTopic } from '../api';
   import { listen, type UnlistenFn } from '@tauri-apps/api/event';
   import { onMount } from 'svelte';
-  import type { DiscoveredSource, DiscoveredFeed } from '../types';
+  import type { DiscoveredSource, DiscoveredFeed, Topic } from '../types';
 
   interface Props {
     onSubscribeSource: (url: string, name: string, feedUrl?: string) => Promise<void>;
+    onFollowTopic: (topic: Topic) => void;
     subscribedFeedUrls: Set<string>;
+    followedTopicNames: Set<string>;
   }
 
-  let { onSubscribeSource, subscribedFeedUrls }: Props = $props();
+  let { onSubscribeSource, onFollowTopic, subscribedFeedUrls, followedTopicNames }: Props = $props();
 
   // State
   let searchQuery = $state('');
@@ -26,6 +28,7 @@
   
   // Adding state
   let addingUrl = $state<string | null>(null);
+  let followingTopic = $state(false);
 
   // Event listeners
   let unlistenSource: UnlistenFn | null = null;
@@ -103,6 +106,24 @@
       addingUrl = null;
     }
   }
+
+  function isTopicFollowed(): boolean {
+    return followedTopicNames.has(searchQuery.toLowerCase());
+  }
+
+  async function handleFollowTopic() {
+    if (!searchQuery.trim() || isTopicFollowed()) return;
+    
+    followingTopic = true;
+    try {
+      const topic = await followTopic(searchQuery.trim());
+      onFollowTopic(topic);
+    } catch (err) {
+      console.error('Failed to follow topic:', err);
+    } finally {
+      followingTopic = false;
+    }
+  }
 </script>
 
 <div class="search-page">
@@ -147,6 +168,54 @@
         <p class="hint">Try a different search term or check your spelling</p>
       </div>
     {:else}
+      <!-- Follow Topic Card -->
+      {#if searchQuery && !isTopicFollowed()}
+        <div class="topic-card">
+          <div class="topic-info">
+            <div class="topic-icon">
+              <svg width="20" height="20" viewBox="0 0 16 16" fill="currentColor">
+                <path d="M2 2a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v13.5a.5.5 0 0 1-.777.416L8 13.101l-5.223 2.815A.5.5 0 0 1 2 15.5V2zm2-1a1 1 0 0 0-1 1v12.566l4.723-2.482a.5.5 0 0 1 .554 0L13 14.566V2a1 1 0 0 0-1-1H4z"/>
+              </svg>
+            </div>
+            <div class="topic-text">
+              <span class="topic-name">Follow "{searchQuery}"</span>
+              <span class="topic-description">Get aggregated news from all sources covering this topic</span>
+            </div>
+          </div>
+          <button 
+            class="follow-topic-btn"
+            onclick={handleFollowTopic}
+            disabled={followingTopic}
+          >
+            {#if followingTopic}
+              <span class="btn-spinner"></span>
+            {:else}
+              + Follow Topic
+            {/if}
+          </button>
+        </div>
+      {:else if searchQuery && isTopicFollowed()}
+        <div class="topic-card followed">
+          <div class="topic-info">
+            <div class="topic-icon">
+              <svg width="20" height="20" viewBox="0 0 16 16" fill="currentColor">
+                <path d="M2 2v13.5a.5.5 0 0 0 .74.439L8 13.069l5.26 2.87A.5.5 0 0 0 14 15.5V2a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2z"/>
+              </svg>
+            </div>
+            <div class="topic-text">
+              <span class="topic-name">"{searchQuery}"</span>
+              <span class="topic-description">You're following this topic</span>
+            </div>
+          </div>
+          <span class="following-badge">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
+              <path d="M13.78 4.22a.75.75 0 010 1.06l-7.25 7.25a.75.75 0 01-1.06 0L2.22 9.28a.75.75 0 011.06-1.06L6 10.94l6.72-6.72a.75.75 0 011.06 0z"/>
+            </svg>
+            Following
+          </span>
+        </div>
+      {/if}
+
       <!-- Sources -->
       {#if sources.length > 0}
         <section class="results-section">
@@ -478,5 +547,93 @@
   .searching-indicator .search-spinner {
     position: static;
     transform: none;
+  }
+
+  /* Topic Card */
+  .topic-card {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: var(--spacing-md);
+    background: linear-gradient(135deg, rgba(139, 92, 246, 0.08) 0%, rgba(139, 92, 246, 0.02) 100%);
+    border: 1px solid rgba(139, 92, 246, 0.2);
+    border-radius: var(--radius-md);
+    margin-bottom: var(--spacing-lg);
+  }
+
+  .topic-card.followed {
+    background: rgba(34, 197, 94, 0.05);
+    border-color: var(--accent-success);
+  }
+
+  .topic-info {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-md);
+  }
+
+  .topic-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    background: rgba(139, 92, 246, 0.15);
+    border-radius: var(--radius-md);
+    color: #8b5cf6;
+  }
+
+  .topic-card.followed .topic-icon {
+    background: rgba(34, 197, 94, 0.15);
+    color: var(--accent-success);
+  }
+
+  .topic-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .topic-name {
+    font-weight: 500;
+    color: var(--text-primary);
+  }
+
+  .topic-description {
+    font-size: 0.75rem;
+    color: var(--text-tertiary);
+  }
+
+  .follow-topic-btn {
+    padding: var(--spacing-sm) var(--spacing-md);
+    background: #8b5cf6;
+    color: white;
+    border: none;
+    border-radius: var(--radius-md);
+    font-size: 0.875rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background-color 0.15s;
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-xs);
+  }
+
+  .follow-topic-btn:hover:not(:disabled) {
+    background: #7c3aed;
+  }
+
+  .follow-topic-btn:disabled {
+    opacity: 0.7;
+    cursor: not-allowed;
+  }
+
+  .following-badge {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-xs);
+    color: var(--accent-success);
+    font-size: 0.875rem;
+    font-weight: 500;
   }
 </style>

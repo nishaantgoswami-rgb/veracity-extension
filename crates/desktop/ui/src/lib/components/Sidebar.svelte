@@ -1,11 +1,12 @@
 <script lang="ts">
-  import type { Subscription, SourceType } from '../types';
+  import type { Subscription, Topic, SourceType } from '../types';
   import { getSourceTypeLabel } from '../types';
 
   type ViewType = 'today' | 'search';
 
   interface Props {
     subscriptions: Subscription[];
+    topics: Topic[];
     selectedId: string | null;
     currentView: ViewType;
     onSelect: (id: string) => void;
@@ -13,6 +14,7 @@
     onAddFeed: () => void;
     onRefresh: () => void;
     onUnsubscribe: (id: string) => void;
+    onUnfollowTopic: (id: string) => void;
     onShowLogin: () => void;
     onShowSettings: () => void;
     isLoading: boolean;
@@ -20,7 +22,7 @@
     userName?: string;
   }
 
-  let { subscriptions, selectedId, currentView, onSelect, onViewChange, onAddFeed, onRefresh, onUnsubscribe, onShowLogin, onShowSettings, isLoading, isLoggedIn, userName }: Props = $props();
+  let { subscriptions, topics, selectedId, currentView, onSelect, onViewChange, onAddFeed, onRefresh, onUnsubscribe, onUnfollowTopic, onShowLogin, onShowSettings, isLoading, isLoggedIn, userName }: Props = $props();
 
   // Extract short name from full feed title
   function getShortName(name: string): string {
@@ -99,6 +101,39 @@
     </section>
 
     <div class="nav-divider"></div>
+
+    <!-- Topics Section -->
+    {#if topics.length > 0}
+      <section class="feed-group topics-group">
+        <h2 class="group-title">Topics</h2>
+        <ul class="feed-list">
+          {#each topics as topic (topic.id)}
+            <li class="feed-item topic-item">
+              <button
+                class="feed-btn topic-btn"
+                title={topic.description || topic.name}
+              >
+                <svg class="topic-icon" width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
+                  <path d="M6 10.5a.5.5 0 0 1 .5-.5h3a.5.5 0 0 1 0 1h-3a.5.5 0 0 1-.5-.5zm-2-3a.5.5 0 0 1 .5-.5h7a.5.5 0 0 1 0 1h-7a.5.5 0 0 1-.5-.5zm-2-3a.5.5 0 0 1 .5-.5h11a.5.5 0 0 1 0 1h-11a.5.5 0 0 1-.5-.5z"/>
+                </svg>
+                <span class="feed-name">{topic.name}</span>
+              </button>
+              <button
+                class="unsubscribe-btn"
+                title="Unfollow topic"
+                onclick={() => onUnfollowTopic(topic.id)}
+              >
+                <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor">
+                  <path d="M4.646 4.646a.5.5 0 0 1 .708 0L8 7.293l2.646-2.647a.5.5 0 0 1 .708.708L8.707 8l2.647 2.646a.5.5 0 0 1-.708.708L8 8.707l-2.646 2.647a.5.5 0 0 1-.708-.708L7.293 8 4.646 5.354a.5.5 0 0 1 0-.708z"/>
+                </svg>
+              </button>
+            </li>
+          {/each}
+        </ul>
+      </section>
+      
+      <div class="nav-divider"></div>
+    {/if}
 
     <!-- Feeds Section -->
       {#each Object.entries(groupedSubscriptions) as [type, subs]}
@@ -433,5 +468,35 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  /* Topics styling */
+  .topics-group {
+    margin-bottom: var(--spacing-sm);
+  }
+
+  .topic-item {
+    color: var(--text-secondary);
+  }
+
+  .topic-item:hover {
+    background-color: var(--bg-hover);
+    color: var(--text-primary);
+  }
+
+  .topic-btn {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-sm);
+  }
+
+  .topic-icon {
+    flex-shrink: 0;
+    opacity: 0.6;
+    color: #a371f7;
+  }
+
+  .topic-item:hover .topic-icon {
+    opacity: 1;
   }
 </style>

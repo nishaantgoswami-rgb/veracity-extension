@@ -10,6 +10,7 @@ import type {
   ScrapedContent,
   Article,
   Subscription,
+  Topic,
   CatalogEntry,
   CategoryInfo,
   DiscoveredFeed,
@@ -123,6 +124,46 @@ export async function removeSubscription(id: string): Promise<void> {
  */
 export async function toggleSubscription(id: string, isActive: boolean): Promise<void> {
   return invoke<void>('toggle_subscription', { id, isActive });
+}
+
+// ============================================================================
+// Topic Operations
+// ============================================================================
+
+/**
+ * Get all followed topics.
+ * @returns Array of topics
+ */
+export async function getTopics(): Promise<Topic[]> {
+  return invoke<Topic[]>('get_topics');
+}
+
+/**
+ * Follow a new topic.
+ * @param name - Display name for the topic
+ * @param query - Optional search query (defaults to name)
+ * @param description - Optional description
+ * @returns The created topic
+ */
+export async function followTopic(
+  name: string,
+  query?: string,
+  description?: string
+): Promise<Topic> {
+  return invoke<Topic>('follow_topic', { 
+    name, 
+    query: query ?? null,
+    description: description ?? null 
+  });
+}
+
+/**
+ * Unfollow a topic.
+ * @param id - Topic UUID
+ * @returns true if unfollowed successfully
+ */
+export async function unfollowTopic(id: string): Promise<boolean> {
+  return invoke<boolean>('unfollow_topic', { id });
 }
 
 // ============================================================================

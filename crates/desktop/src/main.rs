@@ -52,6 +52,10 @@ fn main() {
             commands::get_subscriptions,
             commands::add_subscription,
             commands::remove_subscription,
+            // Topics
+            commands::get_topics,
+            commands::follow_topic,
+            commands::unfollow_topic,
             // Feed discovery
             commands::search_feeds,
             commands::get_feeds_by_category,
