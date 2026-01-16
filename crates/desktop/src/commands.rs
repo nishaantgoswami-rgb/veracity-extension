@@ -459,7 +459,7 @@ pub struct WebSearchResultInfo {
 /// * `include_web_search` - Whether to also search the web (slower but more comprehensive)
 ///
 /// # Returns
-/// Combined search results from catalog and web
+/// Combined search results from catalog and web, categorized by source type
 #[tauri::command]
 pub async fn search_and_discover(
     query: String,
@@ -470,44 +470,111 @@ pub async fn search_and_discover(
     let catalog = FeedCatalog::new();
     let catalog_results: Vec<CatalogEntry> = catalog.search(&query).into_iter().cloned().collect();
 
-    let mut web_results = Vec::new();
+    let mut categorized_results = CategorizedWebResults::default();
 
     if include_web_search && !query.trim().is_empty() {
         let search = WebSearch::new();
-        if let Ok(results) = search.search_source(&query).await {
-            // For each web result, try to discover feeds
-            let finder = FeedFinder::new();
-            for result in results.into_iter().take(5) {
-                // Limit to top 5
-                let feeds = finder.discover(&result.url).await.ok();
-                web_results.push(DiscoveredSourceInfo {
-                    title: result.title,
-                    url: result.url,
-                    description: result.description,
-                    feeds: feeds.map(|f| {
-                        f.into_iter()
-                            .map(|feed| DiscoveredFeedInfo {
-                                url: feed.url,
-                                title: feed.title,
-                                feed_type: feed.feed_type,
-                            })
-                            .collect()
-                    }),
-                });
+        let finder = FeedFinder::new();
+
+        // Use categorized search to get results grouped by type
+        if let Ok(categorized) = search.search_categorized(&query).await {
+            // Process each category
+            for result in categorized.official {
+                if let Some(info) = discover_feeds_for_result(&finder, result).await {
+                    categorized_results.official.push(info);
+                }
+            }
+            for result in categorized.news {
+                if let Some(info) = discover_feeds_for_result(&finder, result).await {
+                    categorized_results.news.push(info);
+                }
+            }
+            for result in categorized.blogs {
+                if let Some(info) = discover_feeds_for_result(&finder, result).await {
+                    categorized_results.blogs.push(info);
+                }
+            }
+            for result in categorized.community {
+                if let Some(info) = discover_feeds_for_result(&finder, result).await {
+                    categorized_results.community.push(info);
+                }
+            }
+            for result in categorized.other {
+                if let Some(info) = discover_feeds_for_result(&finder, result).await {
+                    categorized_results.other.push(info);
+                }
+            }
+        } else {
+            // Fallback to uncategorized search
+            let search_results = match search.search_news_sources(&query).await {
+                Ok(results) => results,
+                Err(_) => search.search_source(&query).await.unwrap_or_default(),
+            };
+
+            for result in search_results.into_iter().take(8) {
+                if let Some(info) = discover_feeds_for_result(&finder, result).await {
+                    // Put in appropriate category based on the result's category
+                    match info.category.as_str() {
+                        "official" => categorized_results.official.push(info),
+                        "news" => categorized_results.news.push(info),
+                        "blog" => categorized_results.blogs.push(info),
+                        "community" => categorized_results.community.push(info),
+                        _ => categorized_results.other.push(info),
+                    }
+                }
             }
         }
     }
 
+    let total_web = categorized_results.official.len()
+        + categorized_results.news.len()
+        + categorized_results.blogs.len()
+        + categorized_results.community.len()
+        + categorized_results.other.len();
+
     tracing::info!(
         query = %query,
         catalog_count = catalog_results.len(),
-        web_count = web_results.len(),
+        web_count = total_web,
         "Search and discover completed"
     );
 
     Ok(SourceDiscoveryResult {
         catalog_results,
-        web_results,
+        web_results: categorized_results,
+    })
+}
+
+/// Helper to discover feeds for a search result
+async fn discover_feeds_for_result(
+    finder: &FeedFinder,
+    result: veracity_core::discovery::WebSearchResult,
+) -> Option<DiscoveredSourceInfo> {
+    let feeds = finder.discover(&result.url).await.ok();
+    let category = match result.category {
+        veracity_core::discovery::SourceCategory::Official => "official",
+        veracity_core::discovery::SourceCategory::News => "news",
+        veracity_core::discovery::SourceCategory::Blog => "blog",
+        veracity_core::discovery::SourceCategory::Community => "community",
+        veracity_core::discovery::SourceCategory::Documentation => "documentation",
+        veracity_core::discovery::SourceCategory::Social => "social",
+        veracity_core::discovery::SourceCategory::Other => "other",
+    };
+
+    Some(DiscoveredSourceInfo {
+        title: result.title,
+        url: result.url,
+        description: result.description,
+        category: category.to_string(),
+        feeds: feeds.map(|f| {
+            f.into_iter()
+                .map(|feed| DiscoveredFeedInfo {
+                    url: feed.url,
+                    title: feed.title,
+                    feed_type: feed.feed_type,
+                })
+                .collect()
+        }),
     })
 }
 
@@ -516,8 +583,23 @@ pub async fn search_and_discover(
 pub struct SourceDiscoveryResult {
     /// Results from the curated catalog
     pub catalog_results: Vec<CatalogEntry>,
-    /// Results from web search with discovered feeds
-    pub web_results: Vec<DiscoveredSourceInfo>,
+    /// Results from web search, categorized by source type
+    pub web_results: CategorizedWebResults,
+}
+
+/// Categorized web search results
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct CategorizedWebResults {
+    /// Official sources (company sites, documentation)
+    pub official: Vec<DiscoveredSourceInfo>,
+    /// News publications
+    pub news: Vec<DiscoveredSourceInfo>,
+    /// Blogs and personal sites
+    pub blogs: Vec<DiscoveredSourceInfo>,
+    /// Community sites (forums, Reddit, etc.)
+    pub community: Vec<DiscoveredSourceInfo>,
+    /// Other/uncategorized
+    pub other: Vec<DiscoveredSourceInfo>,
 }
 
 /// A discovered source from web search
@@ -526,6 +608,8 @@ pub struct DiscoveredSourceInfo {
     pub title: String,
     pub url: String,
     pub description: String,
+    /// Category of the source (official, news, blog, community, other)
+    pub category: String,
     /// RSS/Atom feeds found on this site (None if discovery not attempted or failed)
     pub feeds: Option<Vec<DiscoveredFeedInfo>>,
 }

@@ -8,4 +8,4 @@ mod web_search;
 
 pub use catalog::{CatalogEntry, Category, FeedCatalog};
 pub use feed_finder::{DiscoveredFeed, FeedFinder};
-pub use web_search::{WebSearch, WebSearchResult};
+pub use web_search::{CategorizedResults, SourceCategory, WebSearch, WebSearchResult};

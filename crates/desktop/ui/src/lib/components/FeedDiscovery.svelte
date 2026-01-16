@@ -1,6 +1,6 @@
 <script lang="ts">
   import { searchFeeds, getFeaturedFeeds, getFeedsByCategory, getCategories, searchAndDiscover } from '../api';
-  import type { CatalogEntry, CategoryInfo, DiscoveredSource, DiscoveredFeed } from '../types';
+  import type { CatalogEntry, CategoryInfo, DiscoveredSource, DiscoveredFeed, CategorizedWebResults } from '../types';
 
   interface Props {
     onSubscribe: (entry: CatalogEntry) => void;
@@ -14,7 +14,7 @@
   // State
   let searchQuery = $state('');
   let searchResults = $state<CatalogEntry[]>([]);
-  let webResults = $state<DiscoveredSource[]>([]);
+  let categorizedWebResults = $state<CategorizedWebResults>({ official: [], news: [], blogs: [], community: [], other: [] });
   let featuredFeeds = $state<CatalogEntry[]>([]);
   let categories = $state<CategoryInfo[]>([]);
   let selectedCategory = $state<string | null>(null);
@@ -24,6 +24,15 @@
   let isSearchingWeb = $state(false);
   let addingFeedId = $state<string | null>(null);
   let addingUrl = $state<string | null>(null);
+  
+  // Computed: check if we have any web results
+  let hasWebResults = $derived(
+    categorizedWebResults.official.length > 0 ||
+    categorizedWebResults.news.length > 0 ||
+    categorizedWebResults.blogs.length > 0 ||
+    categorizedWebResults.community.length > 0 ||
+    categorizedWebResults.other.length > 0
+  );
 
   // Load initial data
   $effect(() => {
@@ -49,7 +58,7 @@
   async function handleSearch() {
     if (!searchQuery.trim()) {
       searchResults = [];
-      webResults = [];
+      categorizedWebResults = { official: [], news: [], blogs: [], community: [], other: [] };
       return;
     }
 
@@ -76,7 +85,7 @@
     try {
       const result = await searchAndDiscover(searchQuery, true);
       searchResults = result.catalog_results;
-      webResults = result.web_results;
+      categorizedWebResults = result.web_results;
     } catch (err) {
       console.error('Web search failed:', err);
     } finally {
@@ -144,6 +153,52 @@
     searchTimeout = setTimeout(handleSearch, 500);
   }
 </script>
+
+{#snippet sourceCard(source: DiscoveredSource)}
+  <div class="feed-card web-source" class:subscribed={isWebSourceSubscribed(source)}>
+    <div class="feed-card-content">
+      <div class="feed-card-header">
+        <span class="feed-name">{source.title}</span>
+        {#if source.feeds && source.feeds.length > 0}
+          <span class="feed-badge rss">RSS</span>
+        {:else}
+          <span class="feed-badge web">Web</span>
+        {/if}
+      </div>
+      <p class="feed-description">{source.description || source.url}</p>
+      <span class="feed-url">{source.url}</span>
+    </div>
+    <div class="feed-card-actions">
+      {#if isWebSourceSubscribed(source)}
+        <span class="subscribed-badge">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
+            <path d="M13.78 4.22a.75.75 0 010 1.06l-7.25 7.25a.75.75 0 01-1.06 0L2.22 9.28a.75.75 0 011.06-1.06L6 10.94l6.72-6.72a.75.75 0 011.06 0z"/>
+          </svg>
+          Added
+        </span>
+      {:else if source.feeds && source.feeds.length > 0}
+        <button 
+          class="add-btn" 
+          onclick={(e) => handleSubscribeWebSource(source, source.feeds![0], e)}
+          disabled={addingUrl === source.url}
+        >
+          {#if addingUrl === source.url}
+            <span class="btn-spinner"></span>
+          {:else}
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
+              <path d="M8 2a.75.75 0 01.75.75v4.5h4.5a.75.75 0 010 1.5h-4.5v4.5a.75.75 0 01-1.5 0v-4.5h-4.5a.75.75 0 010-1.5h4.5v-4.5A.75.75 0 018 2z"/>
+            </svg>
+            Add
+          {/if}
+        </button>
+      {:else}
+        <span class="no-feed-badge" title="No RSS feed found - web scraping coming soon">
+          No feed
+        </span>
+      {/if}
+    </div>
+  </div>
+{/snippet}
 
 <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
 <div class="discovery-overlay" onclick={onClose} onkeydown={(e) => e.key === 'Escape' && onClose()} role="presentation">
@@ -225,58 +280,67 @@
         </section>
       {/if}
 
-      <!-- Web Search Results -->
-      {#if searchQuery && webResults.length > 0}
-        <section class="results-section web-results">
-          <h3>From Web Search</h3>
-          <div class="feed-grid">
-            {#each webResults as source}
-              <div class="feed-card web-source" class:subscribed={isWebSourceSubscribed(source)}>
-                <div class="feed-card-content">
-                  <div class="feed-card-header">
-                    <span class="feed-name">{source.title}</span>
-                    {#if source.feeds && source.feeds.length > 0}
-                      <span class="feed-badge rss">RSS</span>
-                    {:else}
-                      <span class="feed-badge web">Web</span>
-                    {/if}
-                  </div>
-                  <p class="feed-description">{source.description || source.url}</p>
-                  <span class="feed-url">{source.url}</span>
-                </div>
-                <div class="feed-card-actions">
-                  {#if isWebSourceSubscribed(source)}
-                    <span class="subscribed-badge">
-                      <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
-                        <path d="M13.78 4.22a.75.75 0 010 1.06l-7.25 7.25a.75.75 0 01-1.06 0L2.22 9.28a.75.75 0 011.06-1.06L6 10.94l6.72-6.72a.75.75 0 011.06 0z"/>
-                      </svg>
-                      Added
-                    </span>
-                  {:else if source.feeds && source.feeds.length > 0}
-                    <button 
-                      class="add-btn" 
-                      onclick={(e) => handleSubscribeWebSource(source, source.feeds![0], e)}
-                      disabled={addingUrl === source.url}
-                    >
-                      {#if addingUrl === source.url}
-                        <span class="btn-spinner"></span>
-                      {:else}
-                        <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
-                          <path d="M8 2a.75.75 0 01.75.75v4.5h4.5a.75.75 0 010 1.5h-4.5v4.5a.75.75 0 01-1.5 0v-4.5h-4.5a.75.75 0 010-1.5h4.5v-4.5A.75.75 0 018 2z"/>
-                        </svg>
-                        Add
-                      {/if}
-                    </button>
-                  {:else}
-                    <span class="no-feed-badge" title="No RSS feed found - web scraping coming soon">
-                      No feed
-                    </span>
-                  {/if}
-                </div>
-              </div>
-            {/each}
-          </div>
-        </section>
+      <!-- Categorized Web Search Results -->
+      {#if searchQuery && hasWebResults}
+        <!-- Official Sources -->
+        {#if categorizedWebResults.official.length > 0}
+          <section class="results-section web-results">
+            <h3>Official Sources</h3>
+            <div class="feed-grid">
+              {#each categorizedWebResults.official as source}
+                {@render sourceCard(source)}
+              {/each}
+            </div>
+          </section>
+        {/if}
+
+        <!-- News Sources -->
+        {#if categorizedWebResults.news.length > 0}
+          <section class="results-section web-results">
+            <h3>News Sites</h3>
+            <div class="feed-grid">
+              {#each categorizedWebResults.news as source}
+                {@render sourceCard(source)}
+              {/each}
+            </div>
+          </section>
+        {/if}
+
+        <!-- Blogs -->
+        {#if categorizedWebResults.blogs.length > 0}
+          <section class="results-section web-results">
+            <h3>Blogs</h3>
+            <div class="feed-grid">
+              {#each categorizedWebResults.blogs as source}
+                {@render sourceCard(source)}
+              {/each}
+            </div>
+          </section>
+        {/if}
+
+        <!-- Community -->
+        {#if categorizedWebResults.community.length > 0}
+          <section class="results-section web-results">
+            <h3>Community</h3>
+            <div class="feed-grid">
+              {#each categorizedWebResults.community as source}
+                {@render sourceCard(source)}
+              {/each}
+            </div>
+          </section>
+        {/if}
+
+        <!-- Other -->
+        {#if categorizedWebResults.other.length > 0}
+          <section class="results-section web-results">
+            <h3>Other Sources</h3>
+            <div class="feed-grid">
+              {#each categorizedWebResults.other as source}
+                {@render sourceCard(source)}
+              {/each}
+            </div>
+          </section>
+        {/if}
       {/if}
 
       <!-- Searching Web Indicator -->
@@ -288,7 +352,7 @@
       {/if}
 
       <!-- No Results - with prominent web search -->
-      {#if searchQuery && !isSearching && !isSearchingWeb && searchResults.length === 0 && webResults.length === 0}
+      {#if searchQuery && !isSearching && !isSearchingWeb && searchResults.length === 0 && !hasWebResults}
         <div class="no-results">
           <p>"{searchQuery}" not in our catalog</p>
           <button class="search-web-btn primary" onclick={handleWebSearch}>

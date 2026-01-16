@@ -371,16 +371,32 @@ export interface DiscoveredSource {
   title: string;
   url: string;
   description: string;
+  /** Category of the source (official, news, blog, community, other) */
+  category: string;
   /** RSS/Atom feeds found on this site */
   feeds: DiscoveredFeed[] | null;
+}
+
+/** Categorized web search results */
+export interface CategorizedWebResults {
+  /** Official sources (company sites, documentation) */
+  official: DiscoveredSource[];
+  /** News publications */
+  news: DiscoveredSource[];
+  /** Blogs and personal sites */
+  blogs: DiscoveredSource[];
+  /** Community sites (forums, Reddit, etc.) */
+  community: DiscoveredSource[];
+  /** Other/uncategorized */
+  other: DiscoveredSource[];
 }
 
 /** Combined source discovery result */
 export interface SourceDiscoveryResult {
   /** Results from the curated catalog */
   catalog_results: CatalogEntry[];
-  /** Results from web search with discovered feeds */
-  web_results: DiscoveredSource[];
+  /** Results from web search, categorized by source type */
+  web_results: CategorizedWebResults;
 }
 
 // ============================================================================

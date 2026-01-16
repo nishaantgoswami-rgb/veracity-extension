@@ -7,6 +7,31 @@ use reqwest::Client;
 use scraper::{Html, Selector};
 use serde::{Deserialize, Serialize};
 
+/// Category of a discovered source
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub enum SourceCategory {
+    /// Official company/organization site
+    Official,
+    /// News publication
+    News,
+    /// Blog or personal site
+    Blog,
+    /// Community or forum
+    Community,
+    /// Documentation or knowledge base
+    Documentation,
+    /// Social media or aggregator
+    Social,
+    /// Unknown/other
+    Other,
+}
+
+impl Default for SourceCategory {
+    fn default() -> Self {
+        Self::Other
+    }
+}
+
 /// A web search result
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WebSearchResult {
@@ -16,6 +41,24 @@ pub struct WebSearchResult {
     pub url: String,
     /// Description snippet
     pub description: String,
+    /// Detected category of this source
+    #[serde(default)]
+    pub category: SourceCategory,
+}
+
+/// Categorized search results
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct CategorizedResults {
+    /// Official sources (company sites, documentation)
+    pub official: Vec<WebSearchResult>,
+    /// News publications
+    pub news: Vec<WebSearchResult>,
+    /// Blogs and personal sites
+    pub blogs: Vec<WebSearchResult>,
+    /// Community sites (forums, Reddit, etc.)
+    pub community: Vec<WebSearchResult>,
+    /// Other/uncategorized
+    pub other: Vec<WebSearchResult>,
 }
 
 /// Web search engine for finding news sources
@@ -67,6 +110,277 @@ impl WebSearch {
         Ok(results)
     }
 
+    /// Search for news sources and blogs related to a topic
+    ///
+    /// Uses DuckDuckGo to search for "[query] news RSS" and similar patterns
+    /// to find news sources and content sites rather than just the main website.
+    pub async fn search_news_sources(&self, query: &str) -> Result<Vec<WebSearchResult>> {
+        let mut all_results = Vec::new();
+        let mut seen_domains = std::collections::HashSet::new();
+
+        // Search for news sources and RSS feeds about this topic
+        let search_queries = vec![
+            format!("{} news RSS feed", query),
+            format!("{} news site", query),
+            format!("{} blog RSS feed", query),
+            format!("{} updates feed", query),
+        ];
+
+        for search_query in search_queries {
+            if let Ok(results) = self.search_duckduckgo(&search_query).await {
+                for result in results {
+                    // Extract domain to avoid duplicates
+                    if let Ok(url) = url::Url::parse(&result.url) {
+                        if let Some(domain) = url.domain() {
+                            let domain_key = domain.to_lowercase();
+                            // Skip if we've already seen this domain
+                            if seen_domains.contains(&domain_key) {
+                                continue;
+                            }
+                            // Skip main corporate sites for generic searches
+                            // (we want blogs, not salesforce.com itself)
+                            let query_lower = query.to_lowercase();
+                            let is_main_site = domain_key
+                                == format!("{}.com", query_lower.replace(' ', ""))
+                                || domain_key
+                                    == format!("www.{}.com", query_lower.replace(' ', ""));
+
+                            if !is_main_site {
+                                seen_domains.insert(domain_key);
+                                all_results.push(result);
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Stop if we have enough results
+            if all_results.len() >= 8 {
+                break;
+            }
+        }
+
+        // If we found nothing, fall back to direct URL search
+        if all_results.is_empty() {
+            return self.search_source(query).await;
+        }
+
+        all_results.truncate(10);
+        Ok(all_results)
+    }
+
+    /// Alias for backward compatibility
+    pub async fn search_blogs(&self, query: &str) -> Result<Vec<WebSearchResult>> {
+        self.search_news_sources(query).await
+    }
+
+    /// Search and return categorized results
+    ///
+    /// Groups results into Official, News, Blogs, Community, and Other categories
+    pub async fn search_categorized(&self, query: &str) -> Result<CategorizedResults> {
+        let mut results = CategorizedResults::default();
+        let mut seen_domains = std::collections::HashSet::new();
+        let query_lower = query.to_lowercase();
+        let query_slug = query_lower.replace(' ', "");
+
+        // 1. First, try to find the official site
+        if let Ok(official_results) = self.search_source(query).await {
+            for mut result in official_results {
+                result.category = SourceCategory::Official;
+                if let Ok(url) = url::Url::parse(&result.url) {
+                    if let Some(domain) = url.domain() {
+                        seen_domains.insert(domain.to_lowercase());
+                    }
+                }
+                results.official.push(result);
+            }
+        }
+
+        // 2. Search for news sources
+        if let Ok(news_results) = self.search_duckduckgo(&format!("{} news", query)).await {
+            for result in news_results.into_iter().take(5) {
+                if let Ok(url) = url::Url::parse(&result.url) {
+                    if let Some(domain) = url.domain() {
+                        let domain_key = domain.to_lowercase();
+                        if seen_domains.contains(&domain_key) {
+                            continue;
+                        }
+                        seen_domains.insert(domain_key.clone());
+
+                        let mut result = result;
+                        result.category =
+                            self.categorize_domain(&domain_key, &result.title, &query_slug);
+
+                        match result.category {
+                            SourceCategory::News => results.news.push(result),
+                            SourceCategory::Blog => results.blogs.push(result),
+                            SourceCategory::Community => results.community.push(result),
+                            SourceCategory::Official => results.official.push(result),
+                            _ => results.other.push(result),
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. Search for blogs
+        if let Ok(blog_results) = self.search_duckduckgo(&format!("{} blog RSS", query)).await {
+            for result in blog_results.into_iter().take(5) {
+                if let Ok(url) = url::Url::parse(&result.url) {
+                    if let Some(domain) = url.domain() {
+                        let domain_key = domain.to_lowercase();
+                        if seen_domains.contains(&domain_key) {
+                            continue;
+                        }
+                        seen_domains.insert(domain_key.clone());
+
+                        let mut result = result;
+                        result.category =
+                            self.categorize_domain(&domain_key, &result.title, &query_slug);
+
+                        match result.category {
+                            SourceCategory::News => results.news.push(result),
+                            SourceCategory::Blog => results.blogs.push(result),
+                            SourceCategory::Community => results.community.push(result),
+                            SourceCategory::Official => results.official.push(result),
+                            _ => results.other.push(result),
+                        }
+                    }
+                }
+            }
+        }
+
+        // 4. Search for community/forums
+        if let Ok(community_results) = self
+            .search_duckduckgo(&format!("{} forum community", query))
+            .await
+        {
+            for result in community_results.into_iter().take(3) {
+                if let Ok(url) = url::Url::parse(&result.url) {
+                    if let Some(domain) = url.domain() {
+                        let domain_key = domain.to_lowercase();
+                        if seen_domains.contains(&domain_key) {
+                            continue;
+                        }
+                        seen_domains.insert(domain_key.clone());
+
+                        let mut result = result;
+                        result.category = SourceCategory::Community;
+                        results.community.push(result);
+                    }
+                }
+            }
+        }
+
+        Ok(results)
+    }
+
+    /// Categorize a domain based on known patterns
+    fn categorize_domain(&self, domain: &str, title: &str, query_slug: &str) -> SourceCategory {
+        let domain_lower = domain.to_lowercase();
+        let title_lower = title.to_lowercase();
+
+        // Check if it's the official site
+        if domain_lower.contains(query_slug)
+            || domain_lower == format!("{}.com", query_slug)
+            || domain_lower == format!("www.{}.com", query_slug)
+        {
+            return SourceCategory::Official;
+        }
+
+        // Known news domains
+        let news_domains = [
+            "techcrunch",
+            "theverge",
+            "wired",
+            "arstechnica",
+            "zdnet",
+            "cnet",
+            "reuters",
+            "bloomberg",
+            "forbes",
+            "businessinsider",
+            "venturebeat",
+            "theregister",
+            "infoworld",
+            "computerworld",
+            "news",
+            "times",
+            "post",
+            "guardian",
+            "bbc",
+            "cnn",
+            "nytimes",
+            "wsj",
+            "ft.com",
+        ];
+        if news_domains.iter().any(|n| domain_lower.contains(n)) {
+            return SourceCategory::News;
+        }
+
+        // Known blog platforms
+        let blog_domains = [
+            "medium.com",
+            "substack.com",
+            "wordpress.com",
+            "blogger.com",
+            "ghost.io",
+            "hashnode",
+            "dev.to",
+            "blog",
+        ];
+        if blog_domains.iter().any(|b| domain_lower.contains(b)) {
+            return SourceCategory::Blog;
+        }
+
+        // Known community/forum domains
+        let community_domains = [
+            "reddit.com",
+            "stackoverflow.com",
+            "stackexchange",
+            "quora.com",
+            "discord",
+            "slack",
+            "community",
+            "forum",
+            "discuss",
+        ];
+        if community_domains.iter().any(|c| domain_lower.contains(c)) {
+            return SourceCategory::Community;
+        }
+
+        // Known documentation domains
+        let doc_domains = [
+            "docs.",
+            "documentation",
+            "developer.",
+            "developers.",
+            "help.",
+            "support.",
+            "kb.",
+            "knowledge",
+        ];
+        if doc_domains.iter().any(|d| domain_lower.contains(d)) {
+            return SourceCategory::Documentation;
+        }
+
+        // Check title for hints
+        if title_lower.contains("news")
+            || title_lower.contains("daily")
+            || title_lower.contains("times")
+        {
+            return SourceCategory::News;
+        }
+        if title_lower.contains("blog") {
+            return SourceCategory::Blog;
+        }
+        if title_lower.contains("forum") || title_lower.contains("community") {
+            return SourceCategory::Community;
+        }
+
+        SourceCategory::Other
+    }
+
     /// Check if a website exists and extract its title
     async fn check_website(&self, url: &str) -> Result<WebSearchResult> {
         let response = self
@@ -106,11 +420,11 @@ impl WebSearch {
             title,
             url: final_url,
             description,
+            category: SourceCategory::default(),
         })
     }
 
-    /// Search using DuckDuckGo (fallback, may hit CAPTCHA)
-    #[allow(dead_code)]
+    /// Search using DuckDuckGo
     pub async fn search_duckduckgo(&self, query: &str) -> Result<Vec<WebSearchResult>> {
         let search_url = format!(
             "https://html.duckduckgo.com/html/?q={}",
@@ -175,6 +489,7 @@ impl WebSearch {
                     title,
                     url,
                     description,
+                    category: SourceCategory::default(),
                 });
             }
         }
