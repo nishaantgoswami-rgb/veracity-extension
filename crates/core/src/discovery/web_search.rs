@@ -335,8 +335,6 @@ impl WebSearch {
     /// Uses SearXNG (privacy-respecting metasearch) with fallback to direct URL patterns.
     /// Runs searches in parallel for speed.
     pub async fn search_categorized(&self, query: &str) -> Result<CategorizedResults> {
-        use futures::future::join_all;
-
         tracing::info!(query = %query, "Starting categorized search (parallel)");
 
         let mut results = CategorizedResults::default();

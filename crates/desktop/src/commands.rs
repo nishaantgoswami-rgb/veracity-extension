@@ -498,7 +498,6 @@ pub async fn search_and_discover(
 
     if include_web_search && !query.trim().is_empty() {
         let search = create_web_search(&state).await;
-        let finder = FeedFinder::new();
 
         tracing::info!("Starting categorized web search");
 
@@ -614,11 +613,30 @@ pub async fn search_and_discover(
 }
 
 /// Helper to discover feeds for a search result
+/// Returns None if no feeds are found (we only want subscribable results)
 async fn discover_feeds_for_result(
     finder: &FeedFinder,
     result: veracity_core::discovery::WebSearchResult,
 ) -> Option<DiscoveredSourceInfo> {
-    let feeds = finder.discover(&result.url).await.ok();
+    // Wrap feed discovery in a timeout to prevent slow sites from blocking
+    let feeds = match tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        finder.discover(&result.url),
+    )
+    .await
+    {
+        Ok(Ok(feeds)) if !feeds.is_empty() => feeds,
+        Ok(Ok(_)) => return None, // No feeds found
+        Ok(Err(e)) => {
+            tracing::debug!(url = %result.url, error = %e, "Feed discovery failed");
+            return None;
+        }
+        Err(_) => {
+            tracing::debug!(url = %result.url, "Feed discovery timed out");
+            return None;
+        }
+    };
+
     let category = match result.category {
         veracity_core::discovery::SourceCategory::Official => "official",
         veracity_core::discovery::SourceCategory::News => "news",
@@ -634,15 +652,16 @@ async fn discover_feeds_for_result(
         url: result.url,
         description: result.description,
         category: category.to_string(),
-        feeds: feeds.map(|f| {
-            f.into_iter()
+        feeds: Some(
+            feeds
+                .into_iter()
                 .map(|feed| DiscoveredFeedInfo {
                     url: feed.url,
                     title: feed.title,
                     feed_type: feed.feed_type,
                 })
-                .collect()
-        }),
+                .collect(),
+        ),
     })
 }
 

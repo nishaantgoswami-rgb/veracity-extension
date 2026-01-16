@@ -26,7 +26,8 @@ impl FeedFinder {
         Self {
             client: Client::builder()
                 .user_agent("Veracity/1.0 (Feed Discovery)")
-                .timeout(std::time::Duration::from_secs(10))
+                .timeout(std::time::Duration::from_secs(3)) // Fast timeout - we're doing many requests
+                .connect_timeout(std::time::Duration::from_secs(2))
                 .build()
                 .expect("Failed to create HTTP client"),
         }
