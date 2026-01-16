@@ -625,7 +625,7 @@ pub async fn search_and_discover(
 }
 
 /// Helper to discover feeds for a search result
-/// Returns None if no feeds are found (we only want subscribable results)
+/// Always returns a result - with feeds if found, without if not (for web scraping fallback)
 async fn discover_feeds_for_result(
     finder: &FeedFinder,
     result: veracity_core::discovery::WebSearchResult,
@@ -638,15 +638,18 @@ async fn discover_feeds_for_result(
     )
     .await
     {
-        Ok(Ok(feeds)) if !feeds.is_empty() => feeds,
-        Ok(Ok(_)) => return None, // No feeds found
+        Ok(Ok(feeds)) if !feeds.is_empty() => Some(feeds),
+        Ok(Ok(_)) => {
+            tracing::debug!(url = %result.url, "No RSS feeds found, will offer web scraping");
+            None
+        }
         Ok(Err(e)) => {
-            tracing::debug!(url = %result.url, error = %e, "Feed discovery failed");
-            return None;
+            tracing::debug!(url = %result.url, error = %e, "Feed discovery failed, will offer web scraping");
+            None
         }
         Err(_) => {
-            tracing::debug!(url = %result.url, "Feed discovery timed out");
-            return None;
+            tracing::debug!(url = %result.url, "Feed discovery timed out, will offer web scraping");
+            None
         }
     };
 
@@ -665,16 +668,16 @@ async fn discover_feeds_for_result(
         url: result.url,
         description: result.description,
         category: category.to_string(),
-        feeds: Some(
-            feeds
-                .into_iter()
+        feeds: feeds.map(|f| {
+            f.into_iter()
                 .map(|feed| DiscoveredFeedInfo {
                     url: feed.url,
                     title: feed.title,
                     feed_type: feed.feed_type,
                 })
-                .collect(),
-        ),
+                .collect()
+        }),
+        supports_web_scrape: true, // All sources can be scraped as fallback
     })
 }
 
@@ -710,8 +713,15 @@ pub struct DiscoveredSourceInfo {
     pub description: String,
     /// Category of the source (official, news, blog, community, other)
     pub category: String,
-    /// RSS/Atom feeds found on this site (None if discovery not attempted or failed)
+    /// RSS/Atom feeds found on this site (None = no feeds, use web scraping)
     pub feeds: Option<Vec<DiscoveredFeedInfo>>,
+    /// Whether this source can be subscribed via web scraping (always true for now)
+    #[serde(default = "default_true")]
+    pub supports_web_scrape: bool,
+}
+
+fn default_true() -> bool {
+    true
 }
 
 // ============================================================================

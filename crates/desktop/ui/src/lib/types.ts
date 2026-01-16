@@ -373,8 +373,10 @@ export interface DiscoveredSource {
   description: string;
   /** Category of the source (official, news, blog, community, other) */
   category: string;
-  /** RSS/Atom feeds found on this site */
+  /** RSS/Atom feeds found on this site (null = no RSS, use web scraping) */
   feeds: DiscoveredFeed[] | null;
+  /** Whether this source can be subscribed via web scraping */
+  supports_web_scrape: boolean;
 }
 
 /** Categorized web search results */

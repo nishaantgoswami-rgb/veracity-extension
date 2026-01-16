@@ -56,11 +56,12 @@ CREATE TABLE IF NOT EXISTS evidence_chain (
 CREATE INDEX IF NOT EXISTS idx_evidence_chain_claim_id ON evidence_chain(claim_id);
 CREATE INDEX IF NOT EXISTS idx_evidence_chain_has_primary_source ON evidence_chain(has_primary_source);
 
--- Subscriptions table: RSS/Atom feed subscriptions
+-- Subscriptions table: RSS/Atom feed subscriptions or web scraping
 CREATE TABLE IF NOT EXISTS subscriptions (
     id TEXT PRIMARY KEY NOT NULL,
     feed_url TEXT NOT NULL UNIQUE,
     name TEXT NOT NULL,
+    subscription_type TEXT NOT NULL DEFAULT 'rss',
     source_type TEXT NOT NULL,
     journalist_name TEXT,
     tags TEXT NOT NULL DEFAULT '[]',

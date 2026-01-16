@@ -30,4 +30,4 @@ pub mod sqlite;
 pub use traits::{
     ArticleRepository, ClaimRepository, EvidenceChainRepository, SubscriptionRepository,
 };
-pub use types::{Article, Claim, StoredEvidenceChain, Subscription};
+pub use types::{Article, Claim, StoredEvidenceChain, Subscription, SubscriptionType};

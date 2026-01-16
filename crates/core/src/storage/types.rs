@@ -128,15 +128,28 @@ pub struct StoredEvidenceChain {
     pub created_at: DateTime<Utc>,
 }
 
+/// How we fetch content from a subscription
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+pub enum SubscriptionType {
+    /// RSS/Atom feed
+    #[default]
+    Rss,
+    /// Web scraping (for sites without RSS)
+    WebScrape,
+}
+
 /// A feed subscription.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Subscription {
     /// Unique identifier
     pub id: Uuid,
-    /// Feed URL
+    /// Feed URL (for RSS) or website URL (for web scraping)
     pub feed_url: Url,
     /// Display name
     pub name: String,
+    /// How we fetch content (RSS or web scraping)
+    #[serde(default)]
+    pub subscription_type: SubscriptionType,
     /// Source type (e.g., "independent", "msm", "substack")
     pub source_type: String,
     /// Associated journalist name (if applicable)
@@ -152,12 +165,33 @@ pub struct Subscription {
 }
 
 impl Subscription {
-    /// Create a new subscription.
+    /// Create a new RSS subscription.
     pub fn new(feed_url: Url, name: impl Into<String>, source_type: impl Into<String>) -> Self {
         Self {
             id: Uuid::new_v4(),
             feed_url,
             name: name.into(),
+            subscription_type: SubscriptionType::Rss,
+            source_type: source_type.into(),
+            journalist_name: None,
+            tags: Vec::new(),
+            is_active: true,
+            last_fetched: None,
+            created_at: Utc::now(),
+        }
+    }
+
+    /// Create a new web scraping subscription (for sites without RSS).
+    pub fn new_web_scrape(
+        website_url: Url,
+        name: impl Into<String>,
+        source_type: impl Into<String>,
+    ) -> Self {
+        Self {
+            id: Uuid::new_v4(),
+            feed_url: website_url,
+            name: name.into(),
+            subscription_type: SubscriptionType::WebScrape,
             source_type: source_type.into(),
             journalist_name: None,
             tags: Vec::new(),

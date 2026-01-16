@@ -187,8 +187,12 @@
   }
 
   function isWebSourceSubscribed(source: DiscoveredSource): boolean {
-    if (!source.feeds?.length) return false;
-    return source.feeds.some(f => subscribedFeedUrls.has(f.url));
+    // Check if any feed is subscribed
+    if (source.feeds?.length) {
+      return source.feeds.some(f => subscribedFeedUrls.has(f.url));
+    }
+    // For web scrape sources, check if the URL itself is subscribed
+    return subscribedFeedUrls.has(source.url);
   }
 
   // Debounced search
@@ -207,7 +211,7 @@
         {#if source.feeds && source.feeds.length > 0}
           <span class="feed-badge rss">RSS</span>
         {:else}
-          <span class="feed-badge web">Web</span>
+          <span class="feed-badge scrape">Scrape</span>
         {/if}
       </div>
       <p class="feed-description">{source.description || source.url}</p>
@@ -222,6 +226,7 @@
           Added
         </span>
       {:else if source.feeds && source.feeds.length > 0}
+        <!-- Has RSS feed -->
         <button 
           class="add-btn" 
           onclick={(e) => handleSubscribeWebSource(source, source.feeds![0], e)}
@@ -237,9 +242,22 @@
           {/if}
         </button>
       {:else}
-        <span class="no-feed-badge" title="No RSS feed found - web scraping coming soon">
-          No feed
-        </span>
+        <!-- No RSS - offer web scraping -->
+        <button 
+          class="add-btn add-btn-scrape" 
+          onclick={(e) => handleSubscribeWebSource(source, undefined, e)}
+          disabled={addingUrl === source.url}
+          title="Subscribe via web scraping (checks site periodically for new articles)"
+        >
+          {#if addingUrl === source.url}
+            <span class="btn-spinner"></span>
+          {:else}
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
+              <path d="M8 2a.75.75 0 01.75.75v4.5h4.5a.75.75 0 010 1.5h-4.5v4.5a.75.75 0 01-1.5 0v-4.5h-4.5a.75.75 0 010-1.5h4.5v-4.5A.75.75 0 018 2z"/>
+            </svg>
+            Add
+          {/if}
+        </button>
       {/if}
     </div>
   </div>
@@ -891,9 +909,22 @@
     color: var(--bg-primary);
   }
 
+  .feed-badge.scrape {
+    background-color: var(--accent-warning, #f59e0b);
+    color: var(--bg-primary);
+  }
+
   .feed-badge.web {
     background-color: var(--bg-tertiary);
     color: var(--text-secondary);
+  }
+
+  .add-btn-scrape {
+    background-color: var(--accent-warning, #f59e0b);
+  }
+
+  .add-btn-scrape:hover:not(:disabled) {
+    background-color: var(--accent-warning-hover, #d97706);
   }
 
   .feed-url {

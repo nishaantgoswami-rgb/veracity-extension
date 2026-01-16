@@ -30,17 +30,23 @@ impl SubscriptionRepository for SqliteSubscriptionRepository {
         let tags_json = serde_json::to_string(&subscription.tags)
             .map_err(|e| crate::CoreError::Storage(format!("Failed to serialize tags: {e}")))?;
 
+        let subscription_type_str = match subscription.subscription_type {
+            crate::storage::SubscriptionType::Rss => "rss",
+            crate::storage::SubscriptionType::WebScrape => "web_scrape",
+        };
+
         sqlx::query(
             r#"
             INSERT INTO subscriptions (
-                id, feed_url, name, source_type, journalist_name,
+                id, feed_url, name, subscription_type, source_type, journalist_name,
                 tags, is_active, last_fetched, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             "#,
         )
         .bind(subscription.id.to_string())
         .bind(subscription.feed_url.as_str())
         .bind(&subscription.name)
+        .bind(subscription_type_str)
         .bind(&subscription.source_type)
         .bind(&subscription.journalist_name)
         .bind(&tags_json)
@@ -57,16 +63,22 @@ impl SubscriptionRepository for SqliteSubscriptionRepository {
         let tags_json = serde_json::to_string(&subscription.tags)
             .map_err(|e| crate::CoreError::Storage(format!("Failed to serialize tags: {e}")))?;
 
+        let subscription_type_str = match subscription.subscription_type {
+            crate::storage::SubscriptionType::Rss => "rss",
+            crate::storage::SubscriptionType::WebScrape => "web_scrape",
+        };
+
         sqlx::query(
             r#"
             UPDATE subscriptions SET
-                feed_url = ?, name = ?, source_type = ?, journalist_name = ?,
+                feed_url = ?, name = ?, subscription_type = ?, source_type = ?, journalist_name = ?,
                 tags = ?, is_active = ?, last_fetched = ?
             WHERE id = ?
             "#,
         )
         .bind(subscription.feed_url.as_str())
         .bind(&subscription.name)
+        .bind(subscription_type_str)
         .bind(&subscription.source_type)
         .bind(&subscription.journalist_name)
         .bind(&tags_json)
@@ -167,12 +179,20 @@ fn row_to_subscription(row: &sqlx::sqlite::SqliteRow) -> CoreResult<Subscription
     let tags: Vec<String> = serde_json::from_str(&tags_json)
         .map_err(|e| crate::CoreError::Storage(format!("Failed to parse tags: {e}")))?;
 
+    // Parse subscription_type with default fallback for existing data
+    let subscription_type_str: Option<String> = row.get("subscription_type");
+    let subscription_type = match subscription_type_str.as_deref() {
+        Some("web_scrape") | Some("WebScrape") => crate::storage::SubscriptionType::WebScrape,
+        _ => crate::storage::SubscriptionType::Rss, // Default for existing subscriptions
+    };
+
     Ok(Subscription {
         id: Uuid::parse_str(&id_str)
             .map_err(|e| crate::CoreError::Storage(format!("Invalid subscription UUID: {e}")))?,
         feed_url: Url::parse(&feed_url_str)
             .map_err(|e| crate::CoreError::Storage(format!("Invalid feed URL: {e}")))?,
         name: row.get("name"),
+        subscription_type,
         source_type: row.get("source_type"),
         journalist_name: row.get("journalist_name"),
         tags,
