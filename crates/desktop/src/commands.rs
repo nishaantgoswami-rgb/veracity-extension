@@ -407,7 +407,7 @@ pub struct DiscoveredFeedInfo {
 
 /// Search the web for news sources.
 ///
-/// Uses DuckDuckGo to find websites matching the query. No API key required.
+/// Uses configured search provider (SearXNG or Veracity cloud API).
 ///
 /// # Arguments
 /// * `query` - Search query (e.g., "Opindia", "tech news blog")
@@ -415,14 +415,15 @@ pub struct DiscoveredFeedInfo {
 /// # Returns
 /// List of web search results with URLs and descriptions
 #[tauri::command]
-pub async fn search_web(query: String) -> CommandResult<Vec<WebSearchResultInfo>> {
-    use veracity_core::discovery::WebSearch;
-
+pub async fn search_web(
+    state: State<'_, AppState>,
+    query: String,
+) -> CommandResult<Vec<WebSearchResultInfo>> {
     if query.trim().is_empty() {
         return Ok(vec![]);
     }
 
-    let search = WebSearch::new();
+    let search = create_web_search(&state).await;
     let results = search
         .search_source(&query)
         .await
@@ -438,6 +439,23 @@ pub async fn search_web(query: String) -> CommandResult<Vec<WebSearchResultInfo>
             description: r.description,
         })
         .collect())
+}
+
+/// Create a WebSearch instance using the configured provider.
+async fn create_web_search(state: &AppState) -> veracity_core::discovery::WebSearch {
+    use veracity_core::discovery::WebSearch;
+
+    let settings = state.settings.read().await;
+    match &settings.searxng_url {
+        Some(url) if !url.is_empty() => {
+            tracing::debug!(url = %url, "Using custom SearXNG instance");
+            WebSearch::with_searxng(url)
+        }
+        _ => {
+            tracing::debug!("Using default Veracity cloud search");
+            WebSearch::new()
+        }
+    }
 }
 
 /// Web search result info for frontend
@@ -462,11 +480,10 @@ pub struct WebSearchResultInfo {
 /// Combined search results from catalog and web, categorized by source type
 #[tauri::command]
 pub async fn search_and_discover(
+    state: State<'_, AppState>,
     query: String,
     include_web_search: bool,
 ) -> CommandResult<SourceDiscoveryResult> {
-    use veracity_core::discovery::WebSearch;
-
     tracing::info!(query = %query, include_web_search, "Starting search_and_discover");
 
     let catalog = FeedCatalog::new();
@@ -480,7 +497,7 @@ pub async fn search_and_discover(
     let mut categorized_results = CategorizedWebResults::default();
 
     if include_web_search && !query.trim().is_empty() {
-        let search = WebSearch::new();
+        let search = create_web_search(&state).await;
         let finder = FeedFinder::new();
 
         tracing::info!("Starting categorized web search");
@@ -1304,6 +1321,120 @@ impl From<veracity_core::ClusterResult> for ClusterResultInfo {
 #[tauri::command]
 pub fn generate_heuristic_label(titles: Vec<String>) -> String {
     veracity_core::narrative::heuristic_label(&titles)
+}
+
+// ============================================================================
+// Settings Commands
+// ============================================================================
+
+/// Get the current SearXNG URL setting.
+///
+/// # Returns
+/// The configured SearXNG URL, or None if using Veracity cloud API.
+#[tauri::command]
+pub async fn get_searxng_url(state: State<'_, AppState>) -> CommandResult<Option<String>> {
+    let settings = state.settings.read().await;
+    Ok(settings.searxng_url.clone())
+}
+
+/// Set the SearXNG URL for web search.
+///
+/// # Arguments
+/// * `url` - The SearXNG instance URL (e.g., "http://localhost:8888"), or empty to use Veracity cloud
+///
+/// # Returns
+/// `true` if the URL was set successfully.
+#[tauri::command]
+pub async fn set_searxng_url(state: State<'_, AppState>, url: String) -> CommandResult<bool> {
+    let mut settings = state.settings.write().await;
+
+    if url.trim().is_empty() {
+        settings.searxng_url = None;
+        tracing::info!("SearXNG URL cleared, using Veracity cloud API");
+    } else {
+        // Validate URL format
+        let _ = Url::parse(&url)
+            .map_err(|e| CommandError::InvalidUrl(format!("Invalid SearXNG URL: {}", e)))?;
+
+        settings.searxng_url = Some(url.clone());
+        tracing::info!(url = %url, "SearXNG URL configured");
+    }
+
+    Ok(true)
+}
+
+/// Test the SearXNG connection.
+///
+/// # Arguments
+/// * `url` - The SearXNG instance URL to test
+///
+/// # Returns
+/// Status information about the SearXNG instance.
+#[tauri::command]
+pub async fn test_searxng_connection(url: String) -> CommandResult<SearxngStatus> {
+    use std::time::Duration;
+
+    if url.trim().is_empty() {
+        return Err(CommandError::InvalidUrl("URL cannot be empty".to_string()));
+    }
+
+    let parsed_url =
+        Url::parse(&url).map_err(|e| CommandError::InvalidUrl(format!("Invalid URL: {}", e)))?;
+
+    let test_url = format!(
+        "{}/search?q=test&format=json&categories=general",
+        parsed_url.as_str().trim_end_matches('/')
+    );
+
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(10))
+        .build()
+        .map_err(|e| CommandError::ApiRequest(format!("HTTP client error: {}", e)))?;
+
+    let response = client
+        .get(&test_url)
+        .send()
+        .await
+        .map_err(|e| CommandError::ApiRequest(format!("Connection failed: {}", e)))?;
+
+    let status_code = response.status();
+
+    if status_code.is_success() {
+        // Try to parse as SearXNG response
+        let body: serde_json::Value = response
+            .json()
+            .await
+            .map_err(|e| CommandError::ApiRequest(format!("Invalid JSON response: {}", e)))?;
+
+        let has_results = body.get("results").map(|r| r.is_array()).unwrap_or(false);
+
+        Ok(SearxngStatus {
+            available: true,
+            url: url.clone(),
+            message: if has_results {
+                "SearXNG is working correctly".to_string()
+            } else {
+                "Connected but no results returned".to_string()
+            },
+        })
+    } else {
+        Ok(SearxngStatus {
+            available: false,
+            url,
+            message: format!("HTTP error: {}", status_code),
+        })
+    }
+}
+
+/// SearXNG status information
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SearxngStatus {
+    /// Whether SearXNG is available and working
+    pub available: bool,
+    /// The URL that was tested
+    pub url: String,
+    /// Status message
+    pub message: String,
 }
 
 #[cfg(test)]

@@ -311,6 +311,45 @@ export async function searchAndDiscover(
 }
 
 // ============================================================================
+// Settings Operations
+// ============================================================================
+
+/**
+ * SearXNG connection status.
+ */
+export interface SearxngStatus {
+  available: boolean;
+  url: string;
+  message: string;
+}
+
+/**
+ * Get the configured SearXNG URL.
+ * @returns The SearXNG URL or null if using Veracity cloud API
+ */
+export async function getSearxngUrl(): Promise<string | null> {
+  return invoke<string | null>('get_searxng_url');
+}
+
+/**
+ * Set the SearXNG URL for web search.
+ * @param url - SearXNG instance URL or empty to use Veracity cloud
+ * @returns true if set successfully
+ */
+export async function setSearxngUrl(url: string): Promise<boolean> {
+  return invoke<boolean>('set_searxng_url', { url });
+}
+
+/**
+ * Test a SearXNG connection.
+ * @param url - SearXNG instance URL to test
+ * @returns Connection status
+ */
+export async function testSearxngConnection(url: string): Promise<SearxngStatus> {
+  return invoke<SearxngStatus>('test_searxng_connection', { url });
+}
+
+// ============================================================================
 // Error Handling Utilities
 // ============================================================================
 

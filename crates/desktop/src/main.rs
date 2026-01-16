@@ -72,6 +72,10 @@ fn main() {
             commands::get_community_notes_count,
             // Narrative Clustering
             commands::generate_heuristic_label,
+            // Settings
+            commands::get_searxng_url,
+            commands::set_searxng_url,
+            commands::test_searxng_connection,
         ])
         .setup(|app| {
             let handle = app.handle().clone();

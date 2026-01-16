@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { checkOllamaStatus } from '../api';
+  import { checkOllamaStatus, getSearxngUrl, setSearxngUrl, testSearxngConnection, type SearxngStatus } from '../api';
   import type { OllamaStatus } from '../types';
   import { onMount } from 'svelte';
 
@@ -16,13 +16,30 @@
   let ollamaStatus: OllamaStatus | null = $state(null);
   let isCheckingOllama = $state(false);
 
+  // SearXNG section state
+  let searxngUrl = $state('');
+  let searxngStatus: SearxngStatus | null = $state(null);
+  let isTestingSearxng = $state(false);
+  let isSavingSearxng = $state(false);
+  let searxngSaveMessage = $state('');
+
   // App info
   const appVersion = '0.1.0';
-  const buildDate = '2026-01-15';
+  const buildDate = '2026-01-16';
 
   onMount(() => {
     checkOllamaStatusNow();
+    loadSearxngUrl();
   });
+
+  async function loadSearxngUrl() {
+    try {
+      const url = await getSearxngUrl();
+      searxngUrl = url ?? '';
+    } catch {
+      searxngUrl = '';
+    }
+  }
 
   async function checkOllamaStatusNow() {
     isCheckingOllama = true;
@@ -32,6 +49,40 @@
       ollamaStatus = null;
     } finally {
       isCheckingOllama = false;
+    }
+  }
+
+  async function testSearxng() {
+    if (!searxngUrl.trim()) {
+      searxngStatus = null;
+      return;
+    }
+    isTestingSearxng = true;
+    searxngStatus = null;
+    try {
+      searxngStatus = await testSearxngConnection(searxngUrl);
+    } catch (err) {
+      searxngStatus = {
+        available: false,
+        url: searxngUrl,
+        message: err instanceof Error ? err.message : String(err),
+      };
+    } finally {
+      isTestingSearxng = false;
+    }
+  }
+
+  async function saveSearxngUrl() {
+    isSavingSearxng = true;
+    searxngSaveMessage = '';
+    try {
+      await setSearxngUrl(searxngUrl);
+      searxngSaveMessage = searxngUrl ? 'Saved! Using custom SearXNG.' : 'Cleared! Using Veracity cloud.';
+      setTimeout(() => { searxngSaveMessage = ''; }, 3000);
+    } catch (err) {
+      searxngSaveMessage = `Error: ${err instanceof Error ? err.message : String(err)}`;
+    } finally {
+      isSavingSearxng = false;
     }
   }
 
@@ -205,6 +256,68 @@
                 </ol>
               </div>
             {/if}
+
+            <!-- SearXNG Settings -->
+            <div class="setting-divider"></div>
+            
+            <div class="setting-group">
+              <label class="setting-label">
+                <span class="setting-name">Search Provider (SearXNG)</span>
+                <span class="setting-description">Custom search instance for feed discovery. Leave empty to use Veracity cloud.</span>
+              </label>
+              <div class="searxng-input-row">
+                <input 
+                  type="text"
+                  class="setting-input"
+                  placeholder="http://localhost:8888"
+                  bind:value={searxngUrl}
+                />
+                <button 
+                  class="btn-small" 
+                  onclick={testSearxng} 
+                  disabled={isTestingSearxng || !searxngUrl.trim()}
+                >
+                  {isTestingSearxng ? 'Testing...' : 'Test'}
+                </button>
+                <button 
+                  class="btn-primary btn-small" 
+                  onclick={saveSearxngUrl}
+                  disabled={isSavingSearxng}
+                >
+                  {isSavingSearxng ? 'Saving...' : 'Save'}
+                </button>
+              </div>
+              
+              {#if searxngStatus}
+                <div class="searxng-status" class:success={searxngStatus.available} class:error={!searxngStatus.available}>
+                  {#if searxngStatus.available}
+                    <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
+                      <path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0zm-3.97-3.03a.75.75 0 0 0-1.08.022L7.477 9.417 5.384 7.323a.75.75 0 0 0-1.06 1.06L6.97 11.03a.75.75 0 0 0 1.079-.02l3.992-4.99a.75.75 0 0 0-.01-1.05z"/>
+                    </svg>
+                  {:else}
+                    <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
+                      <path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0zM5.354 4.646a.5.5 0 1 0-.708.708L7.293 8l-2.647 2.646a.5.5 0 0 0 .708.708L8 8.707l2.646 2.647a.5.5 0 0 0 .708-.708L8.707 8l2.647-2.646a.5.5 0 0 0-.708-.708L8 7.293 5.354 4.646z"/>
+                    </svg>
+                  {/if}
+                  {searxngStatus.message}
+                </div>
+              {/if}
+
+              {#if searxngSaveMessage}
+                <div class="save-message" class:success={!searxngSaveMessage.startsWith('Error')}>
+                  {searxngSaveMessage}
+                </div>
+              {/if}
+            </div>
+
+            <div class="info-box">
+              <h4>Self-hosted SearXNG (Optional)</h4>
+              <p>Run your own search instance for privacy:</p>
+              <code>docker run -d -p 8888:8080 searxng/searxng</code>
+              <p class="text-muted" style="margin-top: 8px;">
+                Or use Veracity cloud search (default for paid users).
+              </p>
+            </div>
           </section>
         {:else if activeSection === 'data'}
           <section class="settings-section">
@@ -645,5 +758,103 @@
     margin: 0;
     font-size: var(--font-size-xs);
     line-height: 1.6;
+  }
+
+  /* SearXNG settings */
+  .setting-divider {
+    height: 1px;
+    background: var(--border-color);
+    margin: var(--spacing-lg) 0;
+  }
+
+  .searxng-input-row {
+    display: flex;
+    gap: var(--spacing-sm);
+    align-items: center;
+  }
+
+  .setting-input {
+    flex: 1;
+    padding: var(--spacing-sm);
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    border-radius: var(--border-radius);
+    color: var(--text-primary);
+    font-size: var(--font-size-sm);
+    font-family: var(--font-mono);
+  }
+
+  .setting-input:focus {
+    outline: none;
+    border-color: var(--accent-primary);
+  }
+
+  .setting-input::placeholder {
+    color: var(--text-muted);
+  }
+
+  .btn-primary {
+    background: var(--accent-primary);
+    color: white;
+    border: none;
+  }
+
+  .btn-primary:hover:not(:disabled) {
+    background: var(--accent-primary-hover, #2563eb);
+  }
+
+  .btn-primary:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+
+  .searxng-status {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-xs);
+    margin-top: var(--spacing-sm);
+    font-size: var(--font-size-sm);
+    padding: var(--spacing-xs) var(--spacing-sm);
+    border-radius: var(--border-radius);
+  }
+
+  .searxng-status.success {
+    color: var(--accent-success);
+    background: rgba(34, 197, 94, 0.1);
+  }
+
+  .searxng-status.error {
+    color: var(--accent-danger);
+    background: rgba(248, 81, 73, 0.1);
+  }
+
+  .save-message {
+    margin-top: var(--spacing-sm);
+    font-size: var(--font-size-sm);
+    padding: var(--spacing-xs) var(--spacing-sm);
+    border-radius: var(--border-radius);
+  }
+
+  .save-message.success {
+    color: var(--accent-success);
+  }
+
+  .save-message:not(.success) {
+    color: var(--accent-danger);
+  }
+
+  .info-box p {
+    margin: var(--spacing-xs) 0 0 0;
+    font-size: var(--font-size-sm);
+    color: var(--text-secondary);
+  }
+
+  .info-box code {
+    display: block;
+    margin-top: var(--spacing-sm);
+  }
+
+  .text-muted {
+    color: var(--text-muted);
   }
 </style>

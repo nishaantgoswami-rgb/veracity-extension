@@ -17,6 +17,13 @@ use veracity_core::{CoreResult, NoteMatcher};
 /// Default Community Notes API endpoint.
 pub const DEFAULT_CN_API_URL: &str = "https://vcn.mahakalp.dev";
 
+/// Application settings that can be modified at runtime.
+#[derive(Debug, Clone, Default)]
+pub struct AppSettings {
+    /// Custom SearXNG instance URL (None = use Veracity cloud API)
+    pub searxng_url: Option<String>,
+}
+
 /// Application state shared across Tauri commands.
 ///
 /// This is managed by Tauri and accessible via the `State` extractor in commands.
@@ -34,6 +41,8 @@ pub struct AppState {
     pub http_client: reqwest::Client,
     /// Community Notes API URL
     pub cn_api_url: String,
+    /// Runtime settings (SearXNG URL, etc.)
+    pub settings: RwLock<AppSettings>,
 }
 
 impl AppState {
@@ -85,6 +94,7 @@ impl AppState {
             note_matcher,
             http_client,
             cn_api_url,
+            settings: RwLock::new(AppSettings::default()),
         })
     }
 
