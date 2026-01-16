@@ -8,6 +8,7 @@ mod config;
 mod db;
 mod error;
 mod routes;
+mod search;
 mod sync;
 
 use std::sync::Arc;
@@ -26,6 +27,7 @@ use tracing_subscriber::{fmt, prelude::*, EnvFilter};
 use crate::auth::{RateLimitConfig, RateLimiter};
 use crate::config::Config;
 use crate::db::Database;
+use crate::search::SearchService;
 use crate::sync::SyncWorker;
 
 /// CLI arguments.
@@ -57,6 +59,7 @@ pub struct AppState {
     pub config: Arc<Config>,
     pub sync_worker: Arc<SyncWorker>,
     pub rate_limiter: Arc<RateLimiter>,
+    pub search: Arc<SearchService>,
 }
 
 #[tokio::main]
@@ -158,12 +161,17 @@ async fn main() -> anyhow::Result<()> {
     // Spawn rate limiter cleanup task
     auth::spawn_cleanup_task(rate_limiter.clone());
 
+    // Create search service
+    let search = Arc::new(SearchService::new(config.searxng_url.clone()));
+    tracing::info!(searxng_url = %config.searxng_url, "Search service initialized");
+
     // Create application state
     let state = AppState {
         db,
         config: Arc::new(config.clone()),
         sync_worker,
         rate_limiter,
+        search,
     };
 
     // Build router

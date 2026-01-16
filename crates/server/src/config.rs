@@ -19,6 +19,9 @@ pub struct Config {
     /// URL to Community Notes TSV data (for sync)
     pub cn_data_url: Option<String>,
 
+    /// SearXNG instance URL for search
+    pub searxng_url: String,
+
     /// Valid API keys for premium tier (comma-separated in env var)
     pub api_keys: Option<Vec<String>>,
 
@@ -45,6 +48,10 @@ impl Config {
 
         let cn_data_url = std::env::var("VCN_DATA_URL").ok();
 
+        // SearXNG URL for search (default to localhost for development)
+        let searxng_url =
+            std::env::var("SEARXNG_URL").unwrap_or_else(|_| "http://localhost:8888".to_string());
+
         // Parse API keys from comma-separated string
         let api_keys = std::env::var("VCN_API_KEYS").ok().map(|s| {
             s.split(',')
@@ -68,6 +75,7 @@ impl Config {
             port,
             database_path,
             cn_data_url,
+            searxng_url,
             api_keys,
             rate_limit_free,
             rate_limit_premium,
@@ -82,6 +90,7 @@ impl Default for Config {
             port: 8080,
             database_path: PathBuf::from("data/community_notes.db"),
             cn_data_url: None,
+            searxng_url: "http://localhost:8888".to_string(),
             api_keys: None,
             rate_limit_free: 100,
             rate_limit_premium: 10000,

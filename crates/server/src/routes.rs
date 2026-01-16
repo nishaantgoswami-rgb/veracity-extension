@@ -11,6 +11,7 @@ use veracity_core::community::{normalize_url, CommunityNote};
 
 use crate::auth::{rate_limit_middleware, require_api_key};
 use crate::error::{ApiError, ApiResult};
+use crate::search::SearchResponse;
 use crate::sync::SyncStats;
 use crate::AppState;
 
@@ -19,6 +20,7 @@ pub fn router(state: AppState) -> Router<AppState> {
     // Public routes with rate limiting
     let public_routes = Router::new()
         .route("/v1/notes", get(find_notes))
+        .route("/v1/search", get(search))
         .route("/v1/stats", get(stats))
         .layer(middleware::from_fn_with_state(
             state.clone(),
@@ -56,6 +58,58 @@ async fn health() -> Json<HealthResponse> {
         status: "ok".to_string(),
         version: env!("CARGO_PKG_VERSION").to_string(),
     })
+}
+
+// ============================================================================
+// Search
+// ============================================================================
+
+#[derive(Deserialize)]
+struct SearchQuery {
+    /// Search query string
+    q: String,
+    /// Maximum number of results (default: 10)
+    #[serde(default = "default_limit")]
+    limit: usize,
+    /// Search category (general, news, etc.)
+    #[serde(default)]
+    category: Option<String>,
+}
+
+fn default_limit() -> usize {
+    10
+}
+
+async fn search(
+    State(state): State<AppState>,
+    Query(query): Query<SearchQuery>,
+) -> ApiResult<Json<SearchResponse>> {
+    if query.q.is_empty() {
+        return Err(ApiError::BadRequest("q parameter is required".to_string()));
+    }
+
+    if query.q.len() > 500 {
+        return Err(ApiError::BadRequest(
+            "Query too long (max 500 chars)".to_string(),
+        ));
+    }
+
+    let limit = query.limit.min(50); // Cap at 50 results
+
+    tracing::debug!(
+        query = %query.q,
+        limit = limit,
+        category = ?query.category,
+        "Processing search request"
+    );
+
+    let response = state
+        .search
+        .search(&query.q, limit, query.category.as_deref())
+        .await
+        .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+    Ok(Json(response))
 }
 
 // ============================================================================
