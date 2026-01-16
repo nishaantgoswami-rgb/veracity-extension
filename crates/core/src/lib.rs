@@ -10,6 +10,7 @@
 //!
 //! - [`ingestion`]: Content fetching from RSS feeds and web pages
 //! - [`analysis`]: The "Truth Engine" - de-fluffing and fact extraction
+//! - [`media`]: Video/image forensics and timeline detection
 //! - [`provenance`]: Source chain tracking and credibility scoring
 //! - [`storage`]: Repository traits for persistence
 //!
@@ -37,6 +38,7 @@ pub mod analysis;
 pub mod community;
 pub mod discovery;
 pub mod ingestion;
+pub mod media;
 pub mod narrative;
 pub mod provenance;
 pub mod storage;
@@ -48,6 +50,10 @@ pub use community::{
 };
 pub use discovery::{CatalogEntry, Category, FeedCatalog, FeedFinder};
 pub use ingestion::{ContentScraper, FeedFetcher, FeedItem, ScrapedContent, WebScrapeFetcher};
+pub use media::{
+    extract_media_urls_from_html, MediaArtifact, MediaExtractor, MediaMetadata, MediaPlatform,
+    MediaType, MismatchSeverity, TimelineMismatch, UrlResolver,
+};
 pub use narrative::{
     ArticleEmbedding, ClusterConfig, ClusterResult, NarrativeCluster, NarrativeClusterer,
 };
@@ -60,6 +66,10 @@ pub mod prelude {
     pub use crate::community::{CommunityNote, MatchResult, NoteMatcher, NoteStatus};
     pub use crate::discovery::{CatalogEntry, Category, FeedCatalog, FeedFinder};
     pub use crate::ingestion::{ContentScraper, FeedFetcher, FeedItem, ScrapedContent};
+    pub use crate::media::{
+        MediaArtifact, MediaExtractor, MediaPlatform, MediaType, MismatchSeverity,
+        TimelineMismatch, UrlResolver,
+    };
     pub use crate::narrative::{
         ClusterConfig, ClusterResult, NarrativeCluster, NarrativeClusterer,
     };
@@ -88,6 +98,9 @@ pub enum CoreError {
 
     #[error("LLM inference error: {0}")]
     LlmInference(String),
+
+    #[error("Media extraction error: {0}")]
+    MediaExtraction(String),
 
     #[error("Storage error: {0}")]
     Storage(String),

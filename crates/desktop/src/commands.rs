@@ -1736,6 +1736,302 @@ pub async fn set_llm_model(state: State<'_, AppState>, model: String) -> Command
     Ok(true)
 }
 
+// ============================================================================
+// Media Forensics Commands
+// ============================================================================
+
+use veracity_core::media::{
+    extract_media_urls_from_html, MediaArtifact as CoreMediaArtifact, MediaExtractor,
+    TimelineMismatch as CoreTimelineMismatch,
+};
+
+/// Media artifact info for frontend.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MediaArtifactInfo {
+    /// Unique identifier
+    pub id: String,
+    /// Original URL
+    pub url: String,
+    /// Platform (youtube, twitter, tiktok, etc.)
+    pub platform: String,
+    /// Media type (video, audio, image)
+    pub media_type: String,
+    /// When the media was uploaded
+    pub upload_date: Option<String>,
+    /// Title
+    pub title: Option<String>,
+    /// Description
+    pub description: Option<String>,
+    /// Duration in seconds
+    pub duration_secs: Option<f64>,
+    /// Uploader name
+    pub uploader: Option<String>,
+    /// View count
+    pub view_count: Option<u64>,
+    /// Thumbnail URL
+    pub thumbnail_url: Option<String>,
+    /// Associated article ID
+    pub article_id: Option<String>,
+    /// When detected
+    pub detected_at: String,
+}
+
+impl From<CoreMediaArtifact> for MediaArtifactInfo {
+    fn from(artifact: CoreMediaArtifact) -> Self {
+        Self {
+            id: artifact.id.to_string(),
+            url: artifact.url.to_string(),
+            platform: format!("{}", artifact.platform),
+            media_type: format!("{:?}", artifact.media_type).to_lowercase(),
+            upload_date: artifact.upload_date.map(|dt| dt.to_rfc3339()),
+            title: artifact.metadata.title,
+            description: artifact.metadata.description,
+            duration_secs: artifact.metadata.duration_secs,
+            uploader: artifact.metadata.uploader,
+            view_count: artifact.metadata.view_count,
+            thumbnail_url: artifact.metadata.thumbnail_url,
+            article_id: artifact.article_id.map(|id| id.to_string()),
+            detected_at: artifact.detected_at.to_rfc3339(),
+        }
+    }
+}
+
+/// Timeline mismatch info for frontend.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TimelineMismatchInfo {
+    /// Media artifact ID
+    pub media_id: String,
+    /// Article ID
+    pub article_id: String,
+    /// When the video was uploaded
+    pub media_upload_date: String,
+    /// When the article was published
+    pub article_publish_date: String,
+    /// Age difference in days
+    pub age_difference_days: i64,
+    /// Severity (minor, moderate, major, critical)
+    pub severity: String,
+    /// Human-readable explanation
+    pub explanation: String,
+}
+
+impl From<CoreTimelineMismatch> for TimelineMismatchInfo {
+    fn from(m: CoreTimelineMismatch) -> Self {
+        Self {
+            media_id: m.media_id.to_string(),
+            article_id: m.article_id.to_string(),
+            media_upload_date: m.media_upload_date.to_rfc3339(),
+            article_publish_date: m.article_publish_date.to_rfc3339(),
+            age_difference_days: m.age_difference_days,
+            severity: format!("{:?}", m.severity).to_lowercase(),
+            explanation: m.explanation,
+        }
+    }
+}
+
+/// Extract video URLs from HTML content.
+///
+/// # Arguments
+/// * `html` - The HTML content to scan
+/// * `base_url` - The base URL for resolving relative links
+///
+/// # Returns
+/// List of detected video URLs with platform info.
+#[tauri::command]
+pub async fn extract_media_from_html(html: String, base_url: String) -> CommandResult<Vec<String>> {
+    let parsed_url = Url::parse(&base_url)
+        .map_err(|e| CommandError::InvalidUrl(format!("{}: {}", base_url, e)))?;
+
+    let urls = extract_media_urls_from_html(&html, &parsed_url);
+
+    tracing::info!(
+        base_url = %base_url,
+        count = urls.len(),
+        "Extracted media URLs from HTML"
+    );
+
+    Ok(urls.into_iter().map(|u| u.to_string()).collect())
+}
+
+/// Extract metadata from a video URL.
+///
+/// Uses yt-dlp for platform videos (YouTube, Twitter, etc.) or ffprobe for direct URLs.
+/// Requires yt-dlp to be installed on the system.
+///
+/// # Arguments
+/// * `url` - The video URL to extract metadata from
+///
+/// # Returns
+/// Media artifact with metadata (upload date, title, duration, etc.)
+#[tauri::command]
+pub async fn extract_video_metadata(url: String) -> CommandResult<MediaArtifactInfo> {
+    let parsed_url =
+        Url::parse(&url).map_err(|e| CommandError::InvalidUrl(format!("{}: {}", url, e)))?;
+
+    let extractor = MediaExtractor::new();
+
+    // Check if yt-dlp is available
+    if !extractor.ytdlp_available() {
+        tracing::warn!("yt-dlp not found, metadata extraction may be limited");
+    }
+
+    let artifact = extractor.extract(&parsed_url).await.map_err(|e| {
+        tracing::error!(url = %url, error = %e, "Video metadata extraction failed");
+        CommandError::ContentScrape(format!("Failed to extract video metadata: {}", e))
+    })?;
+
+    tracing::info!(
+        url = %url,
+        platform = %artifact.platform,
+        has_upload_date = artifact.upload_date.is_some(),
+        title = ?artifact.metadata.title,
+        "Extracted video metadata"
+    );
+
+    Ok(MediaArtifactInfo::from(artifact))
+}
+
+/// Check for timeline mismatches between a video and an article.
+///
+/// Detects if a video was uploaded significantly before the article was published,
+/// which could indicate reused/recycled footage.
+///
+/// # Arguments
+/// * `video_url` - The video URL
+/// * `article_publish_date` - When the article was published (RFC3339 format)
+///
+/// # Returns
+/// Timeline mismatch info if the video is significantly older than the article.
+#[tauri::command]
+pub async fn check_timeline_mismatch(
+    video_url: String,
+    article_publish_date: String,
+) -> CommandResult<Option<TimelineMismatchInfo>> {
+    let parsed_url = Url::parse(&video_url)
+        .map_err(|e| CommandError::InvalidUrl(format!("{}: {}", video_url, e)))?;
+
+    let article_date = chrono::DateTime::parse_from_rfc3339(&article_publish_date)
+        .map_err(|e| CommandError::InvalidUrl(format!("Invalid date format: {}", e)))?
+        .with_timezone(&chrono::Utc);
+
+    // Extract video metadata
+    let extractor = MediaExtractor::new();
+    let artifact = extractor.extract(&parsed_url).await.map_err(|e| {
+        CommandError::ContentScrape(format!("Failed to extract video metadata: {}", e))
+    })?;
+
+    // Check for timeline mismatch if we have an upload date
+    let mismatch = artifact.upload_date.and_then(|upload_date| {
+        CoreTimelineMismatch::detect(
+            artifact.id,
+            Uuid::new_v4(), // Placeholder article ID
+            upload_date,
+            article_date,
+        )
+    });
+
+    if let Some(ref m) = mismatch {
+        tracing::warn!(
+            video_url = %video_url,
+            age_days = m.age_difference_days,
+            severity = ?m.severity,
+            "Timeline mismatch detected!"
+        );
+    }
+
+    Ok(mismatch.map(TimelineMismatchInfo::from))
+}
+
+/// Get media artifacts for an article.
+///
+/// # Arguments
+/// * `article_id` - The article ID to get media for
+///
+/// # Returns
+/// List of media artifacts found in the article.
+#[tauri::command]
+pub async fn get_article_media(
+    state: State<'_, AppState>,
+    article_id: String,
+) -> CommandResult<Vec<MediaArtifactInfo>> {
+    let uuid = Uuid::parse_str(&article_id)
+        .map_err(|e| CommandError::InvalidUrl(format!("Invalid article ID: {}", e)))?;
+
+    let artifacts = state
+        .media
+        .get_by_article(uuid)
+        .await
+        .map_err(|e| CommandError::Storage(format!("Failed to fetch article media: {}", e)))?;
+
+    tracing::debug!(
+        article_id = %article_id,
+        count = artifacts.len(),
+        "Fetched article media"
+    );
+
+    Ok(artifacts.into_iter().map(MediaArtifactInfo::from).collect())
+}
+
+/// Get timeline mismatches for an article.
+///
+/// # Arguments
+/// * `article_id` - The article ID to get mismatches for
+///
+/// # Returns
+/// List of timeline mismatches found in the article.
+#[tauri::command]
+pub async fn get_article_mismatches(
+    state: State<'_, AppState>,
+    article_id: String,
+) -> CommandResult<Vec<TimelineMismatchInfo>> {
+    let uuid = Uuid::parse_str(&article_id)
+        .map_err(|e| CommandError::InvalidUrl(format!("Invalid article ID: {}", e)))?;
+
+    let mismatches = state
+        .media
+        .get_mismatches_by_article(uuid)
+        .await
+        .map_err(|e| CommandError::Storage(format!("Failed to fetch mismatches: {}", e)))?;
+
+    tracing::debug!(
+        article_id = %article_id,
+        count = mismatches.len(),
+        "Fetched article mismatches"
+    );
+
+    Ok(mismatches
+        .into_iter()
+        .map(TimelineMismatchInfo::from)
+        .collect())
+}
+
+/// Check if yt-dlp is available on the system.
+///
+/// yt-dlp is required for extracting metadata from video platforms.
+#[tauri::command]
+pub async fn check_ytdlp_status() -> CommandResult<YtdlpStatus> {
+    let extractor = MediaExtractor::new();
+    let available = extractor.ytdlp_available();
+
+    Ok(YtdlpStatus {
+        available,
+        message: if available {
+            "yt-dlp is installed and ready".to_string()
+        } else {
+            "yt-dlp not found. Install it for video metadata extraction.".to_string()
+        },
+    })
+}
+
+/// yt-dlp status information
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct YtdlpStatus {
+    /// Whether yt-dlp is available
+    pub available: bool,
+    /// Status message
+    pub message: String,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1753,6 +2049,7 @@ mod tests {
             id: "test-id".to_string(),
             feed_url: "https://example.com/feed".to_string(),
             name: "Test Feed".to_string(),
+            subscription_type: "rss".to_string(),
             source_type: "independent".to_string(),
             journalist_name: Some("Jane Doe".to_string()),
             tags: vec!["news".to_string(), "tech".to_string()],

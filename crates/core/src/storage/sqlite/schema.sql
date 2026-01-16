@@ -110,3 +110,53 @@ CREATE TABLE IF NOT EXISTS topics (
 
 CREATE INDEX IF NOT EXISTS idx_topics_name ON topics(name);
 CREATE INDEX IF NOT EXISTS idx_topics_is_active ON topics(is_active);
+
+-- Media artifacts table: extracted video/image metadata
+CREATE TABLE IF NOT EXISTS media_artifacts (
+    id TEXT PRIMARY KEY NOT NULL,
+    url TEXT NOT NULL,
+    platform TEXT NOT NULL,
+    media_type TEXT NOT NULL DEFAULT 'video',
+    upload_date TEXT,
+    title TEXT,
+    description TEXT,
+    duration_secs REAL,
+    uploader TEXT,
+    uploader_url TEXT,
+    view_count INTEGER,
+    like_count INTEGER,
+    thumbnail_url TEXT,
+    resolution TEXT,
+    video_codec TEXT,
+    audio_codec TEXT,
+    format TEXT,
+    tags TEXT NOT NULL DEFAULT '[]',
+    article_id TEXT,
+    detected_at TEXT NOT NULL DEFAULT (datetime('now')),
+    raw_metadata TEXT,
+    FOREIGN KEY (article_id) REFERENCES articles(id) ON DELETE SET NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_media_artifacts_url ON media_artifacts(url);
+CREATE INDEX IF NOT EXISTS idx_media_artifacts_article_id ON media_artifacts(article_id);
+CREATE INDEX IF NOT EXISTS idx_media_artifacts_platform ON media_artifacts(platform);
+CREATE INDEX IF NOT EXISTS idx_media_artifacts_upload_date ON media_artifacts(upload_date);
+
+-- Timeline mismatches table: flagged old footage issues
+CREATE TABLE IF NOT EXISTS timeline_mismatches (
+    id TEXT PRIMARY KEY NOT NULL,
+    media_id TEXT NOT NULL,
+    article_id TEXT NOT NULL,
+    media_upload_date TEXT NOT NULL,
+    article_publish_date TEXT NOT NULL,
+    age_difference_days INTEGER NOT NULL,
+    severity TEXT NOT NULL,
+    explanation TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    FOREIGN KEY (media_id) REFERENCES media_artifacts(id) ON DELETE CASCADE,
+    FOREIGN KEY (article_id) REFERENCES articles(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_timeline_mismatches_media_id ON timeline_mismatches(media_id);
+CREATE INDEX IF NOT EXISTS idx_timeline_mismatches_article_id ON timeline_mismatches(article_id);
+CREATE INDEX IF NOT EXISTS idx_timeline_mismatches_severity ON timeline_mismatches(severity);

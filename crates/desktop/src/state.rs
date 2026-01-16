@@ -10,7 +10,8 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use tokio::sync::RwLock;
 use veracity_core::storage::sqlite::{
-    SqliteArticleRepository, SqlitePool, SqliteSubscriptionRepository, SqliteTopicRepository,
+    SqliteArticleRepository, SqliteMediaRepository, SqlitePool, SqliteSubscriptionRepository,
+    SqliteTopicRepository,
 };
 use veracity_core::storage::{ArticleRepository, SubscriptionRepository};
 use veracity_core::{CoreResult, NoteMatcher};
@@ -97,6 +98,8 @@ pub struct AppState {
     pub articles: Arc<dyn ArticleRepository>,
     /// Topic repository
     pub topics: SqliteTopicRepository,
+    /// Media artifact repository
+    pub media: SqliteMediaRepository,
     /// Community Notes matcher (fallback for offline mode)
     pub note_matcher: RwLock<NoteMatcher>,
     /// HTTP client for API requests
@@ -137,6 +140,7 @@ impl AppState {
         let articles: Arc<dyn ArticleRepository> =
             Arc::new(SqliteArticleRepository::new(pool.clone()));
         let topics = SqliteTopicRepository::new(pool.clone());
+        let media = SqliteMediaRepository::new(pool.clone());
 
         tracing::info!("Database initialized successfully");
 
@@ -158,6 +162,7 @@ impl AppState {
             subscriptions,
             articles,
             topics,
+            media,
             note_matcher,
             http_client,
             cn_api_url,

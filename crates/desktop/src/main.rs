@@ -83,6 +83,13 @@ fn main() {
             commands::test_searxng_connection,
             commands::get_llm_model,
             commands::set_llm_model,
+            // Media Forensics
+            commands::extract_media_from_html,
+            commands::extract_video_metadata,
+            commands::check_timeline_mismatch,
+            commands::get_article_media,
+            commands::get_article_mismatches,
+            commands::check_ytdlp_status,
         ])
         .setup(|app| {
             let handle = app.handle().clone();
