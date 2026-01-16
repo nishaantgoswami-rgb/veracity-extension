@@ -333,15 +333,18 @@ impl WebSearch {
     ///
     /// Groups results into Official, News, Blogs, Community, and Other categories.
     /// Uses SearXNG (privacy-respecting metasearch) with fallback to direct URL patterns.
+    /// Runs searches in parallel for speed.
     pub async fn search_categorized(&self, query: &str) -> Result<CategorizedResults> {
-        tracing::info!(query = %query, "Starting categorized search");
+        use futures::future::join_all;
+
+        tracing::info!(query = %query, "Starting categorized search (parallel)");
 
         let mut results = CategorizedResults::default();
         let mut seen_domains = std::collections::HashSet::new();
         let query_lower = query.to_lowercase();
         let query_slug = query_lower.replace(' ', "").replace('-', "");
 
-        // 1. First, try to find the official site via direct URL
+        // 1. First, try to find the official site via direct URL (fast, local check)
         tracing::debug!("Step 1: Searching for official site");
         if let Ok(official_results) = self.search_source(query).await {
             for mut result in official_results {
@@ -355,9 +358,20 @@ impl WebSearch {
             }
         }
 
-        // 2. Search for news sources using web search
-        tracing::debug!("Step 2: Searching for news sources");
-        if let Ok(news_results) = self.search_web(&format!("{} news", query)).await {
+        // 2. Run all web searches in PARALLEL
+        tracing::debug!("Step 2: Running parallel web searches");
+        let news_query = format!("{} news", query);
+        let blog_query = format!("{} blog RSS", query);
+        let community_query = format!("{} forum community", query);
+
+        let (news_results, blog_results, community_results) = tokio::join!(
+            self.search_web(&news_query),
+            self.search_web(&blog_query),
+            self.search_web(&community_query)
+        );
+
+        // Process news results
+        if let Ok(news_results) = news_results {
             for result in news_results.into_iter().take(5) {
                 if let Ok(url) = url::Url::parse(&result.url) {
                     if let Some(domain) = url.domain() {
@@ -383,12 +397,8 @@ impl WebSearch {
             }
         }
 
-        // 3. Search for blogs (with delay)
-        tracing::debug!("Step 3: Searching for blogs");
-        if let Ok(blog_results) = self
-            .search_web_with_delay(&format!("{} blog RSS", query))
-            .await
-        {
+        // Process blog results
+        if let Ok(blog_results) = blog_results {
             for result in blog_results.into_iter().take(5) {
                 if let Ok(url) = url::Url::parse(&result.url) {
                     if let Some(domain) = url.domain() {
@@ -414,12 +424,8 @@ impl WebSearch {
             }
         }
 
-        // 4. Search for community/forums (with delay)
-        tracing::debug!("Step 4: Searching for community");
-        if let Ok(community_results) = self
-            .search_web_with_delay(&format!("{} forum community", query))
-            .await
-        {
+        // Process community results
+        if let Ok(community_results) = community_results {
             for result in community_results.into_iter().take(3) {
                 if let Ok(url) = url::Url::parse(&result.url) {
                     if let Some(domain) = url.domain() {
@@ -437,9 +443,9 @@ impl WebSearch {
             }
         }
 
-        // 5. Fallback: Try direct URL patterns if we got no results from SearXNG
+        // 3. Fallback: Try direct URL patterns if we got no results from SearXNG
         if results.news.is_empty() && results.blogs.is_empty() {
-            tracing::debug!("Step 5: Fallback to direct URL patterns");
+            tracing::debug!("Step 3: Fallback to direct URL patterns");
             let blog_patterns = vec![
                 format!("https://blog.{}.com", query_slug),
                 format!("https://developer.{}.com", query_slug),

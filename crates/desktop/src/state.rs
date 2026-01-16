@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+use serde::{Deserialize, Serialize};
 use tokio::sync::RwLock;
 use veracity_core::storage::sqlite::{
     SqliteArticleRepository, SqlitePool, SqliteSubscriptionRepository,
@@ -17,11 +18,70 @@ use veracity_core::{CoreResult, NoteMatcher};
 /// Default Community Notes API endpoint.
 pub const DEFAULT_CN_API_URL: &str = "https://vcn.mahakalp.dev";
 
+/// Settings file name.
+const SETTINGS_FILE: &str = "settings.json";
+
 /// Application settings that can be modified at runtime.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AppSettings {
     /// Custom SearXNG instance URL (None = use Veracity cloud API)
     pub searxng_url: Option<String>,
+    /// Selected LLM model for analysis
+    pub llm_model: String,
+}
+
+impl Default for AppSettings {
+    fn default() -> Self {
+        Self {
+            searxng_url: None,
+            llm_model: "qwen2.5-coder:7b".to_string(),
+        }
+    }
+}
+
+impl AppSettings {
+    /// Get the settings file path.
+    pub fn settings_path() -> PathBuf {
+        let data_dir = dirs::data_dir()
+            .unwrap_or_else(|| PathBuf::from("."))
+            .join("veracity");
+        data_dir.join(SETTINGS_FILE)
+    }
+
+    /// Load settings from disk, or return defaults if not found.
+    pub fn load() -> Self {
+        let path = Self::settings_path();
+        if path.exists() {
+            match std::fs::read_to_string(&path) {
+                Ok(contents) => match serde_json::from_str(&contents) {
+                    Ok(settings) => {
+                        tracing::info!(?path, "Loaded settings from disk");
+                        return settings;
+                    }
+                    Err(e) => {
+                        tracing::warn!(?path, error = %e, "Failed to parse settings, using defaults");
+                    }
+                },
+                Err(e) => {
+                    tracing::warn!(?path, error = %e, "Failed to read settings file");
+                }
+            }
+        }
+        Self::default()
+    }
+
+    /// Save settings to disk.
+    pub fn save(&self) -> std::io::Result<()> {
+        let path = Self::settings_path();
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        let contents = serde_json::to_string_pretty(self)
+            .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
+        std::fs::write(&path, contents)?;
+        tracing::info!(?path, "Saved settings to disk");
+        Ok(())
+    }
 }
 
 /// Application state shared across Tauri commands.
@@ -87,6 +147,9 @@ impl AppState {
             .build()
             .map_err(|e| veracity_core::CoreError::Storage(format!("HTTP client error: {e}")))?;
 
+        // Load settings from disk
+        let settings = AppSettings::load();
+
         Ok(Self {
             pool,
             subscriptions,
@@ -94,7 +157,7 @@ impl AppState {
             note_matcher,
             http_client,
             cn_api_url,
-            settings: RwLock::new(AppSettings::default()),
+            settings: RwLock::new(settings),
         })
     }
 

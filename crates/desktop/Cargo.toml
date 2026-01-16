@@ -46,6 +46,7 @@ reqwest = { version = "0.12", features = ["json"] }
 
 # Cross-platform directories
 dirs = "6"
+futures = "0.3.31"
 
 # Temp files for testing
 [dev-dependencies]

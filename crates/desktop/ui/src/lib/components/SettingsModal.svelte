@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { checkOllamaStatus, getSearxngUrl, setSearxngUrl, testSearxngConnection, type SearxngStatus } from '../api';
+  import { checkOllamaStatus, getSearxngUrl, setSearxngUrl, testSearxngConnection, getLlmModel, setLlmModel, type SearxngStatus } from '../api';
   import type { OllamaStatus } from '../types';
   import { onMount } from 'svelte';
 
@@ -15,13 +15,12 @@
   // LLM section state
   let ollamaStatus: OllamaStatus | null = $state(null);
   let isCheckingOllama = $state(false);
+  let selectedModel = $state('');
 
   // SearXNG section state
   let searxngUrl = $state('');
   let searxngStatus: SearxngStatus | null = $state(null);
   let isTestingSearxng = $state(false);
-  let isSavingSearxng = $state(false);
-  let searxngSaveMessage = $state('');
 
   // App info
   const appVersion = '0.1.0';
@@ -30,6 +29,7 @@
   onMount(() => {
     checkOllamaStatusNow();
     loadSearxngUrl();
+    loadLlmModel();
   });
 
   async function loadSearxngUrl() {
@@ -38,6 +38,31 @@
       searxngUrl = url ?? '';
     } catch {
       searxngUrl = '';
+    }
+  }
+
+  async function loadLlmModel() {
+    try {
+      selectedModel = await getLlmModel();
+    } catch {
+      selectedModel = 'qwen2.5-coder:7b';
+    }
+  }
+
+  async function onModelChange() {
+    if (!selectedModel.trim()) return;
+    try {
+      await setLlmModel(selectedModel);
+    } catch (err) {
+      console.error('Failed to save model:', err);
+    }
+  }
+
+  async function onSearxngChange() {
+    try {
+      await setSearxngUrl(searxngUrl);
+    } catch (err) {
+      console.error('Failed to save SearXNG URL:', err);
     }
   }
 
@@ -69,20 +94,6 @@
       };
     } finally {
       isTestingSearxng = false;
-    }
-  }
-
-  async function saveSearxngUrl() {
-    isSavingSearxng = true;
-    searxngSaveMessage = '';
-    try {
-      await setSearxngUrl(searxngUrl);
-      searxngSaveMessage = searxngUrl ? 'Saved! Using custom SearXNG.' : 'Cleared! Using Veracity cloud.';
-      setTimeout(() => { searxngSaveMessage = ''; }, 3000);
-    } catch (err) {
-      searxngSaveMessage = `Error: ${err instanceof Error ? err.message : String(err)}`;
-    } finally {
-      isSavingSearxng = false;
     }
   }
 
@@ -232,19 +243,21 @@
             {#if ollamaStatus?.available}
               <div class="setting-group">
                 <label class="setting-label">
-                  <span class="setting-name">Default Model</span>
-                  <span class="setting-description">Model used for article analysis</span>
+                  <span class="setting-name">LLM Model</span>
+                  <span class="setting-description">Select model for article analysis</span>
                 </label>
-                <div class="model-info">
-                  {#if ollamaStatus.has_default_model}
-                    <span class="model-name">{ollamaStatus.default_model}</span>
-                  {:else}
-                    <span class="model-missing">
-                      No model installed. Run:
-                      <code>ollama pull qwen2.5-coder:7b</code>
-                    </span>
-                  {/if}
-                </div>
+                {#if ollamaStatus.models.length > 0}
+                  <select class="setting-select" bind:value={selectedModel} onchange={onModelChange}>
+                    {#each ollamaStatus.models as model}
+                      <option value={model}>{model}</option>
+                    {/each}
+                  </select>
+                {:else}
+                  <span class="model-missing">
+                    No models installed. Run:
+                    <code>ollama pull qwen2.5-coder:7b</code>
+                  </span>
+                {/if}
               </div>
             {:else}
               <div class="info-box">
@@ -271,6 +284,7 @@
                   class="setting-input"
                   placeholder="http://localhost:8888"
                   bind:value={searxngUrl}
+                  onblur={onSearxngChange}
                 />
                 <button 
                   class="btn-small" 
@@ -278,13 +292,6 @@
                   disabled={isTestingSearxng || !searxngUrl.trim()}
                 >
                   {isTestingSearxng ? 'Testing...' : 'Test'}
-                </button>
-                <button 
-                  class="btn-primary btn-small" 
-                  onclick={saveSearxngUrl}
-                  disabled={isSavingSearxng}
-                >
-                  {isSavingSearxng ? 'Saving...' : 'Save'}
                 </button>
               </div>
               
@@ -300,12 +307,6 @@
                     </svg>
                   {/if}
                   {searxngStatus.message}
-                </div>
-              {/if}
-
-              {#if searxngSaveMessage}
-                <div class="save-message" class:success={!searxngSaveMessage.startsWith('Error')}>
-                  {searxngSaveMessage}
                 </div>
               {/if}
             </div>
@@ -395,20 +396,25 @@
 <style>
   .modal-backdrop {
     position: fixed;
-    inset: 0;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
     background: rgba(0, 0, 0, 0.6);
-    display: flex;
-    align-items: center;
-    justify-content: center;
     z-index: 1000;
     backdrop-filter: blur(4px);
     -webkit-backdrop-filter: blur(4px);
   }
 
   .settings-modal {
-    width: 90%;
-    max-width: 700px;
-    max-height: 80vh;
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: calc(100% - 80px);
+    max-width: 750px;
+    height: calc(100% - 100px);
+    max-height: 600px;
     background: var(--glass-bg);
     backdrop-filter: blur(var(--blur-heavy));
     -webkit-backdrop-filter: blur(var(--blur-heavy));
@@ -452,6 +458,7 @@
     display: flex;
     flex: 1;
     overflow: hidden;
+    min-height: 0; /* Important for flex children to scroll */
   }
 
   .settings-nav {
@@ -492,6 +499,7 @@
     flex: 1;
     padding: var(--spacing-lg);
     overflow-y: auto;
+    min-height: 0; /* Important for flex children to scroll */
   }
 
   .settings-section h3 {
@@ -522,7 +530,7 @@
   }
 
   .setting-select {
-    width: 200px;
+    flex: 1;
     padding: var(--spacing-sm);
     background: var(--bg-secondary);
     border: 1px solid var(--border-color);
@@ -534,6 +542,12 @@
   .setting-select:disabled {
     opacity: 0.6;
     cursor: not-allowed;
+  }
+
+  .model-selector {
+    display: flex;
+    gap: var(--spacing-sm);
+    align-items: center;
   }
 
   .coming-soon {

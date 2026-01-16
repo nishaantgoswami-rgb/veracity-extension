@@ -511,33 +511,52 @@ pub async fn search_and_discover(
                     blogs = categorized.blogs.len(),
                     community = categorized.community.len(),
                     other = categorized.other.len(),
-                    "Categorized search complete, discovering feeds..."
+                    "Categorized search complete, discovering feeds in parallel..."
                 );
 
-                // Process each category (limit to avoid too many requests)
-                for result in categorized.official.into_iter().take(2) {
-                    if let Some(info) = discover_feeds_for_result(&finder, result).await {
-                        categorized_results.official.push(info);
-                    }
+                // Collect all results with their categories for parallel processing
+                let mut all_results: Vec<(veracity_core::discovery::WebSearchResult, &str)> =
+                    vec![];
+
+                for r in categorized.official.into_iter().take(2) {
+                    all_results.push((r, "official"));
                 }
-                for result in categorized.news.into_iter().take(3) {
-                    if let Some(info) = discover_feeds_for_result(&finder, result).await {
-                        categorized_results.news.push(info);
-                    }
+                for r in categorized.news.into_iter().take(3) {
+                    all_results.push((r, "news"));
                 }
-                for result in categorized.blogs.into_iter().take(3) {
-                    if let Some(info) = discover_feeds_for_result(&finder, result).await {
-                        categorized_results.blogs.push(info);
-                    }
+                for r in categorized.blogs.into_iter().take(3) {
+                    all_results.push((r, "blog"));
                 }
-                for result in categorized.community.into_iter().take(2) {
-                    if let Some(info) = discover_feeds_for_result(&finder, result).await {
-                        categorized_results.community.push(info);
-                    }
+                for r in categorized.community.into_iter().take(2) {
+                    all_results.push((r, "community"));
                 }
-                for result in categorized.other.into_iter().take(2) {
-                    if let Some(info) = discover_feeds_for_result(&finder, result).await {
-                        categorized_results.other.push(info);
+                for r in categorized.other.into_iter().take(2) {
+                    all_results.push((r, "other"));
+                }
+
+                // Process all feed discoveries in parallel
+                let futures: Vec<_> = all_results
+                    .into_iter()
+                    .map(|(result, cat)| {
+                        let finder = FeedFinder::new();
+                        async move {
+                            let info = discover_feeds_for_result(&finder, result).await;
+                            (info, cat)
+                        }
+                    })
+                    .collect();
+
+                let results_with_cats = futures::future::join_all(futures).await;
+
+                for (info, cat) in results_with_cats {
+                    if let Some(info) = info {
+                        match cat {
+                            "official" => categorized_results.official.push(info),
+                            "news" => categorized_results.news.push(info),
+                            "blog" => categorized_results.blogs.push(info),
+                            "community" => categorized_results.community.push(info),
+                            _ => categorized_results.other.push(info),
+                        }
                     }
                 }
             }
@@ -550,16 +569,25 @@ pub async fn search_and_discover(
                     Err(_) => search.search_source(&query).await.unwrap_or_default(),
                 };
 
-                for result in search_results.into_iter().take(8) {
-                    if let Some(info) = discover_feeds_for_result(&finder, result).await {
-                        // Put in appropriate category based on the result's category
-                        match info.category.as_str() {
-                            "official" => categorized_results.official.push(info),
-                            "news" => categorized_results.news.push(info),
-                            "blog" => categorized_results.blogs.push(info),
-                            "community" => categorized_results.community.push(info),
-                            _ => categorized_results.other.push(info),
-                        }
+                // Process in parallel
+                let futures: Vec<_> = search_results
+                    .into_iter()
+                    .take(8)
+                    .map(|result| {
+                        let finder = FeedFinder::new();
+                        async move { discover_feeds_for_result(&finder, result).await }
+                    })
+                    .collect();
+
+                let infos = futures::future::join_all(futures).await;
+
+                for info in infos.into_iter().flatten() {
+                    match info.category.as_str() {
+                        "official" => categorized_results.official.push(info),
+                        "news" => categorized_results.news.push(info),
+                        "blog" => categorized_results.blogs.push(info),
+                        "community" => categorized_results.community.push(info),
+                        _ => categorized_results.other.push(info),
                     }
                 }
             }
@@ -1360,6 +1388,11 @@ pub async fn set_searxng_url(state: State<'_, AppState>, url: String) -> Command
         tracing::info!(url = %url, "SearXNG URL configured");
     }
 
+    // Save to disk
+    settings
+        .save()
+        .map_err(|e| CommandError::Storage(format!("Failed to save settings: {}", e)))?;
+
     Ok(true)
 }
 
@@ -1435,6 +1468,34 @@ pub struct SearxngStatus {
     pub url: String,
     /// Status message
     pub message: String,
+}
+
+/// Get the currently selected LLM model.
+#[tauri::command]
+pub async fn get_llm_model(state: State<'_, AppState>) -> CommandResult<String> {
+    let settings = state.settings.read().await;
+    Ok(settings.llm_model.clone())
+}
+
+/// Set the LLM model to use for analysis.
+#[tauri::command]
+pub async fn set_llm_model(state: State<'_, AppState>, model: String) -> CommandResult<bool> {
+    if model.trim().is_empty() {
+        return Err(CommandError::InvalidUrl(
+            "Model name cannot be empty".to_string(),
+        ));
+    }
+
+    let mut settings = state.settings.write().await;
+    settings.llm_model = model.clone();
+    tracing::info!(model = %model, "LLM model changed");
+
+    // Save to disk
+    settings
+        .save()
+        .map_err(|e| CommandError::Storage(format!("Failed to save settings: {}", e)))?;
+
+    Ok(true)
 }
 
 #[cfg(test)]

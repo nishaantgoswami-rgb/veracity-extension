@@ -6292,6 +6292,7 @@ dependencies = [
  "anyhow",
  "chrono",
  "dirs",
+ "futures",
  "reqwest 0.12.28",
  "serde",
  "serde_json",

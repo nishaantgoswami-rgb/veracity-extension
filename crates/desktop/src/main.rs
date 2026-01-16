@@ -76,6 +76,8 @@ fn main() {
             commands::get_searxng_url,
             commands::set_searxng_url,
             commands::test_searxng_connection,
+            commands::get_llm_model,
+            commands::set_llm_model,
         ])
         .setup(|app| {
             let handle = app.handle().clone();

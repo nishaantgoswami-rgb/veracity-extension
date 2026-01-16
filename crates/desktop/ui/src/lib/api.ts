@@ -349,6 +349,23 @@ export async function testSearxngConnection(url: string): Promise<SearxngStatus>
   return invoke<SearxngStatus>('test_searxng_connection', { url });
 }
 
+/**
+ * Get the currently selected LLM model.
+ * @returns The model name
+ */
+export async function getLlmModel(): Promise<string> {
+  return invoke<string>('get_llm_model');
+}
+
+/**
+ * Set the LLM model to use for analysis.
+ * @param model - Model name (e.g., "qwen2.5-coder:7b")
+ * @returns true if set successfully
+ */
+export async function setLlmModel(model: string): Promise<boolean> {
+  return invoke<boolean>('set_llm_model', { model });
+}
+
 // ============================================================================
 // Error Handling Utilities
 // ============================================================================
