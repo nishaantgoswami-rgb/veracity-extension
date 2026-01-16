@@ -1,11 +1,23 @@
 //! Web search for discovering news sources
 //!
-//! Tries to find websites by constructing common URL patterns and validating them.
+//! Uses a search API for web searches with fallback to direct URL pattern matching.
+//! Supports:
+//! - Veracity cloud search service (default)
+//! - Self-hosted SearXNG instance (user configurable)
+//! - Direct URL pattern matching (fallback)
 
 use anyhow::{Context, Result};
 use reqwest::Client;
 use scraper::{Html, Selector};
 use serde::{Deserialize, Serialize};
+use std::time::Duration;
+use tokio::time::sleep;
+
+/// Default Veracity search API endpoint
+const VERACITY_SEARCH_API: &str = "https://api.veracity.life/v1/search";
+
+/// Delay between consecutive search requests
+const SEARCH_REQUEST_DELAY_MS: u64 = 300;
 
 /// Category of a discovered source
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -61,21 +73,165 @@ pub struct CategorizedResults {
     pub other: Vec<WebSearchResult>,
 }
 
+/// Search API JSON response (compatible with SearXNG format)
+#[derive(Debug, Deserialize)]
+struct SearchApiResponse {
+    results: Vec<SearchApiResult>,
+}
+
+#[derive(Debug, Deserialize)]
+struct SearchApiResult {
+    title: String,
+    url: String,
+    content: Option<String>,
+    #[serde(default)]
+    snippet: Option<String>,
+}
+
+/// Search provider configuration
+#[derive(Debug, Clone)]
+pub enum SearchProvider {
+    /// Veracity cloud search service (default)
+    VeracityCloud,
+    /// Self-hosted SearXNG instance
+    SearXNG { url: String },
+    /// No search - only use URL patterns
+    None,
+}
+
+impl Default for SearchProvider {
+    fn default() -> Self {
+        Self::VeracityCloud
+    }
+}
+
 /// Web search engine for finding news sources
 pub struct WebSearch {
     client: Client,
+    /// Search provider to use
+    provider: SearchProvider,
 }
 
 impl WebSearch {
     pub fn new() -> Self {
+        Self::with_provider(SearchProvider::default())
+    }
+
+    /// Create with a specific search provider
+    pub fn with_provider(provider: SearchProvider) -> Self {
         Self {
             client: Client::builder()
-                .user_agent("Veracity/1.0 (News Discovery)")
-                .timeout(std::time::Duration::from_secs(10))
+                .user_agent("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
+                .timeout(Duration::from_secs(15))
                 .redirect(reqwest::redirect::Policy::limited(5))
                 .build()
                 .expect("Failed to create HTTP client"),
+            provider,
         }
+    }
+
+    /// Create with a self-hosted SearXNG URL
+    pub fn with_searxng(url: impl Into<String>) -> Self {
+        Self::with_provider(SearchProvider::SearXNG { url: url.into() })
+    }
+
+    /// Search using the configured provider
+    pub async fn search_web(&self, query: &str) -> Result<Vec<WebSearchResult>> {
+        match &self.provider {
+            SearchProvider::VeracityCloud => self.search_veracity_api(query).await,
+            SearchProvider::SearXNG { url } => self.search_searxng_instance(url, query).await,
+            SearchProvider::None => {
+                tracing::debug!("No search provider configured, skipping web search");
+                Ok(vec![])
+            }
+        }
+    }
+
+    /// Search Veracity cloud API
+    async fn search_veracity_api(&self, query: &str) -> Result<Vec<WebSearchResult>> {
+        let search_url = format!(
+            "{}?q={}&limit=10",
+            VERACITY_SEARCH_API,
+            urlencoding::encode(query)
+        );
+
+        tracing::debug!(url = %search_url, "Searching Veracity API");
+
+        let response = self
+            .client
+            .get(&search_url)
+            .send()
+            .await
+            .context("Failed to fetch Veracity search results")?;
+
+        let status = response.status();
+        if !status.is_success() {
+            tracing::warn!(status = %status, "Veracity search API unavailable, falling back to URL patterns");
+            return Ok(vec![]);
+        }
+
+        self.parse_search_response(response).await
+    }
+
+    /// Search a SearXNG instance
+    async fn search_searxng_instance(
+        &self,
+        instance: &str,
+        query: &str,
+    ) -> Result<Vec<WebSearchResult>> {
+        let search_url = format!(
+            "{}/search?q={}&format=json&categories=general",
+            instance.trim_end_matches('/'),
+            urlencoding::encode(query)
+        );
+
+        tracing::debug!(url = %search_url, "Searching SearXNG");
+
+        let response = self
+            .client
+            .get(&search_url)
+            .send()
+            .await
+            .context("Failed to fetch SearXNG results")?;
+
+        let status = response.status();
+        if !status.is_success() {
+            anyhow::bail!("SearXNG returned status {}", status);
+        }
+
+        self.parse_search_response(response).await
+    }
+
+    /// Parse search API response (works for both Veracity and SearXNG)
+    async fn parse_search_response(
+        &self,
+        response: reqwest::Response,
+    ) -> Result<Vec<WebSearchResult>> {
+        let api_response: SearchApiResponse = response
+            .json()
+            .await
+            .context("Failed to parse search JSON response")?;
+
+        let results: Vec<WebSearchResult> = api_response
+            .results
+            .into_iter()
+            .take(10)
+            .map(|r| WebSearchResult {
+                title: r.title,
+                url: r.url,
+                description: r.content.or(r.snippet).unwrap_or_default(),
+                category: SourceCategory::default(),
+            })
+            .collect();
+
+        tracing::debug!(count = results.len(), "Search complete");
+        Ok(results)
+    }
+
+    /// Search with delay (for consecutive searches)
+    pub async fn search_web_with_delay(&self, query: &str) -> Result<Vec<WebSearchResult>> {
+        sleep(Duration::from_millis(SEARCH_REQUEST_DELAY_MS)).await;
+        self.search_web(query).await
     }
 
     /// Search for a website by trying common URL patterns
@@ -112,7 +268,7 @@ impl WebSearch {
 
     /// Search for news sources and blogs related to a topic
     ///
-    /// Uses DuckDuckGo to search for "[query] news RSS" and similar patterns
+    /// Uses SearXNG to search for "[query] news RSS" and similar patterns
     /// to find news sources and content sites rather than just the main website.
     pub async fn search_news_sources(&self, query: &str) -> Result<Vec<WebSearchResult>> {
         let mut all_results = Vec::new();
@@ -121,13 +277,12 @@ impl WebSearch {
         // Search for news sources and RSS feeds about this topic
         let search_queries = vec![
             format!("{} news RSS feed", query),
-            format!("{} news site", query),
             format!("{} blog RSS feed", query),
-            format!("{} updates feed", query),
         ];
 
         for search_query in search_queries {
-            if let Ok(results) = self.search_duckduckgo(&search_query).await {
+            // Use SearXNG with delay between requests
+            if let Ok(results) = self.search_web_with_delay(&search_query).await {
                 for result in results {
                     // Extract domain to avoid duplicates
                     if let Ok(url) = url::Url::parse(&result.url) {
@@ -176,14 +331,18 @@ impl WebSearch {
 
     /// Search and return categorized results
     ///
-    /// Groups results into Official, News, Blogs, Community, and Other categories
+    /// Groups results into Official, News, Blogs, Community, and Other categories.
+    /// Uses SearXNG (privacy-respecting metasearch) with fallback to direct URL patterns.
     pub async fn search_categorized(&self, query: &str) -> Result<CategorizedResults> {
+        tracing::info!(query = %query, "Starting categorized search");
+
         let mut results = CategorizedResults::default();
         let mut seen_domains = std::collections::HashSet::new();
         let query_lower = query.to_lowercase();
-        let query_slug = query_lower.replace(' ', "");
+        let query_slug = query_lower.replace(' ', "").replace('-', "");
 
-        // 1. First, try to find the official site
+        // 1. First, try to find the official site via direct URL
+        tracing::debug!("Step 1: Searching for official site");
         if let Ok(official_results) = self.search_source(query).await {
             for mut result in official_results {
                 result.category = SourceCategory::Official;
@@ -196,8 +355,9 @@ impl WebSearch {
             }
         }
 
-        // 2. Search for news sources
-        if let Ok(news_results) = self.search_duckduckgo(&format!("{} news", query)).await {
+        // 2. Search for news sources using web search
+        tracing::debug!("Step 2: Searching for news sources");
+        if let Ok(news_results) = self.search_web(&format!("{} news", query)).await {
             for result in news_results.into_iter().take(5) {
                 if let Ok(url) = url::Url::parse(&result.url) {
                     if let Some(domain) = url.domain() {
@@ -223,8 +383,12 @@ impl WebSearch {
             }
         }
 
-        // 3. Search for blogs
-        if let Ok(blog_results) = self.search_duckduckgo(&format!("{} blog RSS", query)).await {
+        // 3. Search for blogs (with delay)
+        tracing::debug!("Step 3: Searching for blogs");
+        if let Ok(blog_results) = self
+            .search_web_with_delay(&format!("{} blog RSS", query))
+            .await
+        {
             for result in blog_results.into_iter().take(5) {
                 if let Ok(url) = url::Url::parse(&result.url) {
                     if let Some(domain) = url.domain() {
@@ -250,9 +414,10 @@ impl WebSearch {
             }
         }
 
-        // 4. Search for community/forums
+        // 4. Search for community/forums (with delay)
+        tracing::debug!("Step 4: Searching for community");
         if let Ok(community_results) = self
-            .search_duckduckgo(&format!("{} forum community", query))
+            .search_web_with_delay(&format!("{} forum community", query))
             .await
         {
             for result in community_results.into_iter().take(3) {
@@ -262,7 +427,7 @@ impl WebSearch {
                         if seen_domains.contains(&domain_key) {
                             continue;
                         }
-                        seen_domains.insert(domain_key.clone());
+                        seen_domains.insert(domain_key);
 
                         let mut result = result;
                         result.category = SourceCategory::Community;
@@ -271,6 +436,41 @@ impl WebSearch {
                 }
             }
         }
+
+        // 5. Fallback: Try direct URL patterns if we got no results from SearXNG
+        if results.news.is_empty() && results.blogs.is_empty() {
+            tracing::debug!("Step 5: Fallback to direct URL patterns");
+            let blog_patterns = vec![
+                format!("https://blog.{}.com", query_slug),
+                format!("https://developer.{}.com", query_slug),
+            ];
+
+            for url in blog_patterns {
+                if let Ok(result) = self.check_website(&url).await {
+                    if let Ok(parsed) = url::Url::parse(&result.url) {
+                        if let Some(domain) = parsed.domain() {
+                            let domain_key = domain.to_lowercase();
+                            if !seen_domains.contains(&domain_key) {
+                                seen_domains.insert(domain_key.clone());
+                                let mut result = result;
+                                result.category =
+                                    self.categorize_domain(&domain_key, &result.title, &query_slug);
+                                results.blogs.push(result);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        tracing::info!(
+            official = results.official.len(),
+            news = results.news.len(),
+            blogs = results.blogs.len(),
+            community = results.community.len(),
+            other = results.other.len(),
+            "Categorized search complete"
+        );
 
         Ok(results)
     }
@@ -431,6 +631,8 @@ impl WebSearch {
             urlencoding::encode(query)
         );
 
+        tracing::debug!(url = %search_url, "Searching DuckDuckGo");
+
         let response = self
             .client
             .get(&search_url)
@@ -438,12 +640,28 @@ impl WebSearch {
             .await
             .context("Failed to fetch search results")?;
 
+        let status = response.status();
+        tracing::debug!(status = %status, "DuckDuckGo response received");
+
+        if !status.is_success() {
+            anyhow::bail!("DuckDuckGo returned status {}", status);
+        }
+
         let html = response
             .text()
             .await
             .context("Failed to read search response")?;
 
-        self.parse_duckduckgo_results(&html)
+        // Check for CAPTCHA or bot detection
+        if html.contains("bot") && html.contains("detected") {
+            tracing::warn!("DuckDuckGo bot detection triggered");
+            anyhow::bail!("DuckDuckGo bot detection - try again later");
+        }
+
+        let results = self.parse_duckduckgo_results(&html)?;
+        tracing::debug!(count = results.len(), query = %query, "DuckDuckGo search results parsed");
+
+        Ok(results)
     }
 
     fn parse_duckduckgo_results(&self, html: &str) -> Result<Vec<WebSearchResult>> {

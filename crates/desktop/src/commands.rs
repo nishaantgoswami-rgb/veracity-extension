@@ -467,8 +467,15 @@ pub async fn search_and_discover(
 ) -> CommandResult<SourceDiscoveryResult> {
     use veracity_core::discovery::WebSearch;
 
+    tracing::info!(query = %query, include_web_search, "Starting search_and_discover");
+
     let catalog = FeedCatalog::new();
     let catalog_results: Vec<CatalogEntry> = catalog.search(&query).into_iter().cloned().collect();
+
+    tracing::debug!(
+        catalog_count = catalog_results.len(),
+        "Catalog search complete"
+    );
 
     let mut categorized_results = CategorizedWebResults::default();
 
@@ -476,50 +483,66 @@ pub async fn search_and_discover(
         let search = WebSearch::new();
         let finder = FeedFinder::new();
 
-        // Use categorized search to get results grouped by type
-        if let Ok(categorized) = search.search_categorized(&query).await {
-            // Process each category
-            for result in categorized.official {
-                if let Some(info) = discover_feeds_for_result(&finder, result).await {
-                    categorized_results.official.push(info);
-                }
-            }
-            for result in categorized.news {
-                if let Some(info) = discover_feeds_for_result(&finder, result).await {
-                    categorized_results.news.push(info);
-                }
-            }
-            for result in categorized.blogs {
-                if let Some(info) = discover_feeds_for_result(&finder, result).await {
-                    categorized_results.blogs.push(info);
-                }
-            }
-            for result in categorized.community {
-                if let Some(info) = discover_feeds_for_result(&finder, result).await {
-                    categorized_results.community.push(info);
-                }
-            }
-            for result in categorized.other {
-                if let Some(info) = discover_feeds_for_result(&finder, result).await {
-                    categorized_results.other.push(info);
-                }
-            }
-        } else {
-            // Fallback to uncategorized search
-            let search_results = match search.search_news_sources(&query).await {
-                Ok(results) => results,
-                Err(_) => search.search_source(&query).await.unwrap_or_default(),
-            };
+        tracing::info!("Starting categorized web search");
 
-            for result in search_results.into_iter().take(8) {
-                if let Some(info) = discover_feeds_for_result(&finder, result).await {
-                    // Put in appropriate category based on the result's category
-                    match info.category.as_str() {
-                        "official" => categorized_results.official.push(info),
-                        "news" => categorized_results.news.push(info),
-                        "blog" => categorized_results.blogs.push(info),
-                        "community" => categorized_results.community.push(info),
-                        _ => categorized_results.other.push(info),
+        // Use categorized search to get results grouped by type
+        match search.search_categorized(&query).await {
+            Ok(categorized) => {
+                tracing::info!(
+                    official = categorized.official.len(),
+                    news = categorized.news.len(),
+                    blogs = categorized.blogs.len(),
+                    community = categorized.community.len(),
+                    other = categorized.other.len(),
+                    "Categorized search complete, discovering feeds..."
+                );
+
+                // Process each category (limit to avoid too many requests)
+                for result in categorized.official.into_iter().take(2) {
+                    if let Some(info) = discover_feeds_for_result(&finder, result).await {
+                        categorized_results.official.push(info);
+                    }
+                }
+                for result in categorized.news.into_iter().take(3) {
+                    if let Some(info) = discover_feeds_for_result(&finder, result).await {
+                        categorized_results.news.push(info);
+                    }
+                }
+                for result in categorized.blogs.into_iter().take(3) {
+                    if let Some(info) = discover_feeds_for_result(&finder, result).await {
+                        categorized_results.blogs.push(info);
+                    }
+                }
+                for result in categorized.community.into_iter().take(2) {
+                    if let Some(info) = discover_feeds_for_result(&finder, result).await {
+                        categorized_results.community.push(info);
+                    }
+                }
+                for result in categorized.other.into_iter().take(2) {
+                    if let Some(info) = discover_feeds_for_result(&finder, result).await {
+                        categorized_results.other.push(info);
+                    }
+                }
+            }
+            Err(e) => {
+                tracing::warn!(error = %e, "Categorized search failed, trying fallback");
+
+                // Fallback to uncategorized search
+                let search_results = match search.search_news_sources(&query).await {
+                    Ok(results) => results,
+                    Err(_) => search.search_source(&query).await.unwrap_or_default(),
+                };
+
+                for result in search_results.into_iter().take(8) {
+                    if let Some(info) = discover_feeds_for_result(&finder, result).await {
+                        // Put in appropriate category based on the result's category
+                        match info.category.as_str() {
+                            "official" => categorized_results.official.push(info),
+                            "news" => categorized_results.news.push(info),
+                            "blog" => categorized_results.blogs.push(info),
+                            "community" => categorized_results.community.push(info),
+                            _ => categorized_results.other.push(info),
+                        }
                     }
                 }
             }
