@@ -1,5 +1,7 @@
 <script lang="ts">
   import { searchFeeds, getFeaturedFeeds, getFeedsByCategory, getCategories, searchAndDiscover } from '../api';
+  import { listen, type UnlistenFn } from '@tauri-apps/api/event';
+  import { onMount } from 'svelte';
   import type { CatalogEntry, CategoryInfo, DiscoveredSource, DiscoveredFeed, CategorizedWebResults } from '../types';
 
   interface Props {
@@ -25,6 +27,10 @@
   let addingFeedId = $state<string | null>(null);
   let addingUrl = $state<string | null>(null);
   
+  // Event listeners cleanup
+  let unlistenSource: UnlistenFn | null = null;
+  let unlistenComplete: UnlistenFn | null = null;
+  
   // Computed: check if we have any web results
   let hasWebResults = $derived(
     categorizedWebResults.official.length > 0 ||
@@ -34,10 +40,46 @@
     categorizedWebResults.other.length > 0
   );
 
-  // Load initial data
-  $effect(() => {
+  // Set up event listeners for streaming results
+  onMount(() => {
+    setupEventListeners();
     loadInitialData();
+    
+    return () => {
+      // Cleanup listeners on unmount
+      unlistenSource?.();
+      unlistenComplete?.();
+    };
   });
+  
+  async function setupEventListeners() {
+    // Listen for streamed discovered sources
+    unlistenSource = await listen<DiscoveredSource>('discovered-source', (event) => {
+      const source = event.payload;
+      // Add to appropriate category
+      switch (source.category) {
+        case 'official':
+          categorizedWebResults.official = [...categorizedWebResults.official, source];
+          break;
+        case 'news':
+          categorizedWebResults.news = [...categorizedWebResults.news, source];
+          break;
+        case 'blog':
+          categorizedWebResults.blogs = [...categorizedWebResults.blogs, source];
+          break;
+        case 'community':
+          categorizedWebResults.community = [...categorizedWebResults.community, source];
+          break;
+        default:
+          categorizedWebResults.other = [...categorizedWebResults.other, source];
+      }
+    });
+    
+    // Listen for discovery completion
+    unlistenComplete = await listen('discovery-complete', () => {
+      isSearchingWeb = false;
+    });
+  }
 
   async function loadInitialData() {
     isLoading = true;
@@ -82,13 +124,16 @@
     if (!searchQuery.trim()) return;
     
     isSearchingWeb = true;
+    // Clear previous results before streaming new ones
+    categorizedWebResults = { official: [], news: [], blogs: [], community: [], other: [] };
+    
     try {
+      // This kicks off the search - results will stream in via events
       const result = await searchAndDiscover(searchQuery, true);
       searchResults = result.catalog_results;
-      categorizedWebResults = result.web_results;
+      // Note: web_results are already populated via events, but we get final state here too
     } catch (err) {
       console.error('Web search failed:', err);
-    } finally {
       isSearchingWeb = false;
     }
   }

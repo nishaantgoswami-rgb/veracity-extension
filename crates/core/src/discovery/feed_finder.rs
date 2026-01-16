@@ -98,48 +98,45 @@ impl FeedFinder {
         Ok(feeds)
     }
 
-    /// Try common feed URL patterns
+    /// Try common feed URL patterns - runs in PARALLEL for speed
     async fn try_common_patterns(&self, base_url: &Url) -> Result<Vec<DiscoveredFeed>> {
-        let patterns = [
-            "/feed",
-            "/feed/",
-            "/rss",
-            "/rss/",
-            "/rss.xml",
-            "/atom.xml",
-            "/feed.xml",
-            "/index.xml",
-            "/feeds/posts/default", // Blogger
-            "/?feed=rss2",          // WordPress
-        ];
+        // Only check the most common patterns to keep it fast
+        let patterns = ["/feed", "/rss", "/atom.xml", "/feed.xml"];
 
-        let mut feeds = Vec::new();
+        // Build all URLs first
+        let urls: Vec<_> = patterns
+            .iter()
+            .filter_map(|pattern| base_url.join(pattern).ok())
+            .collect();
 
-        for pattern in patterns {
-            let feed_url = match base_url.join(pattern) {
-                Ok(u) => u,
-                Err(_) => continue,
-            };
-
-            // Quick HEAD request to check if it exists
-            if let Ok(response) = self.client.head(feed_url.as_str()).send().await {
-                if response.status().is_success() {
-                    // Verify it's actually a feed by checking content type or fetching
-                    if let Some(content_type) = response.headers().get("content-type") {
-                        let ct = content_type.to_str().unwrap_or("");
-                        if ct.contains("xml") || ct.contains("rss") || ct.contains("atom") {
-                            feeds.push(DiscoveredFeed {
-                                url: feed_url.to_string(),
-                                title: None,
-                                feed_type: "rss".into(),
-                            });
+        // Check all patterns in PARALLEL
+        let futures: Vec<_> = urls
+            .into_iter()
+            .map(|feed_url| {
+                let client = self.client.clone();
+                async move {
+                    match client.head(feed_url.as_str()).send().await {
+                        Ok(response) if response.status().is_success() => {
+                            if let Some(content_type) = response.headers().get("content-type") {
+                                let ct = content_type.to_str().unwrap_or("");
+                                if ct.contains("xml") || ct.contains("rss") || ct.contains("atom") {
+                                    return Some(DiscoveredFeed {
+                                        url: feed_url.to_string(),
+                                        title: None,
+                                        feed_type: "rss".into(),
+                                    });
+                                }
+                            }
+                            None
                         }
+                        _ => None,
                     }
                 }
-            }
-        }
+            })
+            .collect();
 
-        Ok(feeds)
+        let results = futures::future::join_all(futures).await;
+        Ok(results.into_iter().flatten().collect())
     }
 
     fn normalize_feed_type(mime_type: &str) -> String {

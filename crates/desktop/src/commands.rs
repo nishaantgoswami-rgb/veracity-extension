@@ -4,7 +4,7 @@
 //! All commands are async and return serializable types that Tauri can handle.
 
 use serde::{Deserialize, Serialize};
-use tauri::State;
+use tauri::{AppHandle, Emitter, State};
 use url::Url;
 use uuid::Uuid;
 use veracity_core::{
@@ -480,6 +480,7 @@ pub struct WebSearchResultInfo {
 /// Combined search results from catalog and web, categorized by source type
 #[tauri::command]
 pub async fn search_and_discover(
+    app: AppHandle,
     state: State<'_, AppState>,
     query: String,
     include_web_search: bool,
@@ -510,52 +511,56 @@ pub async fn search_and_discover(
                     blogs = categorized.blogs.len(),
                     community = categorized.community.len(),
                     other = categorized.other.len(),
-                    "Categorized search complete, discovering feeds in parallel..."
+                    "Categorized search complete, discovering feeds..."
                 );
 
                 // Collect all results with their categories for parallel processing
-                let mut all_results: Vec<(veracity_core::discovery::WebSearchResult, &str)> =
+                let mut all_results: Vec<(veracity_core::discovery::WebSearchResult, String)> =
                     vec![];
 
-                for r in categorized.official.into_iter().take(2) {
-                    all_results.push((r, "official"));
+                for r in categorized.official.into_iter().take(3) {
+                    all_results.push((r, "official".to_string()));
                 }
                 for r in categorized.news.into_iter().take(3) {
-                    all_results.push((r, "news"));
+                    all_results.push((r, "news".to_string()));
                 }
                 for r in categorized.blogs.into_iter().take(3) {
-                    all_results.push((r, "blog"));
+                    all_results.push((r, "blog".to_string()));
                 }
-                for r in categorized.community.into_iter().take(2) {
-                    all_results.push((r, "community"));
+                for r in categorized.community.into_iter().take(3) {
+                    all_results.push((r, "community".to_string()));
                 }
                 for r in categorized.other.into_iter().take(2) {
-                    all_results.push((r, "other"));
+                    all_results.push((r, "other".to_string()));
                 }
 
-                // Process all feed discoveries in parallel
-                let futures: Vec<_> = all_results
-                    .into_iter()
-                    .map(|(result, cat)| {
-                        let finder = FeedFinder::new();
-                        async move {
-                            let info = discover_feeds_for_result(&finder, result).await;
-                            (info, cat)
-                        }
-                    })
-                    .collect();
+                // Process feed discoveries and emit results as they come in
+                let (tx, mut rx) = tokio::sync::mpsc::channel::<(DiscoveredSourceInfo, String)>(16);
 
-                let results_with_cats = futures::future::join_all(futures).await;
-
-                for (info, cat) in results_with_cats {
-                    if let Some(info) = info {
-                        match cat {
-                            "official" => categorized_results.official.push(info),
-                            "news" => categorized_results.news.push(info),
-                            "blog" => categorized_results.blogs.push(info),
-                            "community" => categorized_results.community.push(info),
-                            _ => categorized_results.other.push(info),
+                // Spawn all discovery tasks
+                for (result, cat) in all_results {
+                    let tx = tx.clone();
+                    let finder = FeedFinder::new();
+                    tokio::spawn(async move {
+                        if let Some(info) = discover_feeds_for_result(&finder, result).await {
+                            let _ = tx.send((info, cat)).await;
                         }
+                    });
+                }
+                drop(tx); // Close sender so rx knows when all tasks are done
+
+                // Receive results as they come in and emit events
+                while let Some((info, cat)) = rx.recv().await {
+                    // Emit event to frontend immediately
+                    let _ = app.emit("discovered-source", &info);
+
+                    // Also collect for final result
+                    match cat.as_str() {
+                        "official" => categorized_results.official.push(info),
+                        "news" => categorized_results.news.push(info),
+                        "blog" => categorized_results.blogs.push(info),
+                        "community" => categorized_results.community.push(info),
+                        _ => categorized_results.other.push(info),
                     }
                 }
             }
@@ -568,19 +573,23 @@ pub async fn search_and_discover(
                     Err(_) => search.search_source(&query).await.unwrap_or_default(),
                 };
 
-                // Process in parallel
-                let futures: Vec<_> = search_results
-                    .into_iter()
-                    .take(8)
-                    .map(|result| {
-                        let finder = FeedFinder::new();
-                        async move { discover_feeds_for_result(&finder, result).await }
-                    })
-                    .collect();
+                // Process with streaming
+                let (tx, mut rx) = tokio::sync::mpsc::channel::<DiscoveredSourceInfo>(16);
 
-                let infos = futures::future::join_all(futures).await;
+                for result in search_results.into_iter().take(8) {
+                    let tx = tx.clone();
+                    let finder = FeedFinder::new();
+                    tokio::spawn(async move {
+                        if let Some(info) = discover_feeds_for_result(&finder, result).await {
+                            let _ = tx.send(info).await;
+                        }
+                    });
+                }
+                drop(tx);
 
-                for info in infos.into_iter().flatten() {
+                while let Some(info) = rx.recv().await {
+                    let _ = app.emit("discovered-source", &info);
+
                     match info.category.as_str() {
                         "official" => categorized_results.official.push(info),
                         "news" => categorized_results.news.push(info),
@@ -592,6 +601,9 @@ pub async fn search_and_discover(
             }
         }
     }
+
+    // Emit completion event
+    let _ = app.emit("discovery-complete", ());
 
     let total_web = categorized_results.official.len()
         + categorized_results.news.len()
@@ -619,8 +631,9 @@ async fn discover_feeds_for_result(
     result: veracity_core::discovery::WebSearchResult,
 ) -> Option<DiscoveredSourceInfo> {
     // Wrap feed discovery in a timeout to prevent slow sites from blocking
+    // 8 seconds is enough for most sites (HTML fetch + parallel pattern checks)
     let feeds = match tokio::time::timeout(
-        std::time::Duration::from_secs(5),
+        std::time::Duration::from_secs(8),
         finder.discover(&result.url),
     )
     .await
