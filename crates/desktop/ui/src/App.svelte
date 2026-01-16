@@ -5,9 +5,13 @@
   import ArticleList from './lib/components/ArticleList.svelte';
   import ArticleDetail from './lib/components/ArticleDetail.svelte';
   import FeedDiscovery from './lib/components/FeedDiscovery.svelte';
+  import SearchPage from './lib/components/SearchPage.svelte';
   import LoginModal from './lib/components/LoginModal.svelte';
   import SettingsModal from './lib/components/SettingsModal.svelte';
   import { auth, isAuthenticated, handleOAuthCallback } from './lib/stores/auth';
+
+  // View types
+  type ViewType = 'today' | 'search';
 
   // Window controls
   const appWindow = getCurrentWindow();
@@ -96,6 +100,9 @@
   
   // Ollama status
   let ollamaStatus: OllamaStatus | null = $state(null);
+
+  // View state
+  let currentView: ViewType = $state('today');
 
   // Search state
   let searchQuery = $state('');
@@ -788,6 +795,21 @@
     // Select the article
     handleFeedItemSelect(item);
   }
+
+  function handleViewChange(view: ViewType) {
+    currentView = view;
+    // Clear selections when changing views
+    if (view === 'search') {
+      selectedSubscriptionId = null;
+      selectedArticle = null;
+      feedItems = [];
+      narrativeClusters = [];
+    } else if (view === 'today') {
+      // Could load "Today" view with recent articles from all subscriptions
+      // For now, just clear article selection
+      selectedArticle = null;
+    }
+  }
 </script>
 
 <!-- Custom Title Bar -->
@@ -825,7 +847,9 @@
   <Sidebar
     {subscriptions}
     selectedId={selectedSubscriptionId}
-    onSelect={handleSubscriptionSelect}
+    {currentView}
+    onSelect={(id) => { currentView = 'today'; handleSubscriptionSelect(id); }}
+    onViewChange={handleViewChange}
     onAddFeed={handleAddFeed}
     onRefresh={handleRefresh}
     onUnsubscribe={handleUnsubscribe}
@@ -837,81 +861,89 @@
   />
 
   <main class="main-content">
-    <!-- Content Header -->
-    <header class="content-header">
-      <div class="header-left">
-        {#if selectedArticle}
-          <!-- Article view: show back button and article title -->
-          <button class="back-button" onclick={handleCloseArticle} title="Back to list">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M19 12H5M12 19l-7-7 7-7"/>
-            </svg>
-          </button>
-          <h1 class="content-title article-title">{selectedArticle.title}</h1>
-        {:else if selectedSubscriptionId}
-          {@const selectedSub = subscriptions.find(s => s.id === selectedSubscriptionId)}
-          <h1 class="content-title">{selectedSub?.name || 'Articles'}</h1>
-          <span class="article-count">{filteredFeedItems.length} articles</span>
-        {:else}
-          <h1 class="content-title">Today</h1>
-          <span class="subtitle">Select a source to read articles</span>
-        {/if}
-      </div>
-      <div class="header-right">
-        {#if !selectedArticle}
-          <!-- Only show search and filters in list view -->
-          <!-- Search -->
-          <div class="search-box">
-            <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <circle cx="11" cy="11" r="8"/>
-              <path d="m21 21-4.35-4.35"/>
-            </svg>
-            <input
-              type="text"
-              class="search-input"
-              placeholder="Search..."
-              bind:value={searchQuery}
-              onkeydown={handleSearchKeydown}
-            />
-            {#if searchQuery}
-              <button class="search-clear" onclick={clearSearch} title="Clear">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <path d="M18 6L6 18M6 6l12 12"/>
-                </svg>
-              </button>
-            {/if}
-          </div>
-          
-          <!-- Topic Filter (inline, not separate panel) -->
-          {#if narrativeClusters.length > 1}
-            <div class="topic-filter">
-              <select 
-                class="topic-select"
-                onchange={(e) => {
-                  const val = (e.target as HTMLSelectElement).value;
-                  if (val === '') handleClearClusterFilter();
-                  else handleClusterSelect(Number(val));
-                }}
-              >
-                <option value="">All Topics</option>
-                {#each narrativeClusters as cluster}
-                  <option value={cluster.id} selected={selectedClusterId === cluster.id}>
-                    {cluster.label} ({cluster.article_count})
-                  </option>
-              {/each}
-            </select>
-          </div>
+    {#if currentView === 'search'}
+      <!-- Search Page View -->
+      <SearchPage 
+        onSubscribeSource={handleSubscribeFromUrl}
+        {subscribedFeedUrls}
+      />
+    {:else}
+      <!-- Today / Feed View -->
+      <!-- Content Header -->
+      <header class="content-header">
+        <div class="header-left">
+          {#if selectedArticle}
+            <!-- Article view: show back button and article title -->
+            <button class="back-button" onclick={handleCloseArticle} title="Back to list">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M19 12H5M12 19l-7-7 7-7"/>
+              </svg>
+            </button>
+            <h1 class="content-title article-title">{selectedArticle.title}</h1>
+          {:else if selectedSubscriptionId}
+            {@const selectedSub = subscriptions.find(s => s.id === selectedSubscriptionId)}
+            <h1 class="content-title">{selectedSub?.name || 'Articles'}</h1>
+            <span class="article-count">{filteredFeedItems.length} articles</span>
+          {:else}
+            <h1 class="content-title">Today</h1>
+            <span class="subtitle">Select a source to read articles</span>
           {/if}
+        </div>
+        <div class="header-right">
+          {#if !selectedArticle}
+            <!-- Only show search and filters in list view -->
+            <!-- Search -->
+            <div class="search-box">
+              <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="11" cy="11" r="8"/>
+                <path d="m21 21-4.35-4.35"/>
+              </svg>
+              <input
+                type="text"
+                class="search-input"
+                placeholder="Search..."
+                bind:value={searchQuery}
+                onkeydown={handleSearchKeydown}
+              />
+              {#if searchQuery}
+                <button class="search-clear" onclick={clearSearch} title="Clear">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M18 6L6 18M6 6l12 12"/>
+                  </svg>
+                </button>
+              {/if}
+            </div>
+            
+            <!-- Topic Filter (inline, not separate panel) -->
+            {#if narrativeClusters.length > 1}
+              <div class="topic-filter">
+                <select 
+                  class="topic-select"
+                  onchange={(e) => {
+                    const val = (e.target as HTMLSelectElement).value;
+                    if (val === '') handleClearClusterFilter();
+                    else handleClusterSelect(Number(val));
+                  }}
+                >
+                  <option value="">All Topics</option>
+                  {#each narrativeClusters as cluster}
+                    <option value={cluster.id} selected={selectedClusterId === cluster.id}>
+                      {cluster.label} ({cluster.article_count})
+                    </option>
+                {/each}
+              </select>
+            </div>
+            {/if}
 
-          <button class="icon-button" onclick={handleRefresh} disabled={isLoadingArticles} title="Refresh">
-            <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor">
-              <path d="M8 3a5 5 0 1 0 4.546 2.914.5.5 0 0 1 .908-.417A6 6 0 1 1 8 2v1z" />
-              <path d="M8 4.466V.534a.25.25 0 0 1 .41-.192l2.36 1.966c.12.1.12.284 0 .384L8.41 4.658A.25.25 0 0 1 8 4.466z" />
-            </svg>
-          </button>
-        {/if}
-      </div>
-    </header>
+            <button class="icon-button" onclick={handleRefresh} disabled={isLoadingArticles} title="Refresh">
+              <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor">
+                <path d="M8 3a5 5 0 1 0 4.546 2.914.5.5 0 0 1 .908-.417A6 6 0 1 1 8 2v1z" />
+                <path d="M8 4.466V.534a.25.25 0 0 1 .41-.192l2.36 1.966c.12.1.12.284 0 .384L8.41 4.658A.25.25 0 0 1 8 4.466z" />
+              </svg>
+            </button>
+          {/if}
+        </div>
+      </header>
 
     <!-- Search Results Overlay -->
     {#if showSearchResults && searchQuery}
@@ -979,6 +1011,7 @@
         />
       {/if}
     </div>
+    {/if}
   </main>
 </div>
 

@@ -19,6 +19,21 @@ const VERACITY_SEARCH_API: &str = "https://api.veracity.life/v1/search";
 /// Delay between consecutive search requests
 const SEARCH_REQUEST_DELAY_MS: u64 = 300;
 
+/// Maximum number of results to return from a search
+const MAX_SEARCH_RESULTS: usize = 10;
+
+/// Maximum news sources to return
+const MAX_NEWS_SOURCES: usize = 8;
+
+/// Maximum blog sources to return
+const MAX_BLOG_SOURCES: usize = 5;
+
+/// Maximum community sources to return
+const MAX_COMMUNITY_SOURCES: usize = 3;
+
+/// Maximum redirect hops to follow
+const MAX_REDIRECTS: usize = 5;
+
 /// Category of a discovered source
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub enum SourceCategory {
@@ -123,7 +138,7 @@ impl WebSearch {
             client: Client::builder()
                 .user_agent("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
                 .timeout(Duration::from_secs(15))
-                .redirect(reqwest::redirect::Policy::limited(5))
+                .redirect(reqwest::redirect::Policy::limited(MAX_REDIRECTS))
                 .build()
                 .expect("Failed to create HTTP client"),
             provider,
@@ -150,9 +165,10 @@ impl WebSearch {
     /// Search Veracity cloud API
     async fn search_veracity_api(&self, query: &str) -> Result<Vec<WebSearchResult>> {
         let search_url = format!(
-            "{}?q={}&limit=10",
+            "{}?q={}&limit={}",
             VERACITY_SEARCH_API,
-            urlencoding::encode(query)
+            urlencoding::encode(query),
+            MAX_SEARCH_RESULTS
         );
 
         tracing::debug!(url = %search_url, "Searching Veracity API");
@@ -179,13 +195,25 @@ impl WebSearch {
         instance: &str,
         query: &str,
     ) -> Result<Vec<WebSearchResult>> {
+        self.search_searxng_with_category(instance, query, "general")
+            .await
+    }
+
+    /// Search a SearXNG instance with a specific category
+    async fn search_searxng_with_category(
+        &self,
+        instance: &str,
+        query: &str,
+        category: &str,
+    ) -> Result<Vec<WebSearchResult>> {
         let search_url = format!(
-            "{}/search?q={}&format=json&categories=general",
+            "{}/search?q={}&format=json&categories={}",
             instance.trim_end_matches('/'),
-            urlencoding::encode(query)
+            urlencoding::encode(query),
+            category
         );
 
-        tracing::debug!(url = %search_url, "Searching SearXNG");
+        tracing::debug!(url = %search_url, category = %category, "Searching SearXNG");
 
         let response = self
             .client
@@ -202,6 +230,81 @@ impl WebSearch {
         self.parse_search_response(response).await
     }
 
+    /// Search SearXNG news category to find news sources covering a topic
+    ///
+    /// Returns deduplicated news sources (by domain) that publish articles about the query.
+    pub async fn search_news_sources_via_category(
+        &self,
+        query: &str,
+    ) -> Result<Vec<WebSearchResult>> {
+        let instance = match &self.provider {
+            SearchProvider::SearXNG { url } => url.clone(),
+            SearchProvider::VeracityCloud => {
+                // For Veracity cloud, fall back to the old method
+                return self.search_news_sources(query).await;
+            }
+            SearchProvider::None => return Ok(vec![]),
+        };
+
+        let results = self
+            .search_searxng_with_category(&instance, query, "news")
+            .await?;
+
+        // Extract unique source domains from news article results
+        let mut seen_domains = std::collections::HashSet::new();
+        let mut sources = Vec::new();
+
+        for result in results {
+            if let Ok(url) = url::Url::parse(&result.url) {
+                if let Some(domain) = url.domain() {
+                    let domain_key = domain.to_lowercase();
+
+                    // Skip if we've already seen this domain
+                    if seen_domains.contains(&domain_key) {
+                        continue;
+                    }
+                    seen_domains.insert(domain_key.clone());
+
+                    // Create a source entry (use the domain's root as the source URL)
+                    let source_url = format!("{}://{}", url.scheme(), domain);
+
+                    let mut source = WebSearchResult {
+                        title: extract_source_name(&domain_key),
+                        url: source_url,
+                        description: format!("News source covering {}", query),
+                        category: SourceCategory::News,
+                    };
+
+                    // Use the article title to improve source description if it mentions the source
+                    if result.title.contains(" - ") {
+                        if let Some(source_name) = result.title.split(" - ").last() {
+                            source.title = source_name.trim().to_string();
+                        }
+                    } else if result.title.contains(" | ") {
+                        if let Some(source_name) = result.title.split(" | ").last() {
+                            source.title = source_name.trim().to_string();
+                        }
+                    }
+
+                    sources.push(source);
+
+                    // Limit to reasonable number of sources
+                    if sources.len() >= MAX_SEARCH_RESULTS {
+                        break;
+                    }
+                }
+            }
+        }
+
+        tracing::info!(
+            query = %query,
+            sources_found = sources.len(),
+            "News category search complete"
+        );
+
+        Ok(sources)
+    }
+
     /// Parse search API response (works for both Veracity and SearXNG)
     async fn parse_search_response(
         &self,
@@ -215,7 +318,7 @@ impl WebSearch {
         let results: Vec<WebSearchResult> = api_response
             .results
             .into_iter()
-            .take(10)
+            .take(MAX_SEARCH_RESULTS)
             .map(|r| WebSearchResult {
                 title: r.title,
                 url: r.url,
@@ -310,7 +413,7 @@ impl WebSearch {
             }
 
             // Stop if we have enough results
-            if all_results.len() >= 8 {
+            if all_results.len() >= MAX_NEWS_SOURCES {
                 break;
             }
         }
@@ -320,7 +423,7 @@ impl WebSearch {
             return self.search_source(query).await;
         }
 
-        all_results.truncate(10);
+        all_results.truncate(MAX_SEARCH_RESULTS);
         Ok(all_results)
     }
 
@@ -358,19 +461,19 @@ impl WebSearch {
 
         // 2. Run all web searches in PARALLEL
         tracing::debug!("Step 2: Running parallel web searches");
-        let news_query = format!("{} news", query);
         let blog_query = format!("{} blog RSS", query);
         let community_query = format!("{} forum community", query);
 
+        // Use news category for actual news sources, general for blogs/community
         let (news_results, blog_results, community_results) = tokio::join!(
-            self.search_web(&news_query),
+            self.search_news_sources_via_category(query),
             self.search_web(&blog_query),
             self.search_web(&community_query)
         );
 
-        // Process news results
+        // Process news results - these come from the news category, already verified as news sources
         if let Ok(news_results) = news_results {
-            for result in news_results.into_iter().take(5) {
+            for result in news_results.into_iter().take(MAX_NEWS_SOURCES) {
                 if let Ok(url) = url::Url::parse(&result.url) {
                     if let Some(domain) = url.domain() {
                         let domain_key = domain.to_lowercase();
@@ -378,18 +481,7 @@ impl WebSearch {
                             continue;
                         }
                         seen_domains.insert(domain_key.clone());
-
-                        let mut result = result;
-                        result.category =
-                            self.categorize_domain(&domain_key, &result.title, &query_slug);
-
-                        match result.category {
-                            SourceCategory::News => results.news.push(result),
-                            SourceCategory::Blog => results.blogs.push(result),
-                            SourceCategory::Community => results.community.push(result),
-                            SourceCategory::Official => results.official.push(result),
-                            _ => results.other.push(result),
-                        }
+                        results.news.push(result);
                     }
                 }
             }
@@ -397,7 +489,7 @@ impl WebSearch {
 
         // Process blog results
         if let Ok(blog_results) = blog_results {
-            for result in blog_results.into_iter().take(5) {
+            for result in blog_results.into_iter().take(MAX_BLOG_SOURCES) {
                 if let Ok(url) = url::Url::parse(&result.url) {
                     if let Some(domain) = url.domain() {
                         let domain_key = domain.to_lowercase();
@@ -424,7 +516,7 @@ impl WebSearch {
 
         // Process community results
         if let Ok(community_results) = community_results {
-            for result in community_results.into_iter().take(3) {
+            for result in community_results.into_iter().take(MAX_COMMUNITY_SOURCES) {
                 if let Ok(url) = url::Url::parse(&result.url) {
                     if let Some(domain) = url.domain() {
                         let domain_key = domain.to_lowercase();
@@ -716,7 +808,7 @@ impl WebSearch {
             }
         }
 
-        results.truncate(10);
+        results.truncate(MAX_SEARCH_RESULTS);
         Ok(results)
     }
 
@@ -729,6 +821,22 @@ impl WebSearch {
             }
         }
         None
+    }
+}
+
+/// Extract a readable source name from a domain
+fn extract_source_name(domain: &str) -> String {
+    // Remove common prefixes
+    let domain = domain.strip_prefix("www.").unwrap_or(domain);
+
+    // Remove TLD and capitalize
+    let name = domain.split('.').next().unwrap_or(domain);
+
+    // Capitalize first letter
+    let mut chars = name.chars();
+    match chars.next() {
+        None => String::new(),
+        Some(first) => first.to_uppercase().chain(chars).collect(),
     }
 }
 
@@ -760,5 +868,30 @@ mod tests {
         assert!(!results.is_empty());
         // Should find bbc in results
         assert!(results.iter().any(|r| r.url.contains("bbc")));
+    }
+
+    #[test]
+    fn test_extract_source_name() {
+        assert_eq!(extract_source_name("www.techcrunch.com"), "Techcrunch");
+        assert_eq!(extract_source_name("reuters.com"), "Reuters");
+        assert_eq!(extract_source_name("bbc.co.uk"), "Bbc");
+    }
+
+    #[tokio::test]
+    #[ignore = "Requires SearXNG instance"]
+    async fn test_search_news_sources_via_category() {
+        let search = WebSearch::with_searxng("http://localhost:8888");
+        let results = search
+            .search_news_sources_via_category("Salesforce")
+            .await
+            .unwrap();
+
+        // Should return news sources, not random pages
+        for result in &results {
+            assert_eq!(result.category, SourceCategory::News);
+            // URL should be a domain root, not an article URL
+            let url = url::Url::parse(&result.url).unwrap();
+            assert!(url.path() == "/" || url.path().is_empty());
+        }
     }
 }

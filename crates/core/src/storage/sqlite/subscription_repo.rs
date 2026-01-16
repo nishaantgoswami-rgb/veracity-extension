@@ -180,7 +180,8 @@ fn row_to_subscription(row: &sqlx::sqlite::SqliteRow) -> CoreResult<Subscription
         .map_err(|e| crate::CoreError::Storage(format!("Failed to parse tags: {e}")))?;
 
     // Parse subscription_type with default fallback for existing data
-    let subscription_type_str: Option<String> = row.get("subscription_type");
+    // Use try_get to handle databases without the column (pre-migration)
+    let subscription_type_str: Option<String> = row.try_get("subscription_type").unwrap_or(None);
     let subscription_type = match subscription_type_str.as_deref() {
         Some("web_scrape") | Some("WebScrape") => crate::storage::SubscriptionType::WebScrape,
         _ => crate::storage::SubscriptionType::Rss, // Default for existing subscriptions

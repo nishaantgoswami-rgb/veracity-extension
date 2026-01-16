@@ -70,6 +70,24 @@ impl SqlitePool {
             .execute(&self.pool)
             .await
             .map_err(|e| crate::CoreError::Storage(format!("Failed to initialize schema: {e}")))?;
+
+        // Run migrations for existing databases
+        self.run_migrations().await?;
+
+        Ok(())
+    }
+
+    /// Run database migrations for schema updates.
+    async fn run_migrations(&self) -> CoreResult<()> {
+        // Migration: Add subscription_type column if it doesn't exist
+        // This handles databases created before this column was added
+        let migration = r#"
+            ALTER TABLE subscriptions ADD COLUMN subscription_type TEXT NOT NULL DEFAULT 'rss';
+        "#;
+
+        // SQLite will error if column already exists, which is fine
+        let _ = sqlx::raw_sql(migration).execute(&self.pool).await;
+
         Ok(())
     }
 

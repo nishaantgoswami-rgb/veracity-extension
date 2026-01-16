@@ -2,10 +2,14 @@
   import type { Subscription, SourceType } from '../types';
   import { getSourceTypeLabel } from '../types';
 
+  type ViewType = 'today' | 'search';
+
   interface Props {
     subscriptions: Subscription[];
     selectedId: string | null;
+    currentView: ViewType;
     onSelect: (id: string) => void;
+    onViewChange: (view: ViewType) => void;
     onAddFeed: () => void;
     onRefresh: () => void;
     onUnsubscribe: (id: string) => void;
@@ -16,7 +20,7 @@
     userName?: string;
   }
 
-  let { subscriptions, selectedId, onSelect, onAddFeed, onRefresh, onUnsubscribe, onShowLogin, onShowSettings, isLoading, isLoggedIn, userName }: Props = $props();
+  let { subscriptions, selectedId, currentView, onSelect, onViewChange, onAddFeed, onRefresh, onUnsubscribe, onShowLogin, onShowSettings, isLoading, isLoggedIn, userName }: Props = $props();
 
   // Extract short name from full feed title
   function getShortName(name: string): string {
@@ -70,6 +74,33 @@
   </header>
 
   <nav class="sidebar-nav">
+    <!-- Primary Navigation -->
+    <section class="nav-primary">
+      <button 
+        class="nav-item" 
+        class:active={currentView === 'today' && !selectedId}
+        onclick={() => onViewChange('today')}
+      >
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
+          <path d="M4 .5a.5.5 0 0 0-1 0V1H2a2 2 0 0 0-2 2v1h16V3a2 2 0 0 0-2-2h-1V.5a.5.5 0 0 0-1 0V1H4V.5zM16 14V5H0v9a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2z"/>
+        </svg>
+        <span>Today</span>
+      </button>
+      <button 
+        class="nav-item" 
+        class:active={currentView === 'search'}
+        onclick={() => onViewChange('search')}
+      >
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
+          <path d="M11.742 10.344a6.5 6.5 0 1 0-1.397 1.398h-.001c.03.04.062.078.098.115l3.85 3.85a1 1 0 0 0 1.415-1.414l-3.85-3.85a1.007 1.007 0 0 0-.115-.1zM12 6.5a5.5 5.5 0 1 1-11 0 5.5 5.5 0 0 1 11 0z"/>
+        </svg>
+        <span>Search</span>
+      </button>
+    </section>
+
+    <div class="nav-divider"></div>
+
+    <!-- Feeds Section -->
       {#each Object.entries(groupedSubscriptions) as [type, subs]}
         {#if subs.length > 0}
           <section class="feed-group">
@@ -200,6 +231,51 @@
     flex: 1;
     overflow-y: auto;
     padding: var(--spacing-sm) 0;
+  }
+
+  /* Primary Navigation (Today, Search) */
+  .nav-primary {
+    padding: 0 var(--spacing-sm);
+    margin-bottom: var(--spacing-sm);
+  }
+
+  .nav-item {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-sm);
+    width: 100%;
+    padding: var(--spacing-sm) var(--spacing-md);
+    background: transparent;
+    border-radius: var(--border-radius);
+    color: var(--text-secondary);
+    font-size: var(--font-size-sm);
+    text-align: left;
+    transition: all 0.15s ease;
+  }
+
+  .nav-item:hover {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+  }
+
+  .nav-item.active {
+    background: linear-gradient(90deg, rgba(88, 166, 255, 0.18) 0%, rgba(88, 166, 255, 0.05) 100%);
+    color: var(--accent-primary);
+  }
+
+  .nav-item svg {
+    flex-shrink: 0;
+    opacity: 0.7;
+  }
+
+  .nav-item.active svg {
+    opacity: 1;
+  }
+
+  .nav-divider {
+    height: 1px;
+    background: rgba(48, 54, 61, 0.6);
+    margin: var(--spacing-sm) var(--spacing-md);
   }
 
   .feed-group {
