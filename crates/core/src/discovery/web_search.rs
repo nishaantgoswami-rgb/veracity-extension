@@ -35,7 +35,7 @@ const MAX_COMMUNITY_SOURCES: usize = 3;
 const MAX_REDIRECTS: usize = 5;
 
 /// Category of a discovered source
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub enum SourceCategory {
     /// Official company/organization site
     Official,
@@ -50,13 +50,8 @@ pub enum SourceCategory {
     /// Social media or aggregator
     Social,
     /// Unknown/other
+    #[default]
     Other,
-}
-
-impl Default for SourceCategory {
-    fn default() -> Self {
-        Self::Other
-    }
 }
 
 /// A web search result
@@ -104,20 +99,15 @@ struct SearchApiResult {
 }
 
 /// Search provider configuration
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub enum SearchProvider {
     /// Veracity cloud search service (default)
+    #[default]
     VeracityCloud,
     /// Self-hosted SearXNG instance
     SearXNG { url: String },
     /// No search - only use URL patterns
     None,
-}
-
-impl Default for SearchProvider {
-    fn default() -> Self {
-        Self::VeracityCloud
-    }
 }
 
 /// Web search engine for finding news sources
@@ -443,7 +433,7 @@ impl WebSearch {
         let mut results = CategorizedResults::default();
         let mut seen_domains = std::collections::HashSet::new();
         let query_lower = query.to_lowercase();
-        let query_slug = query_lower.replace(' ', "").replace('-', "");
+        let query_slug = query_lower.replace([' ', '-'], "");
 
         // 1. First, try to find the official site via direct URL (fast, local check)
         tracing::debug!("Step 1: Searching for official site");

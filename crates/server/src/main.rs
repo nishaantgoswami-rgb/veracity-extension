@@ -10,6 +10,7 @@ mod error;
 mod routes;
 mod search;
 mod sync;
+pub mod tiers;
 
 use std::sync::Arc;
 use std::time::Duration;

@@ -17,6 +17,7 @@ use axum::{
 use serde::Serialize;
 use tokio::sync::RwLock;
 
+use crate::tiers::{Feature, SubscriptionTier, TierRateLimits};
 use crate::AppState;
 
 /// Rate limit configuration.
@@ -324,6 +325,131 @@ pub fn spawn_cleanup_task(rate_limiter: Arc<RateLimiter>) {
     });
 }
 
+// ============================================================================
+// Tier-Based Feature Gating
+// ============================================================================
+
+/// Determines the subscription tier for a request based on API key or session.
+///
+/// Current implementation:
+/// - No API key → Anonymous
+/// - Valid API key → Premium (for now, until we have user database)
+///
+/// Future: This will look up user tier from database based on authenticated session.
+#[allow(dead_code)] // Will be used when feature-gated routes are added
+pub fn determine_tier(state: &AppState, req: &Request) -> SubscriptionTier {
+    let api_key = extract_api_key(req);
+
+    match api_key {
+        Some(key) => {
+            if let Some(ref valid_keys) = state.config.api_keys {
+                if valid_keys.iter().any(|k| k == &key) {
+                    // Valid API key - for now, all API keys are Premium
+                    // TODO: Look up tier from user database
+                    SubscriptionTier::Premium
+                } else {
+                    // Invalid key - treat as anonymous
+                    SubscriptionTier::Anonymous
+                }
+            } else {
+                // No keys configured - treat as anonymous
+                SubscriptionTier::Anonymous
+            }
+        }
+        None => {
+            // No API key - anonymous
+            // TODO: Check for session cookie/JWT for logged-in free users
+            SubscriptionTier::Anonymous
+        }
+    }
+}
+
+/// Error response for feature access denial.
+#[allow(dead_code)] // Will be used when feature-gated routes are added
+#[derive(Serialize)]
+pub struct FeatureGateError {
+    pub error: String,
+    pub code: String,
+    pub required_tier: String,
+    pub current_tier: String,
+    pub upgrade_url: Option<String>,
+}
+
+/// Middleware factory that requires a specific feature.
+///
+/// Usage:
+/// ```ignore
+/// .layer(middleware::from_fn_with_state(
+///     state.clone(),
+///     |state, req, next| require_feature(Feature::VideoForensics, state, req, next),
+/// ))
+/// ```
+#[allow(dead_code)] // Will be used when feature-gated routes are added
+pub async fn require_feature_middleware(
+    feature: Feature,
+    State(state): State<AppState>,
+    req: Request,
+    next: Next,
+) -> Response {
+    let tier = determine_tier(&state, &req);
+
+    if tier.can_access(feature) {
+        next.run(req).await
+    } else {
+        let required = feature.minimum_tier();
+        (
+            StatusCode::FORBIDDEN,
+            Json(FeatureGateError {
+                error: format!(
+                    "This feature requires {} tier. {}",
+                    required.display_name(),
+                    feature.description()
+                ),
+                code: "FEATURE_REQUIRES_UPGRADE".to_string(),
+                required_tier: required.display_name().to_string(),
+                current_tier: tier.display_name().to_string(),
+                upgrade_url: Some("https://veracity.life/pricing".to_string()),
+            }),
+        )
+            .into_response()
+    }
+}
+
+/// Helper to create a feature-gating middleware for a specific feature.
+///
+/// Example:
+/// ```ignore
+/// let video_routes = Router::new()
+///     .route("/v1/video/analyze", post(analyze_video))
+///     .layer(middleware::from_fn_with_state(
+///         state.clone(),
+///         feature_gate(Feature::VideoForensics),
+///     ));
+/// ```
+#[allow(dead_code)] // Will be used when feature-gated routes are added
+pub fn feature_gate(
+    feature: Feature,
+) -> impl Fn(
+    State<AppState>,
+    Request,
+    Next,
+) -> std::pin::Pin<Box<dyn std::future::Future<Output = Response> + Send>>
+       + Clone
+       + Send
+       + 'static {
+    move |state, req, next| {
+        let feature = feature;
+        Box::pin(async move { require_feature_middleware(feature, state, req, next).await })
+    }
+}
+
+/// Get the tier-specific rate limits for a request.
+#[allow(dead_code)] // Will be used when tier-based rate limiting is implemented
+pub fn get_tier_rate_limits(state: &AppState, req: &Request) -> TierRateLimits {
+    let tier = determine_tier(state, req);
+    TierRateLimits::for_tier(tier)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -377,5 +503,32 @@ mod tests {
         // 6th request should fail
         let (allowed, _, _) = limiter.check_key(key).await;
         assert!(!allowed);
+    }
+
+    #[test]
+    fn test_tier_rate_limits() {
+        let anon_limits = TierRateLimits::for_tier(SubscriptionTier::Anonymous);
+        let premium_limits = TierRateLimits::for_tier(SubscriptionTier::Premium);
+
+        assert!(anon_limits.requests_per_hour < premium_limits.requests_per_hour);
+        assert_eq!(anon_limits.llm_tokens_per_day, 0);
+        assert!(premium_limits.llm_tokens_per_day > 0);
+    }
+
+    #[test]
+    fn test_feature_access() {
+        // Anonymous can view notes
+        assert!(SubscriptionTier::Anonymous.can_access(Feature::ViewCommunityNotes));
+        // Anonymous cannot submit notes
+        assert!(!SubscriptionTier::Anonymous.can_access(Feature::SubmitCommunityNotes));
+
+        // Free can submit notes
+        assert!(SubscriptionTier::Free.can_access(Feature::SubmitCommunityNotes));
+        // Free cannot use video forensics
+        assert!(!SubscriptionTier::Free.can_access(Feature::VideoForensics));
+
+        // Premium can use everything
+        assert!(SubscriptionTier::Premium.can_access(Feature::VideoForensics));
+        assert!(SubscriptionTier::Premium.can_access(Feature::ApiAccess));
     }
 }

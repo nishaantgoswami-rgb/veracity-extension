@@ -310,9 +310,7 @@ impl WebScrapeFetcher {
                 if parts.len() >= 3
                     && (parts[parts.len() - 2] == "co" || parts[parts.len() - 2] == "com")
                 {
-                    if parts.len() >= 3 {
-                        return &host[host.len() - parts[parts.len() - 3..].join(".").len()..];
-                    }
+                    return &host[host.len() - parts[parts.len() - 3..].join(".").len()..];
                 }
                 &host[host.len() - parts[start..].join(".").len()..]
             } else {

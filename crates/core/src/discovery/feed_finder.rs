@@ -150,7 +150,7 @@ impl FeedFinder {
     }
 
     /// Prioritize main content feeds over comments, embeds, and specialized feeds
-    fn prioritize_main_feeds(feeds: &mut Vec<DiscoveredFeed>) {
+    fn prioritize_main_feeds(feeds: &mut [DiscoveredFeed]) {
         feeds.sort_by(|a, b| {
             let score_a = Self::feed_priority_score(&a.url, a.title.as_deref());
             let score_b = Self::feed_priority_score(&b.url, b.title.as_deref());
