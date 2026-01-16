@@ -645,20 +645,22 @@
   }
 
   .feed-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-    gap: var(--spacing-md);
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-sm);
   }
 
   .feed-card {
     display: flex;
-    align-items: stretch;
+    align-items: center;
     background-color: var(--bg-secondary);
     border: 1px solid var(--border-color);
     border-radius: var(--border-radius);
     text-align: left;
     transition: all 0.15s ease;
     overflow: hidden;
+    padding: var(--spacing-sm) var(--spacing-md);
+    gap: var(--spacing-md);
   }
 
   .feed-card:hover {
@@ -672,35 +674,37 @@
 
   .feed-card-content {
     flex: 1;
-    padding: var(--spacing-md);
     min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
   }
 
   .feed-card-actions {
     display: flex;
     align-items: center;
-    padding: var(--spacing-sm);
-    border-left: 1px solid var(--border-color);
-    background-color: var(--bg-tertiary, rgba(0,0,0,0.1));
+    flex-shrink: 0;
   }
 
   .feed-card-header {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    margin-bottom: var(--spacing-xs);
     gap: var(--spacing-sm);
   }
 
   .feed-name {
     font-weight: 600;
     color: var(--text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .feed-category {
     font-size: var(--font-size-xs);
     color: var(--text-secondary);
     text-transform: capitalize;
+    white-space: nowrap;
   }
 
   .featured-badge {
@@ -709,13 +713,16 @@
     background-color: var(--accent-color);
     color: white;
     border-radius: 4px;
+    white-space: nowrap;
   }
 
   .feed-description {
     font-size: var(--font-size-sm);
     color: var(--text-secondary);
-    margin-bottom: var(--spacing-xs);
-    line-height: 1.4;
+    line-height: 1.3;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .feed-region {
@@ -847,7 +854,9 @@
   .feed-url {
     font-size: var(--font-size-xs);
     color: var(--text-tertiary);
-    word-break: break-all;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .no-feed-badge {
