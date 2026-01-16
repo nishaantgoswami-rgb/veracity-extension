@@ -47,7 +47,7 @@ pub use community::{
     normalize_url, CommunityNote, MatchResult, NoteMatcher, NoteParser, NoteStatus,
 };
 pub use discovery::{CatalogEntry, Category, FeedCatalog, FeedFinder};
-pub use ingestion::{ContentScraper, FeedFetcher, FeedItem, ScrapedContent};
+pub use ingestion::{ContentScraper, FeedFetcher, FeedItem, ScrapedContent, WebScrapeFetcher};
 pub use narrative::{
     ArticleEmbedding, ClusterConfig, ClusterResult, NarrativeCluster, NarrativeClusterer,
 };

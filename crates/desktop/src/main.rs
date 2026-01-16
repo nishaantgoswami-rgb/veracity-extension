@@ -48,6 +48,7 @@ fn main() {
         .plugin(tauri_plugin_shell::init())
         .invoke_handler(tauri::generate_handler![
             commands::fetch_feed,
+            commands::fetch_subscription_articles,
             commands::scrape_article,
             commands::get_subscriptions,
             commands::add_subscription,

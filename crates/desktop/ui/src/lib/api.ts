@@ -44,6 +44,21 @@ export async function getFeedMetadata(url: string): Promise<FeedMetadata> {
   return invoke<FeedMetadata>('get_feed_metadata', { url });
 }
 
+/**
+ * Fetch articles from a subscription using the appropriate method.
+ * For RSS subscriptions, fetches the feed. For web scrape subscriptions,
+ * scrapes the website to discover article links.
+ * @param url - The feed/website URL
+ * @param subscriptionType - Either "rss" or "web_scrape"
+ * @returns Array of feed items (articles)
+ */
+export async function fetchSubscriptionArticles(
+  url: string,
+  subscriptionType: string
+): Promise<FeedItem[]> {
+  return invoke<FeedItem[]>('fetch_subscription_articles', { url, subscriptionType });
+}
+
 // ============================================================================
 // Article Operations
 // ============================================================================

@@ -40,7 +40,7 @@
   });
   import { 
     scrapeArticle, 
-    fetchFeed, 
+    fetchSubscriptionArticles,
     getSubscriptions, 
     addSubscription, 
     removeSubscription,
@@ -405,7 +405,9 @@
     isLoadingArticles = true;
 
     try {
-      const items = await fetchFeed(sub.feed_url);
+      // Use appropriate fetcher based on subscription type
+      const subscriptionType = sub.subscription_type || 'rss';
+      const items = await fetchSubscriptionArticles(sub.feed_url, subscriptionType);
       feedItems = items;
       
       // Trigger narrative clustering after feed loads
@@ -774,7 +776,8 @@
       
       for (const sub of subscriptions) {
         try {
-          const items = await fetchFeed(sub.feed_url);
+          const subscriptionType = sub.subscription_type || 'rss';
+          const items = await fetchSubscriptionArticles(sub.feed_url, subscriptionType);
           allItems.push(...items);
         } catch (err) {
           console.warn(`Failed to fetch ${sub.name}:`, err);

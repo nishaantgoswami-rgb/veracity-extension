@@ -119,14 +119,19 @@ export interface Claim {
   created_at: string;
 }
 
+/** How we fetch content from a subscription */
+export type SubscriptionFetchType = 'rss' | 'web_scrape';
+
 /** A feed subscription */
 export interface Subscription {
   /** Unique identifier (UUID) */
   id: string;
-  /** Feed URL */
+  /** Feed URL (or website URL for web scraping) */
   feed_url: string;
   /** Display name */
   name: string;
+  /** How we fetch content: "rss" or "web_scrape" */
+  subscription_type: SubscriptionFetchType;
   /** Source type (e.g., "independent", "msm", "substack") */
   source_type: SourceType;
   /** Associated journalist name (if applicable) */

@@ -10,9 +10,10 @@ use uuid::Uuid;
 use veracity_core::{
     analysis::{DeFluffer, DefluffedContent, OllamaDeFluffer},
     discovery::{FeedCatalog, FeedFinder},
-    ingestion::{RssFeedFetcher, WebContentScraper},
+    ingestion::{RssFeedFetcher, WebContentScraper, WebScrapeFetcher},
     provenance::{ChainSummary, EvidenceChain, PrimarySourceHunter},
     storage::Subscription as CoreSubscription,
+    storage::SubscriptionType,
     storage::Topic as CoreTopic,
     CatalogEntry, Category, ContentScraper, FeedFetcher, FeedItem, ScrapedContent,
 };
@@ -67,10 +68,12 @@ pub type CommandResult<T> = Result<T, CommandError>;
 pub struct Subscription {
     /// Unique identifier
     pub id: String,
-    /// Feed URL
+    /// Feed URL (or website URL for web scraping)
     pub feed_url: String,
     /// Human-readable name
     pub name: String,
+    /// Subscription type: "rss" or "web_scrape"
+    pub subscription_type: String,
     /// Source type (independent, msm, substack, etc.)
     pub source_type: String,
     /// Journalist name (if applicable)
@@ -87,10 +90,15 @@ pub struct Subscription {
 
 impl From<CoreSubscription> for Subscription {
     fn from(sub: CoreSubscription) -> Self {
+        let subscription_type = match sub.subscription_type {
+            SubscriptionType::Rss => "rss".to_string(),
+            SubscriptionType::WebScrape => "web_scrape".to_string(),
+        };
         Self {
             id: sub.id.to_string(),
             feed_url: sub.feed_url.to_string(),
             name: sub.name,
+            subscription_type,
             source_type: sub.source_type,
             journalist_name: sub.journalist_name,
             tags: sub.tags,
@@ -125,6 +133,55 @@ pub async fn fetch_feed(url: String) -> CommandResult<Vec<FeedItem>> {
         url = %parsed_url,
         item_count = items.len(),
         "Successfully fetched feed"
+    );
+
+    Ok(items)
+}
+
+/// Fetch articles from a subscription using the appropriate method.
+///
+/// For RSS subscriptions, fetches the feed. For web scrape subscriptions,
+/// scrapes the website to discover article links.
+///
+/// # Arguments
+/// * `url` - The feed/website URL
+/// * `subscription_type` - Either "rss" or "web_scrape"
+///
+/// # Returns
+/// A vector of feed items (articles) on success.
+#[tauri::command]
+pub async fn fetch_subscription_articles(
+    url: String,
+    subscription_type: String,
+) -> CommandResult<Vec<FeedItem>> {
+    let parsed_url =
+        Url::parse(&url).map_err(|e| CommandError::InvalidUrl(format!("{}: {}", url, e)))?;
+
+    let items = match subscription_type.as_str() {
+        "web_scrape" | "WebScrape" => {
+            tracing::info!(url = %parsed_url, "Fetching via web scraping");
+            let fetcher = WebScrapeFetcher::new();
+            fetcher
+                .fetch_feed(&parsed_url)
+                .await
+                .map_err(|e| CommandError::FeedFetch(e.to_string()))?
+        }
+        _ => {
+            // Default to RSS
+            tracing::info!(url = %parsed_url, "Fetching via RSS");
+            let fetcher = RssFeedFetcher::new();
+            fetcher
+                .fetch_feed(&parsed_url)
+                .await
+                .map_err(|e| CommandError::FeedFetch(e.to_string()))?
+        }
+    };
+
+    tracing::info!(
+        url = %parsed_url,
+        subscription_type = %subscription_type,
+        item_count = items.len(),
+        "Successfully fetched subscription articles"
     );
 
     Ok(items)
