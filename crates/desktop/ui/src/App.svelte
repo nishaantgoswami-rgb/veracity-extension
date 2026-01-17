@@ -54,6 +54,8 @@
     getRecentArticles,
     saveArticle,
     extractFacts,
+    getReadArticleIds,
+    markArticleRead,
   } from './lib/api';
   import type {
     Article,
@@ -204,8 +206,8 @@
     // Initialize auth state
     await auth.init();
     
-    // Load read state from localStorage
-    loadReadState();
+    // Load read state from database
+    await loadReadState();
     
     // Check for OAuth callback params in URL
     const params = new URLSearchParams(window.location.search);
@@ -345,28 +347,25 @@
   }
 
   // ============================================================================
-  // Read State Persistence
+  // Read State Persistence (SQLite)
   // ============================================================================
 
-  function loadReadState() {
+  async function loadReadState() {
     try {
-      const saved = localStorage.getItem('veracity_read_articles');
-      if (saved) {
-        const ids = JSON.parse(saved);
-        // Keep only last 500 read IDs to prevent unbounded growth
-        readArticleIds = new Set(ids.slice(-500));
-      }
-    } catch {
+      const ids = await getReadArticleIds();
+      readArticleIds = new Set(ids);
+      console.log(`Loaded ${ids.length} read article IDs from database`);
+    } catch (err) {
+      console.error('Failed to load read state from database:', err);
       readArticleIds = new Set();
     }
   }
 
-  function saveReadState() {
+  async function saveReadState(articleId: string) {
     try {
-      const ids = [...readArticleIds].slice(-500);
-      localStorage.setItem('veracity_read_articles', JSON.stringify(ids));
-    } catch {
-      // Ignore storage errors
+      await markArticleRead(articleId);
+    } catch (err) {
+      console.error('Failed to save read state to database:', err);
     }
   }
 
@@ -637,8 +636,8 @@
     // Mark as read
     const itemId = item.id || item.link;
     readArticleIds = new Set([...readArticleIds, itemId]);
-    // Persist read state
-    saveReadState();
+    // Persist read state to database
+    saveReadState(itemId);
 
     try {
       // Scrape the article using real Tauri command

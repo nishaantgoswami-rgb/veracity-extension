@@ -513,6 +513,44 @@ export async function setLlmModel(model: string): Promise<boolean> {
 }
 
 // ============================================================================
+// Read State Operations
+// ============================================================================
+
+/**
+ * Mark an article as read.
+ * @param articleId - The article identifier (typically the article URL)
+ * @returns true on success
+ */
+export async function markArticleRead(articleId: string): Promise<boolean> {
+  return invoke<boolean>('mark_article_read', { articleId });
+}
+
+/**
+ * Mark an article as unread.
+ * @param articleId - The article identifier
+ * @returns true if the article was marked unread
+ */
+export async function markArticleUnread(articleId: string): Promise<boolean> {
+  return invoke<boolean>('mark_article_unread', { articleId });
+}
+
+/**
+ * Get all read article IDs.
+ * @returns Array of article IDs that have been marked as read
+ */
+export async function getReadArticleIds(): Promise<string[]> {
+  return invoke<string[]>('get_read_article_ids');
+}
+
+/**
+ * Clear all read history.
+ * @returns The number of records cleared
+ */
+export async function clearReadHistory(): Promise<number> {
+  return invoke<number>('clear_read_history');
+}
+
+// ============================================================================
 // Error Handling Utilities
 // ============================================================================
 

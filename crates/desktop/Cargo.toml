@@ -44,6 +44,9 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 # HTTP client (for Ollama status check)
 reqwest = { version = "0.12", features = ["json"] }
 
+# SQLite database (for direct queries)
+sqlx = { version = "0.8", features = ["runtime-tokio", "sqlite"] }
+
 # Cross-platform directories
 dirs = "6"
 futures = "0.3.31"

@@ -2412,6 +2412,99 @@ pub struct YtdlpStatus {
     pub message: String,
 }
 
+// ============================================================================
+// Read State Commands
+// ============================================================================
+
+/// Mark an article as read.
+///
+/// # Arguments
+/// * `article_id` - The article identifier (typically the article URL)
+///
+/// # Returns
+/// `true` on success
+#[tauri::command]
+pub async fn mark_article_read(
+    state: State<'_, AppState>,
+    article_id: String,
+) -> CommandResult<bool> {
+    sqlx::query(
+        r#"
+        INSERT OR REPLACE INTO read_articles (article_id, read_at)
+        VALUES (?, datetime('now'))
+        "#,
+    )
+    .bind(&article_id)
+    .execute(state.pool.pool())
+    .await
+    .map_err(|e| CommandError::Storage(format!("Failed to mark article read: {e}")))?;
+
+    tracing::debug!(article_id = %article_id, "Marked article as read");
+    Ok(true)
+}
+
+/// Mark an article as unread.
+///
+/// # Arguments
+/// * `article_id` - The article identifier
+///
+/// # Returns
+/// `true` if the article was marked unread, `false` if it wasn't in read state
+#[tauri::command]
+pub async fn mark_article_unread(
+    state: State<'_, AppState>,
+    article_id: String,
+) -> CommandResult<bool> {
+    let result = sqlx::query("DELETE FROM read_articles WHERE article_id = ?")
+        .bind(&article_id)
+        .execute(state.pool.pool())
+        .await
+        .map_err(|e| CommandError::Storage(format!("Failed to mark article unread: {e}")))?;
+
+    tracing::debug!(article_id = %article_id, "Marked article as unread");
+    Ok(result.rows_affected() > 0)
+}
+
+/// Get all read article IDs.
+///
+/// Returns the most recent 1000 read article IDs to prevent unbounded memory growth.
+///
+/// # Returns
+/// A vector of article IDs that have been marked as read
+#[tauri::command]
+pub async fn get_read_article_ids(state: State<'_, AppState>) -> CommandResult<Vec<String>> {
+    let rows: Vec<(String,)> = sqlx::query_as(
+        r#"
+        SELECT article_id FROM read_articles
+        ORDER BY read_at DESC
+        LIMIT 1000
+        "#,
+    )
+    .fetch_all(state.pool.pool())
+    .await
+    .map_err(|e| CommandError::Storage(format!("Failed to get read articles: {e}")))?;
+
+    let ids: Vec<String> = rows.into_iter().map(|(id,)| id).collect();
+    tracing::debug!(count = ids.len(), "Loaded read article IDs");
+    Ok(ids)
+}
+
+/// Clear all read history.
+///
+/// # Returns
+/// The number of records cleared
+#[tauri::command]
+pub async fn clear_read_history(state: State<'_, AppState>) -> CommandResult<usize> {
+    let result = sqlx::query("DELETE FROM read_articles")
+        .execute(state.pool.pool())
+        .await
+        .map_err(|e| CommandError::Storage(format!("Failed to clear read history: {e}")))?;
+
+    let count = result.rows_affected() as usize;
+    tracing::info!(count = count, "Cleared read history");
+    Ok(count)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

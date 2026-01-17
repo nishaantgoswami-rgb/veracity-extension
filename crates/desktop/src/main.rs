@@ -100,6 +100,11 @@ fn main() {
             commands::get_article_media,
             commands::get_article_mismatches,
             commands::check_ytdlp_status,
+            // Read State
+            commands::mark_article_read,
+            commands::mark_article_unread,
+            commands::get_read_article_ids,
+            commands::clear_read_history,
         ])
         .setup(|app| {
             let handle = app.handle().clone();

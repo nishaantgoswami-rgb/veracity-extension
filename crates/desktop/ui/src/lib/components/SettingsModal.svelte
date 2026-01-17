@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { checkOllamaStatus, getSearxngUrl, setSearxngUrl, testSearxngConnection, getLlmModel, setLlmModel, type SearxngStatus } from '../api';
+  import { checkOllamaStatus, getSearxngUrl, setSearxngUrl, testSearxngConnection, getLlmModel, setLlmModel, clearReadHistory, type SearxngStatus } from '../api';
   import type { OllamaStatus } from '../types';
   import { onMount } from 'svelte';
 
@@ -331,9 +331,13 @@
               </label>
               <button 
                 class="btn-danger"
-                onclick={() => {
-                  localStorage.removeItem('veracity_read_articles');
-                  alert('Read history cleared');
+                onclick={async () => {
+                  try {
+                    const count = await clearReadHistory();
+                    alert(`Read history cleared (${count} articles)`);
+                  } catch (err) {
+                    alert(`Failed to clear history: ${err}`);
+                  }
                 }}
               >
                 Clear History

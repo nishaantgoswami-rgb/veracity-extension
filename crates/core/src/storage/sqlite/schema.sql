@@ -160,3 +160,11 @@ CREATE TABLE IF NOT EXISTS timeline_mismatches (
 CREATE INDEX IF NOT EXISTS idx_timeline_mismatches_media_id ON timeline_mismatches(media_id);
 CREATE INDEX IF NOT EXISTS idx_timeline_mismatches_article_id ON timeline_mismatches(article_id);
 CREATE INDEX IF NOT EXISTS idx_timeline_mismatches_severity ON timeline_mismatches(severity);
+
+-- Read articles table: tracks which articles have been read by the user
+CREATE TABLE IF NOT EXISTS read_articles (
+    article_id TEXT PRIMARY KEY NOT NULL,
+    read_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_read_articles_read_at ON read_articles(read_at);
