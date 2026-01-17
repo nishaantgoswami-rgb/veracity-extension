@@ -117,6 +117,9 @@
     {/if}
   {:else}
     <button class="sign-in-btn" onclick={onShowLogin}>
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
+        <path d="M8 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm2-3a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm4 8c0 1-1 1-1 1H3s-1 0-1-1 1-4 6-4 6 3 6 4zm-1-.004c-.001-.246-.154-.986-.832-1.664C11.516 10.68 10.289 10 8 10c-2.29 0-3.516.68-4.168 1.332-.678.678-.83 1.418-.832 1.664h10z"/>
+      </svg>
       Sign In
     </button>
   {/if}
@@ -131,72 +134,83 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    background: none;
+    background: transparent;
     border: none;
     cursor: pointer;
-    padding: 4px;
-    border-radius: 8px;
-    transition: background 0.2s;
+    padding: 6px 8px;
+    border-radius: 6px;
+    transition: all 0.2s ease;
+    color: var(--text-secondary, #8b949e);
   }
 
   .account-btn:hover {
-    background: var(--color-surface-hover);
+    background: var(--bg-hover, rgba(255, 255, 255, 0.05));
+    color: var(--text-primary, #e6edf3);
   }
 
   .avatar {
-    width: 32px;
-    height: 32px;
+    width: 28px;
+    height: 28px;
     border-radius: 50%;
     object-fit: cover;
+    border: 1px solid rgba(255, 255, 255, 0.1);
   }
 
   .avatar-placeholder {
-    width: 32px;
-    height: 32px;
+    width: 28px;
+    height: 28px;
     border-radius: 50%;
-    background: var(--color-primary);
-    color: white;
+    background: linear-gradient(135deg, rgba(88, 166, 255, 0.3) 0%, rgba(88, 166, 255, 0.15) 100%);
+    border: 1px solid rgba(88, 166, 255, 0.3);
+    color: var(--accent-primary, #58a6ff);
     display: flex;
     align-items: center;
     justify-content: center;
     font-weight: 600;
-    font-size: 0.9rem;
+    font-size: 0.8rem;
   }
 
   .plan-badge {
-    font-size: 0.65rem;
+    font-size: 0.6rem;
     text-transform: uppercase;
     padding: 2px 6px;
     border-radius: 4px;
     color: white;
     font-weight: 600;
     letter-spacing: 0.5px;
+    opacity: 0.9;
   }
 
   .sign-in-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: 100%;
     padding: 8px 16px;
-    background: var(--color-primary);
-    color: white;
+    background: transparent;
+    color: var(--text-secondary, #8b949e);
     border: none;
     border-radius: 6px;
-    font-size: 0.9rem;
+    font-size: 0.875rem;
     font-weight: 500;
     cursor: pointer;
-    transition: background 0.2s;
+    transition: all 0.2s ease;
   }
 
   .sign-in-btn:hover {
-    background: var(--color-primary-hover);
+    background: var(--bg-hover, rgba(255, 255, 255, 0.05));
+    color: var(--text-primary, #e6edf3);
   }
 
   .dropdown-menu {
     position: absolute;
-    top: calc(100% + 8px);
-    right: 0;
-    background: var(--color-surface);
-    border: 1px solid var(--color-border);
+    bottom: calc(100% + 8px);
+    left: 0;
+    background: #161b22;
+    border: 1px solid rgba(48, 54, 61, 0.8);
     border-radius: 8px;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(255, 255, 255, 0.03);
     min-width: 220px;
     z-index: 100;
     overflow: hidden;
@@ -208,18 +222,19 @@
 
   .user-name {
     font-weight: 600;
-    color: var(--color-text);
+    color: var(--text-primary, #e6edf3);
+    font-size: 0.9rem;
   }
 
   .user-email {
-    font-size: 0.85rem;
-    color: var(--color-text-muted);
+    font-size: 0.8rem;
+    color: var(--text-secondary, #8b949e);
     margin-top: 2px;
   }
 
   .menu-divider {
     height: 1px;
-    background: var(--color-border);
+    background: rgba(48, 54, 61, 0.8);
   }
 
   .menu-item {
@@ -227,11 +242,11 @@
     align-items: center;
     gap: 10px;
     padding: 10px 16px;
-    color: var(--color-text);
+    color: var(--text-secondary, #8b949e);
     text-decoration: none;
-    font-size: 0.9rem;
+    font-size: 0.875rem;
     cursor: pointer;
-    transition: background 0.2s;
+    transition: all 0.15s ease;
     border: none;
     background: none;
     width: 100%;
@@ -239,14 +254,24 @@
   }
 
   .menu-item:hover {
-    background: var(--color-surface-hover);
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--text-primary, #e6edf3);
   }
 
   .menu-item.upgrade {
-    color: var(--color-primary);
+    color: var(--accent-primary, #58a6ff);
+  }
+
+  .menu-item.upgrade:hover {
+    background: rgba(88, 166, 255, 0.1);
   }
 
   .menu-item svg {
     opacity: 0.7;
+    flex-shrink: 0;
+  }
+
+  .menu-item:hover svg {
+    opacity: 1;
   }
 </style>

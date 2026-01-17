@@ -8,7 +8,7 @@
   import SearchPage from './lib/components/SearchPage.svelte';
   import LoginModal from './lib/components/LoginModal.svelte';
   import SettingsModal from './lib/components/SettingsModal.svelte';
-  import { auth, isAuthenticated, handleOAuthCallback } from './lib/stores/auth';
+  import { auth, handleOAuthCallback } from './lib/stores/auth';
 
   // View types
   type ViewType = 'today' | 'search';
@@ -1100,8 +1100,6 @@
     onShowLogin={() => (showLoginModal = true)}
     onShowSettings={() => (showSettingsModal = true)}
     isLoading={isLoadingSubscriptions}
-    isLoggedIn={$isAuthenticated}
-    userName={$auth.user?.name ?? undefined}
   />
 
   <main class="main-content">

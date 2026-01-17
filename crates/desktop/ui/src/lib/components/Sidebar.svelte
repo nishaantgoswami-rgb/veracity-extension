@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Subscription, Topic, SourceType } from '../types';
   import { getSourceTypeLabel } from '../types';
+  import AccountDropdown from './AccountDropdown.svelte';
 
   type ViewType = 'today' | 'search';
 
@@ -18,11 +19,9 @@
     onShowLogin: () => void;
     onShowSettings: () => void;
     isLoading: boolean;
-    isLoggedIn: boolean;
-    userName?: string;
   }
 
-  let { subscriptions, topics, selectedId, currentView, onSelect, onViewChange, onAddFeed, onRefresh, onUnsubscribe, onUnfollowTopic, onShowLogin, onShowSettings, isLoading, isLoggedIn, userName }: Props = $props();
+  let { subscriptions, topics, selectedId, currentView, onSelect, onViewChange, onAddFeed, onRefresh, onUnsubscribe, onUnfollowTopic, onShowLogin, onShowSettings, isLoading }: Props = $props();
 
   // Extract short name from full feed title
   function getShortName(name: string): string {
@@ -188,21 +187,9 @@
       <div class="footer-divider"></div>
       
       <div class="footer-row">
-        {#if isLoggedIn}
-          <button class="user-btn">
-            <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
-              <path d="M8 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm2-3a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm4 8c0 1-1 1-1 1H3s-1 0-1-1 1-4 6-4 6 3 6 4zm-1-.004c-.001-.246-.154-.986-.832-1.664C11.516 10.68 10.289 10 8 10c-2.29 0-3.516.68-4.168 1.332-.678.678-.83 1.418-.832 1.664h10z"/>
-            </svg>
-            <span class="user-name">{userName || 'Account'}</span>
-          </button>
-        {:else}
-          <button class="signin-btn" onclick={onShowLogin}>
-            <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
-              <path d="M8 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm2-3a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm4 8c0 1-1 1-1 1H3s-1 0-1-1 1-4 6-4 6 3 6 4zm-1-.004c-.001-.246-.154-.986-.832-1.664C11.516 10.68 10.289 10 8 10c-2.29 0-3.516.68-4.168 1.332-.678.678-.83 1.418-.832 1.664h10z"/>
-            </svg>
-            Sign In
-          </button>
-        {/if}
+        <div class="account-section">
+          <AccountDropdown onShowLogin={onShowLogin} />
+        </div>
         
         <button class="settings-btn" onclick={onShowSettings} title="Settings">
           <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
@@ -429,22 +416,9 @@
     gap: var(--spacing-xs);
   }
 
-  .signin-btn,
-  .user-btn {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: var(--spacing-sm);
+  .account-section {
     flex: 1;
-    padding: var(--spacing-sm) var(--spacing-md);
-    background: transparent;
-    color: var(--text-secondary);
-  }
-
-  .signin-btn:hover,
-  .user-btn:hover {
-    background-color: var(--bg-hover);
-    color: var(--text-primary);
+    min-width: 0;
   }
 
   .settings-btn {
@@ -462,12 +436,6 @@
   .settings-btn:hover {
     background-color: var(--bg-hover);
     color: var(--text-primary);
-  }
-
-  .user-name {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
   /* Topics styling */
