@@ -29,14 +29,23 @@ export interface AuthState {
 // OIDC Configuration
 // ============================================================================
 
-const ZITADEL_ISSUER = 'https://veracity-j7tzgg.us1.zitadel.cloud';
-const CLIENT_ID = '355996560821079239';
-const REDIRECT_URI = typeof window !== 'undefined' 
-  ? `${window.location.origin}/auth/callback`
-  : 'http://localhost:1420/auth/callback';
-const POST_LOGOUT_URI = typeof window !== 'undefined'
-  ? window.location.origin
-  : 'http://localhost:1420';
+const ZITADEL_ISSUER = 'https://veracity-gxax5i.us1.zitadel.cloud';
+const CLIENT_ID = '356005289855619184';
+
+// Hardcode redirect URIs for now to debug the issue
+// In dev mode, Tauri serves from http://localhost:1420
+const REDIRECT_URI = 'http://localhost:1420/auth/callback';
+const POST_LOGOUT_URI = 'http://localhost:1420';
+
+// Log on module load
+if (typeof window !== 'undefined') {
+  console.log('=== AUTH DEBUG ===');
+  console.log('window.location.origin:', window.location.origin);
+  console.log('window.location.href:', window.location.href);
+  console.log('REDIRECT_URI:', REDIRECT_URI);
+  console.log('CLIENT_ID:', CLIENT_ID);
+  console.log('==================');
+}
 
 // Create UserManager instance
 let userManager: UserManager | null = null;
