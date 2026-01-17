@@ -72,6 +72,29 @@ export async function scrapeArticle(url: string): Promise<ScrapedContent> {
   return invoke<ScrapedContent>('scrape_article', { url });
 }
 
+/** Input for saving an article */
+export interface SaveArticleInput {
+  url: string;
+  title: string;
+  text: string;
+  rawText?: string | null;
+  author?: string | null;
+  publishedAt?: string | null;
+  emotionalScore: number;
+  provenanceScore: number;
+  sourceFeed?: string | null;
+}
+
+/**
+ * Save an article to the database.
+ * If an article with the same URL exists, it will be updated.
+ * @param input - Article data
+ * @returns The saved article with its ID
+ */
+export async function saveArticle(input: SaveArticleInput): Promise<Article> {
+  return invoke<Article>('save_article', { input });
+}
+
 /**
  * Get a stored article by ID.
  * @param id - Article UUID
@@ -82,12 +105,67 @@ export async function getArticle(id: string): Promise<Article | null> {
 }
 
 /**
- * Get all articles for a subscription.
- * @param subscriptionId - Subscription UUID
- * @returns Array of articles
+ * Get a stored article by URL.
+ * @param url - Article URL
+ * @returns The article if found
  */
-export async function getArticlesForSubscription(subscriptionId: string): Promise<Article[]> {
-  return invoke<Article[]>('get_articles_for_subscription', { subscriptionId });
+export async function getArticleByUrl(url: string): Promise<Article | null> {
+  return invoke<Article | null>('get_article_by_url', { url });
+}
+
+/**
+ * Get all stored articles, optionally filtered by source feed.
+ * @param sourceFeed - Optional source feed URL to filter by
+ * @param limit - Maximum number of articles (default: 50)
+ * @param offset - Pagination offset (default: 0)
+ * @returns Array of articles ordered by fetch date
+ */
+export async function getArticles(
+  sourceFeed?: string,
+  limit?: number,
+  offset?: number
+): Promise<Article[]> {
+  return invoke<Article[]>('get_articles', {
+    sourceFeed: sourceFeed ?? null,
+    limit: limit ?? null,
+    offset: offset ?? null,
+  });
+}
+
+/**
+ * Get recent articles from all subscriptions (for "Today" view).
+ * @param limit - Maximum number of articles (default: 100)
+ * @returns Array of recent articles
+ */
+export async function getRecentArticles(limit?: number): Promise<Article[]> {
+  return invoke<Article[]>('get_recent_articles', { limit: limit ?? null });
+}
+
+/**
+ * Search articles by text content.
+ * @param query - Search query
+ * @param limit - Maximum number of results (default: 20)
+ * @returns Matching articles
+ */
+export async function searchArticles(query: string, limit?: number): Promise<Article[]> {
+  return invoke<Article[]>('search_articles', { query, limit: limit ?? null });
+}
+
+/**
+ * Delete an article by ID.
+ * @param id - Article UUID
+ * @returns true if deleted
+ */
+export async function deleteArticle(id: string): Promise<boolean> {
+  return invoke<boolean>('delete_article', { id });
+}
+
+/**
+ * Get total count of stored articles.
+ * @returns Number of articles in database
+ */
+export async function getArticleCount(): Promise<number> {
+  return invoke<number>('get_article_count');
 }
 
 // ============================================================================

@@ -337,6 +337,354 @@ pub async fn remove_subscription(state: State<'_, AppState>, id: String) -> Comm
 }
 
 // ============================================================================
+// Article Commands
+// ============================================================================
+
+use veracity_core::storage::Article as CoreArticle;
+
+/// Stored article entry (frontend format)
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Article {
+    /// Unique identifier (UUID)
+    pub id: String,
+    /// Original URL
+    pub url: String,
+    /// Article title
+    pub title: String,
+    /// Cleaned article text (after de-fluffing)
+    pub text: String,
+    /// Original raw text
+    pub raw_text: Option<String>,
+    /// Author/byline
+    pub author: Option<String>,
+    /// Publication date (ISO 8601)
+    pub published_at: Option<String>,
+    /// When this article was fetched (ISO 8601)
+    pub fetched_at: String,
+    /// Emotional score from de-fluffing (0.0 to 1.0)
+    pub emotional_score: f32,
+    /// Overall provenance score (0-100)
+    pub provenance_score: u8,
+    /// Source feed URL (if from RSS)
+    pub source_feed: Option<String>,
+}
+
+impl From<CoreArticle> for Article {
+    fn from(article: CoreArticle) -> Self {
+        Self {
+            id: article.id.to_string(),
+            url: article.url.to_string(),
+            title: article.title,
+            text: article.text,
+            raw_text: article.raw_text,
+            author: article.author,
+            published_at: article.published_at.map(|dt| dt.to_rfc3339()),
+            fetched_at: article.fetched_at.to_rfc3339(),
+            emotional_score: article.emotional_score,
+            provenance_score: article.provenance_score,
+            source_feed: article.source_feed.map(|u| u.to_string()),
+        }
+    }
+}
+
+/// Input for saving an article
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SaveArticleInput {
+    /// Article URL
+    pub url: String,
+    /// Article title
+    pub title: String,
+    /// Cleaned/de-fluffed text
+    pub text: String,
+    /// Original text before de-fluffing
+    pub raw_text: Option<String>,
+    /// Author/byline
+    pub author: Option<String>,
+    /// Publication date (ISO 8601)
+    pub published_at: Option<String>,
+    /// Emotional intensity score (0.0-1.0)
+    pub emotional_score: f32,
+    /// Provenance credibility score (0-100)
+    pub provenance_score: u8,
+    /// Source feed URL
+    pub source_feed: Option<String>,
+}
+
+/// Save an article to the database.
+///
+/// Creates a new article record with analysis results (de-fluffed text, scores, etc.)
+/// If an article with the same URL already exists, it will be updated.
+///
+/// # Arguments
+/// * `input` - Article data to save
+///
+/// # Returns
+/// The saved article with its generated ID
+#[tauri::command]
+pub async fn save_article(
+    state: State<'_, AppState>,
+    input: SaveArticleInput,
+) -> CommandResult<Article> {
+    tracing::debug!(url = %input.url, title = %input.title, "Saving article to database");
+
+    let parsed_url = Url::parse(&input.url)
+        .map_err(|e| CommandError::InvalidUrl(format!("Invalid article URL: {}", e)))?;
+
+    let source_feed_url = input
+        .source_feed
+        .as_ref()
+        .map(|s| Url::parse(s))
+        .transpose()
+        .map_err(|e| CommandError::InvalidUrl(format!("Invalid source feed URL: {}", e)))?;
+
+    let published = input
+        .published_at
+        .as_ref()
+        .map(|s| chrono::DateTime::parse_from_rfc3339(s))
+        .transpose()
+        .map_err(|e| CommandError::InvalidUrl(format!("Invalid published_at date: {}", e)))?
+        .map(|dt| dt.with_timezone(&chrono::Utc));
+
+    // Check if article already exists
+    let existing = state
+        .articles
+        .find_by_url(&parsed_url)
+        .await
+        .map_err(|e| CommandError::Storage(e.to_string()))?;
+
+    let article = if let Some(mut existing) = existing {
+        // Update existing article
+        existing.title = input.title;
+        existing.text = input.text;
+        existing.raw_text = input.raw_text;
+        existing.author = input.author;
+        existing.published_at = published;
+        existing.emotional_score = input.emotional_score;
+        existing.provenance_score = input.provenance_score;
+        existing.source_feed = source_feed_url;
+
+        state
+            .articles
+            .update(&existing)
+            .await
+            .map_err(|e| CommandError::Storage(e.to_string()))?;
+
+        tracing::info!(id = %existing.id, url = %input.url, "Updated existing article");
+        existing
+    } else {
+        // Create new article
+        let mut article = CoreArticle::new(parsed_url, input.title, input.text);
+        article.raw_text = input.raw_text;
+        article.author = input.author;
+        article.published_at = published;
+        article.emotional_score = input.emotional_score;
+        article.provenance_score = input.provenance_score;
+        article.source_feed = source_feed_url;
+
+        state
+            .articles
+            .save(&article)
+            .await
+            .map_err(|e| CommandError::Storage(e.to_string()))?;
+
+        tracing::info!(id = %article.id, url = %input.url, "Saved new article");
+        article
+    };
+
+    Ok(Article::from(article))
+}
+
+/// Get a stored article by its ID.
+///
+/// # Arguments
+/// * `id` - Article UUID
+///
+/// # Returns
+/// The article if found, or None if not found
+#[tauri::command]
+pub async fn get_article(state: State<'_, AppState>, id: String) -> CommandResult<Option<Article>> {
+    tracing::debug!(id = %id, "Looking up article by ID");
+
+    let uuid = Uuid::parse_str(&id)
+        .map_err(|e| CommandError::InvalidUrl(format!("Invalid article ID: {}", e)))?;
+
+    let article = state
+        .articles
+        .find_by_id(uuid)
+        .await
+        .map_err(|e| CommandError::Storage(e.to_string()))?;
+
+    Ok(article.map(Article::from))
+}
+
+/// Get a stored article by its URL.
+///
+/// # Arguments
+/// * `url` - Article URL
+///
+/// # Returns
+/// The article if found, or None if not found
+#[tauri::command]
+pub async fn get_article_by_url(
+    state: State<'_, AppState>,
+    url: String,
+) -> CommandResult<Option<Article>> {
+    tracing::debug!(url = %url, "Looking up article by URL");
+
+    let parsed_url = Url::parse(&url)
+        .map_err(|e| CommandError::InvalidUrl(format!("Invalid article URL: {}", e)))?;
+
+    let article = state
+        .articles
+        .find_by_url(&parsed_url)
+        .await
+        .map_err(|e| CommandError::Storage(e.to_string()))?;
+
+    Ok(article.map(Article::from))
+}
+
+/// Get all stored articles, optionally filtered by source feed.
+///
+/// # Arguments
+/// * `source_feed` - Optional source feed URL to filter by
+/// * `limit` - Maximum number of articles to return (default: 50)
+/// * `offset` - Number of articles to skip for pagination (default: 0)
+///
+/// # Returns
+/// A list of articles ordered by fetch date (newest first)
+#[tauri::command]
+pub async fn get_articles(
+    state: State<'_, AppState>,
+    source_feed: Option<String>,
+    limit: Option<usize>,
+    offset: Option<usize>,
+) -> CommandResult<Vec<Article>> {
+    let limit = limit.unwrap_or(50);
+    let offset = offset.unwrap_or(0);
+
+    tracing::debug!(
+        source_feed = ?source_feed,
+        limit = limit,
+        offset = offset,
+        "Fetching articles from database"
+    );
+
+    let source_feed_url = source_feed
+        .as_ref()
+        .map(|s| Url::parse(s))
+        .transpose()
+        .map_err(|e| CommandError::InvalidUrl(format!("Invalid source feed URL: {}", e)))?;
+
+    let articles = state
+        .articles
+        .find_all(source_feed_url.as_ref(), limit, offset)
+        .await
+        .map_err(|e| CommandError::Storage(e.to_string()))?;
+
+    tracing::info!(count = articles.len(), "Loaded articles");
+
+    Ok(articles.into_iter().map(Article::from).collect())
+}
+
+/// Get recent articles from all active subscriptions (for "Today" view).
+///
+/// # Arguments
+/// * `limit` - Maximum number of articles to return (default: 100)
+///
+/// # Returns
+/// A list of recent articles from all subscriptions, ordered by fetch date
+#[tauri::command]
+pub async fn get_recent_articles(
+    state: State<'_, AppState>,
+    limit: Option<usize>,
+) -> CommandResult<Vec<Article>> {
+    let limit = limit.unwrap_or(100);
+
+    tracing::debug!(limit = limit, "Fetching recent articles for Today view");
+
+    let articles = state
+        .articles
+        .find_all(None, limit, 0)
+        .await
+        .map_err(|e| CommandError::Storage(e.to_string()))?;
+
+    tracing::info!(count = articles.len(), "Loaded recent articles");
+
+    Ok(articles.into_iter().map(Article::from).collect())
+}
+
+/// Search articles by text content.
+///
+/// # Arguments
+/// * `query` - Search query
+/// * `limit` - Maximum number of results (default: 20)
+///
+/// # Returns
+/// Matching articles ordered by relevance
+#[tauri::command]
+pub async fn search_articles(
+    state: State<'_, AppState>,
+    query: String,
+    limit: Option<usize>,
+) -> CommandResult<Vec<Article>> {
+    let limit = limit.unwrap_or(20);
+
+    tracing::debug!(query = %query, limit = limit, "Searching articles");
+
+    let articles = state
+        .articles
+        .search(&query, limit)
+        .await
+        .map_err(|e| CommandError::Storage(e.to_string()))?;
+
+    tracing::info!(count = articles.len(), query = %query, "Search returned articles");
+
+    Ok(articles.into_iter().map(Article::from).collect())
+}
+
+/// Delete an article by ID.
+///
+/// # Arguments
+/// * `id` - Article UUID
+///
+/// # Returns
+/// true if deleted, false if not found
+#[tauri::command]
+pub async fn delete_article(state: State<'_, AppState>, id: String) -> CommandResult<bool> {
+    tracing::debug!(id = %id, "Deleting article");
+
+    let uuid = Uuid::parse_str(&id)
+        .map_err(|e| CommandError::InvalidUrl(format!("Invalid article ID: {}", e)))?;
+
+    let deleted = state
+        .articles
+        .delete(uuid)
+        .await
+        .map_err(|e| CommandError::Storage(e.to_string()))?;
+
+    if deleted {
+        tracing::info!(article_id = %id, "Deleted article");
+    } else {
+        tracing::warn!(article_id = %id, "Article not found for deletion");
+    }
+
+    Ok(deleted)
+}
+
+/// Get total count of stored articles.
+#[tauri::command]
+pub async fn get_article_count(state: State<'_, AppState>) -> CommandResult<usize> {
+    let count = state
+        .articles
+        .count()
+        .await
+        .map_err(|e| CommandError::Storage(e.to_string()))?;
+
+    Ok(count)
+}
+
+// ============================================================================
 // Topic Commands
 // ============================================================================
 

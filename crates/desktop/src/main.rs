@@ -53,6 +53,15 @@ fn main() {
             commands::get_subscriptions,
             commands::add_subscription,
             commands::remove_subscription,
+            // Articles
+            commands::save_article,
+            commands::get_article,
+            commands::get_article_by_url,
+            commands::get_articles,
+            commands::get_recent_articles,
+            commands::search_articles,
+            commands::delete_article,
+            commands::get_article_count,
             // Topics
             commands::get_topics,
             commands::follow_topic,
