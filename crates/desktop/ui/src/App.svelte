@@ -102,7 +102,51 @@
   let showFeedDiscovery = $state(false);
   let showLoginModal = $state(false);
   let showSettingsModal = $state(false);
+  
+  // Notification system
+  type NotificationType = 'error' | 'warning' | 'info' | 'success';
+  interface Notification {
+    id: string;
+    type: NotificationType;
+    message: string;
+    action?: { label: string; handler: () => void };
+    autoDismiss?: boolean;
+  }
+  let notifications: Notification[] = $state([]);
+  
+  function showNotification(
+    type: NotificationType, 
+    message: string, 
+    options?: { action?: Notification['action']; autoDismiss?: boolean }
+  ) {
+    const id = crypto.randomUUID();
+    const notification: Notification = {
+      id,
+      type,
+      message,
+      action: options?.action,
+      autoDismiss: options?.autoDismiss ?? (type !== 'error'),
+    };
+    notifications = [...notifications, notification];
+    
+    // Auto-dismiss non-error notifications after 5 seconds
+    if (notification.autoDismiss) {
+      setTimeout(() => dismissNotification(id), 5000);
+    }
+  }
+  
+  function dismissNotification(id: string) {
+    notifications = notifications.filter(n => n.id !== id);
+  }
+  
+  // Legacy error message (for backward compatibility during transition)
   let errorMessage: string | null = $state(null);
+  $effect(() => {
+    if (errorMessage) {
+      showNotification('error', errorMessage);
+      errorMessage = null;
+    }
+  });
   
   // Read state tracking
   let readArticleIds: Set<string> = $state(new Set());
@@ -183,12 +227,25 @@
     try {
       ollamaStatus = await checkOllamaStatus();
       if (!ollamaStatus.available) {
-        console.warn('Ollama is not running - analysis features disabled');
+        showNotification('warning', 'Ollama is not running. AI analysis features are disabled.', {
+          action: {
+            label: 'Settings',
+            handler: () => { showSettingsModal = true; }
+          },
+          autoDismiss: false,
+        });
       } else if (!ollamaStatus.has_default_model) {
-        console.warn('Default model not installed. Run: ollama pull qwen2.5-coder:7b');
+        showNotification('warning', 'No AI model installed. Run: ollama pull qwen2.5-coder:7b', {
+          action: {
+            label: 'Settings',
+            handler: () => { showSettingsModal = true; }
+          },
+          autoDismiss: false,
+        });
       }
     } catch {
       ollamaStatus = null;
+      // Silent failure - Ollama check is non-critical
       console.warn('Could not check Ollama status');
     }
   }
@@ -276,7 +333,12 @@
       clusterFeedItems(todayFeedItems);
     } catch (err) {
       console.error('Failed to load Today view:', err);
-      errorMessage = `Failed to load articles: ${err instanceof Error ? err.message : String(err)}`;
+      showNotification('error', 'Failed to load Today view. Check your connection.', {
+        action: {
+          label: 'Retry',
+          handler: () => { todayLastLoaded = null; loadTodayView(); },
+        },
+      });
     } finally {
       isLoadingToday = false;
     }
@@ -484,7 +546,20 @@
       clusterFeedItems(items);
     } catch (err) {
       console.error('Failed to fetch feed:', err);
-      errorMessage = `Failed to fetch feed: ${err instanceof Error ? err.message : String(err)}`;
+      const errorMsg = err instanceof Error ? err.message : String(err);
+      const isNetworkError = errorMsg.includes('network') || errorMsg.includes('fetch') || errorMsg.includes('timeout');
+      
+      showNotification('error', 
+        isNetworkError 
+          ? `Network error loading "${sub.name}". Check your connection.`
+          : `Failed to load "${sub.name}": ${errorMsg}`,
+        {
+          action: {
+            label: 'Retry',
+            handler: () => handleSubscriptionSelect(id),
+          },
+        }
+      );
     } finally {
       isLoadingArticles = false;
     }
@@ -734,7 +809,20 @@
       }
     } catch (err) {
       console.error('Failed to scrape article:', err);
-      errorMessage = `Failed to scrape article: ${err instanceof Error ? err.message : String(err)}`;
+      const errorMsg = err instanceof Error ? err.message : String(err);
+      const isNetworkError = errorMsg.includes('network') || errorMsg.includes('fetch') || errorMsg.includes('timeout');
+      
+      showNotification('error',
+        isNetworkError
+          ? 'Network error loading article. Check your connection.'
+          : `Failed to load article: ${errorMsg}`,
+        {
+          action: {
+            label: 'Retry',
+            handler: () => handleFeedItemSelect(item),
+          },
+        }
+      );
     } finally {
       isLoadingAnalysis = false;
     }
@@ -758,7 +846,7 @@
   async function handleSubscribeFromCatalog(entry: CatalogEntry) {
     // Check if already subscribed
     if (subscriptions.some(s => s.feed_url === entry.feed_url)) {
-      errorMessage = `Already subscribed to ${entry.name}`;
+      showNotification('info', `Already subscribed to ${entry.name}`);
       return;
     }
 
@@ -778,12 +866,13 @@
 
       subscriptions = [...subscriptions, newSub];
       showFeedDiscovery = false;
+      showNotification('success', `Subscribed to ${entry.name}`);
       
       // Auto-select the new subscription
       handleSubscriptionSelect(newSub.id);
     } catch (err) {
       console.error('Failed to add subscription:', err);
-      errorMessage = `Failed to subscribe: ${err instanceof Error ? err.message : String(err)}`;
+      showNotification('error', `Failed to subscribe: ${err instanceof Error ? err.message : String(err)}`);
     }
   }
 
@@ -792,7 +881,7 @@
     
     // Check if already subscribed
     if (subscriptions.some(s => s.feed_url === url)) {
-      errorMessage = `Already subscribed to ${name}`;
+      showNotification('info', `Already subscribed to ${name}`);
       return;
     }
 
@@ -806,27 +895,27 @@
 
       subscriptions = [...subscriptions, newSub];
       showFeedDiscovery = false;
+      showNotification('success', `Subscribed to ${name}`);
       handleSubscriptionSelect(newSub.id);
     } catch (err) {
       console.error('Failed to add subscription:', err);
-      errorMessage = `Failed to subscribe: ${err instanceof Error ? err.message : String(err)}`;
+      showNotification('error', `Failed to subscribe: ${err instanceof Error ? err.message : String(err)}`);
     }
   }
 
   function handleFollowTopic(topic: Topic) {
     // Add to topics list (already saved in DB by SearchPage)
     topics = [...topics, topic];
-    console.log('Followed topic:', topic.name);
+    showNotification('success', `Following topic: ${topic.name}`);
   }
 
   async function handleUnfollowTopic(id: string) {
     try {
       await unfollowTopic(id);
       topics = topics.filter(t => t.id !== id);
-      console.log('Unfollowed topic:', id);
     } catch (err) {
       console.error('Failed to unfollow topic:', err);
-      errorMessage = `Failed to unfollow: ${err instanceof Error ? err.message : String(err)}`;
+      showNotification('error', `Failed to unfollow: ${err instanceof Error ? err.message : String(err)}`);
     }
   }
 
@@ -839,6 +928,7 @@
   }
 
   async function handleUnsubscribe(id: string) {
+    const sub = subscriptions.find(s => s.id === id);
     try {
       await removeSubscription(id);
       subscriptions = subscriptions.filter(s => s.id !== id);
@@ -850,10 +940,12 @@
         selectedArticle = null;
       }
       
-      console.log('Removed subscription:', id);
+      if (sub) {
+        showNotification('success', `Unsubscribed from ${sub.name}`);
+      }
     } catch (err) {
       console.error('Failed to remove subscription:', err);
-      errorMessage = `Failed to unsubscribe: ${err instanceof Error ? err.message : String(err)}`;
+      showNotification('error', `Failed to unsubscribe: ${err instanceof Error ? err.message : String(err)}`);
     }
   }
 
@@ -915,7 +1007,7 @@
       console.log(`Search for "${query}": ${filtered.length} results from ${allItems.length} total items`);
     } catch (err) {
       console.error('Search failed:', err);
-      errorMessage = `Search failed: ${err instanceof Error ? err.message : String(err)}`;
+      showNotification('error', 'Search failed. Please try again.');
     } finally {
       isSearching = false;
     }
@@ -1194,11 +1286,49 @@
   <SettingsModal onClose={() => (showSettingsModal = false)} />
 {/if}
 
-<!-- Error Toast -->
-{#if errorMessage}
-  <div class="error-toast" role="alert">
-    <span>{errorMessage}</span>
-    <button onclick={() => (errorMessage = null)}>Dismiss</button>
+<!-- Notifications -->
+{#if notifications.length > 0}
+  <div class="notification-container">
+    {#each notifications as notification (notification.id)}
+      <div class="notification notification-{notification.type}" role="alert">
+        <div class="notification-icon">
+          {#if notification.type === 'error'}
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="10"/>
+              <path d="M15 9l-6 6M9 9l6 6"/>
+            </svg>
+          {:else if notification.type === 'warning'}
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+              <path d="M12 9v4M12 17h.01"/>
+            </svg>
+          {:else if notification.type === 'success'}
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="10"/>
+              <path d="M9 12l2 2 4-4"/>
+            </svg>
+          {:else}
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="10"/>
+              <path d="M12 16v-4M12 8h.01"/>
+            </svg>
+          {/if}
+        </div>
+        <span class="notification-message">{notification.message}</span>
+        <div class="notification-actions">
+          {#if notification.action}
+            <button class="notification-action" onclick={notification.action.handler}>
+              {notification.action.label}
+            </button>
+          {/if}
+          <button class="notification-dismiss" onclick={() => dismissNotification(notification.id)} aria-label="Dismiss">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M18 6L6 18M6 6l12 12"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+    {/each}
   </div>
 {/if}
 
@@ -1627,30 +1757,126 @@
     font-size: 0.9rem;
   }
 
-  /* Error Toast */
-  .error-toast {
+  /* Notification System */
+  .notification-container {
     position: fixed;
     bottom: var(--spacing-lg);
     right: var(--spacing-lg);
     display: flex;
-    align-items: center;
-    gap: var(--spacing-md);
+    flex-direction: column;
+    gap: var(--spacing-sm);
+    z-index: 200;
+    max-width: 420px;
+  }
+
+  .notification {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--spacing-sm);
     padding: var(--spacing-md);
-    background-color: rgba(248, 81, 73, 0.9);
-    color: white;
     border-radius: var(--border-radius);
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
-    z-index: 200;
+    animation: slideIn 0.2s ease-out;
   }
 
-  .error-toast button {
-    padding: var(--spacing-xs) var(--spacing-sm);
+  @keyframes slideIn {
+    from {
+      opacity: 0;
+      transform: translateX(20px);
+    }
+    to {
+      opacity: 1;
+      transform: translateX(0);
+    }
+  }
+
+  .notification-error {
+    background-color: rgba(248, 81, 73, 0.95);
+    color: white;
+    border-left: 3px solid #f85149;
+  }
+
+  .notification-warning {
+    background-color: rgba(210, 153, 34, 0.95);
+    color: white;
+    border-left: 3px solid #d29922;
+  }
+
+  .notification-success {
+    background-color: rgba(46, 160, 67, 0.95);
+    color: white;
+    border-left: 3px solid #2ea043;
+  }
+
+  .notification-info {
+    background-color: rgba(88, 166, 255, 0.95);
+    color: white;
+    border-left: 3px solid #58a6ff;
+  }
+
+  .notification-icon {
+    flex-shrink: 0;
+    width: 20px;
+    height: 20px;
+  }
+
+  .notification-icon svg {
+    width: 100%;
+    height: 100%;
+  }
+
+  .notification-message {
+    flex: 1;
+    font-size: 0.875rem;
+    line-height: 1.4;
+  }
+
+  .notification-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-xs);
+    flex-shrink: 0;
+  }
+
+  .notification-action {
+    padding: 4px 10px;
     background-color: rgba(255, 255, 255, 0.2);
+    border: none;
+    border-radius: 4px;
+    color: white;
+    font-size: 0.8rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background-color 0.15s;
+  }
+
+  .notification-action:hover {
+    background-color: rgba(255, 255, 255, 0.3);
+  }
+
+  .notification-dismiss {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    background: transparent;
+    border: none;
+    border-radius: 50%;
+    color: rgba(255, 255, 255, 0.7);
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+
+  .notification-dismiss:hover {
+    background-color: rgba(255, 255, 255, 0.1);
     color: white;
   }
 
-  .error-toast button:hover {
-    background-color: rgba(255, 255, 255, 0.3);
+  .notification-dismiss svg {
+    width: 14px;
+    height: 14px;
   }
 
 </style>
