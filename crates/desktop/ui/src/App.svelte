@@ -51,6 +51,8 @@
     traceProvenance,
     findCommunityNotes,
     generateHeuristicLabel,
+    getRecentArticles,
+    saveArticle,
   } from './lib/api';
   import type {
     Article,
@@ -109,6 +111,12 @@
 
   // View state
   let currentView: ViewType = $state('today');
+  
+  // Today view state
+  let todayArticles: Article[] = $state([]);
+  let todayFeedItems: FeedItem[] = $state([]);
+  let isLoadingToday = $state(false);
+  let todayLastLoaded: Date | null = $state(null);
 
   // Search state
   let searchQuery = $state('');
@@ -165,6 +173,9 @@
     await loadSubscriptions();
     await loadTopics();
     await checkOllama();
+    
+    // Load Today view after subscriptions are available
+    await loadTodayView();
   });
   
   async function checkOllama() {
@@ -209,6 +220,64 @@
     } catch (err) {
       console.error('Failed to load topics:', err);
       topics = [];
+    }
+  }
+
+  /**
+   * Load the "Today" view with recent articles from all subscriptions.
+   * Fetches both stored articles from DB and fresh items from feeds.
+   */
+  async function loadTodayView() {
+    // Skip if already loaded recently (within 5 minutes)
+    if (todayLastLoaded && (Date.now() - todayLastLoaded.getTime()) < 5 * 60 * 1000) {
+      console.log('Today view cached, skipping reload');
+      return;
+    }
+
+    isLoadingToday = true;
+    errorMessage = null;
+
+    try {
+      // Load stored articles from database
+      const storedArticles = await getRecentArticles(100);
+      todayArticles = storedArticles;
+      console.log('Loaded stored articles for Today:', storedArticles.length);
+
+      // Also fetch fresh items from all active subscriptions (in parallel)
+      const activeSubscriptions = subscriptions.filter(s => s.is_active);
+      const freshItemsPromises = activeSubscriptions.map(async (sub) => {
+        try {
+          const items = await fetchSubscriptionArticles(sub.feed_url, sub.subscription_type || 'rss');
+          return items;
+        } catch (err) {
+          console.warn(`Failed to fetch ${sub.name}:`, err);
+          return [];
+        }
+      });
+
+      const allFreshItems = await Promise.all(freshItemsPromises);
+      const combinedItems = allFreshItems.flat();
+      
+      // Sort by date (newest first)
+      combinedItems.sort((a, b) => {
+        const dateA = a.published ? new Date(a.published).getTime() : 0;
+        const dateB = b.published ? new Date(b.published).getTime() : 0;
+        return dateB - dateA;
+      });
+
+      // Limit to most recent 100 items
+      todayFeedItems = combinedItems.slice(0, 100);
+      console.log('Loaded fresh feed items for Today:', todayFeedItems.length);
+
+      todayLastLoaded = new Date();
+      
+      // Trigger narrative clustering on combined items
+      clusterFeedItems(todayFeedItems);
+    } catch (err) {
+      console.error('Failed to load Today view:', err);
+      errorMessage = `Failed to load articles: ${err instanceof Error ? err.message : String(err)}`;
+    } finally {
+      isLoadingToday = false;
     }
   }
 
@@ -631,6 +700,25 @@
       }
 
       claims = []; // Will be populated by fact extractor (future task)
+      
+      // Save article to database for caching and Today view
+      try {
+        await saveArticle({
+          url: selectedArticle.url,
+          title: selectedArticle.title,
+          text: selectedArticle.text,
+          rawText: selectedArticle.raw_text || null,
+          author: selectedArticle.author || null,
+          publishedAt: selectedArticle.published_at || null,
+          emotionalScore: selectedArticle.emotional_score || 0,
+          provenanceScore: selectedArticle.provenance_score || 50,
+          sourceFeed: selectedArticle.source_feed || null,
+        });
+        console.log('Article saved to database');
+      } catch (saveErr) {
+        console.warn('Failed to save article:', saveErr);
+        // Non-critical - continue without saving
+      }
     } catch (err) {
       console.error('Failed to scrape article:', err);
       errorMessage = `Failed to scrape article: ${err instanceof Error ? err.message : String(err)}`;
@@ -640,9 +728,14 @@
   }
 
   async function handleRefresh() {
-    if (!selectedSubscriptionId) return;
-    // Re-fetch the currently selected subscription
-    await handleSubscriptionSelect(selectedSubscriptionId);
+    if (selectedSubscriptionId) {
+      // Re-fetch the currently selected subscription
+      await handleSubscriptionSelect(selectedSubscriptionId);
+    } else {
+      // Refresh Today view - force reload by clearing cache timestamp
+      todayLastLoaded = null;
+      await loadTodayView();
+    }
   }
 
   function handleAddFeed() {
@@ -836,7 +929,7 @@
     handleFeedItemSelect(item);
   }
 
-  function handleViewChange(view: ViewType) {
+  async function handleViewChange(view: ViewType) {
     currentView = view;
     // Clear selections when changing views
     if (view === 'search') {
@@ -845,9 +938,12 @@
       feedItems = [];
       narrativeClusters = [];
     } else if (view === 'today') {
-      // Could load "Today" view with recent articles from all subscriptions
-      // For now, just clear article selection
+      // Clear subscription selection to show aggregated Today view
+      selectedSubscriptionId = null;
       selectedArticle = null;
+      feedItems = [];
+      // Load Today view with articles from all subscriptions
+      await loadTodayView();
     }
   }
 </script>
@@ -930,7 +1026,13 @@
             <span class="article-count">{filteredFeedItems.length} articles</span>
           {:else}
             <h1 class="content-title">Today</h1>
-            <span class="subtitle">Select a source to read articles</span>
+            {#if isLoadingToday}
+              <span class="subtitle">Loading articles...</span>
+            {:else if todayFeedItems.length === 0 && todayArticles.length === 0}
+              <span class="subtitle">No articles yet. Add some sources!</span>
+            {:else}
+              <span class="article-count">{todayFeedItems.length + todayArticles.length} articles</span>
+            {/if}
           {/if}
         </div>
         <div class="header-right">
@@ -1045,12 +1147,12 @@
         />
       {:else}
         <ArticleList
-          {articles}
-          feedItems={filteredFeedItems}
+          articles={selectedSubscriptionId ? articles : todayArticles}
+          feedItems={selectedSubscriptionId ? filteredFeedItems : todayFeedItems}
           selectedId={null}
           onSelect={handleArticleSelect}
           onFeedItemSelect={handleFeedItemSelect}
-          isLoading={isLoadingArticles}
+          isLoading={selectedSubscriptionId ? isLoadingArticles : isLoadingToday}
           {readArticleIds}
         />
       {/if}
