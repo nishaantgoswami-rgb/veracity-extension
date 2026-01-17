@@ -203,19 +203,21 @@
 
   // Load subscriptions, check Ollama, and init auth on mount
   onMount(async () => {
+    // Check for OIDC callback first (before init clears URL state)
+    if (window.location.pathname === '/auth/callback') {
+      const success = await handleOAuthCallback();
+      // Redirect to home after callback
+      window.history.replaceState({}, '', '/');
+      if (success) {
+        showNotification('success', 'Successfully signed in!');
+      }
+    }
+    
     // Initialize auth state
     await auth.init();
     
     // Load read state from database
     await loadReadState();
-    
-    // Check for OAuth callback params in URL
-    const params = new URLSearchParams(window.location.search);
-    if (params.has('access_token')) {
-      await handleOAuthCallback(params);
-      // Clean up URL
-      window.history.replaceState({}, '', window.location.pathname);
-    }
     
     await loadSubscriptions();
     await loadTopics();

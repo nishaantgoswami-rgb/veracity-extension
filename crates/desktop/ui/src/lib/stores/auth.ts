@@ -1,9 +1,10 @@
 /**
- * Authentication state management.
+ * Authentication state management using Zitadel OIDC.
  * Handles user session, tokens, and subscription status.
  */
 
 import { writable, derived, get } from 'svelte/store';
+import { UserManager, WebStorageStateStore, User as OidcUser } from 'oidc-client-ts';
 
 // ============================================================================
 // Types
@@ -20,31 +21,85 @@ export interface User {
 export interface AuthState {
   user: User | null;
   accessToken: string | null;
-  refreshToken: string | null;
   isLoading: boolean;
   error: string | null;
 }
 
-export interface AuthResponse {
-  access_token: string;
-  token_type: string;
-  expires_in: number;
-  refresh_token: string;
-  user: User;
-}
+// ============================================================================
+// OIDC Configuration
+// ============================================================================
 
-export interface AuthProviders {
-  google: boolean;
-  github: boolean;
-  email: boolean;
+const ZITADEL_ISSUER = 'https://veracity-j7tzgg.us1.zitadel.cloud';
+const CLIENT_ID = '355996560821079239';
+const REDIRECT_URI = typeof window !== 'undefined' 
+  ? `${window.location.origin}/auth/callback`
+  : 'http://localhost:1420/auth/callback';
+const POST_LOGOUT_URI = typeof window !== 'undefined'
+  ? window.location.origin
+  : 'http://localhost:1420';
+
+// Create UserManager instance
+let userManager: UserManager | null = null;
+
+function getUserManager(): UserManager {
+  if (!userManager) {
+    userManager = new UserManager({
+      authority: ZITADEL_ISSUER,
+      client_id: CLIENT_ID,
+      redirect_uri: REDIRECT_URI,
+      post_logout_redirect_uri: POST_LOGOUT_URI,
+      response_type: 'code',
+      scope: 'openid profile email offline_access',
+      userStore: new WebStorageStateStore({ store: localStorage }),
+      automaticSilentRenew: true,
+      // PKCE is enabled by default in oidc-client-ts
+    });
+
+    // Listen for token expiring
+    userManager.events.addAccessTokenExpiring(() => {
+      console.log('Access token expiring, will refresh automatically');
+    });
+
+    // Listen for user loaded (after silent renew)
+    userManager.events.addUserLoaded((oidcUser) => {
+      console.log('User loaded/refreshed');
+      const user = mapOidcUser(oidcUser);
+      auth.setUser(user, oidcUser.access_token);
+    });
+
+    // Listen for silent renew error
+    userManager.events.addSilentRenewError((error) => {
+      console.error('Silent renew error:', error);
+      auth.setError('Session expired. Please log in again.');
+    });
+
+    // Listen for user signed out
+    userManager.events.addUserSignedOut(() => {
+      console.log('User signed out');
+      auth.clearSession();
+    });
+  }
+  return userManager;
 }
 
 // ============================================================================
-// Constants
+// Helper Functions
 // ============================================================================
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'https://api.veracity.life';
-const TOKEN_STORAGE_KEY = 'veracity_auth';
+/**
+ * Map OIDC user claims to our User type.
+ */
+function mapOidcUser(oidcUser: OidcUser): User {
+  const profile = oidcUser.profile;
+  return {
+    id: profile.sub,
+    email: profile.email || '',
+    name: profile.name || profile.preferred_username || null,
+    avatar_url: profile.picture || null,
+    // Default to free plan - can be updated from your backend
+    plan: 'free',
+  };
+}
 
 // ============================================================================
 // Store
@@ -54,82 +109,143 @@ function createAuthStore() {
   const initialState: AuthState = {
     user: null,
     accessToken: null,
-    refreshToken: null,
     isLoading: true,
     error: null,
   };
 
   const { subscribe, set, update } = writable<AuthState>(initialState);
 
-  // Load saved session on init
+  /**
+   * Initialize auth state from stored session.
+   */
   async function init() {
-    update(s => ({ ...s, isLoading: true }));
+    update(s => ({ ...s, isLoading: true, error: null }));
     
     try {
-      const saved = localStorage.getItem(TOKEN_STORAGE_KEY);
-      if (saved) {
-        const { refreshToken } = JSON.parse(saved);
-        
-        // Try to refresh the token to validate session
-        if (refreshToken) {
-          const response = await fetch(`${API_BASE_URL}/auth/refresh`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ refresh_token: refreshToken }),
-          });
+      const um = getUserManager();
+      
+      // Check if we're handling a callback
+      if (window.location.pathname === '/auth/callback') {
+        // Will be handled by handleCallback
+        update(s => ({ ...s, isLoading: false }));
+        return;
+      }
 
-          if (response.ok) {
-            const data: AuthResponse = await response.json();
-            setSession(data);
-            return;
+      // Try to get existing user from storage
+      const oidcUser = await um.getUser();
+      
+      if (oidcUser && !oidcUser.expired) {
+        const user = mapOidcUser(oidcUser);
+        set({
+          user,
+          accessToken: oidcUser.access_token,
+          isLoading: false,
+          error: null,
+        });
+        console.log('Restored session for:', user.email);
+      } else if (oidcUser && oidcUser.expired) {
+        // Try silent renew
+        try {
+          const renewedUser = await um.signinSilent();
+          if (renewedUser) {
+            const user = mapOidcUser(renewedUser);
+            set({
+              user,
+              accessToken: renewedUser.access_token,
+              isLoading: false,
+              error: null,
+            });
+            console.log('Renewed session for:', user.email);
           }
+        } catch (err) {
+          console.log('Silent renew failed, user needs to log in');
+          await um.removeUser();
+          set({ ...initialState, isLoading: false });
         }
-        
-        // If refresh failed, clear session
-        clearSession();
+      } else {
+        set({ ...initialState, isLoading: false });
       }
     } catch (err) {
-      console.error('Failed to restore auth session:', err);
-      clearSession();
-    } finally {
-      update(s => ({ ...s, isLoading: false }));
+      console.error('Failed to initialize auth:', err);
+      set({
+        user: null,
+        accessToken: null,
+        isLoading: false,
+        error: err instanceof Error ? err.message : 'Failed to initialize auth',
+      });
     }
   }
 
-  function setSession(data: AuthResponse) {
-    const state: AuthState = {
-      user: data.user,
-      accessToken: data.access_token,
-      refreshToken: data.refresh_token,
-      isLoading: false,
-      error: null,
-    };
-
-    // Persist to storage
-    localStorage.setItem(TOKEN_STORAGE_KEY, JSON.stringify({
-      accessToken: data.access_token,
-      refreshToken: data.refresh_token,
-      user: data.user,
-    }));
-
-    set(state);
+  /**
+   * Handle OIDC callback after login.
+   */
+  async function handleCallback(): Promise<boolean> {
+    update(s => ({ ...s, isLoading: true, error: null }));
+    
+    try {
+      const um = getUserManager();
+      const oidcUser = await um.signinRedirectCallback();
+      
+      if (oidcUser) {
+        const user = mapOidcUser(oidcUser);
+        set({
+          user,
+          accessToken: oidcUser.access_token,
+          isLoading: false,
+          error: null,
+        });
+        console.log('Login successful for:', user.email);
+        return true;
+      }
+      
+      set({ ...initialState, isLoading: false });
+      return false;
+    } catch (err) {
+      console.error('Callback handling failed:', err);
+      set({
+        user: null,
+        accessToken: null,
+        isLoading: false,
+        error: err instanceof Error ? err.message : 'Login failed',
+      });
+      return false;
+    }
   }
 
-  function clearSession() {
-    localStorage.removeItem(TOKEN_STORAGE_KEY);
+  /**
+   * Set user after successful auth or token refresh.
+   */
+  function setUser(user: User, accessToken: string) {
     set({
-      user: null,
-      accessToken: null,
-      refreshToken: null,
+      user,
+      accessToken,
       isLoading: false,
       error: null,
     });
   }
 
+  /**
+   * Clear the session.
+   */
+  function clearSession() {
+    set({
+      user: null,
+      accessToken: null,
+      isLoading: false,
+      error: null,
+    });
+  }
+
+  /**
+   * Set an error message.
+   */
   function setError(error: string) {
     update(s => ({ ...s, error, isLoading: false }));
   }
 
+  /**
+   * Set loading state.
+   */
   function setLoading(isLoading: boolean) {
     update(s => ({ ...s, isLoading }));
   }
@@ -137,7 +253,8 @@ function createAuthStore() {
   return {
     subscribe,
     init,
-    setSession,
+    handleCallback,
+    setUser,
     clearSession,
     setError,
     setLoading,
@@ -156,207 +273,133 @@ export const userPlan = derived(auth, $auth => $auth.user?.plan ?? 'free');
 export const isLoading = derived(auth, $auth => $auth.isLoading);
 
 // ============================================================================
-// API Functions
+// Auth Actions
 // ============================================================================
 
 /**
- * Get available auth providers.
+ * Initiate login flow.
+ * Redirects to Zitadel login page.
  */
-export async function getAuthProviders(): Promise<AuthProviders> {
-  const response = await fetch(`${API_BASE_URL}/auth/providers`);
-  if (!response.ok) {
-    throw new Error('Failed to get auth providers');
+export async function login(): Promise<void> {
+  auth.setLoading(true);
+  try {
+    const um = getUserManager();
+    await um.signinRedirect();
+  } catch (err) {
+    console.error('Login redirect failed:', err);
+    auth.setError(err instanceof Error ? err.message : 'Failed to start login');
   }
-  return response.json();
 }
 
 /**
- * Initiate Google OAuth login.
- * Opens browser to Google auth page.
+ * Initiate login with a specific identity provider hint.
+ * @param idpHint - The identity provider (e.g., 'google')
+ */
+export async function loginWithProvider(idpHint: string): Promise<void> {
+  auth.setLoading(true);
+  try {
+    const um = getUserManager();
+    await um.signinRedirect({
+      extraQueryParams: {
+        // Zitadel uses 'idp_hint' to skip provider selection
+        idp_hint: idpHint,
+      },
+    });
+  } catch (err) {
+    console.error('Login redirect failed:', err);
+    auth.setError(err instanceof Error ? err.message : 'Failed to start login');
+  }
+}
+
+/**
+ * Login with Google OAuth.
  */
 export async function loginWithGoogle(): Promise<void> {
-  auth.setLoading(true);
-  try {
-    const response = await fetch(`${API_BASE_URL}/auth/google`);
-    if (!response.ok) {
-      throw new Error('Failed to initiate Google login');
-    }
-    const { url } = await response.json();
-    
-    // Open OAuth URL - on desktop this opens system browser
-    window.open(url, '_blank');
-    
-    // Note: The callback will be handled by the API server,
-    // which redirects to the frontend with tokens
-  } catch (err) {
-    auth.setError(err instanceof Error ? err.message : 'Login failed');
-    throw err;
-  } finally {
-    auth.setLoading(false);
-  }
+  // For Zitadel, we can pass the Google IdP ID or just redirect and let user choose
+  // If you have the Google IdP ID from Zitadel, use: loginWithProvider('google-idp-id')
+  return login();
 }
 
 /**
- * Initiate GitHub OAuth login.
+ * Handle OAuth callback.
+ * Call this on the /auth/callback route.
  */
-export async function loginWithGitHub(): Promise<void> {
-  auth.setLoading(true);
-  try {
-    const response = await fetch(`${API_BASE_URL}/auth/github`);
-    if (!response.ok) {
-      throw new Error('Failed to initiate GitHub login');
-    }
-    const { url } = await response.json();
-    window.open(url, '_blank');
-  } catch (err) {
-    auth.setError(err instanceof Error ? err.message : 'Login failed');
-    throw err;
-  } finally {
-    auth.setLoading(false);
-  }
-}
-
-/**
- * Request magic link email.
- */
-export async function sendMagicLink(email: string): Promise<void> {
-  auth.setLoading(true);
-  try {
-    const response = await fetch(`${API_BASE_URL}/auth/magic-link`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email }),
-    });
-    if (!response.ok) {
-      throw new Error('Failed to send magic link');
-    }
-  } catch (err) {
-    auth.setError(err instanceof Error ? err.message : 'Failed to send magic link');
-    throw err;
-  } finally {
-    auth.setLoading(false);
-  }
-}
-
-/**
- * Handle OAuth callback with tokens.
- * Called when redirected back from OAuth provider.
- */
-export async function handleOAuthCallback(params: URLSearchParams): Promise<void> {
-  const accessToken = params.get('access_token');
-  const refreshToken = params.get('refresh_token');
-  
-  if (!accessToken || !refreshToken) {
-    const error = params.get('error') || 'Missing tokens in callback';
-    auth.setError(error);
-    return;
-  }
-
-  // Fetch user info with the token
-  try {
-    const response = await fetch(`${API_BASE_URL}/users/me`, {
-      headers: { 'Authorization': `Bearer ${accessToken}` },
-    });
-    
-    if (!response.ok) {
-      throw new Error('Failed to get user info');
-    }
-    
-    const user = await response.json();
-    auth.setSession({
-      access_token: accessToken,
-      token_type: 'Bearer',
-      expires_in: 604800, // 7 days
-      refresh_token: refreshToken,
-      user,
-    });
-  } catch (err) {
-    auth.setError(err instanceof Error ? err.message : 'Authentication failed');
-  }
-}
-
-/**
- * Refresh the access token.
- */
-export async function refreshAccessToken(): Promise<boolean> {
-  const state = get(auth);
-  if (!state.refreshToken) {
-    return false;
-  }
-
-  try {
-    const response = await fetch(`${API_BASE_URL}/auth/refresh`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ refresh_token: state.refreshToken }),
-    });
-
-    if (!response.ok) {
-      auth.clearSession();
-      return false;
-    }
-
-    const data: AuthResponse = await response.json();
-    auth.setSession(data);
-    return true;
-  } catch (err) {
-    console.error('Token refresh failed:', err);
-    auth.clearSession();
-    return false;
-  }
+export async function handleOAuthCallback(): Promise<boolean> {
+  return auth.handleCallback();
 }
 
 /**
  * Logout the current user.
  */
 export async function logout(): Promise<void> {
-  const state = get(auth);
-  
   try {
-    if (state.accessToken) {
-      await fetch(`${API_BASE_URL}/auth/logout`, {
-        method: 'POST',
-        headers: { 'Authorization': `Bearer ${state.accessToken}` },
-      });
-    }
+    const um = getUserManager();
+    await um.signoutRedirect();
   } catch (err) {
-    console.error('Logout request failed:', err);
+    console.error('Logout failed:', err);
+    // Clear local state anyway
+    auth.clearSession();
   }
-  
-  auth.clearSession();
 }
 
 /**
- * Make authenticated API request.
+ * Get the current access token.
+ * Returns null if not authenticated.
+ */
+export function getAccessToken(): string | null {
+  return get(auth).accessToken;
+}
+
+/**
+ * Make an authenticated API request.
+ * Automatically adds the access token to the Authorization header.
  */
 export async function authFetch(
-  path: string,
+  url: string,
   options: RequestInit = {}
 ): Promise<Response> {
-  const state = get(auth);
+  const token = getAccessToken();
   
   const headers = new Headers(options.headers);
-  if (state.accessToken) {
-    headers.set('Authorization', `Bearer ${state.accessToken}`);
+  if (token) {
+    headers.set('Authorization', `Bearer ${token}`);
   }
 
-  let response = await fetch(`${API_BASE_URL}${path}`, {
+  const response = await fetch(url, {
     ...options,
     headers,
   });
 
-  // If 401, try to refresh and retry
-  if (response.status === 401 && state.refreshToken) {
-    const refreshed = await refreshAccessToken();
-    if (refreshed) {
-      const newState = get(auth);
-      headers.set('Authorization', `Bearer ${newState.accessToken}`);
-      response = await fetch(`${API_BASE_URL}${path}`, {
-        ...options,
-        headers,
-      });
+  // If 401, the token might be expired
+  // oidc-client-ts should handle automatic renewal, but we can trigger manual refresh
+  if (response.status === 401 && token) {
+    try {
+      const um = getUserManager();
+      const oidcUser = await um.signinSilent();
+      if (oidcUser) {
+        // Retry with new token
+        headers.set('Authorization', `Bearer ${oidcUser.access_token}`);
+        return fetch(url, { ...options, headers });
+      }
+    } catch (err) {
+      console.error('Token refresh failed:', err);
+      auth.clearSession();
     }
   }
 
   return response;
+}
+
+// ============================================================================
+// Legacy exports for compatibility
+// ============================================================================
+
+// These are kept for backward compatibility with existing code
+export { login as sendMagicLink }; // Magic link now just opens Zitadel login
+export function getAuthProviders() {
+  return Promise.resolve({
+    google: true,
+    github: false,
+    email: true,
+  });
 }
