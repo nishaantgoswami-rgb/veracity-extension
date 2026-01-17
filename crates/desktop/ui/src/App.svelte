@@ -1122,9 +1122,8 @@
             <h1 class="content-title">{selectedSub?.name || 'Articles'}</h1>
             <span class="article-count">{filteredFeedItems.length} articles</span>
           {:else}
-            <h1 class="content-title">Today</h1>
             {#if isLoadingToday}
-              <span class="subtitle">Loading articles...</span>
+              <span class="subtitle">Loading...</span>
             {:else if todayFeedItems.length === 0 && todayArticles.length === 0}
               <span class="subtitle">No articles yet. Add some sources!</span>
             {:else}
@@ -1417,6 +1416,7 @@
     align-items: center;
     gap: 12px;
     min-width: 0;
+    flex: 1;
   }
 
   .content-title {
@@ -1425,8 +1425,6 @@
     color: var(--text-primary);
     margin: 0;
     white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
 
   .article-count {
@@ -1478,8 +1476,9 @@
   .header-right {
     display: flex;
     align-items: center;
-    gap: 12px;
-    flex-shrink: 0;
+    gap: 8px;
+    flex-shrink: 1;
+    min-width: 0;
   }
 
   /* Compact inline search */
@@ -1492,13 +1491,14 @@
     border-radius: 8px;
     padding: 6px 12px;
     transition: all 0.2s ease;
-    width: 200px;
+    width: 160px;
+    min-width: 100px;
   }
 
   .search-box:focus-within {
     border-color: var(--accent-color);
     box-shadow: 0 0 0 2px rgba(88, 166, 255, 0.15);
-    width: 280px;
+    width: 240px;
   }
 
   .search-box .search-icon {

@@ -218,10 +218,8 @@
   .sign-in-btn {
     display: flex;
     align-items: center;
-    justify-content: center;
     gap: 8px;
-    width: 100%;
-    padding: 8px 16px;
+    padding: 6px 10px;
     background: transparent;
     color: var(--text-secondary, #8b949e);
     border: none;
@@ -233,13 +231,21 @@
   }
 
   .sign-in-btn:hover {
-    background: var(--bg-hover, rgba(255, 255, 255, 0.05));
+    background: rgba(255, 255, 255, 0.05);
     color: var(--text-primary, #e6edf3);
   }
 
   .dropdown-arrow {
     opacity: 0.5;
     margin-left: 2px;
+  }
+
+  .sign-in-btn svg:first-child {
+    opacity: 0.7;
+  }
+
+  .sign-in-btn:hover svg:first-child {
+    opacity: 1;
   }
 
   .dropdown-menu {
