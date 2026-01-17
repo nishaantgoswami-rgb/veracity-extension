@@ -78,6 +78,7 @@ fn main() {
             commands::defluff_article,
             commands::quick_emotional_score,
             commands::check_ollama_status,
+            commands::extract_facts,
             // Provenance (Primary Source Hunter)
             commands::trace_provenance,
             commands::quick_provenance_score,

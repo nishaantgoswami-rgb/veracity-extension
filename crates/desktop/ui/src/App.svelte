@@ -53,13 +53,14 @@
     generateHeuristicLabel,
     getRecentArticles,
     saveArticle,
+    extractFacts,
   } from './lib/api';
   import type {
     Article,
     Subscription,
     Topic,
     FeedItem,
-    Claim,
+    ExtractedFact,
     DefluffedContent,
     CatalogEntry,
     OllamaStatus,
@@ -85,7 +86,7 @@
   let selectedArticle: Article | null = $state(null);
 
   // Analysis results
-  let claims: Claim[] = $state([]);
+  let extractedFacts: ExtractedFact[] = $state([]);
   let defluffedContent: DefluffedContent | null = $state(null);
   let evidenceChain: EvidenceChainInfo | null = $state(null);
   let communityNotes: CommunityNoteMatchInfo | null = $state(null);
@@ -456,7 +457,7 @@
   async function handleSubscriptionSelect(id: string) {
     selectedSubscriptionId = id;
     selectedArticle = null;
-    claims = [];
+    extractedFacts = [];
     defluffedContent = null;
     evidenceChain = null;
     communityNotes = null;
@@ -501,7 +502,7 @@
       fallacies: [],
       emotional_score: article.emotional_score || 0,
     };
-    claims = [];
+    extractedFacts = [];
     evidenceChain = null;
     communityNotes = null;
   }
@@ -699,7 +700,19 @@
         }
       }
 
-      claims = []; // Will be populated by fact extractor (future task)
+      // Extract factual claims from the article
+      try {
+        console.log('Extracting facts...');
+        extractedFacts = await extractFacts(articleText);
+        console.log('Fact extraction complete:', {
+          fact_count: extractedFacts.length,
+          hearsay_count: extractedFacts.filter(f => f.is_hearsay).length,
+        });
+      } catch (factErr) {
+        console.error('Fact extraction failed:', factErr);
+        extractedFacts = [];
+        // Non-critical - continue without facts
+      }
       
       // Save article to database for caching and Today view
       try {
@@ -819,7 +832,7 @@
 
   function handleCloseArticle() {
     selectedArticle = null;
-    claims = [];
+    extractedFacts = [];
     defluffedContent = null;
     evidenceChain = null;
     communityNotes = null;
@@ -1138,7 +1151,7 @@
       {#if selectedArticle}
         <ArticleDetail
           article={selectedArticle}
-          {claims}
+          facts={extractedFacts}
           {defluffedContent}
           {evidenceChain}
           {communityNotes}

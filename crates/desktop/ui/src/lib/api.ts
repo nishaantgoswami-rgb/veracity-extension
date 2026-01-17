@@ -15,6 +15,7 @@ import type {
   CategoryInfo,
   DiscoveredFeed,
   DefluffedContent,
+  ExtractedFact,
   OllamaStatus,
   EvidenceChainInfo,
   CommunityNoteMatchInfo,
@@ -288,6 +289,17 @@ export async function quickEmotionalScore(text: string): Promise<number> {
  */
 export async function checkOllamaStatus(): Promise<OllamaStatus> {
   return invoke<OllamaStatus>('check_ollama_status');
+}
+
+/**
+ * Extract factual claims from article text.
+ * Uses pattern matching to identify subject-verb-object assertions
+ * and detect hearsay indicators.
+ * @param text - Article text to analyze
+ * @returns Array of extracted facts with confidence scores
+ */
+export async function extractFacts(text: string): Promise<ExtractedFact[]> {
+  return invoke<ExtractedFact[]>('extract_facts', { text });
 }
 
 // ============================================================================

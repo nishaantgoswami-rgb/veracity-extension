@@ -1,10 +1,10 @@
 <script lang="ts">
-  import type { Article, Claim, DefluffedContent, EvidenceChainInfo, CommunityNoteMatchInfo } from '../types';
+  import type { Article, ExtractedFact, DefluffedContent, EvidenceChainInfo, CommunityNoteMatchInfo } from '../types';
   import { getProvenanceColor, getSourceRankLabel, getSourceRankColor } from '../types';
 
   interface Props {
     article: Article | null;
-    claims: Claim[];
+    facts: ExtractedFact[];
     defluffedContent: DefluffedContent | null;
     evidenceChain: EvidenceChainInfo | null;
     communityNotes: CommunityNoteMatchInfo | null;
@@ -12,7 +12,7 @@
     onClose: () => void;
   }
 
-  let { article, claims, defluffedContent, evidenceChain, communityNotes, isLoading, onClose }: Props = $props();
+  let { article, facts, defluffedContent, evidenceChain, communityNotes, isLoading, onClose }: Props = $props();
 
   // Tab state
   let activeTab: 'cleaned' | 'original' | 'claims' | 'provenance' = $state('cleaned');
@@ -182,7 +182,7 @@
         Original
       </button>
       <button class="tab" class:active={activeTab === 'claims'} onclick={() => (activeTab = 'claims')}>
-        Claims ({claims.length})
+        Claims ({facts.length})
       </button>
       <button class="tab" class:active={activeTab === 'provenance'} onclick={() => (activeTab = 'provenance')}>
         Sources ({evidenceChain?.nodes.length ?? 0})
@@ -220,37 +220,42 @@
           {article.raw_text || article.text}
         </div>
       {:else if activeTab === 'claims'}
-        {#if claims.length === 0}
+        {#if facts.length === 0}
           <div class="empty-state">
             <p class="text-secondary">No claims extracted yet</p>
           </div>
         {:else}
           <ul class="claims-list">
-            {#each claims as claim}
+            {#each facts as fact}
               <li class="claim-card">
                 <div class="claim-header">
                   <span
                     class="confidence-badge"
-                    class:provenance-high={claim.confidence === 'VeryHigh' ||
-                      claim.confidence === 'High'}
-                    class:provenance-medium={claim.confidence === 'Medium'}
-                    class:provenance-low={claim.confidence === 'Low'}
+                    class:provenance-high={fact.confidence === 'VeryHigh' ||
+                      fact.confidence === 'High'}
+                    class:provenance-medium={fact.confidence === 'Medium'}
+                    class:provenance-low={fact.confidence === 'Low'}
                   >
-                    {getConfidenceLabel(claim.confidence)}
+                    {getConfidenceLabel(fact.confidence)}
                   </span>
-                  {#if claim.is_hearsay}
+                  {#if fact.is_hearsay}
                     <span class="hearsay-badge">Hearsay</span>
                   {/if}
                 </div>
                 <p class="claim-text">
-                  <strong>{claim.subject}</strong>
-                  {claim.predicate}
-                  <strong>{claim.object}</strong>
+                  <strong>{fact.subject}</strong>
+                  {fact.predicate}
+                  <strong>{fact.object}</strong>
                 </p>
-                {#if claim.primary_source_url}
-                  <a href={claim.primary_source_url} class="source-link" target="_blank">
-                    View primary source
-                  </a>
+                {#if fact.source_sentence}
+                  <p class="source-sentence text-muted">"{fact.source_sentence}"</p>
+                {/if}
+                {#if fact.hearsay_indicators.length > 0}
+                  <div class="hearsay-indicators">
+                    {#each fact.hearsay_indicators as indicator}
+                      <span class="hearsay-indicator">"{indicator.phrase}"</span>
+                    {/each}
+                  </div>
                 {/if}
               </li>
             {/each}
@@ -543,6 +548,31 @@
     display: inline-block;
     margin-top: var(--spacing-sm);
     font-size: var(--font-size-sm);
+  }
+
+  .source-sentence {
+    font-size: var(--font-size-sm);
+    font-style: italic;
+    margin-top: var(--spacing-sm);
+    padding: var(--spacing-xs) var(--spacing-sm);
+    background-color: var(--bg-tertiary);
+    border-radius: var(--border-radius-sm);
+    line-height: 1.4;
+  }
+
+  .hearsay-indicators {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--spacing-xs);
+    margin-top: var(--spacing-sm);
+  }
+
+  .hearsay-indicator {
+    font-size: var(--font-size-xs);
+    color: var(--accent-danger);
+    background-color: rgba(248, 81, 73, 0.1);
+    padding: 2px 6px;
+    border-radius: 3px;
   }
 
   .detail-footer {

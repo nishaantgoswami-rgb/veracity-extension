@@ -8,7 +8,7 @@ use tauri::{AppHandle, Emitter, State};
 use url::Url;
 use uuid::Uuid;
 use veracity_core::{
-    analysis::{DeFluffer, DefluffedContent, OllamaDeFluffer},
+    analysis::{DeFluffer, DefluffedContent, ExtractedFact, OllamaDeFluffer},
     discovery::{FeedCatalog, FeedFinder},
     ingestion::{RssFeedFetcher, WebContentScraper, WebScrapeFetcher},
     provenance::{ChainSummary, EvidenceChain, PrimarySourceHunter},
@@ -1341,6 +1341,38 @@ pub async fn quick_emotional_score(text: String) -> CommandResult<f32> {
             e
         ))
     })
+}
+
+/// Extract factual claims from article text.
+///
+/// Uses pattern matching to identify subject-verb-object assertions
+/// and detect hearsay indicators.
+///
+/// # Arguments
+/// * `text` - The article text to analyze
+///
+/// # Returns
+/// Array of extracted facts with confidence scores and hearsay detection.
+#[tauri::command]
+pub async fn extract_facts(text: String) -> CommandResult<Vec<ExtractedFact>> {
+    use veracity_core::analysis::MockFactExtractor;
+    use veracity_core::FactExtractor;
+
+    if text.trim().is_empty() {
+        return Ok(vec![]);
+    }
+
+    tracing::info!(text_len = text.len(), "Starting fact extraction");
+
+    let extractor = MockFactExtractor::new();
+    let facts = extractor.extract_facts(&text).await.map_err(|e| {
+        tracing::error!(error = %e, "Fact extraction failed");
+        CommandError::Internal(format!("Fact extraction failed: {}", e))
+    })?;
+
+    tracing::info!(fact_count = facts.len(), "Fact extraction complete");
+
+    Ok(facts)
 }
 
 /// Check if Ollama is available and ready.
