@@ -13,15 +13,13 @@
     onSelect: (id: string) => void;
     onViewChange: (view: ViewType) => void;
     onAddFeed: () => void;
-    onRefresh: () => void;
     onUnsubscribe: (id: string) => void;
     onUnfollowTopic: (id: string) => void;
     onShowLogin: () => void;
     onShowSettings: () => void;
-    isLoading: boolean;
   }
 
-  let { subscriptions, topics, selectedId, currentView, onSelect, onViewChange, onAddFeed, onRefresh, onUnsubscribe, onUnfollowTopic, onShowLogin, onShowSettings, isLoading }: Props = $props();
+  let { subscriptions, topics, selectedId, currentView, onSelect, onViewChange, onAddFeed, onUnsubscribe, onUnfollowTopic, onShowLogin, onShowSettings }: Props = $props();
 
   // Extract short name from full feed title
   function getShortName(name: string): string {
@@ -59,19 +57,7 @@
 
 <aside class="sidebar">
   <header class="sidebar-header">
-    <h1 class="logo">VERACITY</h1>
-    <div class="header-actions">
-      <button class="icon-btn" onclick={onRefresh} disabled={isLoading} title="Refresh all feeds">
-        {#if isLoading}
-          <span class="spinner"></span>
-        {:else}
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
-            <path d="M8 3a5 5 0 1 0 4.546 2.914.5.5 0 0 1 .908-.417A6 6 0 1 1 8 2v1z" />
-            <path d="M8 4.466V.534a.25.25 0 0 1 .41-.192l2.36 1.966c.12.1.12.284 0 .384L8.41 4.658A.25.25 0 0 1 8 4.466z" />
-          </svg>
-        {/if}
-      </button>
-    </div>
+    <AccountDropdown onShowLogin={onShowLogin} onShowSettings={onShowSettings} />
   </header>
 
   <nav class="sidebar-nav">
@@ -183,20 +169,6 @@
         </svg>
         Add Feed
       </button>
-      
-      <div class="footer-divider"></div>
-      
-      <div class="footer-row">
-        <div class="account-section">
-          <AccountDropdown onShowLogin={onShowLogin} />
-        </div>
-        
-        <button class="settings-btn" onclick={onShowSettings} title="Settings">
-          <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
-            <path d="M9.405 1.05c-.413-1.4-2.397-1.4-2.81 0l-.1.34a1.464 1.464 0 0 1-2.105.872l-.31-.17c-1.283-.698-2.686.705-1.987 1.987l.169.311c.446.82.023 1.841-.872 2.105l-.34.1c-1.4.413-1.4 2.397 0 2.81l.34.1a1.464 1.464 0 0 1 .872 2.105l-.17.31c-.698 1.283.705 2.686 1.987 1.987l.311-.169a1.464 1.464 0 0 1 2.105.872l.1.34c.413 1.4 2.397 1.4 2.81 0l.1-.34a1.464 1.464 0 0 1 2.105-.872l.31.17c1.283.698 2.686-.705 1.987-1.987l-.169-.311a1.464 1.464 0 0 1 .872-2.105l.34-.1c1.4-.413 1.4-2.397 0-2.81l-.34-.1a1.464 1.464 0 0 1-.872-2.105l.17-.31c.698-1.283-.705-2.686-1.987-1.987l-.311.169a1.464 1.464 0 0 1-2.105-.872l-.1-.34zM8 10.93a2.929 2.929 0 1 1 0-5.858 2.929 2.929 0 0 1 0 5.858z"/>
-          </svg>
-        </button>
-      </div>
     </footer>
 </aside>
 
@@ -213,40 +185,9 @@
   .sidebar-header {
     display: flex;
     align-items: center;
-    justify-content: space-between;
     padding: 0 var(--spacing-md);
     height: 48px;
     border-bottom: 1px solid rgba(48, 54, 61, 0.6);
-  }
-
-  .header-actions {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-  }
-
-  .logo {
-    font-size: var(--font-size-lg);
-    font-weight: 700;
-    letter-spacing: 0.1em;
-    color: var(--accent-primary);
-    text-shadow: 0 0 30px rgba(88, 166, 255, 0.5);
-  }
-
-  .icon-btn {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 28px;
-    height: 28px;
-    padding: 0;
-    background: transparent;
-    color: var(--text-secondary);
-  }
-
-  .icon-btn:hover {
-    color: var(--text-primary);
-    background-color: var(--bg-hover);
   }
 
   .sidebar-nav {
@@ -402,40 +343,6 @@
 
   .empty-state {
     padding: var(--spacing-lg);
-  }
-
-  .footer-divider {
-    height: 1px;
-    background-color: rgba(48, 54, 61, 0.6);
-    margin: var(--spacing-sm) 0;
-  }
-
-  .footer-row {
-    display: flex;
-    align-items: center;
-    gap: var(--spacing-xs);
-  }
-
-  .account-section {
-    flex: 1;
-    min-width: 0;
-  }
-
-  .settings-btn {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 32px;
-    height: 32px;
-    padding: 0;
-    background: transparent;
-    color: var(--text-secondary);
-    flex-shrink: 0;
-  }
-
-  .settings-btn:hover {
-    background-color: var(--bg-hover);
-    color: var(--text-primary);
   }
 
   /* Topics styling */

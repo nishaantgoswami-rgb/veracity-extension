@@ -98,7 +98,6 @@
   let selectedClusterId: number | null = $state(null);
 
   // UI state
-  let isLoadingSubscriptions = $state(false);
   let isLoadingArticles = $state(false);
   let isLoadingAnalysis = $state(false);
   let showFeedDiscovery = $state(false);
@@ -255,7 +254,6 @@
   }
 
   async function loadSubscriptions() {
-    isLoadingSubscriptions = true;
     try {
       subscriptions = await getSubscriptions();
       console.log('Loaded subscriptions from database:', subscriptions.length);
@@ -270,8 +268,6 @@
           subscriptions = [];
         }
       }
-    } finally {
-      isLoadingSubscriptions = false;
     }
   }
 
@@ -1057,8 +1053,7 @@
 <!-- Custom Title Bar -->
 <header class="titlebar" data-tauri-drag-region>
   <div class="titlebar-left" data-tauri-drag-region>
-    <span class="titlebar-logo">V</span>
-    <span class="titlebar-title" data-tauri-drag-region>Veracity</span>
+    <span class="titlebar-title" data-tauri-drag-region>VERACITY</span>
   </div>
   <div class="titlebar-controls">
     <button class="titlebar-btn minimize" onclick={minimizeWindow} aria-label="Minimize">
@@ -1094,12 +1089,10 @@
     onSelect={(id) => { currentView = 'today'; handleSubscriptionSelect(id); }}
     onViewChange={handleViewChange}
     onAddFeed={handleAddFeed}
-    onRefresh={handleRefresh}
     onUnsubscribe={handleUnsubscribe}
     onUnfollowTopic={handleUnfollowTopic}
     onShowLogin={() => (showLoginModal = true)}
     onShowSettings={() => (showSettingsModal = true)}
-    isLoading={isLoadingSubscriptions}
   />
 
   <main class="main-content">
@@ -1352,18 +1345,12 @@
     gap: 10px;
   }
 
-  .titlebar-logo {
-    font-size: 16px;
-    font-weight: 700;
-    color: var(--accent-primary);
-    text-shadow: 0 0 20px rgba(88, 166, 255, 0.5);
-  }
-
   .titlebar-title {
-    font-size: 13px;
-    font-weight: 500;
-    color: var(--text-secondary);
-    letter-spacing: 0.02em;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    color: var(--accent-primary);
+    text-shadow: 0 0 20px rgba(88, 166, 255, 0.4);
   }
 
   .titlebar-controls {
