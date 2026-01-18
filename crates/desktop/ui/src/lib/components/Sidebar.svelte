@@ -182,14 +182,16 @@
     </nav>
 
     <footer class="sidebar-footer">
-      <button class="collapse-toggle" onclick={onToggleCollapse} title={isEffectivelyCollapsed ? "Expand sidebar" : "Collapse sidebar (Ctrl+B)"}>
+      <button class="collapse-toggle" onclick={onToggleCollapse} title={isEffectivelyCollapsed ? "Expand sidebar (Ctrl+B)" : "Collapse sidebar (Ctrl+B)"}>
         {#if isEffectivelyCollapsed}
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
-            <path fill-rule="evenodd" d="M4.646 1.646a.5.5 0 0 1 .708 0l6 6a.5.5 0 0 1 0 .708l-6 6a.5.5 0 0 1-.708-.708L10.293 8 4.646 2.354a.5.5 0 0 1 0-.708z"/>
+          <!-- Expand icon (chevron right with bar) -->
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M4 4h2v16H4V4zm6.293 3.293a1 1 0 0 1 1.414 0l5 5a1 1 0 0 1 0 1.414l-5 5a1 1 0 0 1-1.414-1.414L14.586 13H9a1 1 0 1 1 0-2h5.586l-4.293-4.293a1 1 0 0 1 0-1.414z"/>
           </svg>
         {:else}
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
-            <path fill-rule="evenodd" d="M11.354 1.646a.5.5 0 0 1 0 .708L5.707 8l5.647 5.646a.5.5 0 0 1-.708.708l-6-6a.5.5 0 0 1 0-.708l6-6a.5.5 0 0 1 .708 0z"/>
+          <!-- Collapse icon (chevron left with bar) -->
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M18 4h2v16h-2V4zm-4.293 3.293a1 1 0 0 1 0 1.414L9.414 13H15a1 1 0 1 1 0 2H9.414l4.293 4.293a1 1 0 0 1-1.414 1.414l-5-5a1 1 0 0 1 0-1.414l5-5a1 1 0 0 1 1.414 0z"/>
           </svg>
         {/if}
       </button>
@@ -233,32 +235,39 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 32px;
-    height: 32px;
-    background: rgba(255, 255, 255, 0.05);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 6px;
-    color: var(--text-secondary);
+    width: 36px;
+    height: 36px;
+    background: rgba(88, 166, 255, 0.1);
+    border: 1px solid rgba(88, 166, 255, 0.3);
+    border-radius: 8px;
+    color: var(--accent-primary);
     cursor: pointer;
     transition: all 0.15s ease;
     flex-shrink: 0;
   }
 
+  .collapse-toggle svg {
+    width: 20px;
+    height: 20px;
+    flex-shrink: 0;
+  }
+
   .collapse-toggle:hover {
-    background: rgba(255, 255, 255, 0.1);
-    color: var(--text-primary);
-    border-color: rgba(255, 255, 255, 0.2);
+    background: rgba(88, 166, 255, 0.2);
+    color: var(--accent-primary);
+    border-color: rgba(88, 166, 255, 0.5);
   }
 
   .sidebar-footer {
-    padding: var(--spacing-sm);
+    padding: var(--spacing-md);
     border-top: 1px solid rgba(48, 54, 61, 0.6);
     display: flex;
     justify-content: center;
+    flex-shrink: 0;
   }
 
   .sidebar.collapsed .sidebar-footer {
-    padding: var(--spacing-xs);
+    padding: var(--spacing-sm);
   }
 
   .sidebar-nav {
