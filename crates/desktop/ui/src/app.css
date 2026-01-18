@@ -131,6 +131,7 @@ body {
   display: flex;
   flex-direction: column;
   position: relative;
+  min-width: 600px; /* Minimum usable width */
 }
 
 

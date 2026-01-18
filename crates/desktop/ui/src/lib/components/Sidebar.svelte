@@ -175,11 +175,13 @@
 <style>
   .sidebar {
     width: var(--sidebar-width);
+    min-width: var(--sidebar-width);
     height: 100%;
     display: flex;
     flex-direction: column;
     background: #0d1117;
     border-right: 1px solid rgba(48, 54, 61, 0.6);
+    flex-shrink: 0;
   }
 
   .sidebar-header {

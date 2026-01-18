@@ -1233,6 +1233,7 @@
     flex-direction: column;
     overflow: hidden;
     background: #0d1117;
+    min-width: 0; /* Allow flex item to shrink below content size */
   }
 
   /* Content header with source name, search, and controls */
@@ -1253,6 +1254,7 @@
     gap: 12px;
     min-width: 0;
     flex: 1;
+    overflow: hidden;
   }
 
   .content-title {
@@ -1261,6 +1263,8 @@
     color: var(--text-primary);
     margin: 0;
     white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .article-count {
@@ -1306,13 +1310,16 @@
   /* Article title in header - truncate with ellipsis */
   .content-title.article-title {
     font-size: 1rem;
-    max-width: 500px;
+    max-width: min(500px, 100%);
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .header-right {
     display: flex;
     align-items: center;
     gap: 8px;
+    flex-shrink: 0;
   }
 
   /* Topic filter dropdown */
