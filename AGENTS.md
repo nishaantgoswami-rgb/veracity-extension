@@ -102,6 +102,12 @@ veracity/
 ├── docs/
 │   ├── VeracityBRD.md         # Requirements spec
 │   └── 000X-*.md              # ADRs
+├── extension/                 # Browser extension (PUBLIC on GitHub)
+│   ├── src/content/           # Content scripts
+│   ├── src/popup/             # Extension popup
+│   ├── src/background/        # Service worker
+│   └── LICENSE                # Source-available license
+├── api/                       # Cloudflare Worker API (PRIVATE)
 └── crates/
     ├── core/                  # Shared Rust library (Truth Engine)
     │   └── src/
@@ -137,6 +143,31 @@ Local-first SQLite. Key tables: `claims`, `evidence_chain`, `narratives`, `commu
 - Branches: `feature/desc`, `fix/desc`, `docs/desc`
 - Commits: Conventional format (`feat:`, `fix:`, `docs:`)
 - Always run `cargo fmt && cargo clippy` before committing
+
+### Remotes
+
+This repo has two remotes:
+
+| Remote | URL | Content |
+|--------|-----|---------|
+| `origin` | code.mahakalp.dev (private) | Full repo - all code |
+| `github` | github.com/nishaantgoswami-rgb/veracity-extension | Extension only (public, source-available) |
+
+### Publishing Extension to GitHub
+
+The `extension/` folder is published to GitHub for transparency using git subtree.
+
+```bash
+# After making changes to extension/
+git push origin main                              # Push everything to private
+git subtree push --prefix=extension github main   # Sync extension/ to public GitHub
+```
+
+**IMPORTANT:**
+- Only `extension/` folder is public - everything else stays private
+- The extension is **source-available**, NOT open source (see `extension/LICENSE`)
+- Always push to `origin` first, then sync to `github`
+- Never commit secrets/API keys to `extension/` folder
 
 ---
 
