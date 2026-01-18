@@ -1,92 +1,137 @@
 # Veracity Browser Extension
 
-News credibility checker - know the truth before you share.
+**AI-powered news credibility checker for Indian news websites.**
 
-## Development Setup
+Know the truth before you share. Get instant credibility scores on news articles.
 
-```bash
-# Install dependencies (optional, for watch mode)
-npm install
+## How It Works
 
-# Build extension
-npm run build
+1. Visit any supported Indian news website
+2. A floating badge appears on article pages showing a credibility score
+3. Click to expand and see detailed analysis (claims, sources, emotional language)
+4. Analysis is powered by the Veracity API using LLMs
 
-# Watch for changes (rebuilds automatically)
-npm run dev
+## Privacy & Security
 
-# Package for Chrome Web Store
-npm run package
-```
+**We take your privacy seriously.** This extension:
 
-## Testing in Chrome
+- **Only runs on whitelisted news domains** (see Supported Sites below)
+- **Does NOT read:** passwords, forms, cookies, localStorage, personal data
+- **Does NOT run on:** login pages, account pages, payment pages, profile pages
+- **Only sends to API:** article URL, headline, and public article text
+- **Sanitizes data:** strips any accidental PII (emails, phones) before sending
+- **Open source:** audit the code yourself
 
-1. Build the extension: `npm run build`
-2. Open Chrome and go to `chrome://extensions/`
-3. Enable "Developer mode" (toggle in top right)
-4. Click "Load unpacked"
-5. Select the `extension/dist` folder
-6. Navigate to a supported news site (e.g., ndtv.com, thehindu.com)
-7. You should see a floating badge on article pages
+See `src/content/content.js` for the full security implementation.
 
 ## Supported Sites
 
-- NDTV (ndtv.com)
-- The Hindu (thehindu.com)
-- Indian Express (indianexpress.com)
-- Republic World (republicworld.com)
-- Zee News (zeenews.india.com)
-- Times Now (timesnownews.com)
-- The Wire (thewire.in)
-- Scroll.in (scroll.in)
-- Newslaundry (newslaundry.com)
-- OpIndia (opindia.com)
-- Swarajya (swarajyamag.com)
-- Hindustan Times (hindustantimes.com)
-- Times of India (timesofindia.indiatimes.com)
-- Firstpost (firstpost.com)
-- News18 (news18.com)
-- The Print (theprint.in)
-- The Quint (thequint.com)
-- Deccan Herald (deccanherald.com)
-- Livemint (livemint.com)
-- Moneycontrol (moneycontrol.com)
+| Site | Domain |
+|------|--------|
+| The Hindu | thehindu.com |
+| Indian Express | indianexpress.com |
+| NDTV | ndtv.com |
+| Hindustan Times | hindustantimes.com |
+| Times of India | timesofindia.indiatimes.com |
+| Scroll.in | scroll.in |
+| The Wire | thewire.in |
+| Newslaundry | newslaundry.com |
+| The Print | theprint.in |
+| The Quint | thequint.com |
+| Firstpost | firstpost.com |
+| News18 | news18.com |
+| Zee News | zeenews.india.com |
+| Times Now | timesnownews.com |
+| Republic World | republicworld.com |
+| OpIndia | opindia.com |
+| Swarajya | swarajyamag.com |
+| Deccan Herald | deccanherald.com |
+| Livemint | livemint.com |
+| Moneycontrol | moneycontrol.com |
+
+## Installation
+
+### From Chrome Web Store (Coming Soon)
+
+The extension will be available on the Chrome Web Store.
+
+### Manual Installation (Developer Mode)
+
+1. Clone this repository
+2. Build the extension:
+   ```bash
+   cd extension
+   npm install  # or: bun install
+   npm run build
+   ```
+3. Open Chrome → `chrome://extensions/`
+4. Enable "Developer mode" (top right toggle)
+5. Click "Load unpacked"
+6. Select the `extension/dist` folder
+
+## Development
+
+```bash
+# Install dependencies
+bun install
+
+# Build extension
+bun run build
+
+# The built extension is in dist/
+# Load dist/ folder in Chrome as unpacked extension
+```
 
 ## Project Structure
 
 ```
 extension/
-├── manifest.json          # Chrome extension manifest (v3)
+├── manifest.json          # Chrome Manifest V3
 ├── src/
-│   ├── content/           # Content scripts (injected into pages)
-│   │   ├── content.js     # Article detection & badge
+│   ├── content/
+│   │   ├── content.js     # Article detection, security checks, badge UI
 │   │   └── content.css    # Badge styling
-│   ├── popup/             # Extension popup
-│   │   ├── index.html
+│   ├── popup/
+│   │   ├── index.html     # Popup UI
 │   │   ├── popup.css
 │   │   └── popup.js
-│   └── background/        # Service worker
-│       └── background.js
-├── public/
-│   └── icons/             # Extension icons
-├── scripts/
-│   ├── build.js           # Build script
-│   └── generate-icons.js  # Icon generator
+│   └── background/
+│       └── background.js  # Service worker, caching
+├── public/icons/          # Extension icons
+├── scripts/build.js       # Build script
 └── dist/                  # Built extension (load this in Chrome)
 ```
 
-## Current Status
+## API Dependency
 
-**Phase 1A: Basic Badge** (in progress)
-- [x] Extension structure
-- [x] Content script with article detection
-- [x] Floating badge UI
-- [x] Mock credibility scores
-- [ ] Real API integration
+This extension requires the Veracity API service to function. The extension sends article content to `https://veracity-api.mahakalp.workers.dev` for analysis.
 
-## Mock Mode
+**Without the API, the extension cannot analyze articles.**
 
-Currently running in mock mode - scores are generated based on hostname reputation. To enable real API:
-
-1. Deploy the Veracity API
+If you want to run your own instance:
+1. Deploy your own analysis API
 2. Update `CONFIG.API_URL` in `src/content/content.js`
-3. Set `CONFIG.MOCK_MODE = false`
+
+## Contributing
+
+Contributions are welcome! Please:
+
+1. Fork the repository
+2. Create a feature branch
+3. Make your changes
+4. Test thoroughly on multiple news sites
+5. Submit a pull request
+
+### Security Issues
+
+If you find a security vulnerability, please email security@veracity.life instead of opening a public issue.
+
+## License
+
+MIT License - see [LICENSE](LICENSE) file.
+
+## Links
+
+- Website: [veracity.life](https://veracity.life)
+- API Documentation: Coming soon
+- Report Issues: [GitHub Issues](https://github.com/veracity-news/extension/issues)
