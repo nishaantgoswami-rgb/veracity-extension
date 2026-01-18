@@ -449,72 +449,10 @@
   }
 
   /* ============================================
-     RESPONSIVE DESIGN - CSS Media Queries
+     RESPONSIVE DESIGN - Hide sidebar on narrow screens
      ============================================ */
 
-  /* Medium screens - narrower sidebar */
-  @media (max-width: 1100px) {
-    .sidebar {
-      width: 180px;
-      min-width: 180px;
-    }
-  }
-
-  /* Small screens - icons only */
   @media (max-width: 900px) {
-    .sidebar {
-      width: var(--sidebar-collapsed-width);
-      min-width: var(--sidebar-collapsed-width);
-    }
-
-    .sidebar-header {
-      justify-content: center;
-      padding: 0;
-    }
-
-    /* Hide account dropdown, show only toggle */
-    .sidebar-header :global(.account-dropdown) {
-      display: none;
-    }
-
-    .collapse-toggle {
-      display: none;
-    }
-
-    .nav-primary {
-      padding: 0 4px;
-    }
-
-    .nav-item {
-      justify-content: center;
-      padding: var(--spacing-sm);
-    }
-
-    .nav-item span {
-      display: none;
-    }
-
-    /* Hide feed lists and groups on small screens */
-    .nav-divider,
-    .feed-group,
-    .topics-group,
-    .empty-state {
-      display: none;
-    }
-
-    .sidebar-footer {
-      padding: var(--spacing-sm);
-    }
-
-    .add-feed-btn {
-      width: 32px;
-      height: 32px;
-      padding: var(--spacing-sm);
-    }
-  }
-
-  /* Very small screens - hide sidebar completely */
-  @media (max-width: 600px) {
     .sidebar {
       display: none;
     }

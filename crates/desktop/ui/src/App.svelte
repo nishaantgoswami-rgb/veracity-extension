@@ -103,6 +103,7 @@
   let showFeedDiscovery = $state(false);
   let showLoginModal = $state(false);
   let showSettingsModal = $state(false);
+  let showMobileMenu = $state(false);
   
   // Notification system
   type NotificationType = 'error' | 'warning' | 'info' | 'success';
@@ -1032,8 +1033,14 @@
       <!-- Content Header -->
       <header class="content-header">
         <div class="header-left">
+          <!-- Menu button for narrow screens -->
+          <button class="menu-button" onclick={() => showMobileMenu = true} title="Menu">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M3 12h18M3 6h18M3 18h18"/>
+            </svg>
+          </button>
+          
           {#if selectedArticle}
-            <!-- Article view: show back button and article title -->
             <button class="back-button" onclick={handleCloseArticle} title="Back to list">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M19 12H5M12 19l-7-7 7-7"/>
@@ -1043,42 +1050,14 @@
           {:else if selectedSubscriptionId}
             {@const selectedSub = subscriptions.find(s => s.id === selectedSubscriptionId)}
             <h1 class="content-title">{selectedSub?.name || 'Articles'}</h1>
-            <span class="article-count">{filteredFeedItems.length} articles</span>
           {:else}
-            {#if isLoadingToday}
-              <span class="subtitle">Loading...</span>
-            {:else if todayFeedItems.length === 0 && todayArticles.length === 0}
-              <span class="subtitle">No articles yet. Add some sources!</span>
-            {:else}
-              <span class="article-count">{todayFeedItems.length + todayArticles.length} articles</span>
-            {/if}
+            <h1 class="content-title">Today</h1>
           {/if}
         </div>
         <div class="header-right">
           {#if !selectedArticle}
-            <!-- Topic Filter -->
-            {#if narrativeClusters.length > 1}
-              <div class="topic-filter">
-                <select 
-                  class="topic-select"
-                  onchange={(e) => {
-                    const val = (e.target as HTMLSelectElement).value;
-                    if (val === '') handleClearClusterFilter();
-                    else handleClusterSelect(Number(val));
-                  }}
-                >
-                  <option value="">All Topics</option>
-                  {#each narrativeClusters as cluster}
-                    <option value={cluster.id} selected={selectedClusterId === cluster.id}>
-                      {cluster.label} ({cluster.article_count})
-                    </option>
-                {/each}
-              </select>
-            </div>
-            {/if}
-
-            <button class="icon-button" onclick={handleRefresh} disabled={isLoadingArticles} title="Refresh">
-              <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor">
+            <button class="icon-button" onclick={handleRefresh} disabled={isLoadingArticles || isLoadingToday} title="Refresh">
+              <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor" class:spinning={isLoadingArticles || isLoadingToday}>
                 <path d="M8 3a5 5 0 1 0 4.546 2.914.5.5 0 0 1 .908-.417A6 6 0 1 1 8 2v1z" />
                 <path d="M8 4.466V.534a.25.25 0 0 1 .41-.192l2.36 1.966c.12.1.12.284 0 .384L8.41 4.658A.25.25 0 0 1 8 4.466z" />
               </svg>
@@ -1133,6 +1112,69 @@
 <!-- Settings Modal -->
 {#if showSettingsModal}
   <SettingsModal onClose={() => (showSettingsModal = false)} />
+{/if}
+
+<!-- Mobile Menu Overlay -->
+{#if showMobileMenu}
+  <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
+  <div class="mobile-menu-overlay" onclick={() => showMobileMenu = false}>
+    <aside class="mobile-menu" onclick={(e) => e.stopPropagation()}>
+      <header class="mobile-menu-header">
+        <h2>Menu</h2>
+        <button class="close-menu" onclick={() => showMobileMenu = false}>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M18 6L6 18M6 6l12 12"/>
+          </svg>
+        </button>
+      </header>
+      
+      <nav class="mobile-menu-nav">
+        <button 
+          class="mobile-nav-item" 
+          class:active={currentView === 'today' && !selectedSubscriptionId}
+          onclick={() => { handleViewChange('today'); showMobileMenu = false; }}
+        >
+          <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor">
+            <path d="M4 .5a.5.5 0 0 0-1 0V1H2a2 2 0 0 0-2 2v1h16V3a2 2 0 0 0-2-2h-1V.5a.5.5 0 0 0-1 0V1H4V.5zM16 14V5H0v9a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2z"/>
+          </svg>
+          Today
+        </button>
+        <button 
+          class="mobile-nav-item"
+          class:active={currentView === 'search'}
+          onclick={() => { handleViewChange('search'); showMobileMenu = false; }}
+        >
+          <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor">
+            <path d="M11.742 10.344a6.5 6.5 0 1 0-1.397 1.398h-.001c.03.04.062.078.098.115l3.85 3.85a1 1 0 0 0 1.415-1.414l-3.85-3.85a1.007 1.007 0 0 0-.115-.1zM12 6.5a5.5 5.5 0 1 1-11 0 5.5 5.5 0 0 1 11 0z"/>
+          </svg>
+          Search
+        </button>
+        
+        {#if subscriptions.length > 0}
+          <div class="mobile-menu-divider"></div>
+          <p class="mobile-menu-label">Feeds</p>
+          {#each subscriptions as sub}
+            <button 
+              class="mobile-nav-item"
+              class:active={selectedSubscriptionId === sub.id}
+              onclick={() => { handleSubscriptionSelect(sub.id); showMobileMenu = false; }}
+            >
+              {sub.name}
+            </button>
+          {/each}
+        {/if}
+      </nav>
+      
+      <footer class="mobile-menu-footer">
+        <button class="mobile-add-feed" onclick={() => { showMobileMenu = false; handleAddFeed(); }}>
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
+            <path d="M8 2a.5.5 0 0 1 .5.5v5h5a.5.5 0 0 1 0 1h-5v5a.5.5 0 0 1-1 0v-5h-5a.5.5 0 0 1 0-1h5v-5A.5.5 0 0 1 8 2z"/>
+          </svg>
+          Add Feed
+        </button>
+      </footer>
+    </aside>
+  </div>
 {/if}
 
 <!-- Notifications -->
@@ -1661,6 +1703,183 @@
   .notification-dismiss svg {
     width: 14px;
     height: 14px;
+  }
+
+  /* Menu button - hidden on wide screens, shown on narrow */
+  .menu-button {
+    display: none;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    background: transparent;
+    border: none;
+    border-radius: 8px;
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: all 0.15s;
+    flex-shrink: 0;
+  }
+
+  .menu-button:hover {
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+  }
+
+  @media (max-width: 900px) {
+    .menu-button {
+      display: flex;
+    }
+  }
+
+  /* Mobile Menu Overlay */
+  .mobile-menu-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.6);
+    backdrop-filter: blur(4px);
+    z-index: 100;
+    animation: fadeIn 0.15s ease;
+  }
+
+  @keyframes fadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+
+  .mobile-menu {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 280px;
+    max-width: 80vw;
+    background: var(--bg-primary);
+    border-right: 1px solid var(--glass-border);
+    display: flex;
+    flex-direction: column;
+    animation: slideIn 0.2s ease;
+  }
+
+  @keyframes slideIn {
+    from { transform: translateX(-100%); }
+    to { transform: translateX(0); }
+  }
+
+  .mobile-menu-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 20px;
+    border-bottom: 1px solid var(--glass-border);
+  }
+
+  .mobile-menu-header h2 {
+    font-size: 18px;
+    font-weight: 600;
+    margin: 0;
+  }
+
+  .close-menu {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    background: transparent;
+    border: none;
+    border-radius: 8px;
+    color: var(--text-secondary);
+    cursor: pointer;
+  }
+
+  .close-menu:hover {
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+  }
+
+  .mobile-menu-nav {
+    flex: 1;
+    overflow-y: auto;
+    padding: 12px;
+  }
+
+  .mobile-nav-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    padding: 12px 16px;
+    background: transparent;
+    border: none;
+    border-radius: 8px;
+    color: var(--text-secondary);
+    font-size: 15px;
+    text-align: left;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+
+  .mobile-nav-item:hover {
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+  }
+
+  .mobile-nav-item.active {
+    background: rgba(88, 166, 255, 0.15);
+    color: var(--accent-primary);
+  }
+
+  .mobile-menu-divider {
+    height: 1px;
+    background: var(--glass-border);
+    margin: 12px 0;
+  }
+
+  .mobile-menu-label {
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-muted);
+    padding: 8px 16px;
+    margin: 0;
+  }
+
+  .mobile-menu-footer {
+    padding: 16px;
+    border-top: 1px solid var(--glass-border);
+  }
+
+  .mobile-add-feed {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: 100%;
+    padding: 12px;
+    background: rgba(88, 166, 255, 0.1);
+    border: 1px solid rgba(88, 166, 255, 0.3);
+    border-radius: 8px;
+    color: var(--accent-primary);
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+
+  .mobile-add-feed:hover {
+    background: rgba(88, 166, 255, 0.2);
+  }
+
+  /* Spinning animation for refresh button */
+  .spinning {
+    animation: spin 1s linear infinite;
+  }
+
+  @keyframes spin {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
   }
 
 </style>

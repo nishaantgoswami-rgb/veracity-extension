@@ -1,6 +1,5 @@
 <script lang="ts">
   import type { Article, FeedItem } from '../types';
-  import { getProvenanceColor } from '../types';
 
   interface Props {
     articles: Article[];
@@ -28,26 +27,19 @@
 
   // Combine articles and feed items, prioritizing stored articles
   let displayItems = $derived.by(() => {
-    // Map of URL -> Article for quick lookup
     const articleMap = new Map(articles.map((a) => [a.url, a]));
-
-    // Start with all articles
     const items: Array<{ type: 'article'; data: Article } | { type: 'feedItem'; data: FeedItem }> =
       articles.map((a) => ({ type: 'article' as const, data: a }));
 
-    // Add feed items that don't have a corresponding article
     for (const item of feedItems) {
       if (!articleMap.has(item.link)) {
         items.push({ type: 'feedItem' as const, data: item });
       }
     }
 
-    // Sort by date (newest first)
     return items.sort((a, b) => {
-      const dateA =
-        a.type === 'article' ? a.data.published_at || a.data.fetched_at : a.data.published;
-      const dateB =
-        b.type === 'article' ? b.data.published_at || b.data.fetched_at : b.data.published;
+      const dateA = a.type === 'article' ? a.data.published_at || a.data.fetched_at : a.data.published;
+      const dateB = b.type === 'article' ? b.data.published_at || b.data.fetched_at : b.data.published;
       if (!dateA) return 1;
       if (!dateB) return -1;
       return new Date(dateB).getTime() - new Date(dateA).getTime();
@@ -60,209 +52,213 @@
     const now = new Date();
     const diffMs = now.getTime() - date.getTime();
     const diffHours = Math.floor(diffMs / (1000 * 60 * 60));
+    const diffDays = Math.floor(diffHours / 24);
 
     if (diffHours < 1) return 'Just now';
-    if (diffHours < 24) return `${diffHours}h ago`;
-    if (diffHours < 48) return 'Yesterday';
+    if (diffHours < 24) return `${diffHours}h`;
+    if (diffDays < 7) return `${diffDays}d`;
     return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
   }
 
+  function getSourceName(item: FeedItem): string {
+    if (item.source_feed) {
+      try {
+        const url = new URL(item.source_feed);
+        return url.hostname.replace('www.', '');
+      } catch {
+        return item.source_feed;
+      }
+    }
+    return '';
+  }
 </script>
 
 <section class="article-list">
-  <div class="list-content">
-    {#if isLoading}
-      <div class="loading-state">
-        <span class="spinner"></span>
-        <p class="text-secondary">Loading articles...</p>
-      </div>
-    {:else if displayItems.length === 0}
-      <div class="empty-state">
-        <h3>No articles</h3>
-        <p class="text-secondary">Select a subscription to view articles</p>
-      </div>
-    {:else}
-      <ul class="articles">
-        {#each displayItems as item (item.type === 'article' ? item.data.id : item.data.link)}
-          {#if item.type === 'article'}
-            {@const article = item.data}
-            <li>
-              <button
-                class="article-item"
-                class:selected={selectedId === article.id}
-                class:read={isRead(article.id)}
-                onclick={() => onSelect(article)}
-              >
-                <div class="article-header">
-                  <span class="article-date">{formatDate(article.published_at)}</span>
-                  <span
-                    class="provenance-badge {getProvenanceColor(article.provenance_score)}"
-                    title="Provenance score: {article.provenance_score}%"
-                  >
-                    {article.provenance_score}%
-                  </span>
-                </div>
-                <h3 class="article-title">{article.title}</h3>
-                {#if article.author}
-                  <p class="article-author text-muted">{article.author}</p>
-                {/if}
-              </button>
-            </li>
-          {:else}
-            {@const feedItem = item.data}
-            {@const itemId = feedItem.id || feedItem.link}
-            <li>
-              <button
-                class="article-item"
-                class:read={isRead(itemId)}
-                onclick={() => onFeedItemSelect(feedItem)}
-              >
-                <div class="article-header">
-                  <span class="article-date">{formatDate(feedItem.published)}</span>
-                  {#if !isRead(itemId)}
-                    <span class="unprocessed-badge">New</span>
-                  {/if}
-                </div>
-                <h3 class="article-title">{feedItem.title}</h3>
-                {#if feedItem.authors.length > 0}
-                  <p class="article-author text-muted">{feedItem.authors.join(', ')}</p>
-                {/if}
-              </button>
-            </li>
+  {#if isLoading}
+    <div class="loading-state">
+      <div class="spinner"></div>
+      <p>Loading articles...</p>
+    </div>
+  {:else if displayItems.length === 0}
+    <div class="empty-state">
+      <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+        <path d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 12h10"/>
+      </svg>
+      <h3>No articles yet</h3>
+      <p>Add some feeds to get started</p>
+    </div>
+  {:else}
+    <div class="list-scroll">
+      {#each displayItems as item (item.type === 'article' ? item.data.id : item.data.link)}
+        {@const isArticle = item.type === 'article'}
+        {@const data = item.data}
+        {@const itemId = isArticle ? data.id : (data as FeedItem).id || (data as FeedItem).link}
+        {@const itemRead = isRead(itemId)}
+        
+        <button
+          class="article-row"
+          class:unread={!itemRead}
+          class:selected={selectedId === itemId}
+          onclick={() => isArticle ? onSelect(data as Article) : onFeedItemSelect(data as FeedItem)}
+        >
+          {#if !itemRead}
+            <span class="unread-dot"></span>
           {/if}
-        {/each}
-      </ul>
-
-      <!-- Feed Info -->
-      <div class="feed-info">
-        <span class="feed-info-text">
-          Showing all {displayItems.length} items from feed
-        </span>
-      </div>
-    {/if}
-  </div>
+          
+          <div class="article-content">
+            <div class="article-meta">
+              {#if !isArticle && getSourceName(data as FeedItem)}
+                <span class="source-name">{getSourceName(data as FeedItem)}</span>
+                <span class="meta-sep">·</span>
+              {/if}
+              <span class="article-time">{formatDate(isArticle ? (data as Article).published_at : (data as FeedItem).published)}</span>
+            </div>
+            
+            <h3 class="article-title">{data.title}</h3>
+            
+            {#if isArticle && (data as Article).author}
+              <p class="article-author">{(data as Article).author}</p>
+            {:else if !isArticle && (data as FeedItem).authors?.length > 0}
+              <p class="article-author">{(data as FeedItem).authors.join(', ')}</p>
+            {/if}
+          </div>
+        </button>
+      {/each}
+    </div>
+  {/if}
 </section>
 
 <style>
   .article-list {
-    width: 100%;
     height: 100%;
     display: flex;
     flex-direction: column;
-    background: #0d1117;
+    background: var(--bg-primary);
   }
 
-  .list-content {
+  .loading-state,
+  .empty-state {
     flex: 1;
-    overflow-y: auto;
-  }
-
-  .loading-state {
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    padding: var(--spacing-xl);
-    gap: var(--spacing-md);
+    gap: 16px;
+    color: var(--text-muted);
+    padding: 48px 24px;
+    text-align: center;
   }
 
-  .articles {
-    list-style: none;
+  .empty-state svg {
+    opacity: 0.4;
   }
 
-  .article-item {
-    display: block;
+  .empty-state h3 {
+    font-size: 18px;
+    font-weight: 600;
+    color: var(--text-secondary);
+    margin: 0;
+  }
+
+  .empty-state p {
+    font-size: 14px;
+    margin: 0;
+  }
+
+  .list-scroll {
+    flex: 1;
+    overflow-y: auto;
+    overflow-x: hidden;
+  }
+
+  .article-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
     width: 100%;
-    padding: var(--spacing-md) var(--spacing-lg);
+    padding: 16px 20px;
     background: transparent;
-    border-radius: 0;
-    border-bottom: 1px solid var(--glass-border-light);
+    border: none;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
     text-align: left;
-    transition: all 0.15s ease;
+    cursor: pointer;
+    transition: background 0.15s ease;
   }
 
-  .article-item:hover {
-    background: linear-gradient(90deg, rgba(255,255,255,0.03) 0%, transparent 100%);
+  .article-row:hover {
+    background: rgba(255, 255, 255, 0.03);
   }
 
-  .article-item.selected {
-    background: linear-gradient(90deg, rgba(88, 166, 255, 0.15) 0%, rgba(88, 166, 255, 0.03) 100%);
-    border-left: 2px solid var(--accent-primary);
-    box-shadow: inset 0 0 30px rgba(88, 166, 255, 0.08);
+  .article-row.selected {
+    background: rgba(88, 166, 255, 0.08);
   }
 
-  .article-item.unprocessed {
+  .article-row:not(.unread) {
+    opacity: 0.6;
+  }
+
+  .article-row:not(.unread):hover {
     opacity: 0.85;
   }
 
-  .article-header {
+  .unread-dot {
+    flex-shrink: 0;
+    width: 8px;
+    height: 8px;
+    margin-top: 8px;
+    background: var(--accent-primary);
+    border-radius: 50%;
+  }
+
+  .article-content {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .article-meta {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    margin-bottom: var(--spacing-sm);
+    gap: 6px;
+    margin-bottom: 6px;
+    font-size: 13px;
+    color: var(--text-muted);
   }
 
-  .article-date {
-    font-size: var(--font-size-sm);
-    color: var(--text-secondary);
-  }
-
-  .provenance-badge {
-    font-size: var(--font-size-sm);
-    font-weight: 600;
-  }
-
-  .unprocessed-badge {
-    font-size: var(--font-size-sm);
-    padding: 2px 8px;
-    border-radius: 8px;
-    background-color: rgba(88, 166, 255, 0.2);
+  .source-name {
     color: var(--accent-primary);
     font-weight: 500;
   }
 
+  .meta-sep {
+    opacity: 0.5;
+  }
+
+  .article-time {
+    color: var(--text-muted);
+  }
+
   .article-title {
-    font-size: var(--font-size-lg);
+    font-size: 16px;
     font-weight: 500;
     line-height: 1.4;
-    margin-bottom: var(--spacing-sm);
     color: var(--text-primary);
-  }
-
-  .article-author {
-    font-size: var(--font-size-sm);
-    margin-bottom: var(--spacing-xs);
-  }
-
-  .article-excerpt {
-    font-size: var(--font-size-sm);
-    line-height: 1.4;
+    margin: 0 0 4px 0;
+    
+    /* Clamp to 3 lines */
     display: -webkit-box;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
+    -webkit-line-clamp: 3;
     -webkit-box-orient: vertical;
     overflow: hidden;
   }
 
-  /* Read state */
-  .article-item.read .article-title {
-    color: var(--text-secondary);
-    font-weight: 400;
-  }
-
-  .article-item.read .article-date {
+  .article-author {
+    font-size: 13px;
     color: var(--text-muted);
-  }
-
-  /* Feed info */
-  .feed-info {
-    padding: var(--spacing-md);
-    text-align: center;
-    border-top: 1px solid var(--border-color-muted);
-  }
-
-  .feed-info-text {
-    font-size: var(--font-size-xs);
-    color: var(--text-muted);
+    margin: 0;
+    
+    /* Clamp to 1 line */
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 </style>
