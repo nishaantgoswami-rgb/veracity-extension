@@ -1,20 +1,21 @@
 # Veracity Browser Extension
 
-**News credibility checker for Indian news websites.**
+**News credibility checker for any news website.**
 
 Know the truth before you share. Get instant credibility scores on news articles.
 
 ## How It Works
 
-1. Visit any supported Indian news website
+1. Visit any news website
 2. A floating badge appears on article pages showing a credibility score
 3. Click to expand and see detailed analysis
+
+The extension uses content-based detection (Open Graph tags, schema.org markup, semantic HTML) to identify articles - works on any news site worldwide.
 
 ## Privacy & Security
 
 **We take your privacy seriously.** This extension:
 
-- **Only runs on whitelisted news domains** (see Supported Sites below)
 - **Does NOT read:** passwords, forms, cookies, localStorage, personal data
 - **Does NOT run on:** login pages, account pages, payment pages, profile pages
 - **Only sends to API:** article URL, headline, and public article text
@@ -22,31 +23,6 @@ Know the truth before you share. Get instant credibility scores on news articles
 - **Source-available:** audit the code yourself
 
 See `src/content/content.js` for the full security implementation.
-
-## Supported Sites
-
-| Site | Domain |
-|------|--------|
-| The Hindu | thehindu.com |
-| Indian Express | indianexpress.com |
-| NDTV | ndtv.com |
-| Hindustan Times | hindustantimes.com |
-| Times of India | timesofindia.indiatimes.com |
-| Scroll.in | scroll.in |
-| The Wire | thewire.in |
-| Newslaundry | newslaundry.com |
-| The Print | theprint.in |
-| The Quint | thequint.com |
-| Firstpost | firstpost.com |
-| News18 | news18.com |
-| Zee News | zeenews.india.com |
-| Times Now | timesnownews.com |
-| Republic World | republicworld.com |
-| OpIndia | opindia.com |
-| Swarajya | swarajyamag.com |
-| Deccan Herald | deccanherald.com |
-| Livemint | livemint.com |
-| Moneycontrol | moneycontrol.com |
 
 ## Installation
 

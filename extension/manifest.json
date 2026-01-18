@@ -8,26 +8,8 @@
     "storage"
   ],
   "host_permissions": [
-    "https://*.ndtv.com/*",
-    "https://*.thehindu.com/*",
-    "https://*.indianexpress.com/*",
-    "https://*.republicworld.com/*",
-    "https://*.zeenews.india.com/*",
-    "https://*.timesnownews.com/*",
-    "https://*.thewire.in/*",
-    "https://*.scroll.in/*",
-    "https://*.newslaundry.com/*",
-    "https://*.opindia.com/*",
-    "https://*.swarajyamag.com/*",
-    "https://*.hindustantimes.com/*",
-    "https://*.timesofindia.indiatimes.com/*",
-    "https://*.firstpost.com/*",
-    "https://*.news18.com/*",
-    "https://*.theprint.in/*",
-    "https://*.thequint.com/*",
-    "https://*.deccanherald.com/*",
-    "https://*.livemint.com/*",
-    "https://*.moneycontrol.com/*"
+    "https://*/*",
+    "http://*/*"
   ],
   "action": {
     "default_popup": "popup/index.html",
@@ -47,26 +29,8 @@
   "content_scripts": [
     {
       "matches": [
-        "https://*.ndtv.com/*",
-        "https://*.thehindu.com/*",
-        "https://*.indianexpress.com/*",
-        "https://*.republicworld.com/*",
-        "https://*.zeenews.india.com/*",
-        "https://*.timesnownews.com/*",
-        "https://*.thewire.in/*",
-        "https://*.scroll.in/*",
-        "https://*.newslaundry.com/*",
-        "https://*.opindia.com/*",
-        "https://*.swarajyamag.com/*",
-        "https://*.hindustantimes.com/*",
-        "https://*.timesofindia.indiatimes.com/*",
-        "https://*.firstpost.com/*",
-        "https://*.news18.com/*",
-        "https://*.theprint.in/*",
-        "https://*.thequint.com/*",
-        "https://*.deccanherald.com/*",
-        "https://*.livemint.com/*",
-        "https://*.moneycontrol.com/*"
+        "https://*/*",
+        "http://*/*"
       ],
       "js": ["content/content.js"],
       "css": ["content/content.css"],
