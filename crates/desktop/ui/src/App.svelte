@@ -526,6 +526,9 @@
   // ============================================================================
 
   async function handleSubscriptionSelect(id: string) {
+    // Close feed discovery if open
+    showFeedDiscovery = false;
+    
     selectedSubscriptionId = id;
     selectedArticle = null;
     extractedFacts = [];
@@ -995,6 +998,7 @@
     {topics}
     selectedId={selectedSubscriptionId}
     collapsed={sidebarCollapsed}
+    isAddingFeed={showFeedDiscovery}
     onSelect={handleSubscriptionSelect}
     onAddFeed={handleAddFeed}
     onUnsubscribe={handleUnsubscribe}
@@ -1005,6 +1009,26 @@
   />
 
   <main class="main-content">
+    {#if showFeedDiscovery}
+      <!-- Add Sources Page -->
+      <header class="content-header">
+        <div class="header-left">
+          <button class="back-button" onclick={() => showFeedDiscovery = false} title="Back">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M19 12H5M12 19l-7-7 7-7"/>
+            </svg>
+          </button>
+          <h1 class="content-title">Add Sources</h1>
+        </div>
+      </header>
+      <div class="article-area">
+        <FeedDiscovery
+          onSubscribe={handleSubscribeFromCatalog}
+          onSubscribeUrl={handleSubscribeFromUrl}
+          {subscribedFeedUrls}
+        />
+      </div>
+    {:else}
       <!-- Today / Feed View -->
       <!-- Content Header -->
       <header class="content-header">
@@ -1035,42 +1059,33 @@
         </div>
       </header>
 
-    <!-- Article Area - shows either list OR detail (full width) -->
-    <div class="article-area">
-      {#if selectedArticle}
-        <ArticleDetail
-          article={selectedArticle}
-          facts={extractedFacts}
-          {defluffedContent}
-          {evidenceChain}
-          {communityNotes}
-          isLoading={isLoadingAnalysis}
-          onClose={handleCloseArticle}
-        />
-      {:else}
-        <ArticleList
-          articles={selectedSubscriptionId ? articles : todayArticles}
-          feedItems={selectedSubscriptionId ? filteredFeedItems : todayFeedItems}
-          selectedId={null}
-          onSelect={handleArticleSelect}
-          onFeedItemSelect={handleFeedItemSelect}
-          isLoading={selectedSubscriptionId ? isLoadingArticles : isLoadingToday}
-          {readArticleIds}
-        />
-      {/if}
-    </div>
+      <!-- Article Area - shows either list OR detail (full width) -->
+      <div class="article-area">
+        {#if selectedArticle}
+          <ArticleDetail
+            article={selectedArticle}
+            facts={extractedFacts}
+            {defluffedContent}
+            {evidenceChain}
+            {communityNotes}
+            isLoading={isLoadingAnalysis}
+            onClose={handleCloseArticle}
+          />
+        {:else}
+          <ArticleList
+            articles={selectedSubscriptionId ? articles : todayArticles}
+            feedItems={selectedSubscriptionId ? filteredFeedItems : todayFeedItems}
+            selectedId={null}
+            onSelect={handleArticleSelect}
+            onFeedItemSelect={handleFeedItemSelect}
+            isLoading={selectedSubscriptionId ? isLoadingArticles : isLoadingToday}
+            {readArticleIds}
+          />
+        {/if}
+      </div>
+    {/if}
   </main>
 </div>
-
-<!-- Feed Discovery -->
-{#if showFeedDiscovery}
-  <FeedDiscovery
-    onSubscribe={handleSubscribeFromCatalog}
-    onSubscribeUrl={handleSubscribeFromUrl}
-    onClose={() => (showFeedDiscovery = false)}
-    {subscribedFeedUrls}
-  />
-{/if}
 
 <!-- Login Modal -->
 {#if showLoginModal}

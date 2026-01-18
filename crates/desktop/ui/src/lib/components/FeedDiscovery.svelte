@@ -7,11 +7,10 @@
   interface Props {
     onSubscribe: (entry: CatalogEntry) => void;
     onSubscribeUrl: (url: string, name: string, feedUrl?: string) => Promise<void>;
-    onClose: () => void;
     subscribedFeedUrls?: Set<string>;
   }
 
-  let { onSubscribe, onSubscribeUrl, onClose, subscribedFeedUrls = new Set() }: Props = $props();
+  let { onSubscribe, onSubscribeUrl, subscribedFeedUrls = new Set() }: Props = $props();
 
   // State
   let searchQuery = $state('');
@@ -279,19 +278,7 @@
   </div>
 {/snippet}
 
-<!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
-<div class="discovery-overlay" onclick={onClose} onkeydown={(e) => e.key === 'Escape' && onClose()} role="presentation">
-  <!-- svelte-ignore a11y_no_static_element_interactions a11y_interactive_supports_focus -->
-  <div class="discovery-panel" onclick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" tabindex="-1">
-    <header class="discovery-header">
-      <h2>Add Sources</h2>
-      <button class="close-btn" onclick={onClose} aria-label="Close">
-        <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor">
-          <path d="M6.28 5.22a.75.75 0 00-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 101.06 1.06L10 11.06l3.72 3.72a.75.75 0 101.06-1.06L11.06 10l3.72-3.72a.75.75 0 00-1.06-1.06L10 8.94 6.28 5.22z"/>
-        </svg>
-      </button>
-    </header>
-
+<div class="discovery-page">
     <!-- Search -->
     <div class="search-section">
       <div class="search-box">
@@ -511,61 +498,15 @@
         <div class="loading">Loading...</div>
       {/if}
     </div>
-  </div>
 </div>
 
 <style>
-  .discovery-overlay {
-    position: fixed;
-    inset: 0;
-    background-color: rgba(0, 0, 0, 0.6);
-    backdrop-filter: blur(4px);
-    -webkit-backdrop-filter: blur(4px);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    z-index: 100;
-  }
-
-  .discovery-panel {
-    width: 90%;
-    max-width: 700px;
-    max-height: 80vh;
-    background: var(--glass-bg);
-    backdrop-filter: blur(var(--blur-heavy));
-    -webkit-backdrop-filter: blur(var(--blur-heavy));
-    border: 1px solid var(--glass-border);
-    border-radius: var(--border-radius-lg);
+  .discovery-page {
     display: flex;
     flex-direction: column;
+    height: 100%;
+    width: 100%;
     overflow: hidden;
-    box-shadow: var(--shadow-lg), var(--shadow-glow);
-  }
-
-  .discovery-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: var(--spacing-md) var(--spacing-lg);
-    border-bottom: 1px solid var(--glass-border-light);
-    background: linear-gradient(180deg, rgba(255,255,255,0.03) 0%, transparent 100%);
-  }
-
-  .discovery-header h2 {
-    font-size: var(--font-size-xl);
-    font-weight: 600;
-  }
-
-  .close-btn {
-    padding: var(--spacing-xs);
-    background: transparent;
-    color: var(--text-secondary);
-    border-radius: var(--border-radius);
-  }
-
-  .close-btn:hover {
-    background-color: var(--bg-hover);
-    color: var(--text-primary);
   }
 
   .search-section {

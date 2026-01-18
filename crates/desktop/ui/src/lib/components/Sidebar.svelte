@@ -9,6 +9,7 @@
     topics: Topic[];
     selectedId: string | null;
     collapsed?: boolean;
+    isAddingFeed?: boolean;
     onSelect: (id: string) => void;
     onAddFeed: () => void;
     onUnsubscribe: (id: string) => void;
@@ -18,7 +19,7 @@
     onToggleCollapse?: () => void;
   }
 
-  let { subscriptions, topics, selectedId, collapsed = false, onSelect, onAddFeed, onUnsubscribe, onUnfollowTopic, onShowLogin, onShowSettings, onToggleCollapse }: Props = $props();
+  let { subscriptions, topics, selectedId, collapsed = false, isAddingFeed = false, onSelect, onAddFeed, onUnsubscribe, onUnfollowTopic, onShowLogin, onShowSettings, onToggleCollapse }: Props = $props();
 
   // Track window width for responsive auto-collapse
   let windowWidth = $state(typeof window !== 'undefined' ? window.innerWidth : 1200);
@@ -92,7 +93,7 @@
     <section class="nav-primary">
       <button 
         class="nav-item" 
-        class:active={!selectedId}
+        class:active={!selectedId && !isAddingFeed}
         onclick={() => onSelect('')}
         title="Today"
       >
@@ -103,6 +104,7 @@
       </button>
       <button 
         class="nav-item" 
+        class:active={isAddingFeed}
         onclick={onAddFeed}
         title="Add Feed"
       >
