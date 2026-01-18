@@ -277,6 +277,15 @@ body {
   color: #e5e7eb;
 }
 
+.btn-secondary.spinning svg {
+  animation: btn-spin 1s linear infinite;
+}
+
+@keyframes btn-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
 /* Settings */
 .settings-section {
   padding: 12px 0;

@@ -356,7 +356,9 @@
 
   // Store current analysis for popup communication
   let currentAnalysis = null;
+  let analysisError = null;
   let isArticle = false;
+  let isAnalyzing = false;
 
   /**
    * Main initialization
@@ -384,9 +386,13 @@
     const badge = createBadge();
 
     // Analyze article
+    isAnalyzing = true;
+    analysisError = null;
+    
     try {
       const result = await analyzeArticle(article);
       currentAnalysis = result;
+      isAnalyzing = false;
       updateBadge(badge, result);
       
       // Notify background script to update extension badge
@@ -395,8 +401,16 @@
         score: result.score,
       });
       
+      // Notify popup that analysis is complete
+      chrome.runtime?.sendMessage({
+        type: 'ANALYSIS_COMPLETE',
+        analysis: result,
+      });
+      
       console.log('[Veracity] Analysis complete:', result);
     } catch (error) {
+      isAnalyzing = false;
+      analysisError = error.message || 'Analysis failed';
       showBadgeError(badge, 'Analysis failed');
       console.error('[Veracity] Error:', error);
     }
@@ -411,16 +425,21 @@
         sendResponse({
           analysis: currentAnalysis,
           isArticle: isArticle,
+          isAnalyzing: isAnalyzing,
+          error: analysisError,
         });
         break;
 
       case 'REQUEST_ANALYSIS':
         // Force re-analysis
         (async () => {
+          isAnalyzing = true;
+          analysisError = null;
           const article = extractArticle();
           try {
             const result = await analyzeArticle(article);
             currentAnalysis = result;
+            isAnalyzing = false;
             
             // Update badge if exists
             const badge = document.getElementById(CONFIG.BADGE_ID);
@@ -428,8 +447,16 @@
               updateBadge(badge, result);
             }
             
+            // Notify popup
+            chrome.runtime?.sendMessage({
+              type: 'ANALYSIS_COMPLETE',
+              analysis: result,
+            });
+            
             sendResponse({ analysis: result });
           } catch (error) {
+            isAnalyzing = false;
+            analysisError = error.message || 'Analysis failed';
             sendResponse({ error: error.message });
           }
         })();
@@ -438,6 +465,7 @@
       case 'REFRESH_ANALYSIS':
         // Clear cache and re-analyze
         currentAnalysis = null;
+        analysisError = null;
         sessionStorage.removeItem('veracity-dismissed');
         
         // Remove existing badge
