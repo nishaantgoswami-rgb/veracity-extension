@@ -68,6 +68,7 @@
       <p class="text-secondary">Analyzing article...</p>
     </div>
   {:else}
+  <div class="scrollable-content">
     <header class="detail-header">
       <button class="back-btn" onclick={onClose} title="Close article">
         <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
@@ -320,8 +321,9 @@
         {/if}
       {/if}
     </section>
+  </div>
 
-    <!-- Source Link -->
+    <!-- Source Link - Fixed at bottom -->
     <footer class="detail-footer">
       <a href={article.url} target="_blank" class="original-link">
         View original article
@@ -342,8 +344,16 @@
   .article-detail {
     flex: 1;
     height: 100%;
-    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
     background: #0d1117;
+  }
+
+  .scrollable-content {
+    flex: 1;
+    overflow-y: auto;
+    min-height: 0;
   }
 
   .empty-state,
@@ -572,8 +582,10 @@
   }
 
   .detail-footer {
+    flex-shrink: 0;
     padding: var(--spacing-md) var(--spacing-lg);
     border-top: 1px solid var(--border-color);
+    background: var(--bg-primary);
   }
 
   .original-link {
