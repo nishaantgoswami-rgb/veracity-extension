@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Veracity</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="popup">
+    <!-- Header -->
+    <header class="header">
+      <div class="logo">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="10"/>
+          <path d="M9 12l2 2 4-4"/>
+        </svg>
+        <span>Veracity</span>
+      </div>
+      <span class="version">v0.1.0</span>
+    </header>
+
+    <!-- Current Page Status -->
+    <section class="current-page">
+      <div id="page-status" class="status-card status-loading">
+        <div class="status-icon">
+          <svg class="spinner" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="10"/>
+            <path d="M12 6v6l4 2"/>
+          </svg>
+        </div>
+        <div class="status-content">
+          <div class="status-title">Checking page...</div>
+          <div class="status-subtitle"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Score Display (shown when analysis available) -->
+    <section id="score-section" class="score-section" hidden>
+      <div class="score-circle">
+        <svg viewBox="0 0 36 36" class="score-svg">
+          <path class="score-bg"
+            d="M18 2.0845
+              a 15.9155 15.9155 0 0 1 0 31.831
+              a 15.9155 15.9155 0 0 1 0 -31.831"
+            fill="none"
+            stroke="#2d3748"
+            stroke-width="3"
+          />
+          <path id="score-progress" class="score-progress"
+            d="M18 2.0845
+              a 15.9155 15.9155 0 0 1 0 31.831
+              a 15.9155 15.9155 0 0 1 0 -31.831"
+            fill="none"
+            stroke="#3b82f6"
+            stroke-width="3"
+            stroke-dasharray="0, 100"
+          />
+        </svg>
+        <div class="score-value">
+          <span id="score-number">--</span>
+          <span class="score-max">/100</span>
+        </div>
+      </div>
+      <div id="score-label" class="score-label">Analyzing...</div>
+    </section>
+
+    <!-- Quick Stats -->
+    <section id="stats-section" class="stats-section" hidden>
+      <div class="stat-item">
+        <div class="stat-value" id="stat-source">--</div>
+        <div class="stat-label">Source Score</div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-value" id="stat-claims">--</div>
+        <div class="stat-label">Claims Found</div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-value" id="stat-emotion">--</div>
+        <div class="stat-label">Emotion Level</div>
+      </div>
+    </section>
+
+    <!-- Actions -->
+    <section class="actions">
+      <button id="btn-full-report" class="btn btn-primary" disabled>
+        View Full Report
+      </button>
+      <button id="btn-refresh" class="btn btn-secondary" title="Re-analyze">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M23 4v6h-6M1 20v-6h6"/>
+          <path d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15"/>
+        </svg>
+      </button>
+    </section>
+
+    <!-- Settings Toggle -->
+    <section class="settings-section">
+      <label class="toggle-row">
+        <span>Auto-analyze articles</span>
+        <input type="checkbox" id="toggle-auto" checked>
+        <span class="toggle-slider"></span>
+      </label>
+    </section>
+
+    <!-- Footer -->
+    <footer class="footer">
+      <a href="https://veracity.life" target="_blank">veracity.life</a>
+      <span class="separator">•</span>
+      <a href="https://veracity.life/privacy" target="_blank">Privacy</a>
+    </footer>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

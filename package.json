@@ -1,0 +1,15 @@
+{
+  "name": "veracity-extension",
+  "version": "0.1.0",
+  "description": "Know the truth before you share. Instant credibility scores for news articles.",
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/build.js --watch",
+    "build": "node scripts/build.js",
+    "clean": "rm -rf dist",
+    "package": "node scripts/build.js && cd dist && zip -r ../veracity-extension.zip ."
+  },
+  "devDependencies": {
+    "chokidar": "^3.5.3"
+  }
+}

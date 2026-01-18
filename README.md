@@ -1,0 +1,101 @@
+# Veracity Browser Extension
+
+**News credibility checker for any news website.**
+
+Know the truth before you share. Get instant credibility scores on news articles.
+
+## How It Works
+
+1. Visit any news website
+2. A floating badge appears on article pages showing a credibility score
+3. Click to expand and see detailed analysis
+
+The extension uses content-based detection (Open Graph tags, schema.org markup, semantic HTML) to identify articles - works on any news site worldwide.
+
+## Privacy & Security
+
+**We take your privacy seriously.** This extension:
+
+- **Does NOT read:** passwords, forms, cookies, localStorage, personal data
+- **Does NOT run on:** login pages, account pages, payment pages, profile pages
+- **Only sends to API:** article URL, headline, and public article text
+- **Sanitizes data:** strips any accidental PII (emails, phones) before sending
+- **Source-available:** audit the code yourself
+
+See `src/content/content.js` for the full security implementation.
+
+## Installation
+
+### From Chrome Web Store (Coming Soon)
+
+The extension will be available on the Chrome Web Store.
+
+### Manual Installation (Developer Mode)
+
+1. Clone this repository
+2. Build the extension:
+   ```bash
+   cd extension
+   npm install  # or: bun install
+   npm run build
+   ```
+3. Open Chrome → `chrome://extensions/`
+4. Enable "Developer mode" (top right toggle)
+5. Click "Load unpacked"
+6. Select the `extension/dist` folder
+
+## Development
+
+```bash
+# Install dependencies
+bun install
+
+# Build extension
+bun run build
+
+# The built extension is in dist/
+# Load dist/ folder in Chrome as unpacked extension
+```
+
+## Project Structure
+
+```
+extension/
+├── manifest.json          # Chrome Manifest V3
+├── src/
+│   ├── content/
+│   │   ├── content.js     # Article detection, security checks, badge UI
+│   │   └── content.css    # Badge styling
+│   ├── popup/
+│   │   ├── index.html     # Popup UI
+│   │   ├── popup.css
+│   │   └── popup.js
+│   └── background/
+│       └── background.js  # Service worker, caching
+├── public/icons/          # Extension icons
+├── scripts/build.js       # Build script
+└── dist/                  # Built extension (load this in Chrome)
+```
+
+## API Dependency
+
+This extension requires the Veracity API service to function. The extension will not work without an active Veracity account.
+
+## Contributing
+
+We welcome security reports and suggestions:
+
+1. **Security Issues**: Email security@veracity.life (do not open public issues)
+2. **Bug Reports**: Open a GitHub issue with steps to reproduce
+3. **Suggestions**: Open a GitHub issue describing the improvement
+
+## License
+
+**Source-Available** - see [LICENSE](LICENSE) file.
+
+This code is published for transparency and security auditing. You may view and inspect the code, but modification and redistribution require written permission.
+
+## Links
+
+- Website: [veracity.life](https://veracity.life)
+- Report Issues: [GitHub Issues](https://github.com/nishaantgoswami-rgb/veracity-extension/issues)

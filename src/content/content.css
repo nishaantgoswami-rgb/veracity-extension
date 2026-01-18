@@ -1,0 +1,354 @@
+/**
+ * Veracity Badge Styles
+ * Floating credibility badge for news articles
+ */
+
+/* Badge Container */
+#veracity-badge {
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  z-index: 2147483647;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+  font-size: 14px;
+  line-height: 1.4;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  transition: transform 0.3s ease, opacity 0.3s ease;
+}
+
+#veracity-badge.veracity-badge-hidden {
+  transform: translateY(120%);
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Main Badge Inner */
+.veracity-badge-inner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+  border: 2px solid #3b82f6;
+  border-radius: 12px;
+  box-shadow: 
+    0 4px 20px rgba(0, 0, 0, 0.4),
+    0 0 0 1px rgba(255, 255, 255, 0.1) inset;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  min-width: 180px;
+}
+
+.veracity-badge-inner:hover {
+  transform: translateY(-2px);
+  box-shadow: 
+    0 8px 30px rgba(0, 0, 0, 0.5),
+    0 0 0 1px rgba(255, 255, 255, 0.15) inset;
+}
+
+/* Badge Icon */
+.veracity-badge-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 8px;
+  color: #3b82f6;
+  flex-shrink: 0;
+}
+
+/* Badge Content */
+.veracity-badge-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.veracity-badge-label {
+  color: #e5e7eb;
+  font-weight: 600;
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.veracity-badge-score {
+  color: #9ca3af;
+  font-size: 11px;
+  margin-top: 2px;
+}
+
+/* Expand Button */
+.veracity-badge-expand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+  color: #6b7280;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  flex-shrink: 0;
+}
+
+.veracity-badge-expand:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #e5e7eb;
+}
+
+#veracity-badge.veracity-badge-expanded .veracity-badge-expand {
+  transform: rotate(180deg);
+}
+
+/* Close Button */
+.veracity-badge-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+  color: #6b7280;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  flex-shrink: 0;
+  margin-left: -4px;
+}
+
+.veracity-badge-close:hover {
+  background: rgba(239, 68, 68, 0.2);
+  color: #ef4444;
+}
+
+/* Loading Animation */
+#veracity-badge:not(.veracity-badge-ready) .veracity-badge-icon svg {
+  animation: veracity-spin 1.5s linear infinite;
+}
+
+@keyframes veracity-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+/* Details Panel */
+.veracity-badge-details {
+  margin-top: 8px;
+  padding: 12px 14px;
+  background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 10px;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+  max-height: 0;
+  overflow: hidden;
+  opacity: 0;
+  transition: all 0.3s ease;
+}
+
+#veracity-badge.veracity-badge-expanded .veracity-badge-details {
+  max-height: 300px;
+  opacity: 1;
+}
+
+.veracity-badge-details[hidden] {
+  display: none;
+}
+
+#veracity-badge.veracity-badge-expanded .veracity-badge-details[hidden] {
+  display: block;
+}
+
+/* Detail Rows */
+.veracity-detail-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.veracity-detail-row:last-of-type {
+  border-bottom: none;
+}
+
+.veracity-detail-label {
+  color: #9ca3af;
+  font-size: 12px;
+}
+
+.veracity-detail-value {
+  color: #e5e7eb;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+/* Warnings */
+.veracity-warnings {
+  margin-top: 10px;
+  padding: 10px;
+  background: rgba(239, 68, 68, 0.1);
+  border: 1px solid rgba(239, 68, 68, 0.2);
+  border-radius: 6px;
+}
+
+.veracity-warning-title {
+  color: #ef4444;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin-bottom: 6px;
+}
+
+.veracity-warning-item {
+  color: #fca5a5;
+  font-size: 12px;
+  margin: 4px 0;
+}
+
+/* Full Report Link */
+.veracity-full-report {
+  display: block;
+  margin-top: 12px;
+  padding: 8px 12px;
+  background: rgba(59, 130, 246, 0.2);
+  border: 1px solid rgba(59, 130, 246, 0.3);
+  border-radius: 6px;
+  color: #60a5fa;
+  font-size: 12px;
+  font-weight: 500;
+  text-align: center;
+  text-decoration: none;
+  transition: all 0.2s ease;
+}
+
+.veracity-full-report:hover {
+  background: rgba(59, 130, 246, 0.3);
+  color: #93c5fd;
+  text-decoration: none;
+}
+
+/* Error State */
+#veracity-badge.veracity-badge-error .veracity-badge-inner {
+  border-color: #ef4444;
+}
+
+#veracity-badge.veracity-badge-error .veracity-badge-icon {
+  color: #ef4444;
+}
+
+#veracity-badge.veracity-badge-error .veracity-badge-label {
+  color: #fca5a5;
+}
+
+/* Error Panel */
+.veracity-error-panel {
+  text-align: center;
+  padding: 8px 0;
+}
+
+.veracity-error-icon {
+  font-size: 28px;
+  margin-bottom: 8px;
+}
+
+.veracity-error-message {
+  color: #fca5a5;
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+.veracity-error-detail {
+  color: #9ca3af;
+  font-size: 11px;
+  line-height: 1.4;
+  margin-bottom: 12px;
+}
+
+/* Retry Button */
+.veracity-retry-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 16px;
+  background: rgba(59, 130, 246, 0.2);
+  border: 1px solid rgba(59, 130, 246, 0.4);
+  border-radius: 6px;
+  color: #60a5fa;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.veracity-retry-btn:hover:not(:disabled) {
+  background: rgba(59, 130, 246, 0.3);
+  border-color: rgba(59, 130, 246, 0.6);
+  color: #93c5fd;
+}
+
+.veracity-retry-btn:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+
+/* Spinner Animation */
+.veracity-spinner {
+  animation: veracity-spin 1s linear infinite;
+}
+
+@keyframes veracity-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+/* Mobile Responsive */
+@media (max-width: 480px) {
+  #veracity-badge {
+    bottom: 10px;
+    right: 10px;
+    left: 10px;
+  }
+
+  .veracity-badge-inner {
+    min-width: unset;
+    width: 100%;
+  }
+
+  .veracity-badge-details {
+    max-width: 100%;
+  }
+}
+
+/* Print - hide badge */
+@media print {
+  #veracity-badge {
+    display: none !important;
+  }
+}
+
+/* Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  #veracity-badge,
+  .veracity-badge-inner,
+  .veracity-badge-details,
+  .veracity-badge-expand,
+  .veracity-badge-close {
+    transition: none;
+  }
+
+  #veracity-badge:not(.veracity-badge-ready) .veracity-badge-icon svg {
+    animation: none;
+  }
+}

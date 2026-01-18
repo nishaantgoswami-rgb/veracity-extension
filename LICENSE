@@ -1,0 +1,27 @@
+Copyright (c) 2026 Veracity (veracity.life)
+
+VERACITY SOURCE-AVAILABLE LICENSE
+
+This software is made available for transparency and security auditing purposes.
+
+PERMITTED:
+- View and inspect the source code
+- Report security vulnerabilities
+- Suggest improvements via pull requests
+- Run the unmodified extension for personal use
+
+NOT PERMITTED (without written permission):
+- Modify and redistribute the software
+- Use the code in other projects
+- Create derivative works
+- Remove or modify this license
+- Use the Veracity name, logo, or branding
+- Operate competing services using this code
+
+The software is provided "as is" without warranty of any kind. The authors are 
+not liable for any damages arising from the use of this software.
+
+This extension requires the Veracity API service to function. The API is a 
+proprietary service operated by Veracity.
+
+For licensing inquiries: legal@veracity.life
