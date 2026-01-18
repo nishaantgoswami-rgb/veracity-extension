@@ -114,21 +114,17 @@ If you want to run your own instance:
 
 ## Contributing
 
-Contributions are welcome! Please:
+We welcome security reports and suggestions:
 
-1. Fork the repository
-2. Create a feature branch
-3. Make your changes
-4. Test thoroughly on multiple news sites
-5. Submit a pull request
-
-### Security Issues
-
-If you find a security vulnerability, please email security@veracity.life instead of opening a public issue.
+1. **Security Issues**: Email security@veracity.life (do not open public issues)
+2. **Bug Reports**: Open a GitHub issue with steps to reproduce
+3. **Suggestions**: Open a GitHub issue describing the improvement
 
 ## License
 
-MIT License - see [LICENSE](LICENSE) file.
+**Source-Available** - see [LICENSE](LICENSE) file.
+
+This code is published for transparency and security auditing. You may view and inspect the code, but modification and redistribution require written permission.
 
 ## Links
 
