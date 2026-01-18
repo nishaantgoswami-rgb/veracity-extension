@@ -114,7 +114,7 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events a11y_interactive_supports_focus -->
 <div class="modal-backdrop" onclick={handleBackdropClick} role="dialog" aria-modal="true">
-  <div class="settings-modal">
+  <div class="settings-modal" onclick={(e) => e.stopPropagation()}>
     <header class="modal-header">
       <h2>Settings</h2>
       <button class="close-btn" onclick={onClose} aria-label="Close settings">
@@ -439,6 +439,8 @@
     background: linear-gradient(180deg, rgba(255,255,255,0.03) 0%, transparent 100%);
     flex-shrink: 0;
     gap: var(--spacing-md);
+    position: relative;
+    z-index: 10;
   }
 
   .modal-header h2 {
@@ -477,6 +479,8 @@
     flex: 1;
     overflow: hidden;
     min-height: 0; /* Important for flex children to scroll */
+    position: relative;
+    z-index: 1;
   }
 
   .settings-nav {
