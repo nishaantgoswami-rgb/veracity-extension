@@ -268,15 +268,113 @@
   }
 
   /**
-   * Show error state on badge
+   * Show error state on badge with retry button
    */
-  function showBadgeError(badge, message) {
+  function showBadgeError(badge, message, retryable = true) {
+    const inner = badge.querySelector('.veracity-badge-inner');
     const label = badge.querySelector('.veracity-badge-label');
     const icon = badge.querySelector('.veracity-badge-icon');
+    const scoreEl = badge.querySelector('.veracity-badge-score');
+    const details = badge.querySelector('.veracity-details-content');
     
+    // Update main badge
+    inner.style.borderColor = '#ef4444';
     label.textContent = message || 'Analysis unavailable';
+    label.style.color = '#ef4444';
     icon.innerHTML = `<span style="font-size: 18px;">⚠</span>`;
+    icon.style.color = '#ef4444';
+    scoreEl.textContent = '';
+    
     badge.classList.add('veracity-badge-error');
+    
+    // Build error details panel
+    const errorMessages = {
+      'You appear to be offline': {
+        detail: 'Check your internet connection and try again.',
+        icon: '📡',
+      },
+      'Analysis timed out': {
+        detail: 'The server took too long to respond. This may be due to high traffic.',
+        icon: '⏱️',
+      },
+      'Server temporarily unavailable': {
+        detail: 'Our servers are experiencing issues. Please try again in a few minutes.',
+        icon: '🔧',
+      },
+    };
+    
+    const errorInfo = Object.entries(errorMessages).find(([key]) => 
+      message?.includes(key)
+    )?.[1] || { detail: 'Something went wrong with the analysis.', icon: '❌' };
+    
+    details.innerHTML = `
+      <div class="veracity-error-panel">
+        <div class="veracity-error-icon">${errorInfo.icon}</div>
+        <div class="veracity-error-message">${message || 'Analysis failed'}</div>
+        <div class="veracity-error-detail">${errorInfo.detail}</div>
+        ${retryable ? `
+          <button class="veracity-retry-btn" id="veracity-retry-btn">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M23 4v6h-6"/>
+              <path d="M1 20v-6h6"/>
+              <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
+            </svg>
+            Retry Analysis
+          </button>
+        ` : ''}
+      </div>
+    `;
+    
+    // Add retry button handler
+    if (retryable) {
+      const retryBtn = details.querySelector('#veracity-retry-btn');
+      retryBtn?.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        retryBtn.disabled = true;
+        retryBtn.innerHTML = `
+          <svg class="veracity-spinner" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="10"/>
+          </svg>
+          Retrying...
+        `;
+        
+        // Re-analyze
+        badge.classList.remove('veracity-badge-error');
+        const article = extractArticle();
+        
+        try {
+          isAnalyzing = true;
+          analysisError = null;
+          label.textContent = 'Analyzing...';
+          label.style.color = '';
+          icon.innerHTML = `
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="10"/>
+              <path d="M12 6v6l4 2"/>
+            </svg>
+          `;
+          icon.style.color = '';
+          inner.style.borderColor = '';
+          
+          const result = await analyzeArticle(article);
+          currentAnalysis = result;
+          isAnalyzing = false;
+          updateBadge(badge, result);
+          
+          // Notify background/popup
+          chrome.runtime?.sendMessage({
+            type: 'ANALYSIS_COMPLETE',
+            analysis: result,
+          });
+        } catch (error) {
+          isAnalyzing = false;
+          analysisError = error.message || 'Analysis failed';
+          showBadgeError(badge, error.message || 'Analysis failed');
+        }
+      });
+    }
+    
+    badge.querySelector('.veracity-badge-details').hidden = false;
   }
 
   /**
@@ -322,35 +420,110 @@
   }
 
   /**
-   * Analyze article via API
+   * Fetch with timeout
    */
-  async function analyzeArticle(article) {
+  async function fetchWithTimeout(url, options, timeout = 30000) {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), timeout);
+    
+    try {
+      const response = await fetch(url, {
+        ...options,
+        signal: controller.signal,
+      });
+      clearTimeout(timeoutId);
+      return response;
+    } catch (error) {
+      clearTimeout(timeoutId);
+      if (error.name === 'AbortError') {
+        throw new Error('Request timed out');
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * Check if browser is online
+   */
+  function isOnline() {
+    return navigator.onLine;
+  }
+
+  /**
+   * Analyze article via API with retry logic
+   */
+  async function analyzeArticle(article, retries = 2) {
     if (CONFIG.MOCK_MODE) {
       return mockAnalysis(article);
     }
 
-    try {
-      const response = await fetch(CONFIG.API_URL, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          url: article.url,
-          headline: article.headline,
-          text: article.text,
-          hostname: article.hostname,
-        }),
-      });
+    // Check if offline
+    if (!isOnline()) {
+      throw new Error('You appear to be offline. Please check your connection.');
+    }
 
-      if (!response.ok) {
-        throw new Error(`API error: ${response.status}`);
+    let lastError;
+    
+    for (let attempt = 0; attempt <= retries; attempt++) {
+      try {
+        const response = await fetchWithTimeout(CONFIG.API_URL, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            url: article.url,
+            headline: article.headline,
+            text: article.text,
+            hostname: article.hostname,
+          }),
+        }, 30000); // 30 second timeout
+
+        if (!response.ok) {
+          // Don't retry client errors (4xx)
+          if (response.status >= 400 && response.status < 500) {
+            const errorText = await response.text().catch(() => 'Unknown error');
+            throw new Error(`Analysis failed: ${errorText}`);
+          }
+          // Retry server errors (5xx)
+          throw new Error(`Server error: ${response.status}`);
+        }
+
+        const data = await response.json();
+        
+        // Validate response has required fields
+        if (typeof data.score !== 'number') {
+          throw new Error('Invalid response from server');
+        }
+        
+        return data;
+      } catch (error) {
+        lastError = error;
+        console.warn(`[Veracity] Attempt ${attempt + 1} failed:`, error.message);
+        
+        // Don't retry if offline or client error
+        if (!isOnline() || error.message.includes('Analysis failed:')) {
+          break;
+        }
+        
+        // Wait before retry (exponential backoff)
+        if (attempt < retries) {
+          await new Promise(r => setTimeout(r, 1000 * (attempt + 1)));
+        }
       }
+    }
 
-      return await response.json();
-    } catch (error) {
-      console.error('[Veracity] Analysis failed:', error);
-      throw error;
+    // All retries failed - provide user-friendly error
+    console.error('[Veracity] Analysis failed after retries:', lastError);
+    
+    if (!isOnline()) {
+      throw new Error('You appear to be offline');
+    } else if (lastError.message.includes('timed out')) {
+      throw new Error('Analysis timed out. Try again.');
+    } else if (lastError.message.includes('Server error')) {
+      throw new Error('Server temporarily unavailable');
+    } else {
+      throw new Error(lastError.message || 'Analysis failed');
     }
   }
 
@@ -481,6 +654,38 @@
         sendResponse({ error: 'Unknown message type' });
     }
     return false;
+  });
+
+  // Handle online/offline events
+  window.addEventListener('online', () => {
+    console.log('[Veracity] Back online');
+    // If we had an offline error, show that we're back online
+    if (analysisError?.includes('offline')) {
+      const badge = document.getElementById(CONFIG.BADGE_ID);
+      if (badge) {
+        const details = badge.querySelector('.veracity-details-content');
+        if (details) {
+          const errorDetail = details.querySelector('.veracity-error-detail');
+          if (errorDetail) {
+            errorDetail.textContent = 'Connection restored! Click Retry to analyze.';
+            errorDetail.style.color = '#4ade80';
+          }
+        }
+      }
+    }
+  });
+
+  window.addEventListener('offline', () => {
+    console.log('[Veracity] Gone offline');
+    // If currently analyzing, show offline error
+    if (isAnalyzing) {
+      isAnalyzing = false;
+      analysisError = 'You appear to be offline';
+      const badge = document.getElementById(CONFIG.BADGE_ID);
+      if (badge) {
+        showBadgeError(badge, 'You appear to be offline');
+      }
+    }
   });
 
   // Run when DOM is ready

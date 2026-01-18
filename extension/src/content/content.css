@@ -239,15 +239,78 @@
 
 /* Error State */
 #veracity-badge.veracity-badge-error .veracity-badge-inner {
-  border-color: #f59e0b;
+  border-color: #ef4444;
 }
 
 #veracity-badge.veracity-badge-error .veracity-badge-icon {
-  color: #f59e0b;
+  color: #ef4444;
 }
 
 #veracity-badge.veracity-badge-error .veracity-badge-label {
-  color: #fbbf24;
+  color: #fca5a5;
+}
+
+/* Error Panel */
+.veracity-error-panel {
+  text-align: center;
+  padding: 8px 0;
+}
+
+.veracity-error-icon {
+  font-size: 28px;
+  margin-bottom: 8px;
+}
+
+.veracity-error-message {
+  color: #fca5a5;
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+.veracity-error-detail {
+  color: #9ca3af;
+  font-size: 11px;
+  line-height: 1.4;
+  margin-bottom: 12px;
+}
+
+/* Retry Button */
+.veracity-retry-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 16px;
+  background: rgba(59, 130, 246, 0.2);
+  border: 1px solid rgba(59, 130, 246, 0.4);
+  border-radius: 6px;
+  color: #60a5fa;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.veracity-retry-btn:hover:not(:disabled) {
+  background: rgba(59, 130, 246, 0.3);
+  border-color: rgba(59, 130, 246, 0.6);
+  color: #93c5fd;
+}
+
+.veracity-retry-btn:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+
+/* Spinner Animation */
+.veracity-spinner {
+  animation: veracity-spin 1s linear infinite;
+}
+
+@keyframes veracity-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
 }
 
 /* Mobile Responsive */
