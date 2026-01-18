@@ -1013,11 +1013,6 @@
       <!-- Add Sources Page -->
       <header class="content-header">
         <div class="header-left">
-          <button class="back-button" onclick={() => showFeedDiscovery = false} title="Back">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M19 12H5M12 19l-7-7 7-7"/>
-            </svg>
-          </button>
           <h1 class="content-title">Add Sources</h1>
         </div>
       </header>
