@@ -583,9 +583,12 @@
 
   .detail-footer {
     flex-shrink: 0;
-    padding: var(--spacing-md) var(--spacing-lg);
+    height: 52px;
+    padding: 0 var(--spacing-lg);
     border-top: 1px solid var(--border-color);
     background: var(--bg-primary);
+    display: flex;
+    align-items: center;
   }
 
   .original-link {

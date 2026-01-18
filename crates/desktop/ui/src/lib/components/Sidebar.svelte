@@ -267,15 +267,17 @@
   }
 
   .sidebar-footer {
-    padding: var(--spacing-md) var(--spacing-lg);
+    height: 52px;
+    padding: 0 var(--spacing-lg);
     border-top: 1px solid rgba(48, 54, 61, 0.6);
     display: flex;
+    align-items: center;
     justify-content: flex-start;
     flex-shrink: 0;
   }
 
   .sidebar.collapsed .sidebar-footer {
-    padding: var(--spacing-md);
+    padding: 0 var(--spacing-md);
     justify-content: center;
   }
 
