@@ -164,12 +164,6 @@
   let isLoadingToday = $state(false);
   let todayLastLoaded: Date | null = $state(null);
 
-  // Search state
-  let searchQuery = $state('');
-  let isSearching = $state(false);
-  let searchResults: FeedItem[] = $state([]);
-  let showSearchResults = $state(false);
-
   // Derived: feed items filtered by selected cluster
   const filteredFeedItems = $derived.by(() => {
     if (selectedClusterId === null || narrativeClusters.length === 0) {
@@ -187,14 +181,6 @@
 
   // Derived: set of followed topic names for quick lookup
   const followedTopicNames = $derived(new Set(topics.map(t => t.name.toLowerCase())));
-
-  // Derived: search results filtered by query (local search across all feeds)
-  const filteredSearchResults = $derived.by(() => {
-    if (!searchQuery.trim() || searchResults.length === 0) {
-      return [];
-    }
-    return searchResults;
-  });
 
   // ============================================================================
   // Persistence (SQLite via Tauri)
@@ -946,91 +932,6 @@
     }
   }
 
-  // ============================================================================
-  // Search Handlers
-  // ============================================================================
-
-  /**
-   * Search across all subscribed feeds.
-   * Fetches items from all subscriptions and filters by query.
-   */
-  async function handleSearch() {
-    const query = searchQuery.trim().toLowerCase();
-    if (!query) {
-      searchResults = [];
-      showSearchResults = false;
-      return;
-    }
-
-    isSearching = true;
-    showSearchResults = true;
-
-    try {
-      // Fetch items from all subscriptions
-      const allItems: FeedItem[] = [];
-      
-      for (const sub of subscriptions) {
-        try {
-          const subscriptionType = sub.subscription_type || 'rss';
-          const items = await fetchSubscriptionArticles(sub.feed_url, subscriptionType);
-          allItems.push(...items);
-        } catch (err) {
-          console.warn(`Failed to fetch ${sub.name}:`, err);
-          // Continue with other feeds
-        }
-      }
-
-      // Filter by search query (title, summary, authors)
-      const filtered = allItems.filter(item => {
-        const title = item.title.toLowerCase();
-        const summary = (item.summary || '').toLowerCase();
-        const authors = item.authors.join(' ').toLowerCase();
-        const categories = item.categories.join(' ').toLowerCase();
-        
-        return title.includes(query) || 
-               summary.includes(query) || 
-               authors.includes(query) ||
-               categories.includes(query);
-      });
-
-      // Sort by publication date (newest first)
-      filtered.sort((a, b) => {
-        if (!a.published) return 1;
-        if (!b.published) return -1;
-        return new Date(b.published).getTime() - new Date(a.published).getTime();
-      });
-
-      searchResults = filtered;
-      console.log(`Search for "${query}": ${filtered.length} results from ${allItems.length} total items`);
-    } catch (err) {
-      console.error('Search failed:', err);
-      showNotification('error', 'Search failed. Please try again.');
-    } finally {
-      isSearching = false;
-    }
-  }
-
-  function handleSearchKeydown(event: KeyboardEvent) {
-    if (event.key === 'Enter') {
-      handleSearch();
-    } else if (event.key === 'Escape') {
-      clearSearch();
-    }
-  }
-
-  function clearSearch() {
-    searchQuery = '';
-    searchResults = [];
-    showSearchResults = false;
-  }
-
-  function handleSearchResultSelect(item: FeedItem) {
-    // Close search results
-    showSearchResults = false;
-    // Select the article
-    handleFeedItemSelect(item);
-  }
-
   async function handleViewChange(view: ViewType) {
     currentView = view;
     // Clear selections when changing views
@@ -1133,30 +1034,7 @@
         </div>
         <div class="header-right">
           {#if !selectedArticle}
-            <!-- Only show search and filters in list view -->
-            <!-- Search -->
-            <div class="search-box">
-              <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <circle cx="11" cy="11" r="8"/>
-                <path d="m21 21-4.35-4.35"/>
-              </svg>
-              <input
-                type="text"
-                class="search-input"
-                placeholder="Search..."
-                bind:value={searchQuery}
-                onkeydown={handleSearchKeydown}
-              />
-              {#if searchQuery}
-                <button class="search-clear" onclick={clearSearch} title="Clear">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M18 6L6 18M6 6l12 12"/>
-                  </svg>
-                </button>
-              {/if}
-            </div>
-            
-            <!-- Topic Filter (inline, not separate panel) -->
+            <!-- Topic Filter -->
             {#if narrativeClusters.length > 1}
               <div class="topic-filter">
                 <select 
@@ -1186,48 +1064,6 @@
           {/if}
         </div>
       </header>
-
-    <!-- Search Results Overlay -->
-    {#if showSearchResults && searchQuery}
-      <div class="search-results-overlay">
-        <div class="search-results-panel">
-          <div class="search-results-header">
-            <span class="results-count">
-              {#if isSearching}
-                Searching...
-              {:else}
-                {filteredSearchResults.length} result{filteredSearchResults.length === 1 ? '' : 's'} for "{searchQuery}"
-              {/if}
-            </span>
-            <button class="close-btn" onclick={() => (showSearchResults = false)} aria-label="Close search results">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M18 6L6 18M6 6l12 12"/>
-              </svg>
-            </button>
-          </div>
-          
-          {#if filteredSearchResults.length === 0 && !isSearching}
-            <div class="no-results">No articles found</div>
-          {:else}
-            <div class="search-results-list">
-              {#each filteredSearchResults.slice(0, 30) as item}
-                <button class="search-result-item" onclick={() => handleSearchResultSelect(item)}>
-                  <span class="result-title">{item.title}</span>
-                  <span class="result-meta">
-                    {#if item.published}
-                      {new Date(item.published).toLocaleDateString()}
-                    {/if}
-                    <span class="result-source">
-                      {subscriptions.find(s => s.feed_url === item.source_feed)?.name || ''}
-                    </span>
-                  </span>
-                </button>
-              {/each}
-            </div>
-          {/if}
-        </div>
-      </div>
-    {/if}
 
     <!-- Article Area - shows either list OR detail (full width) -->
     <div class="article-area">
@@ -1477,92 +1313,6 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    position: relative;
-  }
-
-  /* Search - expands as overlay */
-  .search-box {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    background: transparent;
-    border: 1px solid transparent;
-    border-radius: 8px;
-    padding: 6px 10px;
-    transition: all 0.2s ease;
-    cursor: pointer;
-    position: relative;
-  }
-
-  .search-box:hover {
-    background: rgba(255, 255, 255, 0.05);
-  }
-
-  .search-box:focus-within {
-    position: absolute;
-    right: 40px;
-    background: #161b22;
-    border-color: rgba(48, 54, 61, 0.8);
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
-    cursor: text;
-    z-index: 10;
-  }
-
-  .search-box .search-icon {
-    width: 16px;
-    height: 16px;
-    color: var(--text-secondary, #8b949e);
-    flex-shrink: 0;
-  }
-
-  .search-box:focus-within .search-icon {
-    color: var(--accent-primary, #58a6ff);
-  }
-
-  .search-box .search-input {
-    width: 0;
-    border: none;
-    background: transparent;
-    color: var(--text-primary);
-    font-size: 0.875rem;
-    outline: none;
-    transition: width 0.15s ease;
-  }
-
-  .search-box:focus-within .search-input {
-    width: 220px;
-  }
-
-  .search-box .search-input::placeholder {
-    color: var(--text-tertiary);
-  }
-
-  .search-box .search-clear {
-    display: none;
-    align-items: center;
-    justify-content: center;
-    width: 18px;
-    height: 18px;
-    padding: 0;
-    background: transparent;
-    border: none;
-    border-radius: 50%;
-    cursor: pointer;
-    color: var(--text-tertiary);
-    transition: color 0.2s;
-  }
-
-  .search-box:focus-within .search-clear {
-    display: flex;
-  }
-
-  .search-box .search-clear:hover {
-    color: var(--text-primary);
-  }
-
-  .search-box .search-clear svg {
-    width: 12px;
-    height: 12px;
   }
 
   /* Topic filter dropdown */
