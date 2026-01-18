@@ -17,7 +17,7 @@ mod commands;
 mod state;
 
 use state::AppState;
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 use tracing_subscriber::{fmt, prelude::*, EnvFilter};
 
 /// Initialize the tracing subscriber for logging.
@@ -46,6 +46,21 @@ fn main() {
     // Build and run the Tauri application
     tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
+        .plugin(tauri_plugin_deep_link::init())
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            // Handle deep-link URLs passed as CLI arguments on Linux/Windows
+            // When a second instance is launched with a URL, we receive it here
+            // and can emit it to the frontend
+            for arg in args {
+                if arg.starts_with("veracity://") {
+                    tracing::info!("Received deep-link URL from new instance: {}", arg);
+                    // Emit to frontend for handling
+                    if let Some(window) = app.get_webview_window("main") {
+                        let _ = window.emit("deep-link-url", arg);
+                    }
+                }
+            }
+        }))
         .invoke_handler(tauri::generate_handler![
             commands::fetch_feed,
             commands::fetch_subscription_articles,

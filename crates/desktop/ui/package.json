@@ -24,6 +24,7 @@
   },
   "dependencies": {
     "@tauri-apps/api": "^2.2.0",
+    "@tauri-apps/plugin-deep-link": "^2.4.6",
     "@tauri-apps/plugin-shell": "^2.3.4",
     "oidc-client-ts": "^3.4.1"
   }

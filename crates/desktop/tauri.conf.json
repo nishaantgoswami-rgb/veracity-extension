@@ -29,6 +29,14 @@
       "csp": null
     }
   },
+  "plugins": {
+    "deep-link": {
+      "mobile": [],
+      "desktop": {
+        "schemes": ["veracity"]
+      }
+    }
+  },
   "bundle": {
     "active": true,
     "targets": "all",

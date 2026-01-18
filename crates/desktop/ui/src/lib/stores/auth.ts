@@ -1,6 +1,13 @@
 /**
  * Authentication state management using Zitadel OIDC.
  * Handles user session, tokens, and subscription status.
+ * 
+ * Desktop OAuth Flow:
+ * 1. User clicks login -> opens system browser with OAuth URL
+ * 2. User authenticates in browser
+ * 3. Browser redirects to veracity://auth/callback?code=...
+ * 4. Tauri deep-link plugin intercepts and sends to app
+ * 5. App exchanges code for tokens
  */
 
 import { writable, derived, get } from 'svelte/store';
@@ -32,10 +39,33 @@ export interface AuthState {
 const ZITADEL_ISSUER = 'https://veracity-gxax5i.us1.zitadel.cloud';
 const CLIENT_ID = '356005289855619184';
 
-// Hardcode redirect URIs for now to debug the issue
-// In dev mode, Tauri serves from http://localhost:1420
-const REDIRECT_URI = 'http://localhost:1420/auth/callback';
+// Desktop uses custom URL scheme in production, localhost in dev
+const DESKTOP_REDIRECT_URI_PROD = 'veracity://auth/callback';
+const DESKTOP_REDIRECT_URI_DEV = 'http://localhost:1420/auth/callback';
+const WEB_REDIRECT_URI = 'http://localhost:1420/auth/callback';
 const POST_LOGOUT_URI = 'http://localhost:1420';
+
+// In dev mode, use localhost redirect (works with BroadcastChannel)
+// In production, use custom URL scheme
+function isDevMode(): boolean {
+  return typeof window !== 'undefined' && window.location.hostname === 'localhost';
+}
+
+function getDesktopRedirectUri(): string {
+  // In dev mode, use localhost since custom URL scheme isn't registered
+  // In production, the deep-link plugin handles veracity:// URLs
+  return isDevMode() ? DESKTOP_REDIRECT_URI_DEV : DESKTOP_REDIRECT_URI_PROD;
+}
+
+// Determine redirect URI based on environment
+function getRedirectUri(): string {
+  if (typeof window !== 'undefined' && '__TAURI__' in window) {
+    return getDesktopRedirectUri();
+  }
+  return WEB_REDIRECT_URI;
+}
+
+const REDIRECT_URI = typeof window !== 'undefined' ? getRedirectUri() : WEB_REDIRECT_URI;
 
 // Log on module load
 if (typeof window !== 'undefined') {
@@ -44,6 +74,7 @@ if (typeof window !== 'undefined') {
   console.log('window.location.href:', window.location.href);
   console.log('REDIRECT_URI:', REDIRECT_URI);
   console.log('CLIENT_ID:', CLIENT_ID);
+  console.log('isTauri:', '__TAURI__' in window);
   console.log('==================');
 }
 
@@ -131,14 +162,44 @@ function createAuthStore() {
     update(s => ({ ...s, isLoading: true, error: null }));
     
     try {
-      const um = getUserManager();
-      
-      // Check if we're handling a callback
+      // Check if we're handling a web callback
       if (window.location.pathname === '/auth/callback') {
         // Will be handled by handleCallback
         update(s => ({ ...s, isLoading: false }));
         return;
       }
+      
+      // Desktop: Check for stored session from deep-link OAuth
+      if (isTauri()) {
+        const storedUser = localStorage.getItem('veracity.user');
+        const storedToken = localStorage.getItem('veracity.access_token');
+        
+        if (storedUser && storedToken) {
+          try {
+            const user = JSON.parse(storedUser) as User;
+            set({
+              user,
+              accessToken: storedToken,
+              isLoading: false,
+              error: null,
+            });
+            console.log('Restored desktop session for:', user.email);
+            return;
+          } catch (e) {
+            console.error('Failed to parse stored user:', e);
+            // Clear invalid data
+            localStorage.removeItem('veracity.user');
+            localStorage.removeItem('veracity.access_token');
+          }
+        }
+        
+        // No stored session
+        set({ ...initialState, isLoading: false });
+        return;
+      }
+      
+      // Web: Use oidc-client-ts
+      const um = getUserManager();
 
       // Try to get existing user from storage
       const oidcUser = await um.getUser();
@@ -187,11 +248,54 @@ function createAuthStore() {
 
   /**
    * Handle OIDC callback after login.
+   * 
+   * For web: Uses oidc-client-ts directly.
+   * For desktop dev mode: If called in browser (not Tauri), writes to localStorage
+   *   so the Tauri app can poll and retrieve it.
+   * For desktop prod: Deep-link callbacks via handleDeepLinkCallback().
    */
   async function handleCallback(): Promise<boolean> {
     update(s => ({ ...s, isLoading: true, error: null }));
     
     try {
+      const params = new URLSearchParams(window.location.search);
+      const code = params.get('code');
+      const state = params.get('state');
+      const error = params.get('error');
+      
+      if (error) {
+        throw new Error(params.get('error_description') || error);
+      }
+      
+      // Check if this is a desktop dev mode callback in the browser
+      // (Tauri app opened browser, browser got redirected to localhost:1420/auth/callback)
+      // We detect this by checking if there's stored PKCE data but we're NOT in Tauri
+      const storedVerifier = localStorage.getItem('oidc.pkce_verifier');
+      if (storedVerifier && code && !isTauri()) {
+        console.log('Dev mode: Writing callback data to localStorage for Tauri app');
+        
+        // Write callback data to localStorage for the Tauri app to poll
+        localStorage.setItem('oidc.callback_data', JSON.stringify({
+          code,
+          state,
+          error: null,
+          error_description: null,
+        }));
+        
+        // Show success message to user
+        set({
+          user: null,
+          accessToken: null,
+          isLoading: false,
+          error: null,
+        });
+        
+        // Return true to indicate callback was handled
+        // The actual auth will be completed by the Tauri app
+        return true;
+      }
+      
+      // Web flow: use oidc-client-ts
       const um = getUserManager();
       const oidcUser = await um.signinRedirectCallback();
       
@@ -293,19 +397,270 @@ export function isTauri(): boolean {
 }
 
 /**
+ * Generate a random string for state/nonce.
+ */
+function generateRandomString(length: number = 32): string {
+  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+  const array = new Uint8Array(length);
+  crypto.getRandomValues(array);
+  return Array.from(array, byte => chars[byte % chars.length]).join('');
+}
+
+/**
+ * Generate PKCE code verifier and challenge.
+ */
+async function generatePKCE(): Promise<{ verifier: string; challenge: string }> {
+  const verifier = generateRandomString(64);
+  const encoder = new TextEncoder();
+  const data = encoder.encode(verifier);
+  const digest = await crypto.subtle.digest('SHA-256', data);
+  const challenge = btoa(String.fromCharCode(...new Uint8Array(digest)))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
+  return { verifier, challenge };
+}
+
+// Polling interval for checking localStorage auth callback (dev mode)
+let authCallbackPollInterval: ReturnType<typeof setInterval> | null = null;
+
+/**
+ * Start polling localStorage for auth callback data (dev mode only).
+ * In dev mode, the browser callback writes to localStorage and we poll for it.
+ */
+function startAuthCallbackPolling(): void {
+  if (authCallbackPollInterval) return;
+  
+  console.log('Starting auth callback polling...');
+  authCallbackPollInterval = setInterval(async () => {
+    const callbackData = localStorage.getItem('oidc.callback_data');
+    if (callbackData) {
+      console.log('Found callback data in localStorage');
+      localStorage.removeItem('oidc.callback_data');
+      stopAuthCallbackPolling();
+      
+      try {
+        const { code, state, error, error_description } = JSON.parse(callbackData);
+        if (error) {
+          throw new Error(error_description || error);
+        }
+        
+        // Construct a URL and use the deep-link handler
+        const callbackUrl = `veracity://auth/callback?code=${encodeURIComponent(code)}&state=${encodeURIComponent(state)}`;
+        await handleDeepLinkCallback(callbackUrl);
+      } catch (err) {
+        console.error('Failed to process callback data:', err);
+        auth.setError(err instanceof Error ? err.message : 'Login failed');
+      }
+    }
+  }, 500);
+}
+
+function stopAuthCallbackPolling(): void {
+  if (authCallbackPollInterval) {
+    clearInterval(authCallbackPollInterval);
+    authCallbackPollInterval = null;
+    console.log('Stopped auth callback polling');
+  }
+}
+
+/**
  * Initiate login flow.
- * Redirects to Zitadel login page.
+ * Desktop: Opens system browser for OAuth with custom URL scheme callback.
+ * Web: Redirects to Zitadel login page.
  */
 export async function login(): Promise<void> {
   auth.setLoading(true);
   try {
-    const um = getUserManager();
-    console.log('Starting login redirect...');
-    console.log('Redirect URI:', um.settings.redirect_uri);
-    await um.signinRedirect();
+    if (isTauri()) {
+      // Desktop: Open OAuth URL in system browser
+      const { open } = await import('@tauri-apps/plugin-shell');
+      
+      // Generate PKCE
+      const pkce = await generatePKCE();
+      const state = generateRandomString(32);
+      
+      // Store for callback verification (in localStorage so it persists)
+      localStorage.setItem('oidc.pkce_verifier', pkce.verifier);
+      localStorage.setItem('oidc.state', state);
+      
+      // Build OAuth URL - use appropriate redirect URI for dev/prod
+      const redirectUri = getDesktopRedirectUri();
+      const authUrl = new URL(`${ZITADEL_ISSUER}/oauth/v2/authorize`);
+      authUrl.searchParams.set('client_id', CLIENT_ID);
+      authUrl.searchParams.set('redirect_uri', redirectUri);
+      authUrl.searchParams.set('response_type', 'code');
+      authUrl.searchParams.set('scope', 'openid profile email offline_access');
+      authUrl.searchParams.set('state', state);
+      authUrl.searchParams.set('code_challenge', pkce.challenge);
+      authUrl.searchParams.set('code_challenge_method', 'S256');
+      
+      console.log('Opening auth URL in system browser:', authUrl.toString());
+      console.log('Redirect URI:', redirectUri);
+      await open(authUrl.toString());
+      
+      // In dev mode, start polling for callback data in localStorage
+      // (browser will write callback data when it receives the redirect)
+      if (isDevMode()) {
+        startAuthCallbackPolling();
+      }
+      
+      // Don't clear loading - user will complete in browser
+      // The deep-link handler (prod) or polling (dev) will process the callback
+    } else {
+      // Web: Standard redirect
+      const um = getUserManager();
+      await um.signinRedirect();
+    }
   } catch (err) {
-    console.error('Login redirect failed:', err);
+    console.error('Login failed:', err);
+    stopAuthCallbackPolling();
     auth.setError(err instanceof Error ? err.message : 'Failed to start login');
+  }
+}
+
+/**
+ * Handle deep-link callback from OAuth flow (desktop only).
+ * Called when Tauri receives a veracity://auth/callback URL.
+ */
+export async function handleDeepLinkCallback(url: string): Promise<boolean> {
+  console.log('Handling deep-link callback:', url);
+  auth.setLoading(true);
+  
+  try {
+    const parsedUrl = new URL(url);
+    const params = parsedUrl.searchParams;
+    const code = params.get('code');
+    const state = params.get('state');
+    const error = params.get('error');
+    
+    if (error) {
+      throw new Error(params.get('error_description') || error);
+    }
+    
+    if (!code) {
+      throw new Error('No authorization code received');
+    }
+    
+    // Verify state
+    const storedState = localStorage.getItem('oidc.state');
+    if (state !== storedState) {
+      throw new Error('State mismatch - possible CSRF attack');
+    }
+    
+    // Get stored PKCE verifier
+    const storedVerifier = localStorage.getItem('oidc.pkce_verifier');
+    if (!storedVerifier) {
+      throw new Error('No PKCE verifier found - please try logging in again');
+    }
+    
+    console.log('Exchanging authorization code for tokens...');
+    
+    // Exchange code for tokens
+    // Use the same redirect URI that was used in the authorization request
+    const redirectUri = getDesktopRedirectUri();
+    const tokenResponse = await fetch(`${ZITADEL_ISSUER}/oauth/v2/token`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: new URLSearchParams({
+        grant_type: 'authorization_code',
+        client_id: CLIENT_ID,
+        code,
+        redirect_uri: redirectUri,
+        code_verifier: storedVerifier,
+      }),
+    });
+    
+    if (!tokenResponse.ok) {
+      const errorData = await tokenResponse.json().catch(() => ({}));
+      console.error('Token exchange failed:', errorData);
+      throw new Error(errorData.error_description || errorData.error || 'Token exchange failed');
+    }
+    
+    const tokens = await tokenResponse.json();
+    console.log('Token exchange successful');
+    
+    // Clear stored PKCE data
+    localStorage.removeItem('oidc.pkce_verifier');
+    localStorage.removeItem('oidc.state');
+    
+    // Decode ID token to get user info
+    const idToken = tokens.id_token;
+    const payload = JSON.parse(atob(idToken.split('.')[1]));
+    
+    const user: User = {
+      id: payload.sub,
+      email: payload.email || '',
+      name: payload.name || payload.preferred_username || null,
+      avatar_url: payload.picture || null,
+      plan: 'free',
+    };
+    
+    // Store tokens for session persistence
+    localStorage.setItem('veracity.access_token', tokens.access_token);
+    localStorage.setItem('veracity.refresh_token', tokens.refresh_token || '');
+    localStorage.setItem('veracity.id_token', tokens.id_token);
+    localStorage.setItem('veracity.user', JSON.stringify(user));
+    
+    auth.setUser(user, tokens.access_token);
+    console.log('Login successful for:', user.email);
+    
+    return true;
+  } catch (err) {
+    console.error('Deep-link callback handling failed:', err);
+    // Clear any stored state on error
+    localStorage.removeItem('oidc.pkce_verifier');
+    localStorage.removeItem('oidc.state');
+    auth.setError(err instanceof Error ? err.message : 'Login failed');
+    return false;
+  }
+}
+
+/**
+ * Set up deep-link listener for OAuth callbacks (desktop only).
+ * Call this once during app initialization.
+ * 
+ * On macOS: Uses deep-link plugin's onOpenUrl
+ * On Linux/Windows: Uses single-instance plugin via Tauri events
+ */
+export async function setupDeepLinkListener(): Promise<void> {
+  if (!isTauri()) {
+    return;
+  }
+  
+  console.log('Setting up deep-link listener for OAuth callbacks...');
+  
+  try {
+    // macOS: Uses deep-link plugin directly
+    const { onOpenUrl } = await import('@tauri-apps/plugin-deep-link');
+    await onOpenUrl((urls) => {
+      console.log('Received deep-link URLs (macOS):', urls);
+      for (const url of urls) {
+        if (url.startsWith('veracity://auth/callback')) {
+          handleDeepLinkCallback(url);
+          break;
+        }
+      }
+    });
+    console.log('Deep-link listener (macOS) registered');
+  } catch (err) {
+    console.warn('Deep-link plugin onOpenUrl not available:', err);
+  }
+  
+  try {
+    // Linux/Windows: Uses single-instance plugin which emits Tauri events
+    const { listen } = await import('@tauri-apps/api/event');
+    await listen<string>('deep-link-url', (event) => {
+      console.log('Received deep-link URL (Linux/Windows):', event.payload);
+      if (event.payload.startsWith('veracity://auth/callback')) {
+        handleDeepLinkCallback(event.payload);
+      }
+    });
+    console.log('Deep-link listener (Linux/Windows) registered');
+  } catch (err) {
+    console.warn('Failed to set up Tauri event listener:', err);
   }
 }
 
@@ -351,8 +706,19 @@ export async function handleOAuthCallback(): Promise<boolean> {
  */
 export async function logout(): Promise<void> {
   try {
-    const um = getUserManager();
-    await um.signoutRedirect();
+    if (isTauri()) {
+      // Desktop: Clear stored tokens
+      localStorage.removeItem('veracity.access_token');
+      localStorage.removeItem('veracity.refresh_token');
+      localStorage.removeItem('veracity.id_token');
+      localStorage.removeItem('veracity.user');
+      auth.clearSession();
+      console.log('Logged out (desktop)');
+    } else {
+      // Web: Use oidc-client-ts
+      const um = getUserManager();
+      await um.signoutRedirect();
+    }
   } catch (err) {
     console.error('Logout failed:', err);
     // Clear local state anyway

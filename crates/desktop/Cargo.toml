@@ -50,6 +50,8 @@ sqlx = { version = "0.8", features = ["runtime-tokio", "sqlite"] }
 # Cross-platform directories
 dirs = "6"
 futures = "0.3.31"
+tauri-plugin-deep-link = "2.4.6"
+tauri-plugin-single-instance = { version = "2.3.7", features = ["deep-link"] }
 
 # Temp files for testing
 [dev-dependencies]

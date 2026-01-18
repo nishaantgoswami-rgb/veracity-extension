@@ -8,7 +8,7 @@
   
   import LoginModal from './lib/components/LoginModal.svelte';
   import SettingsModal from './lib/components/SettingsModal.svelte';
-  import { auth, handleOAuthCallback } from './lib/stores/auth';
+  import { auth, handleOAuthCallback, setupDeepLinkListener, isTauri } from './lib/stores/auth';
 
 
 
@@ -212,12 +212,30 @@
   // Persistence (SQLite via Tauri)
   // ============================================================================
 
+  // Track if we're showing the auth callback success page (dev mode browser)
+  let showingAuthCallbackPage = $state(false);
+  
   // Load subscriptions, check Ollama, and init auth on mount
   onMount(async () => {
-    // Check for OIDC callback first (before init clears URL state)
+    // Set up deep-link listener for desktop OAuth callbacks
+    if (isTauri()) {
+      await setupDeepLinkListener();
+    }
+    
+    // Check for OIDC callback
     if (window.location.pathname === '/auth/callback') {
       const success = await handleOAuthCallback();
-      // Redirect to home after callback
+      
+      // Check if this is a desktop dev mode callback (browser wrote to localStorage)
+      const isDevModeCallback = !isTauri() && localStorage.getItem('oidc.callback_data');
+      
+      if (isDevModeCallback) {
+        // Show a simple "return to app" message - the Tauri app will handle auth
+        showingAuthCallbackPage = true;
+        return; // Don't load the rest of the app in this browser tab
+      }
+      
+      // Normal web flow - redirect to home after callback
       window.history.replaceState({}, '', '/');
       if (success) {
         showNotification('success', 'Successfully signed in!');
@@ -962,6 +980,19 @@
   }
 </script>
 
+<!-- Auth Callback Page (shown in browser during desktop dev mode OAuth) -->
+{#if showingAuthCallbackPage}
+  <div class="auth-callback-page">
+    <div class="auth-callback-content">
+      <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="var(--accent-primary)" stroke-width="2">
+        <circle cx="12" cy="12" r="10"/>
+        <path d="M9 12l2 2 4-4"/>
+      </svg>
+      <h1>Login Successful!</h1>
+      <p>You can close this tab and return to the Veracity app.</p>
+    </div>
+  </div>
+{:else}
 <!-- Custom Title Bar -->
 <header class="titlebar" data-tauri-drag-region>
   <div class="titlebar-left" data-tauri-drag-region>
@@ -1192,8 +1223,37 @@
     {/each}
   </div>
 {/if}
+{/if}
 
 <style>
+  /* Auth Callback Page (browser only, dev mode) */
+  .auth-callback-page {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    background: var(--bg-primary);
+  }
+  
+  .auth-callback-content {
+    text-align: center;
+    padding: 48px;
+  }
+  
+  .auth-callback-content svg {
+    margin-bottom: 24px;
+  }
+  
+  .auth-callback-content h1 {
+    font-size: 1.5rem;
+    color: var(--text-primary);
+    margin-bottom: 12px;
+  }
+  
+  .auth-callback-content p {
+    color: var(--text-secondary);
+  }
+
   /* Custom Title Bar */
   .titlebar {
     display: flex;
