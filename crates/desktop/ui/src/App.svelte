@@ -212,30 +212,17 @@
   // Persistence (SQLite via Tauri)
   // ============================================================================
 
-  // Track if we're showing the auth callback success page (dev mode browser)
-  let showingAuthCallbackPage = $state(false);
-  
   // Load subscriptions, check Ollama, and init auth on mount
   onMount(async () => {
-    // Set up deep-link listener for desktop OAuth callbacks
+    // Set up deep-link listener for desktop OAuth callbacks (production mode)
     if (isTauri()) {
       await setupDeepLinkListener();
     }
     
-    // Check for OIDC callback
+    // Check for OIDC callback (dev mode uses WebView redirect)
     if (window.location.pathname === '/auth/callback') {
       const success = await handleOAuthCallback();
-      
-      // Check if this is a desktop dev mode callback (browser wrote to localStorage)
-      const isDevModeCallback = !isTauri() && localStorage.getItem('oidc.callback_data');
-      
-      if (isDevModeCallback) {
-        // Show a simple "return to app" message - the Tauri app will handle auth
-        showingAuthCallbackPage = true;
-        return; // Don't load the rest of the app in this browser tab
-      }
-      
-      // Normal web flow - redirect to home after callback
+      // Redirect to home after callback
       window.history.replaceState({}, '', '/');
       if (success) {
         showNotification('success', 'Successfully signed in!');
@@ -980,19 +967,6 @@
   }
 </script>
 
-<!-- Auth Callback Page (shown in browser during desktop dev mode OAuth) -->
-{#if showingAuthCallbackPage}
-  <div class="auth-callback-page">
-    <div class="auth-callback-content">
-      <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="var(--accent-primary)" stroke-width="2">
-        <circle cx="12" cy="12" r="10"/>
-        <path d="M9 12l2 2 4-4"/>
-      </svg>
-      <h1>Login Successful!</h1>
-      <p>You can close this tab and return to the Veracity app.</p>
-    </div>
-  </div>
-{:else}
 <!-- Custom Title Bar -->
 <header class="titlebar" data-tauri-drag-region>
   <div class="titlebar-left" data-tauri-drag-region>
@@ -1056,34 +1030,27 @@
       </div>
     {:else}
       <!-- Today / Feed View -->
-      <!-- Content Header -->
-      <header class="content-header">
-        <div class="header-left">
-          {#if selectedArticle}
-            <button class="back-button" onclick={handleCloseArticle} title="Back to list">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M19 12H5M12 19l-7-7 7-7"/>
-              </svg>
-            </button>
-            <h1 class="content-title article-title">{selectedArticle.title}</h1>
-          {:else if selectedSubscriptionId}
-            {@const selectedSub = subscriptions.find(s => s.id === selectedSubscriptionId)}
-            <h1 class="content-title">{selectedSub?.name || 'Articles'}</h1>
-          {:else}
-            <h1 class="content-title">Today</h1>
-          {/if}
-        </div>
-        <div class="header-right">
-          {#if !selectedArticle}
+      <!-- Content Header (hidden when viewing article - ArticleDetail has its own) -->
+      {#if !selectedArticle}
+        <header class="content-header">
+          <div class="header-left">
+            {#if selectedSubscriptionId}
+              {@const selectedSub = subscriptions.find(s => s.id === selectedSubscriptionId)}
+              <h1 class="content-title">{selectedSub?.name || 'Articles'}</h1>
+            {:else}
+              <h1 class="content-title">Today</h1>
+            {/if}
+          </div>
+          <div class="header-right">
             <button class="icon-button" onclick={handleRefresh} disabled={isLoadingArticles || isLoadingToday} title="Refresh">
               <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor" class:spinning={isLoadingArticles || isLoadingToday}>
                 <path d="M8 3a5 5 0 1 0 4.546 2.914.5.5 0 0 1 .908-.417A6 6 0 1 1 8 2v1z" />
                 <path d="M8 4.466V.534a.25.25 0 0 1 .41-.192l2.36 1.966c.12.1.12.284 0 .384L8.41 4.658A.25.25 0 0 1 8 4.466z" />
               </svg>
             </button>
-          {/if}
-        </div>
-      </header>
+          </div>
+        </header>
+      {/if}
 
       <!-- Article Area - shows either list OR detail (full width) -->
       <div class="article-area">
@@ -1223,36 +1190,8 @@
     {/each}
   </div>
 {/if}
-{/if}
 
 <style>
-  /* Auth Callback Page (browser only, dev mode) */
-  .auth-callback-page {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    min-height: 100vh;
-    background: var(--bg-primary);
-  }
-  
-  .auth-callback-content {
-    text-align: center;
-    padding: 48px;
-  }
-  
-  .auth-callback-content svg {
-    margin-bottom: 24px;
-  }
-  
-  .auth-callback-content h1 {
-    font-size: 1.5rem;
-    color: var(--text-primary);
-    margin-bottom: 12px;
-  }
-  
-  .auth-callback-content p {
-    color: var(--text-secondary);
-  }
 
   /* Custom Title Bar */
   .titlebar {
@@ -1373,40 +1312,6 @@
   .subtitle {
     font-size: 0.875rem;
     color: var(--text-secondary);
-  }
-
-  /* Back button for article view */
-  .back-button {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 32px;
-    height: 32px;
-    border: none;
-    background: var(--glass-bg-light);
-    border-radius: 8px;
-    cursor: pointer;
-    color: var(--text-secondary);
-    transition: all 0.2s ease;
-    flex-shrink: 0;
-  }
-
-  .back-button:hover {
-    background: var(--bg-tertiary);
-    color: var(--text-primary);
-  }
-
-  .back-button svg {
-    width: 18px;
-    height: 18px;
-  }
-
-  /* Article title in header - truncate with ellipsis */
-  .content-title.article-title {
-    font-size: 1rem;
-    max-width: min(500px, 100%);
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
 
   .header-right {

@@ -4,7 +4,7 @@
 //! All commands are async and return serializable types that Tauri can handle.
 
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 use url::Url;
 use uuid::Uuid;
 use veracity_core::{
@@ -2722,6 +2722,173 @@ pub async fn clear_read_history(state: State<'_, AppState>) -> CommandResult<usi
     let count = result.rows_affected() as usize;
     tracing::info!(count = count, "Cleared read history");
     Ok(count)
+}
+
+// ============================================================================
+// OAuth Loopback Server
+// ============================================================================
+
+/// OAuth callback data received from the loopback server.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OAuthCallback {
+    pub code: Option<String>,
+    pub state: Option<String>,
+    pub error: Option<String>,
+    pub error_description: Option<String>,
+}
+
+/// Fixed port for OAuth loopback server.
+/// Register this in Zitadel as: http://127.0.0.1:19420/callback
+const OAUTH_LOOPBACK_PORT: u16 = 19420;
+
+/// Start a loopback OAuth server and return the port.
+/// The server will listen for a single OAuth callback, emit an event, then shut down.
+#[tauri::command]
+pub async fn start_oauth_server(app: AppHandle) -> CommandResult<u16> {
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+    use tokio::net::TcpListener;
+
+    // Bind to fixed port on localhost (must be registered in OAuth provider)
+    let listener = TcpListener::bind(format!("127.0.0.1:{}", OAUTH_LOOPBACK_PORT))
+        .await
+        .map_err(|e| {
+            CommandError::ApiRequest(format!(
+                "Failed to bind OAuth server on port {}: {}",
+                OAUTH_LOOPBACK_PORT, e
+            ))
+        })?;
+
+    let port = OAUTH_LOOPBACK_PORT;
+
+    tracing::info!(port = port, "Started OAuth loopback server");
+
+    // Spawn a task to handle the callback
+    let app_handle = app.clone();
+    tokio::spawn(async move {
+        // Wait for a connection (with timeout)
+        let accept_result = tokio::time::timeout(
+            std::time::Duration::from_secs(300), // 5 minute timeout
+            listener.accept(),
+        )
+        .await;
+
+        let (mut socket, _) = match accept_result {
+            Ok(Ok(conn)) => conn,
+            Ok(Err(e)) => {
+                tracing::error!("Failed to accept OAuth connection: {}", e);
+                return;
+            }
+            Err(_) => {
+                tracing::warn!("OAuth server timed out waiting for callback");
+                return;
+            }
+        };
+
+        // Read the HTTP request
+        let (reader, mut writer) = socket.split();
+        let mut buf_reader = BufReader::new(reader);
+        let mut request_line = String::new();
+
+        if buf_reader.read_line(&mut request_line).await.is_err() {
+            tracing::error!("Failed to read OAuth callback request");
+            return;
+        }
+
+        tracing::debug!("OAuth callback request: {}", request_line.trim());
+
+        // Parse the callback URL to extract parameters
+        // Request line format: "GET /callback?code=...&state=... HTTP/1.1"
+        let callback = if let Some(path) = request_line.split_whitespace().nth(1) {
+            let url = format!("http://localhost{}", path);
+            if let Ok(parsed) = url::Url::parse(&url) {
+                let params: std::collections::HashMap<_, _> =
+                    parsed.query_pairs().into_owned().collect();
+                OAuthCallback {
+                    code: params.get("code").cloned(),
+                    state: params.get("state").cloned(),
+                    error: params.get("error").cloned(),
+                    error_description: params.get("error_description").cloned(),
+                }
+            } else {
+                OAuthCallback {
+                    code: None,
+                    state: None,
+                    error: Some("Invalid callback URL".to_string()),
+                    error_description: None,
+                }
+            }
+        } else {
+            OAuthCallback {
+                code: None,
+                state: None,
+                error: Some("Invalid request".to_string()),
+                error_description: None,
+            }
+        };
+
+        // Emit the callback event to the frontend
+        tracing::info!(
+            "Emitting oauth-callback event: code={:?}, state={:?}, error={:?}",
+            callback.code.as_ref().map(|c| &c[..8.min(c.len())]),
+            callback.state.as_ref().map(|s| &s[..8.min(s.len())]),
+            callback.error
+        );
+
+        // Try emitting to the main window specifically
+        if let Some(window) = app_handle.get_webview_window("main") {
+            if let Err(e) = window.emit("oauth-callback", &callback) {
+                tracing::error!("Failed to emit OAuth callback to main window: {}", e);
+            } else {
+                tracing::info!("OAuth callback event emitted to main window successfully");
+            }
+        } else {
+            tracing::warn!("Main window not found, emitting globally");
+            if let Err(e) = app_handle.emit("oauth-callback", &callback) {
+                tracing::error!("Failed to emit OAuth callback event: {}", e);
+            } else {
+                tracing::info!("OAuth callback event emitted successfully");
+            }
+        }
+
+        // Send a success response
+        let success_html = if callback.error.is_some() {
+            r#"<!DOCTYPE html>
+<html>
+<head><title>Login Failed</title></head>
+<body style="font-family: system-ui; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; background: #0d1117; color: #f0f6fc;">
+<div style="text-align: center;">
+<h1 style="color: #f85149;">Login Failed</h1>
+<p>Please close this tab and try again.</p>
+</div>
+</body>
+</html>"#
+        } else {
+            r#"<!DOCTYPE html>
+<html>
+<head><title>Login Successful</title></head>
+<body style="font-family: system-ui; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; background: #0d1117; color: #f0f6fc;">
+<div style="text-align: center;">
+<h1 style="color: #3fb950;">Login Successful!</h1>
+<p>You can close this tab and return to Veracity.</p>
+</div>
+</body>
+</html>"#
+        };
+
+        let response = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+            success_html.len(),
+            success_html
+        );
+
+        if let Err(e) = writer.write_all(response.as_bytes()).await {
+            tracing::error!("Failed to send OAuth response: {}", e);
+        }
+
+        tracing::info!("OAuth callback processed, server shutting down");
+    });
+
+    Ok(port)
 }
 
 #[cfg(test)]

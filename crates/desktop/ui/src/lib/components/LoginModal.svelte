@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { login, loginWithGoogle } from '../stores/auth';
+  import { login, loginWithGoogle, isAuthenticated } from '../stores/auth';
 
   // Props
   let { onClose }: { onClose: () => void } = $props();
@@ -8,12 +8,21 @@
   let isLoading = $state(false);
   let error = $state<string | null>(null);
 
+  // Close modal when authentication succeeds
+  $effect(() => {
+    if ($isAuthenticated) {
+      console.log('Auth successful, closing login modal');
+      onClose();
+    }
+  });
+
   async function handleGoogleLogin() {
     isLoading = true;
     error = null;
     try {
       await loginWithGoogle();
-      // Redirects to Zitadel, page will reload after auth
+      // Desktop: waits for OAuth callback event, then closes modal via $effect
+      // Web: Redirects to Zitadel, page will reload after auth
     } catch (err) {
       error = err instanceof Error ? err.message : 'Login failed';
       isLoading = false;
@@ -25,7 +34,8 @@
     error = null;
     try {
       await login();
-      // Redirects to Zitadel login page where user can use email/password
+      // Desktop: waits for OAuth callback event, then closes modal via $effect
+      // Web: Redirects to Zitadel login page
     } catch (err) {
       error = err instanceof Error ? err.message : 'Login failed';
       isLoading = false;

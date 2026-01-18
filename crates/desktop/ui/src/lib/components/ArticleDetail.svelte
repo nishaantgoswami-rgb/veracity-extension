@@ -342,9 +342,7 @@
   .article-detail {
     flex: 1;
     height: 100%;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
+    overflow-y: auto;
     background: #0d1117;
   }
 
@@ -469,8 +467,6 @@
   }
 
   .content {
-    flex: 1;
-    overflow-y: auto;
     padding: var(--spacing-lg);
   }
 

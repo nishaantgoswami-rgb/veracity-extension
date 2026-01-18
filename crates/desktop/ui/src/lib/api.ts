@@ -625,3 +625,23 @@ export async function safeInvoke<T>(
     return { data: fallback, error };
   }
 }
+
+// ============================================================================
+// OAuth
+// ============================================================================
+
+export interface OAuthCallback {
+  code: string | null;
+  state: string | null;
+  error: string | null;
+  error_description: string | null;
+}
+
+/**
+ * Start a loopback OAuth server and return the port.
+ * The server will listen for a single OAuth callback, emit an 'oauth-callback' event, then shut down.
+ * @returns The port number the server is listening on
+ */
+export async function startOAuthServer(): Promise<number> {
+  return invoke<number>('start_oauth_server');
+}

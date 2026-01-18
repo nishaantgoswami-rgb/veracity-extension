@@ -78,33 +78,6 @@
 
         <div class="menu-divider"></div>
 
-        <a href="https://veracity.life/account" target="_blank" class="menu-item">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-            <circle cx="12" cy="7" r="4" />
-          </svg>
-          Account Settings
-        </a>
-
-        {#if $userPlan === 'free'}
-          <a href="https://veracity.life/pricing" target="_blank" class="menu-item upgrade">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M12 2L2 7l10 5 10-5-10-5z" />
-              <path d="M2 17l10 5 10-5" />
-              <path d="M2 12l10 5 10-5" />
-            </svg>
-            Upgrade to Pro
-          </a>
-        {:else}
-          <a href="https://veracity.life/account/billing" target="_blank" class="menu-item">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <rect x="1" y="4" width="22" height="16" rx="2" ry="2" />
-              <line x1="1" y1="10" x2="23" y2="10" />
-            </svg>
-            Billing
-          </a>
-        {/if}
-
         <button class="menu-item" onclick={() => { closeDropdown(); onShowSettings(); }}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <circle cx="12" cy="12" r="3" />
@@ -305,14 +278,6 @@
   .menu-item:hover {
     background: rgba(255, 255, 255, 0.05);
     color: var(--text-primary, #e6edf3);
-  }
-
-  .menu-item.upgrade {
-    color: var(--accent-primary, #58a6ff);
-  }
-
-  .menu-item.upgrade:hover {
-    background: rgba(88, 166, 255, 0.1);
   }
 
   .menu-item svg {

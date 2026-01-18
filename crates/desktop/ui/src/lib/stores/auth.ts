@@ -48,7 +48,8 @@ const POST_LOGOUT_URI = 'http://localhost:1420';
 // In dev mode, use localhost redirect (works with BroadcastChannel)
 // In production, use custom URL scheme
 function isDevMode(): boolean {
-  return typeof window !== 'undefined' && window.location.hostname === 'localhost';
+  // Dev mode uses http://localhost:1420, production uses tauri://localhost
+  return typeof window !== 'undefined' && window.location.protocol === 'http:';
 }
 
 function getDesktopRedirectUri(): string {
@@ -248,59 +249,34 @@ function createAuthStore() {
 
   /**
    * Handle OIDC callback after login.
-   * 
-   * For web: Uses oidc-client-ts directly.
-   * For desktop dev mode: If called in browser (not Tauri), writes to localStorage
-   *   so the Tauri app can poll and retrieve it.
-   * For desktop prod: Deep-link callbacks via handleDeepLinkCallback().
+   * Used for web and desktop dev mode (WebView redirect flow).
+   * Desktop production uses deep-link callbacks via handleDeepLinkCallback().
    */
   async function handleCallback(): Promise<boolean> {
     update(s => ({ ...s, isLoading: true, error: null }));
     
     try {
       const params = new URLSearchParams(window.location.search);
-      const code = params.get('code');
-      const state = params.get('state');
       const error = params.get('error');
       
       if (error) {
         throw new Error(params.get('error_description') || error);
       }
       
-      // Check if this is a desktop dev mode callback in the browser
-      // (Tauri app opened browser, browser got redirected to localhost:1420/auth/callback)
-      // We detect this by checking if there's stored PKCE data but we're NOT in Tauri
-      const storedVerifier = localStorage.getItem('oidc.pkce_verifier');
-      if (storedVerifier && code && !isTauri()) {
-        console.log('Dev mode: Writing callback data to localStorage for Tauri app');
-        
-        // Write callback data to localStorage for the Tauri app to poll
-        localStorage.setItem('oidc.callback_data', JSON.stringify({
-          code,
-          state,
-          error: null,
-          error_description: null,
-        }));
-        
-        // Show success message to user
-        set({
-          user: null,
-          accessToken: null,
-          isLoading: false,
-          error: null,
-        });
-        
-        // Return true to indicate callback was handled
-        // The actual auth will be completed by the Tauri app
-        return true;
-      }
-      
-      // Web flow: use oidc-client-ts
+      // Use oidc-client-ts to handle the callback
       const um = getUserManager();
       const oidcUser = await um.signinRedirectCallback();
       
       if (oidcUser) {
         const user = mapOidcUser(oidcUser);
+        
+        // For Tauri, also store in our own localStorage for session persistence
+        if (isTauri()) {
+          localStorage.setItem('veracity.access_token', oidcUser.access_token);
+          localStorage.setItem('veracity.refresh_token', oidcUser.refresh_token || '');
+          localStorage.setItem('veracity.user', JSON.stringify(user));
+        }
+        
         set({
           user,
           accessToken: oidcUser.access_token,
@@ -421,71 +397,72 @@ async function generatePKCE(): Promise<{ verifier: string; challenge: string }> 
   return { verifier, challenge };
 }
 
-// Polling interval for checking localStorage auth callback (dev mode)
-let authCallbackPollInterval: ReturnType<typeof setInterval> | null = null;
-
-/**
- * Start polling localStorage for auth callback data (dev mode only).
- * In dev mode, the browser callback writes to localStorage and we poll for it.
- */
-function startAuthCallbackPolling(): void {
-  if (authCallbackPollInterval) return;
-  
-  console.log('Starting auth callback polling...');
-  authCallbackPollInterval = setInterval(async () => {
-    const callbackData = localStorage.getItem('oidc.callback_data');
-    if (callbackData) {
-      console.log('Found callback data in localStorage');
-      localStorage.removeItem('oidc.callback_data');
-      stopAuthCallbackPolling();
-      
-      try {
-        const { code, state, error, error_description } = JSON.parse(callbackData);
-        if (error) {
-          throw new Error(error_description || error);
-        }
-        
-        // Construct a URL and use the deep-link handler
-        const callbackUrl = `veracity://auth/callback?code=${encodeURIComponent(code)}&state=${encodeURIComponent(state)}`;
-        await handleDeepLinkCallback(callbackUrl);
-      } catch (err) {
-        console.error('Failed to process callback data:', err);
-        auth.setError(err instanceof Error ? err.message : 'Login failed');
-      }
-    }
-  }, 500);
-}
-
-function stopAuthCallbackPolling(): void {
-  if (authCallbackPollInterval) {
-    clearInterval(authCallbackPollInterval);
-    authCallbackPollInterval = null;
-    console.log('Stopped auth callback polling');
-  }
-}
-
 /**
  * Initiate login flow.
- * Desktop: Opens system browser for OAuth with custom URL scheme callback.
+ * Desktop: Opens system browser with loopback server callback
  * Web: Redirects to Zitadel login page.
  */
 export async function login(): Promise<void> {
   auth.setLoading(true);
   try {
     if (isTauri()) {
-      // Desktop: Open OAuth URL in system browser
+      // Desktop: Use loopback server for OAuth callback
+      const { startOAuthServer } = await import('../api');
       const { open } = await import('@tauri-apps/plugin-shell');
+      const { listen } = await import('@tauri-apps/api/event');
+      
+      // Start loopback server and get port
+      const port = await startOAuthServer();
+      const redirectUri = `http://127.0.0.1:${port}/callback`;
+      console.log('Started OAuth loopback server on port:', port);
       
       // Generate PKCE
       const pkce = await generatePKCE();
       const state = generateRandomString(32);
       
-      // Store for callback verification (in localStorage so it persists)
+      // Store for callback verification
       localStorage.setItem('oidc.pkce_verifier', pkce.verifier);
       localStorage.setItem('oidc.state', state);
+      localStorage.setItem('oidc.redirect_uri', redirectUri);
       
-      // Build OAuth URL - use appropriate redirect URI for dev/prod
-      const redirectUri = getDesktopRedirectUri();
+      // Listen for the callback event from the loopback server
+      console.log('Setting up OAuth callback listener for oauth-callback event...');
+      const unlisten = await listen<{
+        code: string | null;
+        state: string | null;
+        error: string | null;
+        error_description: string | null;
+      }>('oauth-callback', async (event) => {
+        console.log('=== RECEIVED OAUTH CALLBACK ===');
+        console.log('Event ID:', event.id);
+        console.log('Event name:', event.event);
+        console.log('Payload:', JSON.stringify(event.payload, null, 2));
+        unlisten(); // Stop listening
+        
+        const { code, state: returnedState, error, error_description } = event.payload;
+        
+        if (error) {
+          auth.setError(error_description || error);
+          return;
+        }
+        
+        if (!code) {
+          auth.setError('No authorization code received');
+          return;
+        }
+        
+        // Verify state
+        const storedState = localStorage.getItem('oidc.state');
+        if (returnedState !== storedState) {
+          auth.setError('State mismatch - possible CSRF attack');
+          return;
+        }
+        
+        // Exchange code for tokens
+        await exchangeCodeForTokens(code, redirectUri);
+      });
+      
+      // Build OAuth URL with loopback redirect
       const authUrl = new URL(`${ZITADEL_ISSUER}/oauth/v2/authorize`);
       authUrl.searchParams.set('client_id', CLIENT_ID);
       authUrl.searchParams.set('redirect_uri', redirectUri);
@@ -494,28 +471,107 @@ export async function login(): Promise<void> {
       authUrl.searchParams.set('state', state);
       authUrl.searchParams.set('code_challenge', pkce.challenge);
       authUrl.searchParams.set('code_challenge_method', 'S256');
+      authUrl.searchParams.set('prompt', 'select_account'); // Force showing login options
       
       console.log('Opening auth URL in system browser:', authUrl.toString());
-      console.log('Redirect URI:', redirectUri);
       await open(authUrl.toString());
       
-      // In dev mode, start polling for callback data in localStorage
-      // (browser will write callback data when it receives the redirect)
-      if (isDevMode()) {
-        startAuthCallbackPolling();
-      }
-      
-      // Don't clear loading - user will complete in browser
-      // The deep-link handler (prod) or polling (dev) will process the callback
+      // Loading state will be cleared by the callback handler
     } else {
       // Web: Standard redirect
       const um = getUserManager();
+      console.log('Using redirect for OAuth');
       await um.signinRedirect();
     }
   } catch (err) {
     console.error('Login failed:', err);
-    stopAuthCallbackPolling();
     auth.setError(err instanceof Error ? err.message : 'Failed to start login');
+  }
+}
+
+/**
+ * Exchange authorization code for tokens (desktop loopback flow).
+ */
+async function exchangeCodeForTokens(code: string, redirectUri: string): Promise<void> {
+  try {
+    const storedVerifier = localStorage.getItem('oidc.pkce_verifier');
+    if (!storedVerifier) {
+      throw new Error('No PKCE verifier found');
+    }
+    
+    console.log('Exchanging code for tokens...');
+    
+    const tokenResponse = await fetch(`${ZITADEL_ISSUER}/oauth/v2/token`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: new URLSearchParams({
+        grant_type: 'authorization_code',
+        client_id: CLIENT_ID,
+        code,
+        redirect_uri: redirectUri,
+        code_verifier: storedVerifier,
+      }),
+    });
+    
+    if (!tokenResponse.ok) {
+      const errorData = await tokenResponse.json().catch(() => ({}));
+      console.error('Token exchange failed:', errorData);
+      throw new Error(errorData.error_description || errorData.error || 'Token exchange failed');
+    }
+    
+    const tokens = await tokenResponse.json();
+    console.log('Token exchange successful');
+    
+    // Clear stored PKCE data
+    localStorage.removeItem('oidc.pkce_verifier');
+    localStorage.removeItem('oidc.state');
+    localStorage.removeItem('oidc.redirect_uri');
+    
+    // Decode ID token to get user info
+    const idToken = tokens.id_token;
+    const payload = JSON.parse(atob(idToken.split('.')[1]));
+    console.log('ID Token payload:', JSON.stringify(payload, null, 2));
+    
+    // Also fetch userinfo endpoint for complete profile
+    let userInfo = payload;
+    try {
+      const userInfoResponse = await fetch(`${ZITADEL_ISSUER}/oidc/v1/userinfo`, {
+        headers: {
+          'Authorization': `Bearer ${tokens.access_token}`,
+        },
+      });
+      if (userInfoResponse.ok) {
+        userInfo = await userInfoResponse.json();
+        console.log('UserInfo response:', JSON.stringify(userInfo, null, 2));
+      }
+    } catch (e) {
+      console.warn('Failed to fetch userinfo, using ID token claims');
+    }
+    
+    const user: User = {
+      id: userInfo.sub || payload.sub,
+      email: userInfo.email || payload.email || '',
+      name: userInfo.name || userInfo.preferred_username || payload.name || payload.preferred_username || null,
+      avatar_url: userInfo.picture || payload.picture || null,
+      plan: 'free',
+    };
+    
+    // Store tokens for session persistence
+    localStorage.setItem('veracity.access_token', tokens.access_token);
+    localStorage.setItem('veracity.refresh_token', tokens.refresh_token || '');
+    localStorage.setItem('veracity.id_token', tokens.id_token);
+    localStorage.setItem('veracity.user', JSON.stringify(user));
+    
+    auth.setUser(user, tokens.access_token);
+    console.log('Login successful for:', user.email || user.name || user.id);
+  } catch (err) {
+    console.error('Token exchange failed:', err);
+    localStorage.removeItem('oidc.pkce_verifier');
+    localStorage.removeItem('oidc.state');
+    localStorage.removeItem('oidc.redirect_uri');
+    auth.setError(err instanceof Error ? err.message : 'Login failed');
   }
 }
 
@@ -589,12 +645,29 @@ export async function handleDeepLinkCallback(url: string): Promise<boolean> {
     // Decode ID token to get user info
     const idToken = tokens.id_token;
     const payload = JSON.parse(atob(idToken.split('.')[1]));
+    console.log('ID Token payload:', JSON.stringify(payload, null, 2));
+    
+    // Also fetch userinfo endpoint for complete profile
+    let userInfo = payload;
+    try {
+      const userInfoResponse = await fetch(`${ZITADEL_ISSUER}/oidc/v1/userinfo`, {
+        headers: {
+          'Authorization': `Bearer ${tokens.access_token}`,
+        },
+      });
+      if (userInfoResponse.ok) {
+        userInfo = await userInfoResponse.json();
+        console.log('UserInfo response:', JSON.stringify(userInfo, null, 2));
+      }
+    } catch (e) {
+      console.warn('Failed to fetch userinfo, using ID token claims');
+    }
     
     const user: User = {
-      id: payload.sub,
-      email: payload.email || '',
-      name: payload.name || payload.preferred_username || null,
-      avatar_url: payload.picture || null,
+      id: userInfo.sub || payload.sub,
+      email: userInfo.email || payload.email || '',
+      name: userInfo.name || userInfo.preferred_username || payload.name || payload.preferred_username || null,
+      avatar_url: userInfo.picture || payload.picture || null,
       plan: 'free',
     };
     
@@ -605,7 +678,7 @@ export async function handleDeepLinkCallback(url: string): Promise<boolean> {
     localStorage.setItem('veracity.user', JSON.stringify(user));
     
     auth.setUser(user, tokens.access_token);
-    console.log('Login successful for:', user.email);
+    console.log('Login successful for:', user.email || user.name || user.id);
     
     return true;
   } catch (err) {

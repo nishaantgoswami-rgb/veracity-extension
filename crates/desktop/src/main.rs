@@ -123,6 +123,8 @@ fn main() {
             commands::mark_article_unread,
             commands::get_read_article_ids,
             commands::clear_read_history,
+            // OAuth
+            commands::start_oauth_server,
         ])
         .setup(|app| {
             let handle = app.handle().clone();
