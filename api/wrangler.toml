@@ -1,0 +1,14 @@
+name = "veracity-api"
+main = "src/index.js"
+compatibility_date = "2024-01-01"
+
+[vars]
+ENVIRONMENT = "production"
+
+# KV namespace for caching
+[[kv_namespaces]]
+binding = "CACHE"
+id = "e88ab6c5717345b08e825a7d86cc6bac"
+
+# Secrets (set with: wrangler secret put GROQ_API_KEY)
+# - GROQ_API_KEY
