@@ -59,7 +59,7 @@
         <img src={$user.avatar_url} alt="" class="avatar" />
       {:else}
         <div class="avatar-placeholder">
-          {$user.name?.[0] || $user.email[0].toUpperCase()}
+          {$user.name?.[0] || $user.email?.[0]?.toUpperCase() || '?'}
         </div>
       {/if}
       <span class="plan-badge" style="background-color: {getPlanColor($userPlan)}">
