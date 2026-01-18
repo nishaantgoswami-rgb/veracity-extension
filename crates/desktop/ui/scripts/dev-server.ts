@@ -11,7 +11,7 @@
 import { spawn } from 'child_process';
 
 const PORT = 1420;
-const HOST = '127.0.0.1';
+const HOST = 'localhost';
 const MAX_RETRIES = 50;
 const RETRY_DELAY_MS = 100;
 

@@ -5,7 +5,7 @@
   "identifier": "com.veracity.app",
   "build": {
     "beforeDevCommand": { "script": "bun run dev", "cwd": "ui" },
-    "devUrl": "http://127.0.0.1:1420",
+    "devUrl": "http://localhost:1420",
     "beforeBuildCommand": { "script": "bun run build", "cwd": "ui" },
     "frontendDist": "ui/dist"
   },

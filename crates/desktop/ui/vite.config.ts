@@ -6,8 +6,9 @@ export default defineConfig({
   plugins: [svelte()],
 
   // Tauri expects a fixed port for development
+  // Use 'localhost' to support both localhost and 127.0.0.1 (needed for OAuth callbacks)
   server: {
-    host: '127.0.0.1',
+    host: 'localhost',
     port: 1420,
     strictPort: true,
     watch: {
