@@ -1,6 +1,6 @@
 # Veracity Browser Extension
 
-**AI-powered news credibility checker for Indian news websites.**
+**News credibility checker for Indian news websites.**
 
 Know the truth before you share. Get instant credibility scores on news articles.
 
@@ -8,8 +8,7 @@ Know the truth before you share. Get instant credibility scores on news articles
 
 1. Visit any supported Indian news website
 2. A floating badge appears on article pages showing a credibility score
-3. Click to expand and see detailed analysis (claims, sources, emotional language)
-4. Analysis is powered by the Veracity API using LLMs
+3. Click to expand and see detailed analysis
 
 ## Privacy & Security
 
@@ -20,7 +19,7 @@ Know the truth before you share. Get instant credibility scores on news articles
 - **Does NOT run on:** login pages, account pages, payment pages, profile pages
 - **Only sends to API:** article URL, headline, and public article text
 - **Sanitizes data:** strips any accidental PII (emails, phones) before sending
-- **Open source:** audit the code yourself
+- **Source-available:** audit the code yourself
 
 See `src/content/content.js` for the full security implementation.
 
@@ -104,13 +103,7 @@ extension/
 
 ## API Dependency
 
-This extension requires the Veracity API service to function. The extension sends article content to `https://veracity-api.mahakalp.workers.dev` for analysis.
-
-**Without the API, the extension cannot analyze articles.**
-
-If you want to run your own instance:
-1. Deploy your own analysis API
-2. Update `CONFIG.API_URL` in `src/content/content.js`
+This extension requires the Veracity API service to function. The extension will not work without an active Veracity account.
 
 ## Contributing
 
@@ -129,5 +122,4 @@ This code is published for transparency and security auditing. You may view and 
 ## Links
 
 - Website: [veracity.life](https://veracity.life)
-- API Documentation: Coming soon
-- Report Issues: [GitHub Issues](https://github.com/veracity-news/extension/issues)
+- Report Issues: [GitHub Issues](https://github.com/nishaantgoswami-rgb/veracity-extension/issues)
