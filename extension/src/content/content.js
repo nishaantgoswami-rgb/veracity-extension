@@ -99,6 +99,112 @@
   }
 
   /**
+   * Site-specific article URL patterns based on each site's CMS structure
+   */
+  const SITE_PATTERNS = {
+    // The Hindu - Escenic CMS with .ece extension
+    'thehindu.com': {
+      article: /\/[a-z0-9-]+(?:\/[a-z0-9-]+)*\/article\d+\.ece/i,
+      exclude: /^\/?$|\/topic\/|\/tag\/|\/profile\//i,
+    },
+    // Indian Express - WordPress with /article/ prefix and numeric ID
+    'indianexpress.com': {
+      article: /\/article\/[a-z0-9-]+(?:\/[a-z0-9-]+)*\/[a-z0-9-]+\/\d+\/?/i,
+      exclude: /^\/?$|\/section\/|\/tag\/|\/author\//i,
+    },
+    // NDTV - Clean URLs with numeric ID at end
+    'ndtv.com': {
+      article: /\/[a-z0-9-]+\/[a-z0-9-]+-\d{6,}$/i,
+      exclude: /^\/?$|\/topic\/|\/search|\/photos\/|\/video\//i,
+    },
+    // Hindustan Times - 15+ digit timestamp IDs
+    'hindustantimes.com': {
+      article: /\/[a-z0-9-]+(?:\/[a-z0-9-]+)*\/[a-z0-9-]+-\d{15,}(?:\.html)?$/i,
+      exclude: /^\/?$|\/topic\/|\/tag\/|\/author\/|\/photos\//i,
+    },
+    // Times of India - /articleshow/ with .cms extension
+    'timesofindia.indiatimes.com': {
+      article: /\/[a-z0-9-]+(?:\/[a-z0-9-]+)*\/articleshow\/\d+\.cms/i,
+      exclude: /^\/?$|\/topic\/|\/photostory\/|\/videoshow\//i,
+    },
+    // Scroll.in - Content type prefix with numeric ID
+    'scroll.in': {
+      article: /\/(article|latest|video|reel|field|pulse|magazine|roving)\/\d+\/[a-z0-9-]+$/i,
+      exclude: /^\/?$|\/topic\/|\/tag\//i,
+    },
+    // The Wire - Section/slug pattern (more permissive)
+    'thewire.in': {
+      article: /\/[a-z0-9-]+\/[a-z0-9-]+$/i,
+      exclude: /^\/?$|\/author\/|\/topic\/|\/all\/|\/tag\//i,
+    },
+    // Newslaundry - Date-based WordPress or section/slug
+    'newslaundry.com': {
+      article: /\/(\d{4}\/\d{2}\/\d{2}\/[a-z0-9-]+|[a-z0-9-]+\/[a-z0-9-]+)$/i,
+      exclude: /^\/?$|\/tag\/|\/author\/|\/subscriber\//i,
+    },
+    // Firstpost - Section/slug with .html extension
+    'firstpost.com': {
+      article: /\/[a-z0-9-]+\/[a-z0-9-]+-\d+\.html$/i,
+      exclude: /^\/?$|\/tag\/|\/author\//i,
+    },
+    // News18 - Section/slug with .html extension
+    'news18.com': {
+      article: /\/[a-z0-9-]+\/[a-z0-9-]+-\d+\.html$/i,
+      exclude: /^\/?$|\/tag\/|\/author\/|\/photogallery\//i,
+    },
+    // Zee News - Section/slug pattern
+    'zeenews.india.com': {
+      article: /\/[a-z0-9-]+\/[a-z0-9-]+-\d+(?:\.html)?$/i,
+      exclude: /^\/?$|\/tag\/|\/author\/|\/photo-gallery\//i,
+    },
+    // Times Now News - Similar to Zee
+    'timesnownews.com': {
+      article: /\/[a-z0-9-]+\/[a-z0-9-]+-\d+$/i,
+      exclude: /^\/?$|\/topic\/|\/photos\//i,
+    },
+    // Republic World - Nested sections
+    'republicworld.com': {
+      article: /\/[a-z0-9-]+(?:-news)?(?:\/[a-z0-9-]+)*\/[a-z0-9-]+$/i,
+      exclude: /^\/?$|\/topic\/|\/tag\/|\/live-updates/i,
+    },
+    // OpIndia - Date-based or section/slug
+    'opindia.com': {
+      article: /\/(\d{4}\/\d{2}|[a-z0-9-]+)\/[a-z0-9-]+\/?$/i,
+      exclude: /^\/?$|\/tag\/|\/author\/|\/category\//i,
+    },
+    // Swarajya Mag - Section/slug with ID
+    'swarajyamag.com': {
+      article: /\/[a-z0-9-]+\/[a-z0-9-]+$/i,
+      exclude: /^\/?$|\/topic\/|\/tag\/|\/author\//i,
+    },
+    // The Print - Section/slug/ID pattern
+    'theprint.in': {
+      article: /\/[a-z0-9-]+\/[a-z0-9-]+\/\d+\/?$/i,
+      exclude: /^\/?$|\/tag\/|\/author\//i,
+    },
+    // The Quint - Section/slug pattern
+    'thequint.com': {
+      article: /\/[a-z0-9-]+\/[a-z0-9-]+$/i,
+      exclude: /^\/?$|\/topic\/|\/author\/|\/videos\//i,
+    },
+    // Deccan Herald - Quintype with numeric ID
+    'deccanherald.com': {
+      article: /\/[a-z0-9-]+(?:\/[a-z0-9-]+)*\/[a-z0-9-]+-\d+(?:\.html)?$/i,
+      exclude: /^\/?$|\/tag\/|\/author\/|\/gallery\//i,
+    },
+    // LiveMint - 14-digit timestamp IDs
+    'livemint.com': {
+      article: /\/[a-z0-9-]+(?:\/[a-z0-9-]+)*\/[a-z0-9-]+-\d{10,}(?:\.html)?$/i,
+      exclude: /^\/?$|\/topic\/|\/search|\/videos\//i,
+    },
+    // Money Control - Various patterns
+    'moneycontrol.com': {
+      article: /\/news\/[a-z0-9-]+\/[a-z0-9-]+-\d+\.html/i,
+      exclude: /^\/?$|\/tag\/|\/author\/|\/video\//i,
+    },
+  };
+
+  /**
    * Check if current page is likely a news article
    */
   function isArticlePage() {
@@ -110,41 +216,64 @@
     // Must have a headline
     if (!article.headline || article.headline.length < 10) return false;
     
-    // Check URL patterns that suggest article pages
-    const articlePatterns = [
-      /\/\d{4}\/\d{2}\//, // Date in URL like /2024/01/
-      /\/news\//,
-      /\/article\//,
-      /\/story\//,
-      /\/india\//,
-      /\/world\//,
-      /\/politics\//,
-      /\/business\//,
-      /\/tech/,
-      /\/opinion\//,
-      /-\d+\.html$/,
-      /\/[a-z0-9-]+-\d+$/,
-    ];
-
     const url = window.location.pathname;
-    const hasArticlePattern = articlePatterns.some(p => p.test(url));
+    const hostname = window.location.hostname;
     
-    // Exclude common non-article pages
-    const excludePatterns = [
+    // Find matching site pattern
+    const siteKey = Object.keys(SITE_PATTERNS).find(site => hostname.includes(site));
+    
+    if (siteKey) {
+      const patterns = SITE_PATTERNS[siteKey];
+      
+      // Check exclude patterns first
+      if (patterns.exclude && patterns.exclude.test(url)) {
+        console.log(`[Veracity] Excluded by site-specific pattern for ${siteKey}`);
+        return false;
+      }
+      
+      // Check article pattern
+      if (patterns.article.test(url)) {
+        console.log(`[Veracity] Matched article pattern for ${siteKey}`);
+        return true;
+      }
+      
+      // Fallback for known sites: if 2+ path segments and good content
+      const pathSegments = url.split('/').filter(s => s.length > 0);
+      if (pathSegments.length >= 2 && article.wordCount >= 300) {
+        console.log(`[Veracity] Fallback: ${siteKey} with ${pathSegments.length} segments and ${article.wordCount} words`);
+        return true;
+      }
+      
+      console.log(`[Veracity] No match for ${siteKey}: ${url}`);
+      return false;
+    }
+    
+    // Generic exclude patterns for unknown sites
+    const genericExclude = [
       /^\/?$/,           // Homepage
-      /\/search/,
-      /\/tag\//,
-      /\/category\//,
-      /\/author\//,
+      /\/search/i,
+      /\/tag\//i,
+      /\/category\//i,
+      /\/author\//i,
       /\/page\/\d+/,
-      /\/videos?\//,
-      /\/photos?\//,
-      /\/live/,
+      /\/login/i,
+      /\/signup/i,
     ];
     
-    const isExcluded = excludePatterns.some(p => p.test(url));
+    if (genericExclude.some(p => p.test(url))) {
+      return false;
+    }
     
-    return hasArticlePattern && !isExcluded;
+    // Generic article patterns for unknown sites
+    const genericArticle = [
+      /\/\d{4}\/\d{2}\/[a-z0-9-]+/i,  // Date-based
+      /\/article[s]?\/[a-z0-9-]+/i,   // /article/ or /articles/
+      /\/[a-z0-9-]+-\d{5,}(?:\.html?)?$/i, // slug-12345.html
+      /\.ece$/i,
+      /\.cms$/i,
+    ];
+    
+    return genericArticle.some(p => p.test(url));
   }
 
   /**
