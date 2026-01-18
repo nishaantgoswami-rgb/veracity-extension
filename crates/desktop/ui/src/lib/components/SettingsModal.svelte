@@ -437,11 +437,18 @@
     padding: var(--spacing-md) var(--spacing-lg);
     border-bottom: 1px solid var(--glass-border-light);
     background: linear-gradient(180deg, rgba(255,255,255,0.03) 0%, transparent 100%);
+    flex-shrink: 0;
+    gap: var(--spacing-md);
   }
 
   .modal-header h2 {
     margin: 0;
     font-size: var(--font-size-lg);
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .close-btn {
@@ -449,8 +456,15 @@
     border: none;
     color: var(--text-secondary);
     cursor: pointer;
-    padding: var(--spacing-xs);
-    border-radius: 4px;
+    padding: var(--spacing-sm);
+    border-radius: 6px;
+    min-width: 36px;
+    min-height: 36px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    z-index: 10;
   }
 
   .close-btn:hover {
