@@ -1378,58 +1378,70 @@ pub async fn extract_facts(text: String) -> CommandResult<Vec<ExtractedFact>> {
 /// Check if Ollama is available and ready.
 ///
 /// # Returns
-/// `true` if Ollama is running and responsive.
+/// OllamaStatus with `available: true` if Ollama is running, `false` otherwise.
+/// This never returns an error - Ollama being unavailable is a normal condition.
 #[tauri::command]
 pub async fn check_ollama_status() -> CommandResult<OllamaStatus> {
     use std::time::Duration;
 
-    let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(5))
+    let unavailable = OllamaStatus {
+        available: false,
+        models: vec![],
+        default_model: String::new(),
+        has_default_model: false,
+    };
+
+    let client = match reqwest::Client::builder()
+        .timeout(Duration::from_secs(3))
         .build()
-        .map_err(|e| CommandError::Internal(format!("HTTP client error: {}", e)))?;
+    {
+        Ok(c) => c,
+        Err(e) => {
+            tracing::debug!(error = %e, "Failed to create HTTP client for Ollama check");
+            return Ok(unavailable);
+        }
+    };
 
-    // Try to connect to Ollama API
-    let response = client
-        .get("http://localhost:11434/api/tags")
-        .send()
-        .await
-        .map_err(|e| {
-            tracing::debug!(error = %e, "Ollama not reachable");
-            CommandError::Internal("Ollama is not running. Start it with: ollama serve".to_string())
-        })?;
+    // Try to connect to Ollama API - connection failure is not an error
+    let response = match client.get("http://localhost:11434/api/tags").send().await {
+        Ok(r) => r,
+        Err(e) => {
+            tracing::debug!(error = %e, "Ollama not reachable (this is fine)");
+            return Ok(unavailable);
+        }
+    };
 
-    if response.status().is_success() {
-        // Parse available models
-        let body: serde_json::Value = response.json().await.map_err(|e| {
-            CommandError::Internal(format!("Failed to parse Ollama response: {}", e))
-        })?;
-
-        let models: Vec<String> = body["models"]
-            .as_array()
-            .map(|arr| {
-                arr.iter()
-                    .filter_map(|m| m["name"].as_str().map(String::from))
-                    .collect()
-            })
-            .unwrap_or_default();
-
-        let default_model = "qwen2.5-coder:7b".to_string();
-        let has_default_model = models.iter().any(|m| m.starts_with("qwen2.5-coder"));
-
-        Ok(OllamaStatus {
-            available: true,
-            models,
-            default_model,
-            has_default_model,
-        })
-    } else {
-        Ok(OllamaStatus {
-            available: false,
-            models: vec![],
-            default_model: String::new(),
-            has_default_model: false,
-        })
+    if !response.status().is_success() {
+        return Ok(unavailable);
     }
+
+    // Parse available models
+    let body: serde_json::Value = match response.json().await {
+        Ok(b) => b,
+        Err(e) => {
+            tracing::debug!(error = %e, "Failed to parse Ollama response");
+            return Ok(unavailable);
+        }
+    };
+
+    let models: Vec<String> = body["models"]
+        .as_array()
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|m| m["name"].as_str().map(String::from))
+                .collect()
+        })
+        .unwrap_or_default();
+
+    let default_model = "qwen2.5-coder:7b".to_string();
+    let has_default_model = models.iter().any(|m| m.starts_with("qwen2.5-coder"));
+
+    Ok(OllamaStatus {
+        available: true,
+        models,
+        default_model,
+        has_default_model,
+    })
 }
 
 /// Ollama status information
