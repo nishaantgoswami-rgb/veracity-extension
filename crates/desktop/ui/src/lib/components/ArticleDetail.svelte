@@ -217,8 +217,22 @@
           </details>
         {/if}
       {:else if activeTab === 'original'}
-        <div class="prose">
-          {article.raw_text || article.text}
+        <div class="webview-container">
+          <iframe 
+            src={article.url}
+            title="Original article from {new URL(article.url).hostname}"
+            referrerpolicy="no-referrer-when-downgrade"
+          ></iframe>
+          <div class="webview-fallback">
+            <p class="text-secondary">Can't see the article? Some sites block embedded viewing.</p>
+            <a href={article.url} target="_blank" rel="noopener" class="open-external-btn">
+              Open in browser
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor">
+                <path d="M8.636 3.5a.5.5 0 0 0-.5-.5H1.5A1.5 1.5 0 0 0 0 4.5v10A1.5 1.5 0 0 0 1.5 16h10a1.5 1.5 0 0 0 1.5-1.5V7.864a.5.5 0 0 0-1 0V14.5a.5.5 0 0 1-.5.5h-10a.5.5 0 0 1-.5-.5v-10a.5.5 0 0 1 .5-.5h6.636a.5.5 0 0 0 .5-.5z"/>
+                <path d="M16 .5a.5.5 0 0 0-.5-.5h-5a.5.5 0 0 0 0 1h3.793L6.146 9.146a.5.5 0 1 0 .708.708L15 1.707V5.5a.5.5 0 0 0 1 0v-5z"/>
+              </svg>
+            </a>
+          </div>
         </div>
       {:else if activeTab === 'claims'}
         {#if facts.length === 0}
@@ -354,6 +368,13 @@
     flex: 1;
     overflow-y: auto;
     min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* When showing webview, don't scroll the outer container */
+  .scrollable-content:has(.webview-container) {
+    overflow: hidden;
   }
 
   .empty-state,
@@ -478,6 +499,61 @@
 
   .content {
     padding: var(--spacing-lg);
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  /* WebView Container for Original tab */
+  .webview-container {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    margin: calc(-1 * var(--spacing-lg));
+    margin-bottom: 0;
+    min-height: 400px;
+  }
+
+  .webview-container iframe {
+    flex: 1;
+    width: 100%;
+    border: none;
+    background: white;
+  }
+
+  .webview-fallback {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing-md);
+    padding: var(--spacing-sm) var(--spacing-lg);
+    background: var(--bg-secondary);
+    border-top: 1px solid var(--border-color);
+  }
+
+  .webview-fallback p {
+    margin: 0;
+    font-size: var(--font-size-sm);
+  }
+
+  .open-external-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--spacing-xs);
+    padding: var(--spacing-xs) var(--spacing-md);
+    background: rgba(88, 166, 255, 0.1);
+    border: 1px solid rgba(88, 166, 255, 0.3);
+    border-radius: var(--border-radius);
+    color: var(--accent-primary);
+    font-size: var(--font-size-sm);
+    text-decoration: none;
+    transition: all 0.15s ease;
+  }
+
+  .open-external-btn:hover {
+    background: rgba(88, 166, 255, 0.2);
+    border-color: rgba(88, 166, 255, 0.5);
   }
 
   .prose {
