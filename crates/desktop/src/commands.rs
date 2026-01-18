@@ -1375,14 +1375,20 @@ pub async fn extract_facts(text: String) -> CommandResult<Vec<ExtractedFact>> {
     Ok(facts)
 }
 
-/// Check if Ollama is available and ready.
+/// Check if the configured LLM provider is available.
 ///
 /// # Returns
-/// OllamaStatus with `available: true` if Ollama is running, `false` otherwise.
-/// This never returns an error - Ollama being unavailable is a normal condition.
+/// OllamaStatus with available models from the configured provider.
+/// This never returns an error - LLM being unavailable is a normal condition.
 #[tauri::command]
-pub async fn check_ollama_status() -> CommandResult<OllamaStatus> {
+pub async fn check_ollama_status(state: State<'_, AppState>) -> CommandResult<OllamaStatus> {
     use std::time::Duration;
+
+    let settings = state.settings.read().await;
+    let endpoint = settings.llm_endpoint.clone();
+    let provider = settings.llm_provider.clone();
+    let api_key = settings.llm_api_key.clone();
+    drop(settings); // Release lock
 
     let unavailable = OllamaStatus {
         available: false,
@@ -1392,21 +1398,39 @@ pub async fn check_ollama_status() -> CommandResult<OllamaStatus> {
     };
 
     let client = match reqwest::Client::builder()
-        .timeout(Duration::from_secs(3))
+        .timeout(Duration::from_secs(5))
         .build()
     {
         Ok(c) => c,
         Err(e) => {
-            tracing::debug!(error = %e, "Failed to create HTTP client for Ollama check");
+            tracing::debug!(error = %e, "Failed to create HTTP client for LLM check");
             return Ok(unavailable);
         }
     };
 
-    // Try to connect to Ollama API - connection failure is not an error
-    let response = match client.get("http://localhost:11434/api/tags").send().await {
+    // Build request based on provider type
+    let (url, headers) = match provider {
+        crate::state::LlmProvider::OpenAI => {
+            let url = format!("{}/v1/models", endpoint.trim_end_matches('/'));
+            let mut headers = reqwest::header::HeaderMap::new();
+            if let Some(key) = &api_key {
+                if let Ok(auth) = format!("Bearer {}", key).parse() {
+                    headers.insert(reqwest::header::AUTHORIZATION, auth);
+                }
+            }
+            (url, headers)
+        }
+        crate::state::LlmProvider::Ollama => {
+            let url = format!("{}/api/tags", endpoint.trim_end_matches('/'));
+            (url, reqwest::header::HeaderMap::new())
+        }
+    };
+
+    // Try to connect - connection failure is not an error
+    let response = match client.get(&url).headers(headers).send().await {
         Ok(r) => r,
         Err(e) => {
-            tracing::debug!(error = %e, "Ollama not reachable (this is fine)");
+            tracing::debug!(error = %e, endpoint = %endpoint, "LLM not reachable (this is fine)");
             return Ok(unavailable);
         }
     };
@@ -1419,28 +1443,35 @@ pub async fn check_ollama_status() -> CommandResult<OllamaStatus> {
     let body: serde_json::Value = match response.json().await {
         Ok(b) => b,
         Err(e) => {
-            tracing::debug!(error = %e, "Failed to parse Ollama response");
+            tracing::debug!(error = %e, "Failed to parse LLM response");
             return Ok(unavailable);
         }
     };
 
-    let models: Vec<String> = body["models"]
-        .as_array()
-        .map(|arr| {
-            arr.iter()
-                .filter_map(|m| m["name"].as_str().map(String::from))
-                .collect()
-        })
-        .unwrap_or_default();
-
-    let default_model = "qwen2.5-coder:7b".to_string();
-    let has_default_model = models.iter().any(|m| m.starts_with("qwen2.5-coder"));
+    let models: Vec<String> = match provider {
+        crate::state::LlmProvider::OpenAI => body["data"]
+            .as_array()
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|m| m["id"].as_str().map(String::from))
+                    .collect()
+            })
+            .unwrap_or_default(),
+        crate::state::LlmProvider::Ollama => body["models"]
+            .as_array()
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|m| m["name"].as_str().map(String::from))
+                    .collect()
+            })
+            .unwrap_or_default(),
+    };
 
     Ok(OllamaStatus {
         available: true,
-        models,
-        default_model,
-        has_default_model,
+        models: models.clone(),
+        default_model: models.first().cloned().unwrap_or_default(),
+        has_default_model: !models.is_empty(),
     })
 }
 
@@ -2110,12 +2141,6 @@ pub async fn get_llm_model(state: State<'_, AppState>) -> CommandResult<String> 
 /// Set the LLM model to use for analysis.
 #[tauri::command]
 pub async fn set_llm_model(state: State<'_, AppState>, model: String) -> CommandResult<bool> {
-    if model.trim().is_empty() {
-        return Err(CommandError::InvalidUrl(
-            "Model name cannot be empty".to_string(),
-        ));
-    }
-
     let mut settings = state.settings.write().await;
     settings.llm_model = model.clone();
     tracing::info!(model = %model, "LLM model changed");
@@ -2126,6 +2151,188 @@ pub async fn set_llm_model(state: State<'_, AppState>, model: String) -> Command
         .map_err(|e| CommandError::Storage(format!("Failed to save settings: {}", e)))?;
 
     Ok(true)
+}
+
+/// LLM settings for frontend.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LlmSettings {
+    /// Provider type: "ollama" or "openai"
+    pub provider: String,
+    /// API endpoint URL
+    pub endpoint: String,
+    /// API key (masked for security)
+    pub has_api_key: bool,
+    /// Selected model
+    pub model: String,
+}
+
+/// Get all LLM settings.
+#[tauri::command]
+pub async fn get_llm_settings(state: State<'_, AppState>) -> CommandResult<LlmSettings> {
+    let settings = state.settings.read().await;
+    Ok(LlmSettings {
+        provider: match settings.llm_provider {
+            crate::state::LlmProvider::Ollama => "ollama".to_string(),
+            crate::state::LlmProvider::OpenAI => "openai".to_string(),
+        },
+        endpoint: settings.llm_endpoint.clone(),
+        has_api_key: settings.llm_api_key.is_some(),
+        model: settings.llm_model.clone(),
+    })
+}
+
+/// Update LLM settings.
+#[tauri::command]
+pub async fn set_llm_settings(
+    state: State<'_, AppState>,
+    provider: String,
+    endpoint: String,
+    api_key: Option<String>,
+    model: String,
+) -> CommandResult<bool> {
+    let mut settings = state.settings.write().await;
+
+    // Parse provider
+    settings.llm_provider = match provider.to_lowercase().as_str() {
+        "openai" => crate::state::LlmProvider::OpenAI,
+        _ => crate::state::LlmProvider::Ollama,
+    };
+
+    // Validate and set endpoint
+    if !endpoint.trim().is_empty() {
+        let _ = Url::parse(&endpoint)
+            .map_err(|e| CommandError::InvalidUrl(format!("Invalid endpoint URL: {}", e)))?;
+        settings.llm_endpoint = endpoint;
+    }
+
+    // Set API key (only update if provided, use empty string to clear)
+    if let Some(key) = api_key {
+        if key.is_empty() {
+            settings.llm_api_key = None;
+        } else {
+            settings.llm_api_key = Some(key);
+        }
+    }
+
+    // Set model
+    settings.llm_model = model;
+
+    tracing::info!(
+        provider = ?settings.llm_provider,
+        endpoint = %settings.llm_endpoint,
+        has_key = settings.llm_api_key.is_some(),
+        model = %settings.llm_model,
+        "LLM settings updated"
+    );
+
+    // Save to disk
+    settings
+        .save()
+        .map_err(|e| CommandError::Storage(format!("Failed to save settings: {}", e)))?;
+
+    Ok(true)
+}
+
+/// Test LLM connection with current settings.
+#[tauri::command]
+pub async fn test_llm_connection(
+    provider: String,
+    endpoint: String,
+    api_key: Option<String>,
+) -> CommandResult<LlmConnectionStatus> {
+    use std::time::Duration;
+
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(10))
+        .build()
+        .map_err(|e| CommandError::Internal(format!("HTTP client error: {}", e)))?;
+
+    let (test_url, headers) = match provider.to_lowercase().as_str() {
+        "openai" => {
+            // OpenAI-compatible: GET /v1/models
+            let url = format!("{}/v1/models", endpoint.trim_end_matches('/'));
+            let mut headers = reqwest::header::HeaderMap::new();
+            if let Some(key) = &api_key {
+                headers.insert(
+                    reqwest::header::AUTHORIZATION,
+                    format!("Bearer {}", key).parse().unwrap(),
+                );
+            }
+            (url, headers)
+        }
+        _ => {
+            // Ollama: GET /api/tags
+            let url = format!("{}/api/tags", endpoint.trim_end_matches('/'));
+            (url, reqwest::header::HeaderMap::new())
+        }
+    };
+
+    let response = match client.get(&test_url).headers(headers).send().await {
+        Ok(r) => r,
+        Err(e) => {
+            return Ok(LlmConnectionStatus {
+                available: false,
+                models: vec![],
+                message: format!("Connection failed: {}", e),
+            });
+        }
+    };
+
+    if !response.status().is_success() {
+        return Ok(LlmConnectionStatus {
+            available: false,
+            models: vec![],
+            message: format!("HTTP error: {}", response.status()),
+        });
+    }
+
+    // Parse models list
+    let body: serde_json::Value = response
+        .json()
+        .await
+        .unwrap_or(serde_json::Value::Object(serde_json::Map::new()));
+
+    let models: Vec<String> = match provider.to_lowercase().as_str() {
+        "openai" => {
+            // OpenAI format: { "data": [{ "id": "model-name" }, ...] }
+            body["data"]
+                .as_array()
+                .map(|arr| {
+                    arr.iter()
+                        .filter_map(|m| m["id"].as_str().map(String::from))
+                        .collect()
+                })
+                .unwrap_or_default()
+        }
+        _ => {
+            // Ollama format: { "models": [{ "name": "model-name" }, ...] }
+            body["models"]
+                .as_array()
+                .map(|arr| {
+                    arr.iter()
+                        .filter_map(|m| m["name"].as_str().map(String::from))
+                        .collect()
+                })
+                .unwrap_or_default()
+        }
+    };
+
+    Ok(LlmConnectionStatus {
+        available: true,
+        models,
+        message: "Connected successfully".to_string(),
+    })
+}
+
+/// LLM connection test result.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LlmConnectionStatus {
+    /// Whether the LLM endpoint is available
+    pub available: bool,
+    /// Available models
+    pub models: Vec<String>,
+    /// Status message
+    pub message: String,
 }
 
 // ============================================================================

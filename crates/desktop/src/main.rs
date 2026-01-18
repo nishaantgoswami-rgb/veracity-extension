@@ -93,6 +93,9 @@ fn main() {
             commands::test_searxng_connection,
             commands::get_llm_model,
             commands::set_llm_model,
+            commands::get_llm_settings,
+            commands::set_llm_settings,
+            commands::test_llm_connection,
             // Media Forensics
             commands::extract_media_from_html,
             commands::extract_video_metadata,

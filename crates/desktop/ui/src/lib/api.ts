@@ -512,6 +512,61 @@ export async function setLlmModel(model: string): Promise<boolean> {
   return invoke<boolean>('set_llm_model', { model });
 }
 
+/** LLM settings response */
+export interface LlmSettings {
+  provider: 'ollama' | 'openai';
+  endpoint: string;
+  has_api_key: boolean;
+  model: string;
+}
+
+/** LLM connection test result */
+export interface LlmConnectionStatus {
+  available: boolean;
+  models: string[];
+  message: string;
+}
+
+/**
+ * Get all LLM settings.
+ * @returns LLM configuration
+ */
+export async function getLlmSettings(): Promise<LlmSettings> {
+  return invoke<LlmSettings>('get_llm_settings');
+}
+
+/**
+ * Update LLM settings.
+ * @param provider - "ollama" or "openai"
+ * @param endpoint - API endpoint URL
+ * @param apiKey - API key (null to keep existing, empty string to clear)
+ * @param model - Model name
+ * @returns true if saved successfully
+ */
+export async function setLlmSettings(
+  provider: string,
+  endpoint: string,
+  apiKey: string | null,
+  model: string
+): Promise<boolean> {
+  return invoke<boolean>('set_llm_settings', { provider, endpoint, apiKey, model });
+}
+
+/**
+ * Test LLM connection with given settings.
+ * @param provider - "ollama" or "openai"
+ * @param endpoint - API endpoint URL
+ * @param apiKey - API key (optional)
+ * @returns Connection status with available models
+ */
+export async function testLlmConnection(
+  provider: string,
+  endpoint: string,
+  apiKey?: string
+): Promise<LlmConnectionStatus> {
+  return invoke<LlmConnectionStatus>('test_llm_connection', { provider, endpoint, apiKey });
+}
+
 // ============================================================================
 // Read State Operations
 // ============================================================================

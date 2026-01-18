@@ -22,20 +22,47 @@ pub const DEFAULT_CN_API_URL: &str = "https://vcn.mahakalp.dev";
 /// Settings file name.
 const SETTINGS_FILE: &str = "settings.json";
 
+/// LLM provider type.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum LlmProvider {
+    /// Local Ollama instance
+    #[default]
+    Ollama,
+    /// OpenAI-compatible API (OpenAI, Groq, Together, etc.)
+    OpenAI,
+}
+
 /// Application settings that can be modified at runtime.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AppSettings {
     /// Custom SearXNG instance URL (None = use Veracity cloud API)
     pub searxng_url: Option<String>,
+    /// LLM provider type
+    #[serde(default)]
+    pub llm_provider: LlmProvider,
+    /// LLM API endpoint URL
+    #[serde(default = "default_llm_endpoint")]
+    pub llm_endpoint: String,
+    /// LLM API key (required for OpenAI-compatible providers)
+    pub llm_api_key: Option<String>,
     /// Selected LLM model for analysis
+    #[serde(default)]
     pub llm_model: String,
+}
+
+fn default_llm_endpoint() -> String {
+    "http://localhost:11434".to_string()
 }
 
 impl Default for AppSettings {
     fn default() -> Self {
         Self {
             searxng_url: None,
-            llm_model: "qwen2.5-coder:7b".to_string(),
+            llm_provider: LlmProvider::Ollama,
+            llm_endpoint: default_llm_endpoint(),
+            llm_api_key: None,
+            llm_model: String::new(), // Will be set from available models
         }
     }
 }

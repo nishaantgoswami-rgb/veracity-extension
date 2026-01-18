@@ -1,5 +1,17 @@
 <script lang="ts">
-  import { checkOllamaStatus, getSearxngUrl, setSearxngUrl, testSearxngConnection, getLlmModel, setLlmModel, clearReadHistory, type SearxngStatus } from '../api';
+  import { 
+    checkOllamaStatus, 
+    getSearxngUrl, 
+    setSearxngUrl, 
+    testSearxngConnection, 
+    getLlmSettings,
+    setLlmSettings,
+    testLlmConnection,
+    clearReadHistory, 
+    type SearxngStatus,
+    type LlmSettings,
+    type LlmConnectionStatus,
+  } from '../api';
   import type { OllamaStatus } from '../types';
   import { onMount } from 'svelte';
 
@@ -16,9 +28,15 @@
   let fontSize: 'small' | 'medium' | 'large' = $state('medium');
   
   // LLM section state
-  let ollamaStatus: OllamaStatus | null = $state(null);
-  let isCheckingOllama = $state(false);
+  let llmProvider: 'ollama' | 'openai' = $state('ollama');
+  let llmEndpoint = $state('http://localhost:11434');
+  let llmApiKey = $state('');
+  let llmHasApiKey = $state(false);
   let selectedModel = $state('');
+  let availableModels: string[] = $state([]);
+  let llmStatus: LlmConnectionStatus | null = $state(null);
+  let isTestingLlm = $state(false);
+  let llmSaveStatus: 'idle' | 'saving' | 'saved' | 'error' = $state('idle');
 
   // SearXNG section state
   let searxngUrl = $state('');
@@ -27,12 +45,11 @@
 
   // App info
   const appVersion = '0.1.0';
-  const buildDate = '2026-01-16';
+  const buildDate = '2026-01-18';
 
   onMount(() => {
-    checkOllamaStatusNow();
+    loadLlmSettings();
     loadSearxngUrl();
-    loadLlmModel();
     loadFontSize();
   });
 
@@ -48,6 +65,20 @@
     document.documentElement.setAttribute('data-font-size', fontSize);
   }
 
+  async function loadLlmSettings() {
+    try {
+      const settings = await getLlmSettings();
+      llmProvider = settings.provider as 'ollama' | 'openai';
+      llmEndpoint = settings.endpoint;
+      llmHasApiKey = settings.has_api_key;
+      selectedModel = settings.model;
+      // Test connection to get available models
+      await testLlmConnectionNow();
+    } catch (err) {
+      console.error('Failed to load LLM settings:', err);
+    }
+  }
+
   async function loadSearxngUrl() {
     try {
       const url = await getSearxngUrl();
@@ -57,21 +88,56 @@
     }
   }
 
-  async function loadLlmModel() {
+  async function saveLlmSettings() {
+    llmSaveStatus = 'saving';
     try {
-      selectedModel = await getLlmModel();
-    } catch {
-      selectedModel = 'qwen2.5-coder:7b';
+      // Only send API key if user entered a new one
+      const apiKeyToSend = llmApiKey.trim() ? llmApiKey : null;
+      await setLlmSettings(llmProvider, llmEndpoint, apiKeyToSend, selectedModel);
+      llmSaveStatus = 'saved';
+      llmApiKey = ''; // Clear the input after save
+      if (apiKeyToSend) llmHasApiKey = true;
+      setTimeout(() => { llmSaveStatus = 'idle'; }, 2000);
+    } catch (err) {
+      console.error('Failed to save LLM settings:', err);
+      llmSaveStatus = 'error';
+      setTimeout(() => { llmSaveStatus = 'idle'; }, 3000);
     }
   }
 
-  async function onModelChange() {
-    if (!selectedModel.trim()) return;
+  async function testLlmConnectionNow() {
+    isTestingLlm = true;
+    llmStatus = null;
     try {
-      await setLlmModel(selectedModel);
+      const apiKey = llmApiKey.trim() || (llmHasApiKey ? undefined : undefined);
+      llmStatus = await testLlmConnection(llmProvider, llmEndpoint, apiKey);
+      availableModels = llmStatus.models;
+      // Auto-select first model if none selected
+      if (!selectedModel && availableModels.length > 0) {
+        selectedModel = availableModels[0];
+      }
     } catch (err) {
-      console.error('Failed to save model:', err);
+      llmStatus = {
+        available: false,
+        models: [],
+        message: err instanceof Error ? err.message : 'Connection failed',
+      };
+      availableModels = [];
+    } finally {
+      isTestingLlm = false;
     }
+  }
+
+  function onProviderChange() {
+    // Set default endpoints for each provider
+    if (llmProvider === 'ollama') {
+      llmEndpoint = 'http://localhost:11434';
+    } else {
+      llmEndpoint = 'https://api.openai.com';
+    }
+    llmStatus = null;
+    availableModels = [];
+    selectedModel = '';
   }
 
   async function onSearxngChange() {
@@ -79,17 +145,6 @@
       await setSearxngUrl(searxngUrl);
     } catch (err) {
       console.error('Failed to save SearXNG URL:', err);
-    }
-  }
-
-  async function checkOllamaStatusNow() {
-    isCheckingOllama = true;
-    try {
-      ollamaStatus = await checkOllamaStatus();
-    } catch {
-      ollamaStatus = null;
-    } finally {
-      isCheckingOllama = false;
     }
   }
 
@@ -238,65 +293,138 @@
             
             <div class="setting-group">
               <label class="setting-label">
-                <span class="setting-name">Ollama Status</span>
-                <span class="setting-description">Local LLM for article analysis</span>
+                <span class="setting-name">Provider</span>
+                <span class="setting-description">Choose your LLM provider</span>
               </label>
-              <div class="ollama-status">
-                {#if isCheckingOllama}
+              <select class="setting-select" bind:value={llmProvider} onchange={onProviderChange}>
+                <option value="ollama">Ollama (Local)</option>
+                <option value="openai">OpenAI-compatible API</option>
+              </select>
+            </div>
+
+            <div class="setting-group">
+              <label class="setting-label">
+                <span class="setting-name">API Endpoint</span>
+                <span class="setting-description">
+                  {#if llmProvider === 'ollama'}
+                    Ollama server URL (default: http://localhost:11434)
+                  {:else}
+                    OpenAI-compatible API URL (OpenAI, Groq, Together, etc.)
+                  {/if}
+                </span>
+              </label>
+              <input 
+                type="text"
+                class="setting-input"
+                placeholder={llmProvider === 'ollama' ? 'http://localhost:11434' : 'https://api.openai.com'}
+                bind:value={llmEndpoint}
+              />
+            </div>
+
+            {#if llmProvider === 'openai'}
+              <div class="setting-group">
+                <label class="setting-label">
+                  <span class="setting-name">API Key</span>
+                  <span class="setting-description">
+                    {#if llmHasApiKey}
+                      API key is configured. Enter a new key to replace it.
+                    {:else}
+                      Required for OpenAI-compatible APIs
+                    {/if}
+                  </span>
+                </label>
+                <input 
+                  type="password"
+                  class="setting-input"
+                  placeholder={llmHasApiKey ? '••••••••••••••••' : 'sk-...'}
+                  bind:value={llmApiKey}
+                />
+              </div>
+            {/if}
+
+            <div class="setting-group">
+              <label class="setting-label">
+                <span class="setting-name">Connection Status</span>
+              </label>
+              <div class="llm-status-row">
+                {#if isTestingLlm}
                   <span class="status-checking">
                     <span class="spinner small"></span>
-                    Checking...
+                    Testing connection...
                   </span>
-                {:else if ollamaStatus?.available}
+                {:else if llmStatus?.available}
                   <span class="status-available">
                     <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
                       <path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0zm-3.97-3.03a.75.75 0 0 0-1.08.022L7.477 9.417 5.384 7.323a.75.75 0 0 0-1.06 1.06L6.97 11.03a.75.75 0 0 0 1.079-.02l3.992-4.99a.75.75 0 0 0-.01-1.05z"/>
                     </svg>
-                    Connected
+                    Connected ({availableModels.length} models)
                   </span>
-                {:else}
+                {:else if llmStatus}
                   <span class="status-unavailable">
                     <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
                       <path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0zM5.354 4.646a.5.5 0 1 0-.708.708L7.293 8l-2.647 2.646a.5.5 0 0 0 .708.708L8 8.707l2.646 2.647a.5.5 0 0 0 .708-.708L8.707 8l2.647-2.646a.5.5 0 0 0-.708-.708L8 7.293 5.354 4.646z"/>
                     </svg>
-                    Not Connected
+                    {llmStatus.message}
                   </span>
+                {:else}
+                  <span class="status-unknown">Not tested</span>
                 {/if}
-                <button class="btn-small" onclick={checkOllamaStatusNow} disabled={isCheckingOllama}>
-                  Refresh
+                <button class="btn-small" onclick={testLlmConnectionNow} disabled={isTestingLlm}>
+                  Test
                 </button>
               </div>
             </div>
 
-            {#if ollamaStatus?.available}
+            {#if availableModels.length > 0}
               <div class="setting-group">
                 <label class="setting-label">
-                  <span class="setting-name">LLM Model</span>
+                  <span class="setting-name">Model</span>
                   <span class="setting-description">Select model for article analysis</span>
                 </label>
-                {#if ollamaStatus.models.length > 0}
-                  <select class="setting-select" bind:value={selectedModel} onchange={onModelChange}>
-                    {#each ollamaStatus.models as model}
-                      <option value={model}>{model}</option>
-                    {/each}
-                  </select>
+                <select class="setting-select" bind:value={selectedModel}>
+                  {#each availableModels as model}
+                    <option value={model}>{model}</option>
+                  {/each}
+                </select>
+              </div>
+            {:else if !isTestingLlm && llmStatus?.available === false}
+              <div class="info-box">
+                {#if llmProvider === 'ollama'}
+                  <h4>How to set up Ollama:</h4>
+                  <ol>
+                    <li>Install from <a href="https://ollama.ai" target="_blank">ollama.ai</a></li>
+                    <li>Run <code>ollama serve</code></li>
+                    <li>Pull a model: <code>ollama pull llama3.2</code></li>
+                  </ol>
                 {:else}
-                  <span class="model-missing">
-                    No models installed. Run:
-                    <code>ollama pull qwen2.5-coder:7b</code>
-                  </span>
+                  <h4>OpenAI-compatible providers:</h4>
+                  <ul>
+                    <li><strong>OpenAI:</strong> https://api.openai.com</li>
+                    <li><strong>Groq:</strong> https://api.groq.com/openai</li>
+                    <li><strong>Together:</strong> https://api.together.xyz</li>
+                    <li><strong>Local (llama.cpp):</strong> http://localhost:8080</li>
+                  </ul>
                 {/if}
               </div>
-            {:else}
-              <div class="info-box">
-                <h4>How to enable AI analysis:</h4>
-                <ol>
-                  <li>Install Ollama from <a href="https://ollama.ai" target="_blank">ollama.ai</a></li>
-                  <li>Run <code>ollama serve</code> in a terminal</li>
-                  <li>Pull a model: <code>ollama pull qwen2.5-coder:7b</code></li>
-                </ol>
-              </div>
             {/if}
+
+            <div class="setting-actions">
+              <button 
+                class="btn-primary" 
+                onclick={saveLlmSettings}
+                disabled={llmSaveStatus === 'saving'}
+              >
+                {#if llmSaveStatus === 'saving'}
+                  Saving...
+                {:else if llmSaveStatus === 'saved'}
+                  Saved!
+                {:else if llmSaveStatus === 'error'}
+                  Error - Retry
+                {:else}
+                  Save LLM Settings
+                {/if}
+              </button>
+            </div>
 
             <!-- SearXNG Settings -->
             <div class="setting-divider"></div>
@@ -607,7 +735,7 @@
     font-style: italic;
   }
 
-  .ollama-status {
+  .llm-status-row {
     display: flex;
     align-items: center;
     gap: var(--spacing-md);
@@ -635,6 +763,11 @@
     gap: var(--spacing-xs);
     color: var(--text-secondary);
     font-size: var(--font-size-sm);
+  }
+
+  .status-unknown {
+    font-size: var(--font-size-sm);
+    color: var(--text-muted);
   }
 
   .spinner.small {
@@ -697,7 +830,8 @@
     color: var(--text-primary);
   }
 
-  .info-box ol {
+  .info-box ol,
+  .info-box ul {
     margin: 0;
     padding-left: var(--spacing-lg);
     font-size: var(--font-size-sm);
@@ -706,6 +840,10 @@
 
   .info-box li {
     margin-bottom: var(--spacing-xs);
+  }
+
+  .info-box li strong {
+    color: var(--text-primary);
   }
 
   .info-box code {
@@ -718,6 +856,29 @@
 
   .info-box a {
     color: var(--accent-primary);
+  }
+
+  .setting-actions {
+    margin-top: var(--spacing-lg);
+    padding-top: var(--spacing-md);
+    border-top: 1px solid var(--border-color);
+  }
+
+  .btn-primary {
+    background: var(--accent-primary);
+    color: white;
+    border: none;
+    padding: var(--spacing-sm) var(--spacing-lg);
+    font-weight: 500;
+  }
+
+  .btn-primary:hover:not(:disabled) {
+    background: var(--accent-color-hover);
+  }
+
+  .btn-primary:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
   }
 
   .btn-danger {
