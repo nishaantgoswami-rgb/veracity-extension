@@ -156,6 +156,13 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   letter-spacing: 0.01em;
+  /* Prevent browser from auto-scaling text on narrow viewports */
+  -webkit-text-size-adjust: 100%;
+  -moz-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  /* Ensure consistent font rendering */
+  font-stretch: normal;
+  font-variant-numeric: tabular-nums;
 }
 
 #app {

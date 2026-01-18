@@ -142,6 +142,9 @@
   .article-list {
     height: 100%;
     background: #161b22;
+    /* Prevent text compression on narrow viewports */
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
   }
 
   .loading-state,
