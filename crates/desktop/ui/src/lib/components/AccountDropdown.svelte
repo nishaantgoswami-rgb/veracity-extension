@@ -2,7 +2,7 @@
   import { user, userPlan, logout } from '../stores/auth';
 
   // Props
-  let { onShowLogin, onShowSettings }: { onShowLogin: () => void; onShowSettings: () => void } = $props();
+  let { onShowLogin, onShowSettings, collapsed = false }: { onShowLogin: () => void; onShowSettings: () => void; collapsed?: boolean } = $props();
 
   // State
   let isOpen = $state(false);
@@ -52,9 +52,9 @@
 
 <svelte:window onkeydown={handleKeydown} />
 
-<div class="account-dropdown">
+<div class="account-dropdown" class:collapsed>
   {#if $user}
-    <button class="account-btn" onclick={toggleDropdown} aria-expanded={isOpen}>
+    <button class="account-btn" onclick={toggleDropdown} aria-expanded={isOpen} title={collapsed ? $user.name || 'Account' : undefined}>
       {#if $user.avatar_url}
         <img src={$user.avatar_url} alt="" class="avatar" />
       {:else}
@@ -62,9 +62,11 @@
           {$user.name?.[0] || $user.email?.[0]?.toUpperCase() || '?'}
         </div>
       {/if}
-      <span class="plan-badge" style="background-color: {getPlanColor($userPlan)}">
-        {$userPlan}
-      </span>
+      {#if !collapsed}
+        <span class="plan-badge" style="background-color: {getPlanColor($userPlan)}">
+          {$userPlan}
+        </span>
+      {/if}
     </button>
 
     {#if isOpen}
@@ -124,14 +126,16 @@
       </div>
     {/if}
   {:else}
-    <button class="sign-in-btn" onclick={toggleDropdown} aria-expanded={isOpen}>
+    <button class="sign-in-btn" onclick={toggleDropdown} aria-expanded={isOpen} title={collapsed ? 'Sign In' : undefined}>
       <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
         <path d="M8 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm2-3a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm4 8c0 1-1 1-1 1H3s-1 0-1-1 1-4 6-4 6 3 6 4zm-1-.004c-.001-.246-.154-.986-.832-1.664C11.516 10.68 10.289 10 8 10c-2.29 0-3.516.68-4.168 1.332-.678.678-.83 1.418-.832 1.664h10z"/>
       </svg>
-      Sign In
-      <svg class="dropdown-arrow" width="10" height="10" viewBox="0 0 16 16" fill="currentColor">
-        <path d="M4 6l4 4 4-4"/>
-      </svg>
+      {#if !collapsed}
+        Sign In
+        <svg class="dropdown-arrow" width="10" height="10" viewBox="0 0 16 16" fill="currentColor">
+          <path d="M4 6l4 4 4-4"/>
+        </svg>
+      {/if}
     </button>
 
     {#if isOpen}
@@ -318,5 +322,15 @@
 
   .menu-item:hover svg {
     opacity: 1;
+  }
+
+  /* Collapsed state */
+  .account-dropdown.collapsed .sign-in-btn {
+    padding: 6px;
+    justify-content: center;
+  }
+
+  .account-dropdown.collapsed .account-btn {
+    padding: 4px;
   }
 </style>
