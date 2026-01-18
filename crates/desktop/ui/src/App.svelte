@@ -5,13 +5,12 @@
   import ArticleList from './lib/components/ArticleList.svelte';
   import ArticleDetail from './lib/components/ArticleDetail.svelte';
   import FeedDiscovery from './lib/components/FeedDiscovery.svelte';
-  import SearchPage from './lib/components/SearchPage.svelte';
+  
   import LoginModal from './lib/components/LoginModal.svelte';
   import SettingsModal from './lib/components/SettingsModal.svelte';
   import { auth, handleOAuthCallback } from './lib/stores/auth';
 
-  // View types
-  type ViewType = 'today' | 'search';
+
 
   // Window controls
   const appWindow = getCurrentWindow();
@@ -161,9 +160,6 @@
   
   // Ollama status
   let ollamaStatus: OllamaStatus | null = $state(null);
-
-  // View state
-  let currentView: ViewType = $state('today');
   
   // Sidebar collapse state
   let sidebarCollapsed = $state(false);
@@ -175,14 +171,17 @@
   // Keyboard shortcut for sidebar toggle (Ctrl+B / Cmd+B)
   onMount(() => {
     function handleKeydown(e: KeyboardEvent) {
-      if ((e.ctrlKey || e.metaKey) && e.key === 'b') {
+      // Use e.code for more reliable detection across keyboard layouts
+      if ((e.ctrlKey || e.metaKey) && e.code === 'KeyB') {
         e.preventDefault();
+        e.stopPropagation();
         toggleSidebar();
       }
     }
     
-    window.addEventListener('keydown', handleKeydown);
-    return () => window.removeEventListener('keydown', handleKeydown);
+    // Use capture phase to intercept before other handlers
+    window.addEventListener('keydown', handleKeydown, true);
+    return () => window.removeEventListener('keydown', handleKeydown, true);
   });
   
   // Today view state
@@ -958,24 +957,6 @@
       showNotification('error', `Failed to unsubscribe: ${err instanceof Error ? err.message : String(err)}`);
     }
   }
-
-  async function handleViewChange(view: ViewType) {
-    currentView = view;
-    // Clear selections when changing views
-    if (view === 'search') {
-      selectedSubscriptionId = null;
-      selectedArticle = null;
-      feedItems = [];
-      narrativeClusters = [];
-    } else if (view === 'today') {
-      // Clear subscription selection to show aggregated Today view
-      selectedSubscriptionId = null;
-      selectedArticle = null;
-      feedItems = [];
-      // Load Today view with articles from all subscriptions
-      await loadTodayView();
-    }
-  }
 </script>
 
 <!-- Custom Title Bar -->
@@ -1013,10 +994,8 @@
     {subscriptions}
     {topics}
     selectedId={selectedSubscriptionId}
-    {currentView}
     collapsed={sidebarCollapsed}
-    onSelect={(id) => { currentView = 'today'; handleSubscriptionSelect(id); }}
-    onViewChange={handleViewChange}
+    onSelect={handleSubscriptionSelect}
     onAddFeed={handleAddFeed}
     onUnsubscribe={handleUnsubscribe}
     onUnfollowTopic={handleUnfollowTopic}
@@ -1026,15 +1005,6 @@
   />
 
   <main class="main-content">
-    {#if currentView === 'search'}
-      <!-- Search Page View -->
-      <SearchPage 
-        onSubscribeSource={handleSubscribeFromUrl}
-        onFollowTopic={handleFollowTopic}
-        {subscribedFeedUrls}
-        {followedTopicNames}
-      />
-    {:else}
       <!-- Today / Feed View -->
       <!-- Content Header -->
       <header class="content-header">
@@ -1089,7 +1059,6 @@
         />
       {/if}
     </div>
-    {/if}
   </main>
 </div>
 
@@ -1130,8 +1099,8 @@
       <nav class="mobile-menu-nav">
         <button 
           class="mobile-nav-item" 
-          class:active={currentView === 'today' && !selectedSubscriptionId}
-          onclick={() => { handleViewChange('today'); showMobileMenu = false; }}
+          class:active={!selectedSubscriptionId}
+          onclick={() => { handleSubscriptionSelect(''); showMobileMenu = false; }}
         >
           <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor">
             <path d="M4 .5a.5.5 0 0 0-1 0V1H2a2 2 0 0 0-2 2v1h16V3a2 2 0 0 0-2-2h-1V.5a.5.5 0 0 0-1 0V1H4V.5zM16 14V5H0v9a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2z"/>
@@ -1140,13 +1109,12 @@
         </button>
         <button 
           class="mobile-nav-item"
-          class:active={currentView === 'search'}
-          onclick={() => { handleViewChange('search'); showMobileMenu = false; }}
+          onclick={() => { showMobileMenu = false; handleAddFeed(); }}
         >
           <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor">
-            <path d="M11.742 10.344a6.5 6.5 0 1 0-1.397 1.398h-.001c.03.04.062.078.098.115l3.85 3.85a1 1 0 0 0 1.415-1.414l-3.85-3.85a1.007 1.007 0 0 0-.115-.1zM12 6.5a5.5 5.5 0 1 1-11 0 5.5 5.5 0 0 1 11 0z"/>
+            <path d="M8 2a.5.5 0 0 1 .5.5v5h5a.5.5 0 0 1 0 1h-5v5a.5.5 0 0 1-1 0v-5h-5a.5.5 0 0 1 0-1h5v-5A.5.5 0 0 1 8 2z"/>
           </svg>
-          Search
+          Add Feed
         </button>
         
         {#if subscriptions.length > 0}
@@ -1164,14 +1132,7 @@
         {/if}
       </nav>
       
-      <footer class="mobile-menu-footer">
-        <button class="mobile-add-feed" onclick={() => { showMobileMenu = false; handleAddFeed(); }}>
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
-            <path d="M8 2a.5.5 0 0 1 .5.5v5h5a.5.5 0 0 1 0 1h-5v5a.5.5 0 0 1-1 0v-5h-5a.5.5 0 0 1 0-1h5v-5A.5.5 0 0 1 8 2z"/>
-          </svg>
-          Add Feed
-        </button>
-      </footer>
+
     </aside>
   </div>
 {/if}
@@ -1845,32 +1806,6 @@
     color: var(--text-muted);
     padding: 8px 16px;
     margin: 0;
-  }
-
-  .mobile-menu-footer {
-    padding: 16px;
-    border-top: 1px solid var(--glass-border);
-  }
-
-  .mobile-add-feed {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    width: 100%;
-    padding: 12px;
-    background: rgba(88, 166, 255, 0.1);
-    border: 1px solid rgba(88, 166, 255, 0.3);
-    border-radius: 8px;
-    color: var(--accent-primary);
-    font-size: 14px;
-    font-weight: 500;
-    cursor: pointer;
-    transition: all 0.15s;
-  }
-
-  .mobile-add-feed:hover {
-    background: rgba(88, 166, 255, 0.2);
   }
 
   /* Spinning animation for refresh button */

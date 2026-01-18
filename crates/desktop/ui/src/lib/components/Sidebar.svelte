@@ -4,16 +4,12 @@
   import { getSourceTypeLabel } from '../types';
   import AccountDropdown from './AccountDropdown.svelte';
 
-  type ViewType = 'today' | 'search';
-
   interface Props {
     subscriptions: Subscription[];
     topics: Topic[];
     selectedId: string | null;
-    currentView: ViewType;
     collapsed?: boolean;
     onSelect: (id: string) => void;
-    onViewChange: (view: ViewType) => void;
     onAddFeed: () => void;
     onUnsubscribe: (id: string) => void;
     onUnfollowTopic: (id: string) => void;
@@ -22,7 +18,7 @@
     onToggleCollapse?: () => void;
   }
 
-  let { subscriptions, topics, selectedId, currentView, collapsed = false, onSelect, onViewChange, onAddFeed, onUnsubscribe, onUnfollowTopic, onShowLogin, onShowSettings, onToggleCollapse }: Props = $props();
+  let { subscriptions, topics, selectedId, collapsed = false, onSelect, onAddFeed, onUnsubscribe, onUnfollowTopic, onShowLogin, onShowSettings, onToggleCollapse }: Props = $props();
 
   // Track window width for responsive auto-collapse
   let windowWidth = $state(typeof window !== 'undefined' ? window.innerWidth : 1200);
@@ -96,8 +92,8 @@
     <section class="nav-primary">
       <button 
         class="nav-item" 
-        class:active={currentView === 'today' && !selectedId}
-        onclick={() => onViewChange('today')}
+        class:active={!selectedId}
+        onclick={() => onSelect('')}
         title="Today"
       >
         <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
@@ -107,14 +103,13 @@
       </button>
       <button 
         class="nav-item" 
-        class:active={currentView === 'search'}
-        onclick={() => onViewChange('search')}
-        title="Search"
+        onclick={onAddFeed}
+        title="Add Feed"
       >
         <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
-          <path d="M11.742 10.344a6.5 6.5 0 1 0-1.397 1.398h-.001c.03.04.062.078.098.115l3.85 3.85a1 1 0 0 0 1.415-1.414l-3.85-3.85a1.007 1.007 0 0 0-.115-.1zM12 6.5a5.5 5.5 0 1 1-11 0 5.5 5.5 0 0 1 11 0z"/>
+          <path d="M8 2a.5.5 0 0 1 .5.5v5h5a.5.5 0 0 1 0 1h-5v5a.5.5 0 0 1-1 0v-5h-5a.5.5 0 0 1 0-1h5v-5A.5.5 0 0 1 8 2z"/>
         </svg>
-        {#if !isEffectivelyCollapsed}<span>Search</span>{/if}
+        {#if !isEffectivelyCollapsed}<span>Add Feed</span>{/if}
       </button>
     </section>
 
@@ -196,15 +191,6 @@
       {/if}
     {/if}
     </nav>
-
-    <footer class="sidebar-footer">
-      <button class="add-feed-btn" onclick={onAddFeed} title="Add Feed">
-        <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
-          <path d="M8 2a.5.5 0 0 1 .5.5v5h5a.5.5 0 0 1 0 1h-5v5a.5.5 0 0 1-1 0v-5h-5a.5.5 0 0 1 0-1h5v-5A.5.5 0 0 1 8 2z" />
-        </svg>
-        {#if !isEffectivelyCollapsed}<span>Add Feed</span>{/if}
-      </button>
-    </footer>
 </aside>
 
 <style>
@@ -396,39 +382,6 @@
 
   .unsubscribe-btn:hover {
     color: var(--error);
-  }
-
-  .sidebar-footer {
-    padding: var(--spacing-md);
-    border-top: 1px solid rgba(48, 54, 61, 0.6);
-  }
-
-  .sidebar.collapsed .sidebar-footer {
-    padding: var(--spacing-sm);
-  }
-
-  .add-feed-btn {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: var(--spacing-sm);
-    width: 100%;
-    padding: var(--spacing-sm) var(--spacing-md);
-    background: linear-gradient(135deg, rgba(88, 166, 255, 0.08) 0%, rgba(88, 166, 255, 0.03) 100%);
-    border: 1px solid rgba(88, 166, 255, 0.2);
-    transition: all 0.2s ease;
-  }
-
-  .sidebar.collapsed .add-feed-btn {
-    padding: var(--spacing-sm);
-    width: 32px;
-    height: 32px;
-  }
-
-  .add-feed-btn:hover {
-    background: linear-gradient(135deg, rgba(88, 166, 255, 0.15) 0%, rgba(88, 166, 255, 0.08) 100%);
-    border-color: rgba(88, 166, 255, 0.4);
-    box-shadow: 0 0 20px rgba(88, 166, 255, 0.2), inset 0 0 20px rgba(88, 166, 255, 0.05);
   }
 
   .empty-state {
