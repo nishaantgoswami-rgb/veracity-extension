@@ -79,6 +79,44 @@ impl FeedFetcher for RssFeedFetcher {
                 item.authors = entry.authors.into_iter().map(|a| a.name).collect();
                 item.categories = entry.categories.into_iter().map(|c| c.term).collect();
 
+                // Try to extract image URL from media content or enclosures
+                item.image_url = entry
+                    .media
+                    .iter()
+                    .flat_map(|m| m.content.iter())
+                    .filter(|c| {
+                        c.content_type
+                            .as_ref()
+                            .map(|t| t.to_string().starts_with("image/"))
+                            .unwrap_or(false)
+                    })
+                    .filter_map(|c| c.url.as_ref().map(|u| u.to_string()))
+                    .next()
+                    .or_else(|| {
+                        // Try enclosures (common in podcasts and some RSS feeds)
+                        entry
+                            .links
+                            .iter()
+                            .filter(|l| l.rel.as_deref() == Some("enclosure"))
+                            .filter(|l| {
+                                l.media_type
+                                    .as_ref()
+                                    .map(|t| t.to_string().starts_with("image/"))
+                                    .unwrap_or(false)
+                            })
+                            .map(|l| l.href.clone())
+                            .next()
+                    })
+                    .or_else(|| {
+                        // Try media thumbnails
+                        entry
+                            .media
+                            .iter()
+                            .flat_map(|m| m.thumbnails.iter())
+                            .map(|t| t.image.uri.clone())
+                            .next()
+                    });
+
                 Some(item)
             })
             .collect();

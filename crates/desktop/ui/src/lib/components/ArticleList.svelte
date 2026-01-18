@@ -25,7 +25,6 @@
     return readArticleIds.has(id);
   }
 
-  // Combine articles and feed items, prioritizing stored articles
   let displayItems = $derived.by(() => {
     const articleMap = new Map(articles.map((a) => [a.url, a]));
     const items: Array<{ type: 'article'; data: Article } | { type: 'feedItem'; data: FeedItem }> =
@@ -66,8 +65,17 @@
         const url = new URL(item.source_feed);
         return url.hostname.replace('www.', '');
       } catch {
-        return item.source_feed;
+        return '';
       }
+    }
+    return '';
+  }
+
+  function getSummary(item: FeedItem): string {
+    if (item.summary) {
+      // Strip HTML and limit length
+      const text = item.summary.replace(/<[^>]*>/g, '').trim();
+      return text.length > 150 ? text.slice(0, 150) + '...' : text;
     }
     return '';
   }
@@ -77,15 +85,11 @@
   {#if isLoading}
     <div class="loading-state">
       <div class="spinner"></div>
-      <p>Loading articles...</p>
+      <p>Loading...</p>
     </div>
   {:else if displayItems.length === 0}
     <div class="empty-state">
-      <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-        <path d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 12h10"/>
-      </svg>
-      <h3>No articles yet</h3>
-      <p>Add some feeds to get started</p>
+      <p>No articles yet</p>
     </div>
   {:else}
     <div class="list-scroll">
@@ -94,34 +98,40 @@
         {@const data = item.data}
         {@const itemId = isArticle ? data.id : (data as FeedItem).id || (data as FeedItem).link}
         {@const itemRead = isRead(itemId)}
+        {@const feedItem = isArticle ? null : data as FeedItem}
+        {@const article = isArticle ? data as Article : null}
         
         <button
-          class="article-row"
-          class:unread={!itemRead}
-          class:selected={selectedId === itemId}
+          class="article-card"
+          class:read={itemRead}
+          class:has-image={feedItem?.image_url}
           onclick={() => isArticle ? onSelect(data as Article) : onFeedItemSelect(data as FeedItem)}
         >
-          {#if !itemRead}
-            <span class="unread-dot"></span>
-          {/if}
-          
           <div class="article-content">
-            <div class="article-meta">
-              {#if !isArticle && getSourceName(data as FeedItem)}
-                <span class="source-name">{getSourceName(data as FeedItem)}</span>
-                <span class="meta-sep">·</span>
+            <h3 class="title">{data.title}</h3>
+            
+            <div class="meta">
+              {#if feedItem && getSourceName(feedItem)}
+                <span class="source">{getSourceName(feedItem)}</span>
               {/if}
-              <span class="article-time">{formatDate(isArticle ? (data as Article).published_at : (data as FeedItem).published)}</span>
+              <span class="time">{formatDate(isArticle ? article?.published_at : feedItem?.published)}</span>
+              {#if feedItem?.authors?.length}
+                <span class="author">{feedItem.authors[0]}</span>
+              {:else if article?.author}
+                <span class="author">{article.author}</span>
+              {/if}
             </div>
-            
-            <h3 class="article-title">{data.title}</h3>
-            
-            {#if isArticle && (data as Article).author}
-              <p class="article-author">{(data as Article).author}</p>
-            {:else if !isArticle && (data as FeedItem).authors?.length > 0}
-              <p class="article-author">{(data as FeedItem).authors.join(', ')}</p>
+
+            {#if feedItem && getSummary(feedItem)}
+              <p class="summary">{getSummary(feedItem)}</p>
             {/if}
           </div>
+
+          {#if feedItem?.image_url}
+            <div class="article-image">
+              <img src={feedItem.image_url} alt="" loading="lazy" />
+            </div>
+          {/if}
         </button>
       {/each}
     </div>
@@ -131,83 +141,50 @@
 <style>
   .article-list {
     height: 100%;
-    display: flex;
-    flex-direction: column;
-    background: var(--bg-primary);
+    background: #161b22;
   }
 
   .loading-state,
   .empty-state {
-    flex: 1;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 16px;
-    color: var(--text-muted);
-    padding: 48px 24px;
-    text-align: center;
-  }
-
-  .empty-state svg {
-    opacity: 0.4;
-  }
-
-  .empty-state h3 {
-    font-size: 18px;
-    font-weight: 600;
-    color: var(--text-secondary);
-    margin: 0;
-  }
-
-  .empty-state p {
-    font-size: 14px;
-    margin: 0;
+    height: 100%;
+    color: #8b949e;
+    gap: 12px;
   }
 
   .list-scroll {
-    flex: 1;
+    height: 100%;
     overflow-y: auto;
-    overflow-x: hidden;
+    padding: 16px 24px;
   }
 
-  .article-row {
+  .article-card {
     display: flex;
-    align-items: flex-start;
-    gap: 12px;
+    gap: 24px;
     width: 100%;
-    padding: 16px 20px;
-    background: transparent;
+    margin-bottom: 20px;
+    padding: 32px 28px;
+    background: rgba(255, 255, 255, 0.015);
     border: none;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 8px;
     text-align: left;
     cursor: pointer;
-    transition: background 0.15s ease;
+    transition: background 0.15s;
   }
 
-  .article-row:hover {
-    background: rgba(255, 255, 255, 0.03);
+  .article-card:hover {
+    background: rgba(255, 255, 255, 0.05);
   }
 
-  .article-row.selected {
-    background: rgba(88, 166, 255, 0.08);
+  .article-card.read {
+    opacity: 0.5;
   }
 
-  .article-row:not(.unread) {
-    opacity: 0.6;
-  }
-
-  .article-row:not(.unread):hover {
-    opacity: 0.85;
-  }
-
-  .unread-dot {
-    flex-shrink: 0;
-    width: 8px;
-    height: 8px;
-    margin-top: 8px;
-    background: var(--accent-primary);
-    border-radius: 50%;
+  .article-card.read:hover {
+    opacity: 0.7;
   }
 
   .article-content {
@@ -215,50 +192,107 @@
     min-width: 0;
   }
 
-  .article-meta {
+  .article-image {
+    flex-shrink: 0;
+    width: 140px;
+    height: 100px;
+    border-radius: 8px;
+    overflow: hidden;
+    background: rgba(255, 255, 255, 0.05);
+  }
+
+  .article-image img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .title {
+    font-size: var(--font-size-lg, 16px);
+    font-weight: 600;
+    line-height: 1.9;
+    letter-spacing: 0.02em;
+    color: #e6edf3;
+    margin: 0 0 20px 0;
+  }
+
+  .article-card.read .title {
+    font-weight: 500;
+    color: #a0a0a0;
+  }
+
+  .meta {
     display: flex;
     align-items: center;
-    gap: 6px;
-    margin-bottom: 6px;
-    font-size: 13px;
-    color: var(--text-muted);
+    flex-wrap: wrap;
+    gap: 20px;
+    font-size: var(--font-size-sm, 13px);
+    line-height: 1.6;
+    letter-spacing: 0.01em;
+    color: #7d8590;
+    margin-bottom: 20px;
   }
 
-  .source-name {
-    color: var(--accent-primary);
-    font-weight: 500;
+  .source {
+    color: #58a6ff;
   }
 
-  .meta-sep {
-    opacity: 0.5;
+  .time, .author {
+    color: #7d8590;
   }
 
-  .article-time {
-    color: var(--text-muted);
-  }
-
-  .article-title {
-    font-size: 16px;
-    font-weight: 500;
-    line-height: 1.4;
-    color: var(--text-primary);
-    margin: 0 0 4px 0;
-    
-    /* Clamp to 3 lines */
-    display: -webkit-box;
-    -webkit-line-clamp: 3;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-  }
-
-  .article-author {
-    font-size: 13px;
-    color: var(--text-muted);
+  .summary {
+    font-size: var(--font-size-md, 14px);
+    font-weight: 400;
+    line-height: 2;
+    letter-spacing: 0.025em;
+    color: #9198a1;
     margin: 0;
-    
-    /* Clamp to 1 line */
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+  }
+
+  /* Responsive - narrow screens */
+  @media (max-width: 900px) {
+    .list-scroll {
+      padding: 12px 16px;
+    }
+
+    .article-card {
+      padding: 24px 20px;
+      margin-bottom: 16px;
+    }
+
+    .article-image {
+      width: 100px;
+      height: 75px;
+    }
+
+    .title {
+      font-size: 15px;
+      margin-bottom: 16px;
+    }
+
+    .meta {
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .summary {
+      font-size: 13px;
+      line-height: 1.9;
+    }
+  }
+
+  /* Very narrow - hide image, single column */
+  @media (max-width: 600px) {
+    .article-card {
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .article-image {
+      width: 100%;
+      height: 150px;
+      order: -1;
+    }
   }
 </style>

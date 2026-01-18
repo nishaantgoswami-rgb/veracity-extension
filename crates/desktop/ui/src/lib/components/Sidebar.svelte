@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import type { Subscription, Topic, SourceType } from '../types';
   import { getSourceTypeLabel } from '../types';
   import AccountDropdown from './AccountDropdown.svelte';
@@ -22,6 +23,21 @@
   }
 
   let { subscriptions, topics, selectedId, currentView, collapsed = false, onSelect, onViewChange, onAddFeed, onUnsubscribe, onUnfollowTopic, onShowLogin, onShowSettings, onToggleCollapse }: Props = $props();
+
+  // Track window width for responsive auto-collapse
+  let windowWidth = $state(typeof window !== 'undefined' ? window.innerWidth : 1200);
+  const NARROW_BREAKPOINT = 900;
+  
+  // Effectively collapsed when manually collapsed OR window is narrow
+  let isEffectivelyCollapsed = $derived(collapsed || windowWidth < NARROW_BREAKPOINT);
+
+  onMount(() => {
+    const handleResize = () => {
+      windowWidth = window.innerWidth;
+    };
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  });
 
   // Extract short name from full feed title
   function getShortName(name: string): string {
@@ -57,19 +73,19 @@
 
 </script>
 
-<aside class="sidebar" class:collapsed>
+<aside class="sidebar" class:collapsed={isEffectivelyCollapsed}>
   <header class="sidebar-header">
-    {#if collapsed}
+    {#if isEffectivelyCollapsed}
       <button class="collapse-toggle" onclick={onToggleCollapse} title="Expand sidebar">
-        <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
-          <path d="M4 8a.5.5 0 0 1 .5-.5h5.793L8.146 5.354a.5.5 0 1 1 .708-.708l3 3a.5.5 0 0 1 0 .708l-3 3a.5.5 0 0 1-.708-.708L10.293 8.5H4.5A.5.5 0 0 1 4 8z"/>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M13 17l5-5-5-5M6 17l5-5-5-5"/>
         </svg>
       </button>
     {:else}
       <AccountDropdown onShowLogin={onShowLogin} onShowSettings={onShowSettings} />
-      <button class="collapse-toggle" onclick={onToggleCollapse} title="Collapse sidebar">
-        <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
-          <path d="M12 8a.5.5 0 0 1-.5.5H5.707l2.147 2.146a.5.5 0 0 1-.708.708l-3-3a.5.5 0 0 1 0-.708l3-3a.5.5 0 1 1 .708.708L5.707 7.5H11.5a.5.5 0 0 1 .5.5z"/>
+      <button class="collapse-toggle" onclick={onToggleCollapse} title="Collapse sidebar (Ctrl+B)">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M11 17l-5-5 5-5M18 17l-5-5 5-5"/>
         </svg>
       </button>
     {/if}
@@ -87,7 +103,7 @@
         <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
           <path d="M4 .5a.5.5 0 0 0-1 0V1H2a2 2 0 0 0-2 2v1h16V3a2 2 0 0 0-2-2h-1V.5a.5.5 0 0 0-1 0V1H4V.5zM16 14V5H0v9a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2z"/>
         </svg>
-        {#if !collapsed}<span>Today</span>{/if}
+        {#if !isEffectivelyCollapsed}<span>Today</span>{/if}
       </button>
       <button 
         class="nav-item" 
@@ -98,11 +114,11 @@
         <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
           <path d="M11.742 10.344a6.5 6.5 0 1 0-1.397 1.398h-.001c.03.04.062.078.098.115l3.85 3.85a1 1 0 0 0 1.415-1.414l-3.85-3.85a1.007 1.007 0 0 0-.115-.1zM12 6.5a5.5 5.5 0 1 1-11 0 5.5 5.5 0 0 1 11 0z"/>
         </svg>
-        {#if !collapsed}<span>Search</span>{/if}
+        {#if !isEffectivelyCollapsed}<span>Search</span>{/if}
       </button>
     </section>
 
-    {#if !collapsed}
+    {#if !isEffectivelyCollapsed}
       <div class="nav-divider"></div>
 
       <!-- Topics Section -->
@@ -186,7 +202,7 @@
         <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
           <path d="M8 2a.5.5 0 0 1 .5.5v5h5a.5.5 0 0 1 0 1h-5v5a.5.5 0 0 1-1 0v-5h-5a.5.5 0 0 1 0-1h5v-5A.5.5 0 0 1 8 2z" />
         </svg>
-        {#if !collapsed}Add Feed{/if}
+        {#if !isEffectivelyCollapsed}<span>Add Feed</span>{/if}
       </button>
     </footer>
 </aside>
@@ -198,8 +214,8 @@
     height: 100%;
     display: flex;
     flex-direction: column;
-    background: #0d1117;
-    border-right: 1px solid rgba(48, 54, 61, 0.6);
+    background: #141414;
+    border-right: 1px solid #2d2d2d;
     flex-shrink: 0;
     transition: width 0.2s ease, min-width 0.2s ease;
   }
@@ -214,8 +230,8 @@
     align-items: center;
     justify-content: space-between;
     padding: 0 var(--spacing-sm);
-    height: 48px;
-    border-bottom: 1px solid rgba(48, 54, 61, 0.6);
+    height: 56px;
+    border-bottom: 1px solid #2d2d2d;
     gap: var(--spacing-xs);
   }
 
@@ -228,20 +244,21 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 28px;
-    height: 28px;
-    background: transparent;
-    border: none;
-    border-radius: var(--border-radius);
-    color: var(--text-tertiary);
+    width: 32px;
+    height: 32px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 6px;
+    color: var(--text-secondary);
     cursor: pointer;
     transition: all 0.15s ease;
     flex-shrink: 0;
   }
 
   .collapse-toggle:hover {
-    background: var(--bg-hover);
+    background: rgba(255, 255, 255, 0.1);
     color: var(--text-primary);
+    border-color: rgba(255, 255, 255, 0.2);
   }
 
   .sidebar-nav {
@@ -448,13 +465,4 @@
     opacity: 1;
   }
 
-  /* ============================================
-     RESPONSIVE DESIGN - Hide sidebar on narrow screens
-     ============================================ */
-
-  @media (max-width: 900px) {
-    .sidebar {
-      display: none;
-    }
-  }
 </style>

@@ -23,6 +23,8 @@ export interface FeedItem {
   categories: string[];
   /** Source feed URL */
   source_feed: string;
+  /** Image/thumbnail URL */
+  image_url: string | null;
 }
 
 /** Metadata about a feed source */

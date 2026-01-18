@@ -12,6 +12,9 @@
   // Settings state
   let activeSection: 'general' | 'llm' | 'data' | 'about' = $state('general');
   
+  // Font size setting
+  let fontSize: 'small' | 'medium' | 'large' = $state('medium');
+  
   // LLM section state
   let ollamaStatus: OllamaStatus | null = $state(null);
   let isCheckingOllama = $state(false);
@@ -30,7 +33,20 @@
     checkOllamaStatusNow();
     loadSearxngUrl();
     loadLlmModel();
+    loadFontSize();
   });
+
+  function loadFontSize() {
+    const saved = localStorage.getItem('veracity_font_size');
+    if (saved === 'small' || saved === 'medium' || saved === 'large') {
+      fontSize = saved;
+    }
+  }
+
+  function onFontSizeChange() {
+    localStorage.setItem('veracity_font_size', fontSize);
+    document.documentElement.setAttribute('data-font-size', fontSize);
+  }
 
   async function loadSearxngUrl() {
     try {
@@ -177,6 +193,18 @@
           <section class="settings-section">
             <h3>General Settings</h3>
             
+            <div class="setting-group">
+              <label class="setting-label">
+                <span class="setting-name">Font Size</span>
+                <span class="setting-description">Adjust text size for readability</span>
+              </label>
+              <select class="setting-select" bind:value={fontSize} onchange={onFontSizeChange}>
+                <option value="small">Small</option>
+                <option value="medium">Medium (Default)</option>
+                <option value="large">Large</option>
+              </select>
+            </div>
+
             <div class="setting-group">
               <label class="setting-label">
                 <span class="setting-name">Theme</span>

@@ -39,6 +39,8 @@ pub struct FeedItem {
     pub categories: Vec<String>,
     /// Source feed URL
     pub source_feed: Url,
+    /// Image/thumbnail URL (from media:content, enclosure, or og:image)
+    pub image_url: Option<String>,
 }
 
 impl FeedItem {
@@ -58,6 +60,7 @@ impl FeedItem {
             authors: Vec::new(),
             categories: Vec::new(),
             source_feed,
+            image_url: None,
         }
     }
 }

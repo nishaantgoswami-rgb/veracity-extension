@@ -37,6 +37,12 @@
     await appWindow.onResized(async () => {
       isMaximized = await appWindow.isMaximized();
     });
+    
+    // Load font size preference
+    const savedFontSize = localStorage.getItem('veracity_font_size');
+    if (savedFontSize === 'small' || savedFontSize === 'medium' || savedFontSize === 'large') {
+      document.documentElement.setAttribute('data-font-size', savedFontSize);
+    }
   });
   import { 
     scrapeArticle, 
@@ -1033,13 +1039,6 @@
       <!-- Content Header -->
       <header class="content-header">
         <div class="header-left">
-          <!-- Menu button for narrow screens -->
-          <button class="menu-button" onclick={() => showMobileMenu = true} title="Menu">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M3 12h18M3 6h18M3 18h18"/>
-            </svg>
-          </button>
-          
           {#if selectedArticle}
             <button class="back-button" onclick={handleCloseArticle} title="Back to list">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -1116,12 +1115,12 @@
 
 <!-- Mobile Menu Overlay -->
 {#if showMobileMenu}
-  <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
-  <div class="mobile-menu-overlay" onclick={() => showMobileMenu = false}>
+  <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions a11y_no_noninteractive_element_interactions -->
+  <div class="mobile-menu-overlay" role="button" tabindex="-1" onclick={() => showMobileMenu = false}>
     <aside class="mobile-menu" onclick={(e) => e.stopPropagation()}>
       <header class="mobile-menu-header">
         <h2>Menu</h2>
-        <button class="close-menu" onclick={() => showMobileMenu = false}>
+        <button class="close-menu" aria-label="Close menu" onclick={() => showMobileMenu = false}>
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M18 6L6 18M6 6l12 12"/>
           </svg>
@@ -1230,8 +1229,8 @@
     align-items: center;
     justify-content: space-between;
     height: 38px;
-    background: #0a0e14;
-    border-bottom: 1px solid rgba(48, 54, 61, 0.6);
+    background: #141414;
+    border-bottom: 1px solid #2d2d2d;
     padding: 0 12px;
     user-select: none;
     -webkit-app-region: drag;
@@ -1296,8 +1295,8 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    background: #0d1117;
-    min-width: 0; /* Allow flex item to shrink below content size */
+    background: #1a1a1a;
+    min-width: 0;
   }
 
   /* Content header with source name, search, and controls */
@@ -1305,10 +1304,10 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 0 20px;
-    background: #0d1117;
-    border-bottom: 1px solid rgba(48, 54, 61, 0.6);
-    height: 48px;
+    padding: 0 24px;
+    background: #1a1a1a;
+    border-bottom: 1px solid #2d2d2d;
+    height: 56px;
     flex-shrink: 0;
   }
 
@@ -1707,28 +1706,30 @@
 
   /* Menu button - hidden on wide screens, shown on narrow */
   .menu-button {
-    display: none;
-    align-items: center;
-    justify-content: center;
-    width: 36px;
-    height: 36px;
-    background: transparent;
-    border: none;
-    border-radius: 8px;
-    color: var(--text-secondary);
-    cursor: pointer;
-    transition: all 0.15s;
-    flex-shrink: 0;
-  }
-
-  .menu-button:hover {
-    background: var(--bg-tertiary);
-    color: var(--text-primary);
+    display: none !important;
+    visibility: hidden;
   }
 
   @media (max-width: 900px) {
     .menu-button {
-      display: flex;
+      display: flex !important;
+      visibility: visible;
+      align-items: center;
+      justify-content: center;
+      width: 36px;
+      height: 36px;
+      background: transparent;
+      border: none;
+      border-radius: 8px;
+      color: var(--text-secondary);
+      cursor: pointer;
+      transition: all 0.15s;
+      flex-shrink: 0;
+    }
+
+    .menu-button:hover {
+      background: var(--bg-tertiary);
+      color: var(--text-primary);
     }
   }
 
