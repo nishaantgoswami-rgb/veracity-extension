@@ -1014,7 +1014,7 @@
       <header class="content-header">
         <div class="header-left">
           <button class="back-button" onclick={() => showFeedDiscovery = false} title="Back">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M19 12H5M12 19l-7-7 7-7"/>
             </svg>
           </button>
@@ -1035,7 +1035,7 @@
         <div class="header-left">
           {#if selectedArticle}
             <button class="back-button" onclick={handleCloseArticle} title="Back to list">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M19 12H5M12 19l-7-7 7-7"/>
               </svg>
             </button>
