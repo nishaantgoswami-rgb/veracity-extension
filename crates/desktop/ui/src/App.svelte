@@ -1166,12 +1166,14 @@
     align-items: center;
     justify-content: space-between;
     height: 38px;
+    max-height: 38px;
     background: #0a0e14;
     border-bottom: 1px solid rgba(48, 54, 61, 0.6);
     padding: 0 12px;
     user-select: none;
-    -webkit-app-region: drag;
     flex-shrink: 0;
+    position: relative;
+    z-index: 1000;
   }
 
   .titlebar-left {
@@ -1224,6 +1226,8 @@
     display: flex;
     height: calc(100% - 38px);
     overflow: hidden;
+    position: relative;
+    z-index: 1;
   }
 
   /* Main content area (everything except left sidebar) */
