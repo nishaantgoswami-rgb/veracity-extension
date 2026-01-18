@@ -286,6 +286,13 @@ export const isLoading = derived(auth, $auth => $auth.isLoading);
 // ============================================================================
 
 /**
+ * Check if running in Tauri desktop app.
+ */
+export function isTauri(): boolean {
+  return typeof window !== 'undefined' && '__TAURI__' in window;
+}
+
+/**
  * Initiate login flow.
  * Redirects to Zitadel login page.
  */
@@ -293,6 +300,8 @@ export async function login(): Promise<void> {
   auth.setLoading(true);
   try {
     const um = getUserManager();
+    console.log('Starting login redirect...');
+    console.log('Redirect URI:', um.settings.redirect_uri);
     await um.signinRedirect();
   } catch (err) {
     console.error('Login redirect failed:', err);
