@@ -1,6 +1,13 @@
 /**
  * Veracity Content Script
  * Detects news articles and displays credibility badge
+ * 
+ * PRIVACY & SECURITY:
+ * - Only runs on whitelisted news domains (see manifest.json)
+ * - Does NOT read: forms, inputs, passwords, cookies, localStorage
+ * - Does NOT run on: login, account, payment, profile pages
+ * - Only sends: URL, headline, article text (public content)
+ * - All data sent over HTTPS
  */
 
 (function() {
@@ -13,10 +20,157 @@
   // Configuration
   const CONFIG = {
     API_URL: 'https://veracity-api.mahakalp.workers.dev/v1/analyze',
-    MOCK_MODE: false, // Using real API now
+    MOCK_MODE: false,
     BADGE_ID: 'veracity-badge',
     MIN_ARTICLE_LENGTH: 500,
   };
+
+  // ===========================================
+  // SECURITY: Sensitive page detection
+  // ===========================================
+
+  /**
+   * Check if page contains sensitive elements we should NOT process
+   */
+  function hasSensitiveContent() {
+    // Login/auth forms
+    const hasPasswordField = document.querySelector('input[type="password"]') !== null;
+    if (hasPasswordField) {
+      console.log('[Veracity] Skipping: password field detected');
+      return true;
+    }
+
+    // Payment/financial forms
+    const paymentSelectors = [
+      'input[name*="card"]',
+      'input[name*="cvv"]',
+      'input[name*="credit"]',
+      'input[autocomplete="cc-number"]',
+      'input[autocomplete="cc-csc"]',
+      '[class*="payment"]',
+      '[class*="checkout"]',
+      '[id*="payment"]',
+      '[id*="checkout"]',
+    ];
+    for (const selector of paymentSelectors) {
+      if (document.querySelector(selector)) {
+        console.log('[Veracity] Skipping: payment form detected');
+        return true;
+      }
+    }
+
+    // Personal data forms (registration, profile)
+    const personalDataSelectors = [
+      'input[type="email"][required]',
+      'input[autocomplete="email"]',
+      'input[name*="phone"]',
+      'input[name*="mobile"]',
+      'input[name*="address"]',
+      'input[autocomplete="tel"]',
+      'input[autocomplete="street-address"]',
+    ];
+    // Only flag if there are multiple personal fields (likely a form, not just newsletter)
+    let personalFieldCount = 0;
+    for (const selector of personalDataSelectors) {
+      if (document.querySelector(selector)) personalFieldCount++;
+    }
+    if (personalFieldCount >= 2) {
+      console.log('[Veracity] Skipping: personal data form detected');
+      return true;
+    }
+
+    return false;
+  }
+
+  /**
+   * Check if URL indicates a sensitive page
+   */
+  function isSensitiveUrl() {
+    const url = window.location.href.toLowerCase();
+    const pathname = window.location.pathname.toLowerCase();
+
+    const sensitivePatterns = [
+      // Authentication
+      /\/login/,
+      /\/signin/,
+      /\/sign-in/,
+      /\/signup/,
+      /\/sign-up/,
+      /\/register/,
+      /\/logout/,
+      /\/signout/,
+      /\/auth/,
+      /\/oauth/,
+      /\/sso/,
+      /\/password/,
+      /\/forgot/,
+      /\/reset/,
+      /\/verify/,
+      /\/activate/,
+      /\/confirm/,
+      
+      // Account & Profile
+      /\/account/,
+      /\/my-account/,
+      /\/myaccount/,
+      /\/profile/,
+      /\/settings/,
+      /\/preferences/,
+      /\/dashboard/,
+      /\/user\//,
+      /\/member/,
+      
+      // Payment & Subscription
+      /\/payment/,
+      /\/checkout/,
+      /\/cart/,
+      /\/billing/,
+      /\/subscription/,
+      /\/subscribe/,
+      /\/upgrade/,
+      /\/pricing/,
+      /\/plans/,
+      /\/order/,
+      /\/purchase/,
+      
+      // Admin & Internal
+      /\/admin/,
+      /\/cms/,
+      /\/editor/,
+      /\/manage/,
+      /\/internal/,
+      /\/staff/,
+      
+      // API & Data endpoints
+      /\/api\//,
+      /\/graphql/,
+      /\/webhook/,
+      /\.json$/,
+      /\.xml$/,
+    ];
+
+    for (const pattern of sensitivePatterns) {
+      if (pattern.test(pathname) || pattern.test(url)) {
+        console.log('[Veracity] Skipping sensitive URL:', pathname);
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  /**
+   * Master security check - returns true if we should NOT process this page
+   */
+  function shouldSkipPage() {
+    // Check URL first (fast)
+    if (isSensitiveUrl()) return true;
+    
+    // Then check page content
+    if (hasSensitiveContent()) return true;
+    
+    return false;
+  }
 
   // Score thresholds and colors
   const SCORE_LEVELS = {
@@ -26,7 +180,36 @@
   };
 
   /**
+   * Sanitize text to remove potential PII patterns
+   * We're paranoid - better to strip too much than leak data
+   */
+  function sanitizeText(text) {
+    if (!text) return '';
+    
+    let sanitized = text;
+    
+    // Remove email addresses
+    sanitized = sanitized.replace(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, '[EMAIL]');
+    
+    // Remove phone numbers (various formats)
+    sanitized = sanitized.replace(/(\+\d{1,3}[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}/g, '[PHONE]');
+    sanitized = sanitized.replace(/\+91[-.\s]?\d{10}/g, '[PHONE]');
+    
+    // Remove what looks like credit card numbers
+    sanitized = sanitized.replace(/\d{4}[-\s]?\d{4}[-\s]?\d{4}[-\s]?\d{4}/g, '[CARD]');
+    
+    // Remove Aadhaar numbers (12 digits)
+    sanitized = sanitized.replace(/\d{4}[-\s]?\d{4}[-\s]?\d{4}/g, '[ID]');
+    
+    // Remove PAN numbers (Indian tax ID)
+    sanitized = sanitized.replace(/[A-Z]{5}\d{4}[A-Z]/g, '[PAN]');
+    
+    return sanitized;
+  }
+
+  /**
    * Extract article content from the page
+   * SECURITY: Only extracts public article content, not form data
    */
   function extractArticle() {
     // Try common article selectors
@@ -57,16 +240,50 @@
       articleElement = document.querySelector('main') || document.body;
     }
 
-    // Extract text content
-    const text = articleElement ? articleElement.textContent.trim() : '';
+    // Clone the element to safely extract text without forms/inputs
+    let text = '';
+    if (articleElement) {
+      const clone = articleElement.cloneNode(true);
+      
+      // Remove elements we should never read
+      const removeSelectors = [
+        'form',
+        'input',
+        'textarea',
+        'select',
+        'button',
+        'script',
+        'style',
+        'noscript',
+        'iframe',
+        '[contenteditable="true"]',
+        '[class*="comment"]',      // User comments
+        '[class*="login"]',
+        '[class*="signup"]',
+        '[class*="newsletter"]',
+        '[class*="subscribe"]',
+        '[id*="comment"]',
+        '[id*="login"]',
+        '[id*="signup"]',
+      ];
+      
+      for (const selector of removeSelectors) {
+        clone.querySelectorAll(selector).forEach(el => el.remove());
+      }
+      
+      text = clone.textContent?.trim() || '';
+    }
     
-    // Extract headline
+    // Sanitize extracted text
+    text = sanitizeText(text);
+    
+    // Extract headline (safe - just text content)
     const headline = 
       document.querySelector('h1')?.textContent?.trim() ||
       document.querySelector('[class*="headline"]')?.textContent?.trim() ||
       document.title;
 
-    // Extract meta description
+    // Extract meta description (safe - meta tags are public)
     const description = 
       document.querySelector('meta[name="description"]')?.content ||
       document.querySelector('meta[property="og:description"]')?.content ||
@@ -79,7 +296,7 @@
       document.querySelector('meta[property="article:published_time"]')?.content ||
       '';
 
-    // Extract author
+    // Extract author (public info)
     const author =
       document.querySelector('[class*="author"]')?.textContent?.trim() ||
       document.querySelector('meta[name="author"]')?.content ||
@@ -89,11 +306,11 @@
     return {
       url: window.location.href,
       hostname: window.location.hostname,
-      headline,
-      description,
+      headline: sanitizeText(headline),
+      description: sanitizeText(description),
       text: text.slice(0, 10000), // Limit text length
       publishDate,
-      author,
+      author: sanitizeText(author),
       wordCount: text.split(/\s+/).length,
     };
   }
@@ -701,6 +918,12 @@
    * Main initialization
    */
   async function init() {
+    // SECURITY: Skip sensitive pages entirely
+    if (shouldSkipPage()) {
+      console.log('[Veracity] Skipping page for security reasons');
+      return;
+    }
+
     // Check if dismissed this session
     if (sessionStorage.getItem('veracity-dismissed') === 'true') {
       return;
