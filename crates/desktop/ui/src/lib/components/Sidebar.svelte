@@ -182,17 +182,18 @@
     </nav>
 
     <footer class="sidebar-footer">
-      <button class="collapse-toggle" onclick={onToggleCollapse} title={isEffectivelyCollapsed ? "Expand sidebar (Ctrl+B)" : "Collapse sidebar (Ctrl+B)"}>
+      <button class="collapse-toggle" class:expanded={!isEffectivelyCollapsed} onclick={onToggleCollapse} title={isEffectivelyCollapsed ? "Expand sidebar (Ctrl+B)" : "Collapse sidebar (Ctrl+B)"}>
         {#if isEffectivelyCollapsed}
           <!-- Expand icon (chevron right with bar) -->
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
             <path d="M4 4h2v16H4V4zm6.293 3.293a1 1 0 0 1 1.414 0l5 5a1 1 0 0 1 0 1.414l-5 5a1 1 0 0 1-1.414-1.414L14.586 13H9a1 1 0 1 1 0-2h5.586l-4.293-4.293a1 1 0 0 1 0-1.414z"/>
           </svg>
         {:else}
           <!-- Collapse icon (chevron left with bar) -->
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
             <path d="M18 4h2v16h-2V4zm-4.293 3.293a1 1 0 0 1 0 1.414L9.414 13H15a1 1 0 1 1 0 2H9.414l4.293 4.293a1 1 0 0 1-1.414 1.414l-5-5a1 1 0 0 1 0-1.414l5-5a1 1 0 0 1 1.414 0z"/>
           </svg>
+          <span>Collapse</span>
         {/if}
       </button>
     </footer>
@@ -235,6 +236,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
+    gap: var(--spacing-xs);
     width: 36px;
     height: 36px;
     background: rgba(88, 166, 255, 0.1);
@@ -244,11 +246,17 @@
     cursor: pointer;
     transition: all 0.15s ease;
     flex-shrink: 0;
+    font-size: var(--font-size-sm);
+  }
+
+  .collapse-toggle.expanded {
+    width: auto;
+    padding: 0 var(--spacing-md);
   }
 
   .collapse-toggle svg {
-    width: 20px;
-    height: 20px;
+    width: 16px;
+    height: 16px;
     flex-shrink: 0;
   }
 
@@ -259,15 +267,16 @@
   }
 
   .sidebar-footer {
-    padding: var(--spacing-md);
+    padding: var(--spacing-md) var(--spacing-lg);
     border-top: 1px solid rgba(48, 54, 61, 0.6);
     display: flex;
-    justify-content: center;
+    justify-content: flex-start;
     flex-shrink: 0;
   }
 
   .sidebar.collapsed .sidebar-footer {
-    padding: var(--spacing-sm);
+    padding: var(--spacing-md);
+    justify-content: center;
   }
 
   .sidebar-nav {
