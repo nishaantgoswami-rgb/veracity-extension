@@ -73,13 +73,17 @@
 <aside class="sidebar" class:collapsed={isEffectivelyCollapsed}>
   <header class="sidebar-header">
     <AccountDropdown onShowLogin={onShowLogin} onShowSettings={onShowSettings} collapsed={isEffectivelyCollapsed} />
-    {#if !isEffectivelyCollapsed}
-      <button class="collapse-toggle" onclick={onToggleCollapse} title="Collapse sidebar (Ctrl+B)">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <button class="collapse-toggle" onclick={onToggleCollapse} title={isEffectivelyCollapsed ? "Expand sidebar" : "Collapse sidebar (Ctrl+B)"}>
+      {#if isEffectivelyCollapsed}
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M13 17l5-5-5-5M6 17l5-5-5-5"/>
+        </svg>
+      {:else}
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M11 17l-5-5 5-5M18 17l-5-5 5-5"/>
         </svg>
-      </button>
-    {/if}
+      {/if}
+    </button>
   </header>
 
   <nav class="sidebar-nav">

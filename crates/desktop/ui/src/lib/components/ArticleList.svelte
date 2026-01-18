@@ -250,35 +250,20 @@
     margin: 0;
   }
 
-  /* Responsive - narrow screens */
+  /* Responsive - narrow screens: only adjust padding, not fonts */
   @media (max-width: 900px) {
     .list-scroll {
       padding: 12px 16px;
     }
 
     .article-card {
-      padding: 24px 20px;
-      margin-bottom: 16px;
+      padding: 20px 16px;
+      margin-bottom: 12px;
     }
 
     .article-image {
-      width: 100px;
-      height: 75px;
-    }
-
-    .title {
-      font-size: 15px;
-      margin-bottom: 16px;
-    }
-
-    .meta {
-      gap: 12px;
-      margin-bottom: 16px;
-    }
-
-    .summary {
-      font-size: 13px;
-      line-height: 1.9;
+      width: 80px;
+      height: 60px;
     }
   }
 
