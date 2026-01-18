@@ -173,7 +173,7 @@
   .article-item {
     display: block;
     width: 100%;
-    padding: var(--spacing-md);
+    padding: var(--spacing-md) var(--spacing-lg);
     background: transparent;
     border-radius: 0;
     border-bottom: 1px solid var(--glass-border-light);
@@ -199,37 +199,38 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin-bottom: var(--spacing-xs);
+    margin-bottom: var(--spacing-sm);
   }
 
   .article-date {
-    font-size: var(--font-size-xs);
-    color: var(--text-muted);
+    font-size: var(--font-size-sm);
+    color: var(--text-secondary);
   }
 
   .provenance-badge {
-    font-size: var(--font-size-xs);
+    font-size: var(--font-size-sm);
     font-weight: 600;
   }
 
   .unprocessed-badge {
-    font-size: var(--font-size-xs);
-    padding: 1px 6px;
+    font-size: var(--font-size-sm);
+    padding: 2px 8px;
     border-radius: 8px;
     background-color: rgba(88, 166, 255, 0.2);
     color: var(--accent-primary);
+    font-weight: 500;
   }
 
   .article-title {
-    font-size: var(--font-size-md);
+    font-size: var(--font-size-lg);
     font-weight: 500;
-    line-height: 1.3;
-    margin-bottom: var(--spacing-xs);
+    line-height: 1.4;
+    margin-bottom: var(--spacing-sm);
     color: var(--text-primary);
   }
 
   .article-author {
-    font-size: var(--font-size-xs);
+    font-size: var(--font-size-sm);
     margin-bottom: var(--spacing-xs);
   }
 
@@ -244,16 +245,13 @@
   }
 
   /* Read state */
-  .article-item.read {
-    opacity: 0.7;
-  }
-
   .article-item.read .article-title {
     color: var(--text-secondary);
+    font-weight: 400;
   }
 
-  .article-item.read:hover {
-    opacity: 1;
+  .article-item.read .article-date {
+    color: var(--text-muted);
   }
 
   /* Feed info */
