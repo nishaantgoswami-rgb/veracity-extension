@@ -165,29 +165,17 @@
     sidebarCollapsed = !sidebarCollapsed;
   }
   
-  // Auto-collapse sidebar on narrow windows + keyboard shortcut
+  // Keyboard shortcut for sidebar toggle (Ctrl+B / Cmd+B)
   onMount(() => {
-    function checkWidth() {
-      if (window.innerWidth < 800) {
-        sidebarCollapsed = true;
-      }
-    }
-    
     function handleKeydown(e: KeyboardEvent) {
-      // Ctrl+B or Cmd+B to toggle sidebar
       if ((e.ctrlKey || e.metaKey) && e.key === 'b') {
         e.preventDefault();
         toggleSidebar();
       }
     }
     
-    checkWidth();
-    window.addEventListener('resize', checkWidth);
     window.addEventListener('keydown', handleKeydown);
-    return () => {
-      window.removeEventListener('resize', checkWidth);
-      window.removeEventListener('keydown', handleKeydown);
-    };
+    return () => window.removeEventListener('keydown', handleKeydown);
   });
   
   // Today view state
