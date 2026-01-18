@@ -155,18 +155,27 @@ This repo has two remotes:
 
 ### Publishing Extension to GitHub
 
-The `extension/` folder is published to GitHub for transparency using git subtree.
+The `extension/` folder is published to GitHub for transparency (clean, no history).
 
 ```bash
 # After making changes to extension/
 git push origin main                              # Push everything to private
-git subtree push --prefix=extension github main   # Sync extension/ to public GitHub
+
+# Sync to GitHub (fresh commit, no history):
+rm -rf /tmp/veracity-extension
+cp -r extension /tmp/veracity-extension
+cd /tmp/veracity-extension && rm -rf dist node_modules .git
+git init -b main && git add -A
+git commit -m "Update: brief description of changes"
+git remote add origin git@github.com:nishaantgoswami-rgb/veracity-extension.git
+git push --force origin main
 ```
 
 **IMPORTANT:**
 - Only `extension/` folder is public - everything else stays private
 - The extension is **source-available**, NOT open source (see `extension/LICENSE`)
 - Always push to `origin` first, then sync to `github`
+- GitHub repo has NO commit history (intentional - prevents leaking sensitive info)
 - Never commit secrets/API keys to `extension/` folder
 
 ---
