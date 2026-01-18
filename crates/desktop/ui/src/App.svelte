@@ -158,6 +158,38 @@
   // View state
   let currentView: ViewType = $state('today');
   
+  // Sidebar collapse state
+  let sidebarCollapsed = $state(false);
+  
+  function toggleSidebar() {
+    sidebarCollapsed = !sidebarCollapsed;
+  }
+  
+  // Auto-collapse sidebar on narrow windows + keyboard shortcut
+  onMount(() => {
+    function checkWidth() {
+      if (window.innerWidth < 800) {
+        sidebarCollapsed = true;
+      }
+    }
+    
+    function handleKeydown(e: KeyboardEvent) {
+      // Ctrl+B or Cmd+B to toggle sidebar
+      if ((e.ctrlKey || e.metaKey) && e.key === 'b') {
+        e.preventDefault();
+        toggleSidebar();
+      }
+    }
+    
+    checkWidth();
+    window.addEventListener('resize', checkWidth);
+    window.addEventListener('keydown', handleKeydown);
+    return () => {
+      window.removeEventListener('resize', checkWidth);
+      window.removeEventListener('keydown', handleKeydown);
+    };
+  });
+  
   // Today view state
   let todayArticles: Article[] = $state([]);
   let todayFeedItems: FeedItem[] = $state([]);
@@ -987,6 +1019,7 @@
     {topics}
     selectedId={selectedSubscriptionId}
     {currentView}
+    collapsed={sidebarCollapsed}
     onSelect={(id) => { currentView = 'today'; handleSubscriptionSelect(id); }}
     onViewChange={handleViewChange}
     onAddFeed={handleAddFeed}
@@ -994,6 +1027,7 @@
     onUnfollowTopic={handleUnfollowTopic}
     onShowLogin={() => (showLoginModal = true)}
     onShowSettings={() => (showSettingsModal = true)}
+    onToggleCollapse={toggleSidebar}
   />
 
   <main class="main-content">

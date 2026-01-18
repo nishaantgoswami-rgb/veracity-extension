@@ -84,7 +84,8 @@
   --font-size-xl: 20px;
 
   /* Layout */
-  --sidebar-width: 260px;
+  --sidebar-width: 220px;
+  --sidebar-collapsed-width: 48px;
   --header-height: 48px;
   --border-radius: 8px;
   --border-radius-lg: 12px;
