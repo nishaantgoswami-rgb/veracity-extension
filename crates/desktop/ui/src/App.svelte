@@ -1477,9 +1477,10 @@
     display: flex;
     align-items: center;
     gap: 8px;
+    position: relative;
   }
 
-  /* Search icon button (collapsed state) */
+  /* Search - expands as overlay */
   .search-box {
     display: flex;
     align-items: center;
@@ -1490,6 +1491,7 @@
     padding: 6px 10px;
     transition: all 0.2s ease;
     cursor: pointer;
+    position: relative;
   }
 
   .search-box:hover {
@@ -1497,9 +1499,13 @@
   }
 
   .search-box:focus-within {
-    background: rgba(255, 255, 255, 0.03);
+    position: absolute;
+    right: 40px;
+    background: #161b22;
     border-color: rgba(48, 54, 61, 0.8);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
     cursor: text;
+    z-index: 10;
   }
 
   .search-box .search-icon {
@@ -1520,11 +1526,11 @@
     color: var(--text-primary);
     font-size: 0.875rem;
     outline: none;
-    transition: width 0.2s ease;
+    transition: width 0.15s ease;
   }
 
   .search-box:focus-within .search-input {
-    width: 180px;
+    width: 220px;
   }
 
   .search-box .search-input::placeholder {
