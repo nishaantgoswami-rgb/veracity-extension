@@ -29,6 +29,7 @@
   let llmEndpoint = $state('http://localhost:11434');
   let llmApiKey = $state('');
   let llmHasApiKey = $state(false);
+  let savedLlmApiKey: string | null = $state(null); // Store the saved API key
   let selectedModel = $state('');
   let availableModels: string[] = $state([]);
   let llmStatus: LlmConnectionStatus | null = $state(null);
@@ -108,6 +109,8 @@
       llmProvider = settings.provider;
       llmEndpoint = settings.endpoint;
       llmHasApiKey = settings.has_api_key;
+      // Store the saved API key for use in test connection
+      savedLlmApiKey = settings.api_key;
       
       // Always use popular models for this provider
       const providerConfig = getProviderConfig(llmProvider);
@@ -120,8 +123,8 @@
         selectedModel = availableModels[0];
       }
       
-      // Just test connection, don't overwrite models
-      await testLlmConnectionNow();
+      // Test connection using saved API key
+      await testLlmConnectionNow(settings.api_key);
     } catch (err) {
       console.error('Failed to load LLM settings:', err);
     }
@@ -157,10 +160,16 @@
       const apiKeyToSend = llmApiKey.trim() ? llmApiKey : null;
       await setLlmSettings(llmProvider, llmEndpoint, apiKeyToSend, selectedModel);
       llmSaveStatus = 'saved';
+      
+      // Update saved key if user entered a new one
+      if (apiKeyToSend) {
+        savedLlmApiKey = apiKeyToSend;
+        llmHasApiKey = true;
+      }
       llmApiKey = ''; // Clear the input after save
       
-      // Reload settings to update UI state
-      await loadLlmSettings();
+      // Test connection with the saved key
+      await testLlmConnectionNow(savedLlmApiKey);
       
       setTimeout(() => { llmSaveStatus = 'idle'; }, 2000);
     } catch (err) {
@@ -170,13 +179,12 @@
     }
   }
 
-  async function testLlmConnectionNow() {
+  async function testLlmConnectionNow(savedApiKey: string | null = null) {
     isTestingLlm = true;
     llmStatus = null;
     try {
-      // Pass the API key from input field (if user entered a new one)
-      // If empty but we have a saved key, pass null to use saved key
-      const apiKey = llmApiKey.trim() ? llmApiKey : undefined;
+      // Use input key if provided, otherwise use saved key
+      const apiKey = llmApiKey.trim() ? llmApiKey : (savedApiKey || undefined);
       llmStatus = await testLlmConnection(llmProvider, llmEndpoint, apiKey);
       
       // Always use popular models - API model lists are often stale
@@ -458,7 +466,7 @@
                 {:else}
                   <span class="status-unknown">Not tested</span>
                 {/if}
-                <button class="btn-small" onclick={testLlmConnectionNow} disabled={isTestingLlm}>
+                <button class="btn-small" onclick={() => testLlmConnectionNow(savedLlmApiKey)} disabled={isTestingLlm}>
                   Test
                 </button>
               </div>

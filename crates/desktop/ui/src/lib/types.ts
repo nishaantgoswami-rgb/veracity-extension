@@ -803,6 +803,7 @@ export interface LlmSettings {
   provider: string;
   endpoint: string;
   has_api_key: boolean;
+  api_key: string | null;
   model: string;
 }
 

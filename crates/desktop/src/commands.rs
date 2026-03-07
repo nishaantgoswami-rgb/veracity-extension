@@ -2238,8 +2238,10 @@ pub struct LlmSettings {
     pub provider: String,
     /// API endpoint URL
     pub endpoint: String,
-    /// API key (masked for security)
+    /// Whether an API key is saved
     pub has_api_key: bool,
+    /// The actual API key (only returned when fetching settings)
+    pub api_key: Option<String>,
     /// Selected model
     pub model: String,
 }
@@ -2254,6 +2256,7 @@ pub async fn get_llm_settings(state: State<'_, AppState>) -> CommandResult<LlmSe
         provider: provider_str,
         endpoint: settings.llm_endpoint.clone(),
         has_api_key: settings.llm_api_key.is_some(),
+        api_key: settings.llm_api_key.clone(),
         model: settings.llm_model.clone(),
     })
 }
