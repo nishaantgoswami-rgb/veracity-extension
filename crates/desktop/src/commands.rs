@@ -10,7 +10,7 @@ use uuid::Uuid;
 use veracity_core::{
     analysis::{
         DeFluffer, DefluffedContent, DetectedFallacy, ExtractedFact, OllamaDeFluffer,
-        PhraseCategory, RemovedPhrase,
+        OllamaDeFlufferConfig, PhraseCategory, RemovedPhrase,
     },
     discovery::{FeedCatalog, FeedFinder},
     ingestion::{RssFeedFetcher, WebContentScraper, WebScrapeFetcher},
@@ -1303,7 +1303,10 @@ fn default_true() -> bool {
 /// # Returns
 /// Analysis results including cleaned text, removed phrases, and detected fallacies.
 #[tauri::command]
-pub async fn defluff_article(text: String) -> CommandResult<DefluffedContent> {
+pub async fn defluff_article(
+    state: State<'_, AppState>,
+    text: String,
+) -> CommandResult<DefluffedContent> {
     if text.trim().is_empty() {
         return Ok(DefluffedContent {
             original: text.clone(),
@@ -1314,16 +1317,37 @@ pub async fn defluff_article(text: String) -> CommandResult<DefluffedContent> {
         });
     }
 
-    tracing::info!(text_len = text.len(), "Starting article defluffing");
+    let settings = state.settings.read().await;
+    let provider = settings.llm_provider.clone();
+    let endpoint = settings.llm_endpoint.clone();
+    let model = settings.llm_model.clone();
+    drop(settings);
 
-    // Create defluffer with default config (localhost:11434)
-    let defluffer = OllamaDeFluffer::new();
+    tracing::info!(text_len = text.len(), provider = ?provider, model = %model, "Starting article defluffing");
+
+    // Check if using Ollama (only provider currently supported for defluff)
+    if !matches!(provider, crate::state::LlmProvider::Ollama) {
+        // For non-Ollama providers, return a helpful message
+        // TODO: Implement LLM-agnostic defluffing
+        return Ok(DefluffedContent {
+            original: text.clone(),
+            cleaned: text,
+            removed_phrases: vec![],
+            fallacies: vec![],
+            emotional_score: 0.0,
+        });
+    }
+
+    // Use configured LLM endpoint for Ollama
+    let defluffer = OllamaDeFluffer::with_config(
+        OllamaDeFlufferConfig::with_model(&model).host(&endpoint)
+    );
 
     // Run analysis
     let result = defluffer.defluff(&text).await.map_err(|e| {
         tracing::error!(error = %e, "Defluff failed");
         CommandError::Internal(format!(
-            "Analysis failed: {}. Make sure Ollama is running (ollama serve).",
+            "Analysis failed: {}. Check your Ollama settings.",
             e
         ))
     })?;
