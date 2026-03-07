@@ -283,6 +283,7 @@
       }
       
       ollamaStatus = await checkOllamaStatus();
+      console.log('checkOllamaStatus result:', ollamaStatus);
       
       const isOllama = configuredProvider === 'ollama';
       const providerDisplayName = isOllama ? 'Ollama' : configuredProvider;

@@ -67,6 +67,8 @@ impl GeminiProvider {
 
     async fn list_models(&self) -> ProviderResult<Vec<ModelDescriptor>> {
         let url = self.build_url("/models");
+        
+        tracing::debug!("Gemini list_models: GET {}", url);
 
         let response = self
             .http_client
@@ -74,11 +76,15 @@ impl GeminiProvider {
             .headers(self.build_headers())
             .send()
             .await
-            .map_err(ProviderError::NetworkError)?;
+            .map_err(|e| {
+                tracing::error!("Gemini HTTP error: {}", e);
+                ProviderError::NetworkError(e)
+            })?;
 
         if !response.status().is_success() {
             let status = response.status();
             let body = response.text().await.unwrap_or_default();
+            tracing::error!("Gemini list_models failed: status={}, body={}", status, body);
             return Err(ProviderError::ProviderError(format!(
                 "Status {}: {}",
                 status, body
@@ -109,6 +115,8 @@ impl GeminiProvider {
             .json()
             .await
             .map_err(|e| ProviderError::ParseError(format!("Failed to parse models: {}", e)))?;
+            
+        tracing::debug!("Gemini raw response: {} models found", response.models.len());
 
         let models = response
             .models
