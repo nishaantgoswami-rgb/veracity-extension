@@ -12,6 +12,7 @@ use veracity_core::{
         DeFluffer, DefluffedContent, DetectedFallacy, ExtractedFact, OllamaDeFluffer,
         OllamaDeFlufferConfig, PhraseCategory, RemovedPhrase,
     },
+    content::{ArticlePipeline, ExtractedArticle},
     discovery::{FeedCatalog, FeedFinder},
     ingestion::{RssFeedFetcher, WebContentScraper, WebScrapeFetcher},
     provenance::{ChainSummary, EvidenceChain, PrimarySourceHunter},
@@ -1293,27 +1294,78 @@ fn default_true() -> bool {
 // Analysis Commands (Ollama DeFluffer)
 // ============================================================================
 
+/// Combined result of article extraction and LLM analysis
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ArticleAnalysisResult {
+    pub extracted: Option<ExtractedArticle>,
+    pub llm_analysis: Option<DefluffedContent>,
+    pub extraction_error: Option<String>,
+    pub llm_available: bool,
+}
+
 /// Analyze article text to detect emotional language, fallacies, and produce neutral text.
 ///
-/// Uses local Ollama LLM for analysis. Requires Ollama to be running with a supported model.
+/// First runs deterministic extraction if URL is provided, then optionally uses LLM for
+/// de-fluffing. Always performs weak signal detection.
 ///
 /// # Arguments
-/// * `text` - The article text to analyze
+/// * `url` - Optional URL to extract article from (runs deterministic pipeline first)
+/// * `text` - The article text to analyze (used if no URL provided)
 ///
 /// # Returns
-/// Analysis results including cleaned text, removed phrases, and detected fallacies.
+/// Analysis results including extracted article data, cleaned text, removed phrases, and detected fallacies.
 #[tauri::command]
 pub async fn defluff_article(
     state: State<'_, AppState>,
+    url: Option<String>,
     text: String,
-) -> CommandResult<DefluffedContent> {
-    if text.trim().is_empty() {
-        return Ok(DefluffedContent {
-            original: text.clone(),
-            cleaned: text,
-            removed_phrases: vec![],
-            fallacies: vec![],
-            emotional_score: 0.0,
+) -> CommandResult<ArticleAnalysisResult> {
+    let pipeline = ArticlePipeline::new();
+    let mut extracted_article: Option<ExtractedArticle> = None;
+    let mut extraction_error: Option<String> = None;
+    let mut llm_available = false;
+    let mut llm_analysis: Option<DefluffedContent> = None;
+
+    if let Some(url_str) = url {
+        match Url::parse(&url_str) {
+            Ok(url) => {
+                tracing::info!(url = %url, "Running deterministic extraction");
+                match pipeline.extract(&url).await {
+                    Ok(article) => {
+                        extracted_article = Some(article);
+                    }
+                    Err(e) => {
+                        tracing::warn!(error = %e, "Extraction failed, falling back to text");
+                        extraction_error = Some(e.to_string());
+                        let url = Url::parse(&url_str).ok();
+                        extracted_article = Some(pipeline.extract_from_text(&text, url.as_ref()));
+                    }
+                }
+            }
+            Err(e) => {
+                extraction_error = Some(format!("Invalid URL: {}", e));
+            }
+        }
+    } else {
+        let url = if !text.is_empty() {
+            Some(Url::parse("https://unknown.com").unwrap())
+        } else {
+            None
+        };
+        extracted_article = Some(pipeline.extract_from_text(&text, url.as_ref()));
+    }
+
+    let text_to_analyze = extracted_article
+        .as_ref()
+        .map(|a| a.cleaned_text.clone())
+        .unwrap_or_else(|| text.clone());
+
+    if text_to_analyze.trim().is_empty() {
+        return Ok(ArticleAnalysisResult {
+            extracted: extracted_article,
+            llm_analysis: None,
+            extraction_error,
+            llm_available: false,
         });
     }
 
@@ -1323,43 +1375,37 @@ pub async fn defluff_article(
     let model = settings.llm_model.clone();
     drop(settings);
 
-    tracing::info!(text_len = text.len(), provider = ?provider, model = %model, "Starting article defluffing");
+    if matches!(provider, crate::state::LlmProvider::Ollama) {
+        llm_available = true;
+        tracing::info!(
+            text_len = text_to_analyze.len(),
+            provider = ?provider,
+            model = %model,
+            "Starting LLM analysis"
+        );
 
-    // Check if using Ollama (only provider currently supported for defluff)
-    if !matches!(provider, crate::state::LlmProvider::Ollama) {
-        // For non-Ollama providers, return a helpful message
-        // TODO: Implement LLM-agnostic defluffing
-        return Ok(DefluffedContent {
-            original: text.clone(),
-            cleaned: text,
-            removed_phrases: vec![],
-            fallacies: vec![],
-            emotional_score: 0.0,
-        });
+        let defluffer =
+            OllamaDeFluffer::with_config(OllamaDeFlufferConfig::with_model(&model).host(&endpoint));
+
+        match defluffer.defluff(&text_to_analyze).await {
+            Ok(result) => {
+                llm_analysis = Some(result);
+                tracing::info!("LLM analysis complete");
+            }
+            Err(e) => {
+                tracing::warn!(error = %e, "LLM analysis failed, continuing without it");
+            }
+        }
+    } else {
+        tracing::info!(provider = ?provider, "Non-Ollama provider, skipping LLM analysis");
     }
 
-    // Use configured LLM endpoint for Ollama
-    let defluffer = OllamaDeFluffer::with_config(
-        OllamaDeFlufferConfig::with_model(&model).host(&endpoint)
-    );
-
-    // Run analysis
-    let result = defluffer.defluff(&text).await.map_err(|e| {
-        tracing::error!(error = %e, "Defluff failed");
-        CommandError::Internal(format!(
-            "Analysis failed: {}. Check your Ollama settings.",
-            e
-        ))
-    })?;
-
-    tracing::info!(
-        emotional_score = result.emotional_score,
-        removed_count = result.removed_phrases.len(),
-        fallacy_count = result.fallacies.len(),
-        "Defluffing complete"
-    );
-
-    Ok(result)
+    Ok(ArticleAnalysisResult {
+        extracted: extracted_article,
+        llm_analysis,
+        extraction_error,
+        llm_available,
+    })
 }
 
 /// Get a quick emotional score for text without full analysis.

@@ -36,6 +36,7 @@
 
 pub mod analysis;
 pub mod community;
+pub mod content;
 pub mod discovery;
 pub mod ingestion;
 pub mod media;
@@ -47,6 +48,9 @@ pub mod storage;
 pub use analysis::{DeFluffer, ExtractedFact, FactExtractor};
 pub use community::{
     normalize_url, CommunityNote, MatchResult, NoteMatcher, NoteParser, NoteStatus,
+};
+pub use content::{
+    ArticlePipeline, ExtractedArticle, SourceClassification, WeakSignal, WeakSignalDetector,
 };
 pub use discovery::{CatalogEntry, Category, FeedCatalog, FeedFinder};
 pub use ingestion::{ContentScraper, FeedFetcher, FeedItem, ScrapedContent, WebScrapeFetcher};
@@ -64,6 +68,9 @@ pub use storage::{ArticleRepository, ClaimRepository};
 pub mod prelude {
     pub use crate::analysis::{DeFluffer, ExtractedFact, FactExtractor};
     pub use crate::community::{CommunityNote, MatchResult, NoteMatcher, NoteStatus};
+    pub use crate::content::{
+        ArticlePipeline, ExtractedArticle, SourceClassification, WeakSignal, WeakSignalDetector,
+    };
     pub use crate::discovery::{CatalogEntry, Category, FeedCatalog, FeedFinder};
     pub use crate::ingestion::{ContentScraper, FeedFetcher, FeedItem, ScrapedContent};
     pub use crate::media::{
