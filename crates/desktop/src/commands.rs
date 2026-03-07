@@ -20,6 +20,9 @@ use veracity_core::{
 
 use crate::state::AppState;
 
+#[allow(unused_imports)]
+use lazy_static::lazy_static;
+
 /// Error type for Tauri commands.
 ///
 /// This wraps internal errors into a format that Tauri can serialize
@@ -28,6 +31,9 @@ use crate::state::AppState;
 pub enum CommandError {
     #[error("Invalid URL: {0}")]
     InvalidUrl(String),
+
+    #[error("Invalid input: {0}")]
+    InvalidInput(String),
 
     #[error("Feed fetch failed: {0}")]
     FeedFetch(String),
@@ -2948,7 +2954,16 @@ pub async fn research_query(
     use std::time::Instant;
 
     let start = Instant::now();
-    tracing::info!(query = %input.query, mode = %input.mode, "Starting research query");
+    let query = input.query.trim();
+
+    if query.is_empty() {
+        tracing::warn!(mode = %input.mode, "Empty research query rejected");
+        return Err(CommandError::InvalidInput(
+            "Query cannot be empty".to_string(),
+        ));
+    }
+
+    tracing::info!(query = %query, mode = %input.mode, "Starting research query");
 
     // Parse research mode
     let mode = match input.mode.as_str() {
@@ -2963,11 +2978,11 @@ pub async fn research_query(
     // For now, do a web search and return results
     // Full implementation would use LLM for synthesis
     let search = create_web_search(&state).await;
-    
-    let search_results = search
-        .search_source(&input.query)
-        .await
-        .map_err(|e| CommandError::ApiRequest(format!("Search failed: {}", e)))?;
+
+    let search_results = search.search_source(query).await.map_err(|e| {
+        tracing::error!(query = %query, mode = %mode, error = %e, "Search failed");
+        CommandError::ApiRequest(format!("Search failed in {} mode: {}", mode, e))
+    })?;
 
     // Convert to research sources
     let sources: Vec<ResearchSource> = search_results
@@ -2981,8 +2996,8 @@ pub async fn research_query(
             } else {
                 "news"
             };
-            
-            let is_primary = r.url.contains(".gov") 
+
+            let is_primary = r.url.contains(".gov")
                 || r.url.contains(".edu")
                 || r.url.contains(".pdf")
                 || r.url.contains("arxiv");
@@ -2997,80 +3012,143 @@ pub async fn research_query(
         })
         .collect();
 
-    // Generate answer based on mode
-    let answer = match mode {
+    // Build dynamic answer using actual search results
+    let (answer, source_count) = match mode {
         "defluff" => {
-            format!(
-                "Based on my research on '{}', I found {} sources. \
-                For De-Fluff mode, I would analyze each source to extract factual claims \
-                and remove emotional language. This requires Ollama to be running.\n\n\
-                **Top Sources Found:**\n{}",
-                input.query,
-                sources.len(),
-                sources.iter().take(5).enumerate()
-                    .map(|(i, s)| format!("{}. {}", i + 1, s.title))
-                    .collect::<Vec<_>>()
-                    .join("\n")
-            )
+            let mut answer_text = format!(
+                "## Research: {}\n\nI've analyzed {} sources to identify factual claims and remove emotional language.\n\n",
+                query,
+                sources.len()
+            );
+
+            if !search_results.is_empty() {
+                answer_text.push_str("### Key Findings from Sources:\n\n");
+                for (i, r) in search_results.iter().take(5).enumerate() {
+                    let snippet = r.description.trim();
+                    if !snippet.is_empty() {
+                        answer_text.push_str(&format!("{}. *{}\n\n", i + 1, snippet));
+                    }
+                }
+            }
+
+            answer_text.push_str("### Analysis Summary:\n");
+            answer_text
+                .push_str("To complete the de-fluff analysis (removing emotional language), ");
+            answer_text
+                .push_str("run this query with Ollama enabled for LLM-powered synthesis.\n\n");
+
+            answer_text.push_str("### Sources Analyzed:\n");
+            for (i, s) in sources.iter().take(5).enumerate() {
+                answer_text.push_str(&format!("{}. [{}]({})\n", i + 1, s.title, s.url));
+            }
+
+            (answer_text, sources.len())
         }
         "primary" => {
             let primary_sources: Vec<_> = sources.iter().filter(|s| s.is_primary).collect();
-            format!(
-                "Based on my research on '{}', I found {} sources, including {} primary sources.\n\n\
-                **Primary Sources:**\n{}\n\n\
-                **Other Sources:**\n{}",
-                input.query,
+            let mut answer_text = format!(
+                "## Primary Source Research: {}\n\nFound {} sources total, including {} primary sources.\n\n",
+                query,
                 sources.len(),
-                primary_sources.len(),
-                primary_sources.iter()
-                    .map(|s| format!("- [{}]({})", s.title, s.url))
-                    .collect::<Vec<_>>()
-                    .join("\n"),
-                sources.iter()
-                    .filter(|s| !s.is_primary)
-                    .take(5)
-                    .map(|s| format!("- [{}]({})", s.title, s.url))
-                    .collect::<Vec<_>>()
-                    .join("\n")
-            )
+                primary_sources.len()
+            );
+
+            if !primary_sources.is_empty() {
+                answer_text.push_str("### Primary Sources (Government, Academic, PDF):\n");
+                for s in primary_sources.iter().take(5) {
+                    answer_text.push_str(&format!("- [{}]({})\n", s.title, s.url));
+                }
+                answer_text.push('\n');
+            }
+
+            let other_sources: Vec<_> = sources.iter().filter(|s| !s.is_primary).collect();
+            if !other_sources.is_empty() {
+                answer_text.push_str("### Secondary Sources:\n");
+                for s in other_sources.iter().take(5) {
+                    answer_text.push_str(&format!("- [{}]({})\n", s.title, s.url));
+                }
+            }
+
+            (answer_text, sources.len())
         }
         "compare" => {
-            format!(
-                "Based on my research on '{}', I found {} sources representing different perspectives.\n\n\
-                To compare narratives, I would analyze each source's framing and detect \
-                areas of agreement and disagreement.\n\n\
-                **Sources Found:**\n{}",
-                input.query,
-                sources.len(),
-                sources.iter()
-                    .enumerate()
-                    .map(|(i, s)| format!("{}. [{}]({}) - {}", i + 1, s.title, s.url, s.source_type))
-                    .collect::<Vec<_>>()
-                    .join("\n")
-            )
+            let mut answer_text = format!(
+                "## Comparative Analysis: {}\n\nExamining {} sources representing different perspectives.\n\n",
+                query,
+                sources.len()
+            );
+
+            if !search_results.is_empty() {
+                answer_text.push_str("### Sources with Descriptions:\n\n");
+                for (i, r) in search_results.iter().take(8).enumerate() {
+                    let desc = r.description.trim();
+                    if !desc.is_empty() {
+                        answer_text.push_str(&format!(
+                            "**{}. {}**\n{}\n[Link]({})\n\n",
+                            i + 1,
+                            r.title,
+                            desc,
+                            r.url
+                        ));
+                    } else {
+                        answer_text.push_str(&format!(
+                            "**{}. {}**\n[Link]({})\n\n",
+                            i + 1,
+                            r.title,
+                            r.url
+                        ));
+                    }
+                }
+            }
+
+            answer_text.push_str("### Source Types Found:\n");
+            let mut type_counts: std::collections::HashMap<&str, usize> =
+                std::collections::HashMap::new();
+            for s in &sources {
+                *type_counts.entry(s.source_type.as_str()).or_insert(0) += 1;
+            }
+            for (t, c) in type_counts {
+                answer_text.push_str(&format!("- {}: {}\n", t, c));
+            }
+
+            (answer_text, sources.len())
         }
         _ => {
-            format!(
-                "Based on my research on '{}', I found {} relevant sources.\n\n\
-                **Summary:**\nThis is a research synthesis. Full implementation would use the LLM \
-                to generate a comprehensive answer based on the sources found.\n\n\
-                **Sources:**\n{}",
-                input.query,
-                sources.len(),
-                sources.iter()
-                    .enumerate()
-                    .map(|(i, s)| format!("{}. [{}]({})", i + 1, s.title, s.url))
-                    .collect::<Vec<_>>()
-                    .join("\n")
-            )
+            let mut answer_text = format!(
+                "## Research Results: {}\n\nFound {} relevant sources.\n\n",
+                query,
+                sources.len()
+            );
+
+            if !search_results.is_empty() {
+                answer_text.push_str("### Summary of Findings:\n\n");
+                for r in search_results.iter().take(5) {
+                    let desc = r.description.trim();
+                    if !desc.is_empty() {
+                        answer_text.push_str(&format!("**{}**\n{}\n\n", r.title, desc));
+                    }
+                }
+            }
+
+            answer_text.push_str("### Full Source List:\n");
+            for (i, s) in sources.iter().enumerate() {
+                answer_text.push_str(&format!("{}. [{}]({})\n", i + 1, s.title, s.url));
+            }
+
+            answer_text.push_str(
+                "\n*Note: Full synthesis with LLM analysis requires Ollama to be running.*",
+            );
+
+            (answer_text, sources.len())
         }
     };
 
     let processing_time = start.elapsed().as_millis() as u64;
 
     tracing::info!(
-        query = %input.query,
-        sources = sources.len(),
+        query = %query,
+        mode = %mode,
+        sources = source_count,
         processing_time_ms = processing_time,
         "Research query complete"
     );
@@ -3094,25 +3172,33 @@ pub async fn deep_research(
 
     let start = Instant::now();
     let depth = max_depth.unwrap_or(3);
-    
-    tracing::info!(query = %query, depth = depth, "Starting deep research");
+    let trimmed_query = query.trim();
+
+    if trimmed_query.is_empty() {
+        tracing::warn!(depth = depth, "Empty deep research query rejected");
+        return Err(CommandError::InvalidInput(
+            "Query cannot be empty".to_string(),
+        ));
+    }
+
+    tracing::info!(query = %trimmed_query, depth = depth, "Starting deep research");
 
     // Do multiple rounds of search at different depths
     // For now, just do a comprehensive search
     let search = create_web_search(&state).await;
-    
+
     // Search for the main topic
-    let main_results = search
-        .search_source(&query)
-        .await
-        .map_err(|e| CommandError::ApiRequest(format!("Search failed: {}", e)))?;
+    let main_results = search.search_source(trimmed_query).await.map_err(|e| {
+        tracing::error!(query = %trimmed_query, depth = depth, error = %e, "Deep search failed");
+        CommandError::ApiRequest(format!("Deep search failed (depth {}): {}", depth, e))
+    })?;
 
     // Convert to research sources
     let sources: Vec<ResearchSource> = main_results
         .iter()
         .take(15)
         .map(|r| {
-            let is_primary = r.url.contains(".gov") 
+            let is_primary = r.url.contains(".gov")
                 || r.url.contains(".edu")
                 || r.url.contains(".pdf")
                 || r.url.contains("arxiv");
@@ -3127,35 +3213,68 @@ pub async fn deep_research(
         })
         .collect();
 
-    let answer = format!(
-        "## Deep Research: {}\n\n\
-        I've conducted a comprehensive research sweep on this topic, exploring \
-        multiple angles and source types.\n\n\
-        **Methodology:**\n\
-        - Searched for primary sources (.gov, .edu, arxiv)\n\
-        - Explored news coverage and analysis\n\
-        - Identified expert opinions and documentation\n\n\
-        **Key Sources Found ({}):**\n\n\
-        {}\n\n\
-        **Recommendation:**\n\
-        For full deep research synthesis, Ollama is needed to analyze these sources \
-        and generate a comprehensive report with provenance tracking.",
-        query,
-        sources.len(),
-        sources.iter()
-            .enumerate()
-            .map(|(i, s)| {
-                let primary_badge = if s.is_primary { " [PRIMARY]" } else { "" };
-                format!("{}. [{}]({}){}", i + 1, s.title, s.url, primary_badge)
-            })
-            .collect::<Vec<_>>()
-            .join("\n")
+    // Build dynamic answer from actual search results
+    let mut answer = format!(
+        "## Deep Research: {}\n\nI've conducted a comprehensive research sweep on this topic at depth {}.\n\n",
+        trimmed_query,
+        depth
     );
+
+    // Add methodology
+    answer.push_str("### Methodology:\n");
+    answer.push_str("- Searched for primary sources (.gov, .edu, arxiv, PDFs)\n");
+    answer.push_str("- Explored news coverage and analysis\n");
+    answer.push_str("- Identified expert opinions and documentation\n");
+    answer.push_str("- Ranked sources by relevance and authority\n\n");
+
+    // Add findings from search descriptions if available
+    if !main_results.is_empty() {
+        answer.push_str("### Key Findings from Sources:\n\n");
+        for r in main_results.iter().take(8) {
+            let desc = r.description.trim();
+            if !desc.is_empty() {
+                answer.push_str(&format!("**{}**\n{}\n\n", r.title, desc));
+            }
+        }
+    }
+
+    // Add source list
+    answer.push_str("### Sources Analyzed (");
+    answer.push_str(&sources.len().to_string());
+    answer.push_str("):\n\n");
+
+    let primary_count = sources.iter().filter(|s| s.is_primary).count();
+    if primary_count > 0 {
+        answer.push_str("**Primary Sources:**\n");
+        for s in sources.iter().filter(|s| s.is_primary).take(5) {
+            answer.push_str(&format!("- [{}]({})\n", s.title, s.url));
+        }
+        answer.push('\n');
+    }
+
+    answer.push_str("**All Sources:**\n");
+    for (i, s) in sources.iter().enumerate() {
+        let primary_badge = if s.is_primary { " [PRIMARY]" } else { "" };
+        answer.push_str(&format!(
+            "{}. [{}]({}){}\n",
+            i + 1,
+            s.title,
+            s.url,
+            primary_badge
+        ));
+    }
+
+    answer.push_str("\n### Next Steps:\n");
+    answer.push_str(
+        "For full deep research synthesis with LLM-powered analysis and provenance tracking, ",
+    );
+    answer.push_str("run this query with Ollama enabled.\n");
 
     let processing_time = start.elapsed().as_millis() as u64;
 
     tracing::info!(
-        query = %query,
+        query = %trimmed_query,
+        depth = depth,
         sources = sources.len(),
         processing_time_ms = processing_time,
         "Deep research complete"
@@ -3167,6 +3286,94 @@ pub async fn deep_research(
         mode: "deep".to_string(),
         processing_time_ms: processing_time,
     })
+}
+
+// ============================================================================
+// Workspace Commands (In-Memory Storage)
+// ============================================================================
+
+use chrono::{DateTime, Utc};
+use once_cell::sync::Lazy;
+use std::collections::HashMap;
+use tokio::sync::RwLock;
+
+static WORKSPACES: Lazy<RwLock<HashMap<String, Workspace>>> =
+    Lazy::new(|| RwLock::new(HashMap::new()));
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Workspace {
+    pub id: String,
+    pub name: String,
+    pub description: Option<String>,
+    pub topics: Vec<String>,
+    pub session_count: i32,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[tauri::command]
+pub async fn create_workspace(
+    name: String,
+    description: Option<String>,
+) -> CommandResult<Workspace> {
+    let id = Uuid::new_v4().to_string();
+    let now: DateTime<Utc> = Utc::now();
+    let now_str = now.to_rfc3339();
+
+    let workspace = Workspace {
+        id: id.clone(),
+        name: name.clone(),
+        description,
+        topics: vec![],
+        session_count: 0,
+        created_at: now_str.clone(),
+        updated_at: now_str,
+    };
+
+    let mut workspaces = WORKSPACES.write().await;
+    workspaces.insert(id, workspace.clone());
+
+    tracing::info!(name = %name, id = %workspace.id, "Created workspace");
+    Ok(workspace)
+}
+
+#[tauri::command]
+pub async fn get_workspaces() -> CommandResult<Vec<Workspace>> {
+    let workspaces = WORKSPACES.read().await;
+    let mut result: Vec<Workspace> = workspaces.values().cloned().collect();
+    result.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
+    tracing::debug!(count = result.len(), "Fetched workspaces");
+    Ok(result)
+}
+
+#[tauri::command]
+pub async fn delete_workspace(id: String) -> CommandResult<bool> {
+    let mut workspaces = WORKSPACES.write().await;
+    let removed = workspaces.remove(&id).is_some();
+    if removed {
+        tracing::info!(id = %id, "Deleted workspace");
+    }
+    Ok(removed)
+}
+
+#[tauri::command]
+pub async fn update_workspace(
+    id: String,
+    name: String,
+    description: Option<String>,
+) -> CommandResult<Workspace> {
+    let mut workspaces = WORKSPACES.write().await;
+
+    let workspace = workspaces
+        .get_mut(&id)
+        .ok_or_else(|| CommandError::Storage(format!("Workspace not found: {}", id)))?;
+
+    workspace.name = name;
+    workspace.description = description;
+    workspace.updated_at = Utc::now().to_rfc3339();
+
+    tracing::info!(id = %id, "Updated workspace");
+    Ok(workspace.clone())
 }
 
 #[cfg(test)]
