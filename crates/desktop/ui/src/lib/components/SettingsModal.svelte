@@ -147,7 +147,10 @@
       await setLlmSettings(llmProvider, llmEndpoint, apiKeyToSend, selectedModel);
       llmSaveStatus = 'saved';
       llmApiKey = ''; // Clear the input after save
-      if (apiKeyToSend) llmHasApiKey = true;
+      
+      // Reload settings to update UI state
+      await loadLlmSettings();
+      
       setTimeout(() => { llmSaveStatus = 'idle'; }, 2000);
     } catch (err) {
       console.error('Failed to save LLM settings:', err);
