@@ -10,7 +10,7 @@
     selectedId: string | null;
     collapsed?: boolean;
     isAddingFeed?: boolean;
-    currentView?: 'feed' | 'research' | 'library';
+    currentView?: 'feed' | 'research' | 'library' | 'sources' | 'discover';
     onSelect: (id: string) => void;
     onAddFeed: () => void;
     onUnsubscribe: (id: string) => void;
@@ -18,7 +18,7 @@
     onShowLogin: () => void;
     onShowSettings: () => void;
     onToggleCollapse?: () => void;
-    onSwitchView?: (view: 'feed' | 'research' | 'library') => void;
+    onSwitchView?: (view: 'feed' | 'research' | 'library' | 'sources' | 'discover') => void;
   }
 
   let { subscriptions, topics, selectedId, collapsed = false, isAddingFeed = false, currentView = 'feed', onSelect, onAddFeed, onUnsubscribe, onUnfollowTopic, onShowLogin, onShowSettings, onToggleCollapse, onSwitchView }: Props = $props();
@@ -116,6 +116,30 @@
         </svg>
         <span>Library</span>
       </button>
+      <button 
+        class="view-btn" 
+        class:active={currentView === 'sources'}
+        onclick={() => onSwitchView?.('sources')}
+        title="Your Sources"
+      >
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
+          <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+        </svg>
+        <span>Sources</span>
+      </button>
+      <button 
+        class="view-btn" 
+        class:active={currentView === 'discover'}
+        onclick={() => onSwitchView?.('discover')}
+        title="Discover New Sources"
+      >
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="10"/>
+          <path d="M12 16v-4M12 8h.01"/>
+        </svg>
+        <span>Discover</span>
+      </button>
     </div>
   {:else}
     <div class="collapsed-views">
@@ -150,6 +174,28 @@
       >
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M3 7v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-6l-2-2H5a2 2 0 0 0-2 2z"/>
+        </svg>
+      </button>
+      <button 
+        class="nav-item" 
+        class:active={currentView === 'sources'}
+        onclick={() => onSwitchView?.('sources')}
+        title="Sources"
+      >
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
+          <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+        </svg>
+      </button>
+      <button 
+        class="nav-item" 
+        class:active={currentView === 'discover'}
+        onclick={() => onSwitchView?.('discover')}
+        title="Discover"
+      >
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="10"/>
+          <path d="M12 16v-4M12 8h.01"/>
         </svg>
       </button>
     </div>

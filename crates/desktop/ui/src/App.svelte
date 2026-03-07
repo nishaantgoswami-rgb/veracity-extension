@@ -114,7 +114,7 @@
   let showMobileMenu = $state(false);
   
   // View navigation state
-  let currentView: 'feed' | 'research' | 'library' = $state('feed');
+  let currentView: 'feed' | 'research' | 'library' | 'sources' | 'discover' = $state('feed');
   let researchMode: ResearchMode = $state('research');
   
   function switchToFeed() {
@@ -1042,6 +1042,51 @@
       />
     {:else if currentView === 'library'}
       <WorkspaceLibrary onSelect={(workspace) => { currentView = 'research'; }} />
+    {:else if currentView === 'sources'}
+      <!-- Sources List View -->
+      <header class="content-header">
+        <div class="header-left">
+          <h1 class="content-title">Sources</h1>
+          <span class="article-count">{subscriptions.length} subscriptions</span>
+        </div>
+      </header>
+      <div class="article-area sources-area">
+        <div class="sources-list">
+          {#each subscriptions as sub (sub.id)}
+            <button class="source-item" onclick={() => handleSubscriptionSelect(sub.id)}>
+              <div class="source-info">
+                <span class="source-name">{sub.name}</span>
+                <span class="source-url">{sub.feed_url}</span>
+              </div>
+              <span class="source-type" class:inactive={!sub.is_active}>
+                {sub.is_active ? 'Active' : 'Inactive'}
+              </span>
+            </button>
+          {/each}
+          {#if subscriptions.length === 0}
+            <div class="empty-state">
+              <p>No subscriptions yet</p>
+              <button class="add-source-btn" onclick={() => currentView = 'discover'}>
+                Discover sources
+              </button>
+            </div>
+          {/if}
+        </div>
+      </div>
+    {:else if currentView === 'discover'}
+      <!-- Discover New Sources -->
+      <header class="content-header">
+        <div class="header-left">
+          <h1 class="content-title">Discover</h1>
+        </div>
+      </header>
+      <div class="article-area">
+        <FeedDiscovery
+          onSubscribe={handleSubscribeFromCatalog}
+          onSubscribeUrl={handleSubscribeFromUrl}
+          {subscribedFeedUrls}
+        />
+      </div>
     {:else if showFeedDiscovery}
       <!-- Add Sources Page -->
       <header class="content-header">
@@ -1819,6 +1864,96 @@
   @keyframes spin {
     from { transform: rotate(0deg); }
     to { transform: rotate(360deg); }
+  }
+
+  /* Sources View */
+  .sources-area {
+    padding: 16px 24px;
+    overflow-y: auto;
+  }
+
+  .sources-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-width: 800px;
+  }
+
+  .source-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px;
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--border-radius);
+    cursor: pointer;
+    transition: all 0.15s ease;
+    text-align: left;
+    width: 100%;
+  }
+
+  .source-item:hover {
+    background: var(--bg-secondary);
+    border-color: var(--glass-border-hover);
+  }
+
+  .source-info {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+    flex: 1;
+  }
+
+  .source-name {
+    font-size: 1rem;
+    font-weight: 500;
+    color: var(--text-primary);
+  }
+
+  .source-url {
+    font-size: 0.8rem;
+    color: var(--text-tertiary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .source-type {
+    font-size: 0.75rem;
+    padding: 4px 8px;
+    border-radius: 4px;
+    background: rgba(46, 160, 67, 0.15);
+    color: #2ea043;
+    flex-shrink: 0;
+  }
+
+  .source-type.inactive {
+    background: rgba(248, 81, 73, 0.15);
+    color: #f85149;
+  }
+
+  .sources-list .empty-state {
+    text-align: center;
+    padding: 48px 24px;
+    color: var(--text-secondary);
+  }
+
+  .add-source-btn {
+    margin-top: 16px;
+    padding: 10px 20px;
+    background: var(--accent-color);
+    border: none;
+    border-radius: 8px;
+    color: white;
+    font-size: 0.9rem;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+
+  .add-source-btn:hover {
+    background: var(--accent-color-hover);
   }
 
 </style>
