@@ -10,7 +10,7 @@ import type {
   CatalogEntry,
   CategoryInfo,
   DiscoveredFeed,
-  DefluffedContent,
+  ArticleAnalysisResult,
   ExtractedFact,
   OllamaStatus,
   EvidenceChainInfo,
@@ -117,8 +117,8 @@ export function createTauriTransport(_config?: TransportConfig): Transport {
       return invoke<boolean>('unfollow_topic', { id });
     },
 
-    async defluffArticle(text: string): Promise<DefluffedContent> {
-      return invoke<DefluffedContent>('defluff_article', { text });
+    async defluffArticle(text: string): Promise<ArticleAnalysisResult> {
+      return invoke<ArticleAnalysisResult>('defluff_article', { text });
     },
 
     async quickEmotionalScore(text: string): Promise<number> {

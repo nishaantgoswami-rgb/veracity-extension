@@ -8,8 +8,8 @@ use serde::{Deserialize, Serialize};
 
 use super::super::traits::{LlmProvider, ProviderError, ProviderResult};
 use super::super::types::{
-    ChatMessage, ChatResponse, InferenceTask, MessageRole, ModelCapability,
-    ModelDescriptor, ModelProviderId, ProviderAuth, Usage,
+    ChatMessage, ChatResponse, InferenceTask, MessageRole, ModelCapability, ModelDescriptor,
+    ModelProviderId, ProviderAuth, Usage,
 };
 
 /// Ollama provider implementation.

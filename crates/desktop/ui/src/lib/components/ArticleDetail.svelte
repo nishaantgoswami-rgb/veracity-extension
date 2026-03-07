@@ -1,11 +1,11 @@
 <script lang="ts">
-  import type { Article, ExtractedFact, DefluffedContent, EvidenceChainInfo, CommunityNoteMatchInfo } from '../types';
+  import type { Article, ExtractedFact, ArticleAnalysisResult, EvidenceChainInfo, CommunityNoteMatchInfo } from '../types';
   import { getProvenanceColor, getSourceRankLabel, getSourceRankColor } from '../types';
 
   interface Props {
     article: Article | null;
     facts: ExtractedFact[];
-    defluffedContent: DefluffedContent | null;
+    defluffedContent: ArticleAnalysisResult | null;
     evidenceChain: EvidenceChainInfo | null;
     communityNotes: CommunityNoteMatchInfo | null;
     isLoading: boolean;
@@ -13,6 +13,8 @@
   }
 
   let { article, facts, defluffedContent, evidenceChain, communityNotes, isLoading, onClose }: Props = $props();
+
+  let llm = $derived(defluffedContent?.llm_analysis ?? null);
 
   // Tab state
   let activeTab: 'cleaned' | 'original' | 'claims' | 'provenance' = $state('cleaned');
@@ -152,11 +154,11 @@
     </section>
 
     <!-- Fallacies Warning -->
-    {#if defluffedContent && defluffedContent.fallacies.length > 0}
+    {#if llm && llm.fallacies.length > 0}
       <section class="alert warning">
-        <h3>Detected Issues ({defluffedContent.fallacies.length})</h3>
+        <h3>Detected Issues ({llm.fallacies.length})</h3>
         <ul class="fallacy-list">
-          {#each defluffedContent.fallacies as fallacy}
+          {#each llm.fallacies as fallacy}
             <li>
               <strong>{fallacy.fallacy_type}:</strong>
               {fallacy.explanation}
@@ -194,20 +196,20 @@
     <section class="content">
       {#if activeTab === 'cleaned'}
         <div class="prose">
-          {#if defluffedContent}
-            {defluffedContent.cleaned}
+          {#if llm}
+            {llm.cleaned}
           {:else}
             {article.text}
           {/if}
         </div>
 
-        {#if defluffedContent && defluffedContent.removed_phrases.length > 0}
+        {#if llm && llm.removed_phrases.length > 0}
           <details class="removed-phrases">
             <summary>
-              Removed phrases ({defluffedContent.removed_phrases.length})
+              Removed phrases ({llm.removed_phrases.length})
             </summary>
             <ul>
-              {#each defluffedContent.removed_phrases as phrase}
+              {#each llm.removed_phrases as phrase}
                 <li>
                   <span class="phrase">"{phrase.phrase}"</span>
                   <span class="reason text-muted"> - {phrase.reason}</span>

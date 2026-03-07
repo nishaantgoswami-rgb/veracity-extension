@@ -9,7 +9,7 @@ import type {
   CatalogEntry,
   CategoryInfo,
   DiscoveredFeed,
-  DefluffedContent,
+  ArticleAnalysisResult,
   ExtractedFact,
   OllamaStatus,
   EvidenceChainInfo,
@@ -167,8 +167,8 @@ export function createHttpTransport(config?: TransportConfig): Transport {
       return request<boolean>(`/api/topics/${id}`, { method: 'DELETE' });
     },
 
-    async defluffArticle(text: string): Promise<DefluffedContent> {
-      return request<DefluffedContent>('/api/analysis/defluff', {
+    async defluffArticle(text: string): Promise<ArticleAnalysisResult> {
+      return request<ArticleAnalysisResult>('/api/analysis/defluff', {
         method: 'POST',
         body: JSON.stringify({ text }),
       });

@@ -72,6 +72,7 @@
     FeedItem,
     ExtractedFact,
     DefluffedContent,
+    ArticleAnalysisResult,
     CatalogEntry,
     OllamaStatus,
     EvidenceChainInfo,
@@ -98,7 +99,7 @@
 
   // Analysis results
   let extractedFacts: ExtractedFact[] = $state([]);
-  let defluffedContent: DefluffedContent | null = $state(null);
+  let defluffedContent: ArticleAnalysisResult | null = $state(null);
   let evidenceChain: EvidenceChainInfo | null = $state(null);
   let communityNotes: CommunityNoteMatchInfo | null = $state(null);
 
@@ -606,13 +607,34 @@
     // For already-loaded articles, just display them
     selectedArticle = article;
     
-    // Show existing analysis if available
+    // Show existing analysis if available - create full ArticleAnalysisResult structure
     defluffedContent = {
-      original: article.raw_text || article.text,
-      cleaned: article.text,
-      removed_phrases: [],
-      fallacies: [],
-      emotional_score: article.emotional_score || 0,
+      extracted: {
+        canonical_url: article.url,
+        original_url: article.url,
+        title: article.title,
+        byline: article.author,
+        publish_date: article.published_at,
+        cleaned_text: article.text,
+        source_classification: { category: 'Unknown', confidence: 0 },
+        source_confidence: 0,
+        weak_signals: [],
+        weak_signals_score: 0,
+        html: null,
+        links: [],
+        word_count: article.text.split(/\s+/).length,
+        is_substantive: true,
+        is_aggregator: false,
+      },
+      llm_analysis: {
+        original: article.raw_text || article.text,
+        cleaned: article.text,
+        removed_phrases: [],
+        fallacies: [],
+        emotional_score: article.emotional_score || 0,
+      },
+      extraction_error: null,
+      llm_available: false,
     };
     extractedFacts = [];
     evidenceChain = null;
@@ -787,38 +809,56 @@
             console.log('Starting defluff analysis...');
             defluffedContent = await defluffArticle(articleText);
             
-            // Update article with analysis results
-            selectedArticle = {
-              ...selectedArticle,
-              text: defluffedContent.cleaned,
-              emotional_score: defluffedContent.emotional_score,
-            };
-            
-            console.log('Defluff complete:', {
-              emotional_score: defluffedContent.emotional_score,
-              removed_phrases: defluffedContent.removed_phrases.length,
-              fallacies: defluffedContent.fallacies.length,
-            });
+            // Update article with LLM analysis results if available
+            if (defluffedContent.llm_analysis) {
+              selectedArticle = {
+                ...selectedArticle,
+                text: defluffedContent.llm_analysis.cleaned,
+                emotional_score: defluffedContent.llm_analysis.emotional_score,
+              };
+              
+              console.log('Defluff complete:', {
+                emotional_score: defluffedContent.llm_analysis.emotional_score,
+                removed_phrases: defluffedContent.llm_analysis.removed_phrases.length,
+                fallacies: defluffedContent.llm_analysis.fallacies.length,
+              });
+            } else {
+              // Use extracted cleaned text if no LLM analysis
+              selectedArticle = {
+                ...selectedArticle,
+                text: defluffedContent.extracted?.cleaned_text || articleText,
+              };
+            }
           } catch (analysisErr) {
             console.error('Analysis failed:', analysisErr);
             // Show scraped content without analysis
             defluffedContent = {
+              extracted: defluffedContent?.extracted || null,
+              llm_analysis: {
+                original: articleText,
+                cleaned: articleText,
+                removed_phrases: [],
+                fallacies: [],
+                emotional_score: 0,
+              },
+              extraction_error: null,
+              llm_available: false,
+            };
+            // Don't show error toast for analysis failure, just log it
+          }
+        } else {
+          // No Ollama - show raw content with extracted data if available
+          defluffedContent = {
+            extracted: defluffedContent?.extracted || null,
+            llm_analysis: {
               original: articleText,
               cleaned: articleText,
               removed_phrases: [],
               fallacies: [],
               emotional_score: 0,
-            };
-            // Don't show error toast for analysis failure, just log it
-          }
-        } else {
-          // No Ollama - show raw content
-          defluffedContent = {
-            original: articleText,
-            cleaned: articleText,
-            removed_phrases: [],
-            fallacies: [],
-            emotional_score: 0,
+            },
+            extraction_error: null,
+            llm_available: false,
           };
         }
       }

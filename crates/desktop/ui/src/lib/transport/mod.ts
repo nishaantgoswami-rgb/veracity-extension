@@ -8,7 +8,7 @@ import type {
   CatalogEntry,
   CategoryInfo,
   DiscoveredFeed,
-  DefluffedContent,
+  ArticleAnalysisResult,
   ExtractedFact,
   OllamaStatus,
   EvidenceChainInfo,
@@ -36,7 +36,7 @@ export type {
   CatalogEntry,
   CategoryInfo,
   DiscoveredFeed,
-  DefluffedContent,
+  ArticleAnalysisResult,
   ExtractedFact,
   OllamaStatus,
   EvidenceChainInfo,
@@ -97,7 +97,7 @@ export interface Transport {
   getTopics(): Promise<Topic[]>;
   followTopic(name: string, query?: string, description?: string): Promise<Topic>;
   unfollowTopic(id: string): Promise<boolean>;
-  defluffArticle(text: string): Promise<DefluffedContent>;
+  defluffArticle(text: string): Promise<ArticleAnalysisResult>;
   quickEmotionalScore(text: string): Promise<number>;
   checkOllamaStatus(): Promise<OllamaStatus>;
   extractFacts(text: string): Promise<ExtractedFact[]>;

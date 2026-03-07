@@ -12,7 +12,7 @@ import type {
   CatalogEntry,
   CategoryInfo,
   DiscoveredFeed,
-  DefluffedContent,
+  ArticleAnalysisResult,
   ExtractedFact,
   OllamaStatus,
   EvidenceChainInfo,
@@ -158,7 +158,7 @@ export async function unfollowTopic(id: string): Promise<boolean> {
   return getTransport().unfollowTopic(id);
 }
 
-export async function defluffArticle(text: string): Promise<DefluffedContent> {
+export async function defluffArticle(text: string): Promise<ArticleAnalysisResult> {
   return getTransport().defluffArticle(text);
 }
 

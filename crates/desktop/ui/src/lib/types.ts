@@ -186,6 +186,47 @@ export interface DefluffedContent {
   emotional_score: number;
 }
 
+/** Source classification from deterministic extraction */
+export interface SourceClassification {
+  category: string;
+  confidence: number;
+}
+
+/** Weak signal detected in article */
+export interface WeakSignal {
+  signal_type: string;
+  text: string;
+  context: string;
+  severity: number;
+}
+
+/** Result of deterministic article extraction */
+export interface ExtractedArticle {
+  canonical_url: string;
+  original_url: string;
+  title: string;
+  byline: string | null;
+  publish_date: string | null;
+  cleaned_text: string;
+  source_classification: SourceClassification;
+  source_confidence: number;
+  weak_signals: WeakSignal[];
+  weak_signals_score: number;
+  html: string | null;
+  links: string[];
+  word_count: number;
+  is_substantive: boolean;
+  is_aggregator: boolean;
+}
+
+/** Combined result of article extraction and LLM analysis */
+export interface ArticleAnalysisResult {
+  extracted: ExtractedArticle | null;
+  llm_analysis: DefluffedContent | null;
+  extraction_error: string | null;
+  llm_available: boolean;
+}
+
 /** A phrase that was removed or flagged during de-fluffing */
 export interface RemovedPhrase {
   /** The original phrase */
