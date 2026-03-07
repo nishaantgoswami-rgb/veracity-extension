@@ -679,14 +679,25 @@
 
     try {
       // Scrape the article using real Tauri command
+      console.log('Scraping article:', item.link);
       const scraped = await scrapeArticle(item.link);
+      console.log('Scraped content:', { title: scraped.title, textLength: scraped.text?.length, htmlLength: scraped.html?.length });
       
       // Detect bot protection pages (Cloudflare, etc.) and fall back to RSS summary
-      let articleText = scraped.text;
+      let articleText = scraped.text || '';
       let articleTitle = scraped.title || item.title;
       let scrapingFailed = false;
       
-      if (isBotProtectionPage(scraped.title, scraped.text)) {
+      if (!articleText || articleText.length < 10) {
+        console.warn('Scraped text is empty or too short, using RSS summary');
+        scrapingFailed = true;
+        articleTitle = item.title;
+        // Strip HTML from RSS summary since feeds often contain HTML content
+        const cleanSummary = item.summary ? stripHtml(item.summary) : '';
+        articleText = cleanSummary 
+          ? `[Content unavailable. Showing RSS summary]\n\n${cleanSummary}`
+          : '[Content unavailable - could not fetch article content.]';
+      } else if (isBotProtectionPage(scraped.title, scraped.text)) {
         console.warn('Bot protection detected, falling back to RSS summary');
         scrapingFailed = true;
         articleTitle = item.title;
