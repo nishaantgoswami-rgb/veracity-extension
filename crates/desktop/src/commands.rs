@@ -2248,10 +2248,10 @@ pub struct LlmSettings {
 #[tauri::command]
 pub async fn get_llm_settings(state: State<'_, AppState>) -> CommandResult<LlmSettings> {
     let settings = state.settings.read().await;
+    // Use to_core() and then convert to string to match what ModelProviderId expects
+    let provider_str = settings.llm_provider.to_core().to_string();
     Ok(LlmSettings {
-        provider: crate::state::LlmProvider::display_name(&settings.llm_provider)
-            .to_lowercase()
-            .replace(' ', "_"),
+        provider: provider_str,
         endpoint: settings.llm_endpoint.clone(),
         has_api_key: settings.llm_api_key.is_some(),
         model: settings.llm_model.clone(),
