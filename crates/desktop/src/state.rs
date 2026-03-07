@@ -52,7 +52,11 @@ pub enum LlmProvider {
 /// Application settings that can be modified at runtime.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AppSettings {
-    /// Custom SearXNG instance URL (None = use Veracity cloud API)
+    /// Search provider type: "veracity_cloud", "duckduckgo", or custom SearXNG URL
+    #[serde(default = "default_search_provider")]
+    pub search_provider: String,
+    /// Custom SearXNG instance URL (used when search_provider is a URL)
+    #[serde(default)]
     pub searxng_url: Option<String>,
     /// LLM provider type
     #[serde(default)]
@@ -65,6 +69,10 @@ pub struct AppSettings {
     /// Selected LLM model for analysis
     #[serde(default)]
     pub llm_model: String,
+}
+
+fn default_search_provider() -> String {
+    "duckduckgo".to_string()
 }
 
 fn default_llm_endpoint() -> String {
@@ -116,6 +124,7 @@ impl LlmProvider {
 impl Default for AppSettings {
     fn default() -> Self {
         Self {
+            search_provider: default_search_provider(),
             searxng_url: None,
             llm_provider: LlmProvider::Ollama,
             llm_endpoint: LlmProvider::default_endpoint(&LlmProvider::Ollama),

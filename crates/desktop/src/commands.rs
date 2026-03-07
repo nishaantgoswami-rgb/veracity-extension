@@ -999,16 +999,28 @@ async fn create_web_search(state: &AppState) -> veracity_core::discovery::WebSea
     use veracity_core::discovery::WebSearch;
 
     let settings = state.settings.read().await;
-    match &settings.searxng_url {
-        Some(url) if !url.is_empty() => {
-            tracing::debug!(url = %url, "Using custom SearXNG instance");
-            WebSearch::with_searxng(url)
-        }
-        _ => {
-            tracing::debug!("Using default Veracity cloud search");
-            WebSearch::new()
-        }
+    let provider = &settings.search_provider;
+
+    if provider == "duckduckgo" {
+        tracing::debug!("Using DuckDuckGo search");
+        return WebSearch::with_duckduckgo();
     }
+
+    // Check for custom SearXNG URL (could be in either field for backwards compatibility)
+    let searxng_url = settings.searxng_url.as_deref().unwrap_or("");
+    if !searxng_url.is_empty() {
+        tracing::debug!(url = %searxng_url, "Using custom SearXNG instance");
+        return WebSearch::with_searxng(searxng_url);
+    }
+
+    if provider == "veracity_cloud" {
+        tracing::debug!("Using Veracity cloud search");
+        return WebSearch::new();
+    }
+
+    // Default to DuckDuckGo for backwards compatibility
+    tracing::debug!("Using default DuckDuckGo search");
+    WebSearch::with_duckduckgo()
 }
 
 /// Web search result info for frontend
@@ -2124,20 +2136,29 @@ pub fn generate_heuristic_label(titles: Vec<String>) -> String {
 // Settings Commands
 // ============================================================================
 
-/// Get the current SearXNG URL setting.
+/// Get the current search provider setting.
 ///
 /// # Returns
-/// The configured SearXNG URL, or None if using Veracity cloud API.
+/// The search provider: "duckduckgo", "veracity_cloud", or custom SearXNG URL.
 #[tauri::command]
 pub async fn get_searxng_url(state: State<'_, AppState>) -> CommandResult<Option<String>> {
     let settings = state.settings.read().await;
-    Ok(settings.searxng_url.clone())
+
+    // Return the appropriate value based on provider
+    if settings.search_provider == "duckduckgo" {
+        Ok(Some("duckduckgo".to_string()))
+    } else if settings.search_provider == "searxng" {
+        Ok(settings.searxng_url.clone())
+    } else {
+        // Default/veracity_cloud
+        Ok(Some("veracity_cloud".to_string()))
+    }
 }
 
 /// Set the SearXNG URL for web search.
 ///
 /// # Arguments
-/// * `url` - The SearXNG instance URL (e.g., "http://localhost:8888"), or empty to use Veracity cloud
+/// * `url` - Search provider: "duckduckgo", "veracity_cloud", or a SearXNG URL
 ///
 /// # Returns
 /// `true` if the URL was set successfully.
@@ -2145,16 +2166,23 @@ pub async fn get_searxng_url(state: State<'_, AppState>) -> CommandResult<Option
 pub async fn set_searxng_url(state: State<'_, AppState>, url: String) -> CommandResult<bool> {
     let mut settings = state.settings.write().await;
 
-    if url.trim().is_empty() {
+    let trimmed = url.trim();
+    if trimmed.is_empty() || trimmed == "veracity_cloud" {
+        settings.search_provider = "duckduckgo".to_string();
         settings.searxng_url = None;
-        tracing::info!("SearXNG URL cleared, using Veracity cloud API");
+        tracing::info!("Search provider set to DuckDuckGo (default)");
+    } else if trimmed == "duckduckgo" {
+        settings.search_provider = "duckduckgo".to_string();
+        settings.searxng_url = None;
+        tracing::info!("Search provider set to DuckDuckGo");
     } else {
-        // Validate URL format
-        let _ = Url::parse(&url)
+        // Validate URL format for custom SearXNG
+        let _ = Url::parse(trimmed)
             .map_err(|e| CommandError::InvalidUrl(format!("Invalid SearXNG URL: {}", e)))?;
 
-        settings.searxng_url = Some(url.clone());
-        tracing::info!(url = %url, "SearXNG URL configured");
+        settings.search_provider = "searxng".to_string();
+        settings.searxng_url = Some(trimmed.to_string());
+        tracing::info!(url = %trimmed, "Search provider set to custom SearXNG");
     }
 
     // Save to disk

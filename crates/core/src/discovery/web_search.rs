@@ -104,6 +104,8 @@ pub enum SearchProvider {
     /// Veracity cloud search service (default)
     #[default]
     VeracityCloud,
+    /// DuckDuckGo HTML scraping (free, no API key)
+    DuckDuckGo,
     /// Self-hosted SearXNG instance
     SearXNG { url: String },
     /// No search - only use URL patterns
@@ -140,10 +142,16 @@ impl WebSearch {
         Self::with_provider(SearchProvider::SearXNG { url: url.into() })
     }
 
+    /// Create with DuckDuckGo search provider
+    pub fn with_duckduckgo() -> Self {
+        Self::with_provider(SearchProvider::DuckDuckGo)
+    }
+
     /// Search using the configured provider
     pub async fn search_web(&self, query: &str) -> Result<Vec<WebSearchResult>> {
         match &self.provider {
             SearchProvider::VeracityCloud => self.search_veracity_api(query).await,
+            SearchProvider::DuckDuckGo => self.search_duckduckgo(query).await,
             SearchProvider::SearXNG { url } => self.search_searxng_instance(url, query).await,
             SearchProvider::None => {
                 tracing::debug!("No search provider configured, skipping web search");
@@ -230,8 +238,10 @@ impl WebSearch {
         let instance = match &self.provider {
             SearchProvider::SearXNG { url } => url.clone(),
             SearchProvider::VeracityCloud => {
-                // For Veracity cloud, fall back to the old method
                 return self.search_news_sources(query).await;
+            }
+            SearchProvider::DuckDuckGo => {
+                return self.search_duckduckgo(query).await;
             }
             SearchProvider::None => return Ok(vec![]),
         };

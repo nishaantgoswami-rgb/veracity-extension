@@ -59,8 +59,16 @@
 
   // SearXNG section state
   let searxngUrl = $state('');
+  let searchProvider: string = $state('duckduckgo');
   let searxngStatus: SearxngStatus | null = $state(null);
   let isTestingSearxng = $state(false);
+
+  // Search provider options
+  const searchProviders = [
+    { id: 'duckduckgo', name: 'DuckDuckGo', description: 'Free, no setup required' },
+    { id: 'veracity_cloud', name: 'Veracity Cloud', description: 'Cloud search (when available)' },
+    { id: 'searxng', name: 'Self-hosted SearXNG', description: 'Run your own search instance' },
+  ];
 
   // App info
   const appVersion = '0.1.0';
@@ -101,8 +109,22 @@
   async function loadSearxngUrl() {
     try {
       const url = await getSearxngUrl();
-      searxngUrl = url ?? '';
+      if (url === 'duckduckgo') {
+        searchProvider = 'duckduckgo';
+        searxngUrl = '';
+      } else if (url === 'veracity_cloud') {
+        searchProvider = 'veracity_cloud';
+        searxngUrl = '';
+      } else if (url) {
+        searchProvider = 'searxng';
+        searxngUrl = url;
+      } else {
+        // Default
+        searchProvider = 'duckduckgo';
+        searxngUrl = '';
+      }
     } catch {
+      searchProvider = 'duckduckgo';
       searxngUrl = '';
     }
   }
@@ -158,10 +180,26 @@
 
   async function onSearxngChange() {
     try {
-      await setSearxngUrl(searxngUrl);
+      if (searchProvider === 'searxng') {
+        await setSearxngUrl(searxngUrl);
+      } else {
+        await setSearxngUrl(searchProvider);
+      }
     } catch (err) {
-      console.error('Failed to save SearXNG URL:', err);
+      console.error('Failed to save search provider:', err);
     }
+  }
+
+  async function onSearchProviderChange() {
+    if (searchProvider === 'searxng') {
+      // Keep existing URL if set, otherwise use default
+      if (!searxngUrl) {
+        searxngUrl = 'http://localhost:8888';
+      }
+    } else {
+      searxngUrl = '';
+    }
+    await onSearxngChange();
   }
 
   async function testSearxng() {
@@ -458,54 +496,78 @@
               </button>
             </div>
 
-            <!-- SearXNG Settings -->
+            <!-- Search Settings -->
             <div class="setting-divider"></div>
             
             <div class="setting-group">
               <label class="setting-label">
-                <span class="setting-name">Search Provider (SearXNG)</span>
-                <span class="setting-description">Custom search instance for feed discovery. Leave empty to use Veracity cloud.</span>
+                <span class="setting-name">Search Provider</span>
+                <span class="setting-description">Choose how Veracity searches for news sources</span>
               </label>
-              <div class="searxng-input-row">
-                <input 
-                  type="text"
-                  class="setting-input"
-                  placeholder="http://localhost:8888"
-                  bind:value={searxngUrl}
-                  onblur={onSearxngChange}
-                />
-                <button 
-                  class="btn-small" 
-                  onclick={testSearxng} 
-                  disabled={isTestingSearxng || !searxngUrl.trim()}
-                >
-                  {isTestingSearxng ? 'Testing...' : 'Test'}
-                </button>
-              </div>
-              
-              {#if searxngStatus}
-                <div class="searxng-status" class:success={searxngStatus.available} class:error={!searxngStatus.available}>
-                  {#if searxngStatus.available}
-                    <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
-                      <path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0zm-3.97-3.03a.75.75 0 0 0-1.08.022L7.477 9.417 5.384 7.323a.75.75 0 0 0-1.06 1.06L6.97 11.03a.75.75 0 0 0 1.079-.02l3.992-4.99a.75.75 0 0 0-.01-1.05z"/>
-                    </svg>
-                  {:else}
-                    <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
-                      <path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0zM5.354 4.646a.5.5 0 1 0-.708.708L7.293 8l-2.647 2.646a.5.5 0 0 0 .708.708L8 8.707l2.646 2.647a.5.5 0 0 0 .708-.708L8.707 8l2.647-2.646a.5.5 0 0 0-.708-.708L8 7.293 5.354 4.646z"/>
-                    </svg>
-                  {/if}
-                  {searxngStatus.message}
-                </div>
-              {/if}
+              <select 
+                class="setting-select" 
+                bind:value={searchProvider} 
+                onchange={onSearchProviderChange}
+                style="width: 100%;"
+              >
+                {#each searchProviders as provider}
+                  <option value={provider.id}>{provider.name} - {provider.description}</option>
+                {/each}
+              </select>
             </div>
 
+            {#if searchProvider === 'searxng'}
+              <div class="setting-group">
+                <label class="setting-label">
+                  <span class="setting-name">SearXNG URL</span>
+                  <span class="setting-description">Your self-hosted SearXNG instance</span>
+                </label>
+                <div class="searxng-input-row">
+                  <input 
+                    type="text"
+                    class="setting-input"
+                    placeholder="http://localhost:8888"
+                    bind:value={searxngUrl}
+                    onblur={onSearxngChange}
+                  />
+                  <button 
+                    class="btn-small" 
+                    onclick={testSearxng} 
+                    disabled={isTestingSearxng || !searxngUrl.trim()}
+                  >
+                    {isTestingSearxng ? 'Testing...' : 'Test'}
+                  </button>
+                </div>
+                
+                {#if searxngStatus}
+                  <div class="searxng-status" class:success={searxngStatus.available} class:error={!searxngStatus.available}>
+                    {#if searxngStatus.available}
+                      <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
+                        <path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0zm-3.97-3.03a.75.75 0 0 0-1.08.022L7.477 9.417 5.384 7.323a.75.75 0 0 0-1.06 1.06L6.97 11.03a.75.75 0 0 0 1.079-.02l3.992-4.99a.75.75 0 0 0-.01-1.05z"/>
+                      </svg>
+                    {:else}
+                      <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
+                        <path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0zM5.354 4.646a.5.5 0 1 0-.708.708L7.293 8l-2.647 2.646a.5.5 0 0 0 .708.708L8 8.707l2.646 2.647a.5.5 0 0 0 .708-.708L8.707 8l2.647-2.646a.5.5 0 0 0-.708-.708L8 7.293 5.354 4.646z"/>
+                      </svg>
+                    {/if}
+                    {searxngStatus.message}
+                  </div>
+                {/if}
+              </div>
+            {/if}
+
             <div class="info-box">
-              <h4>Self-hosted SearXNG (Optional)</h4>
-              <p>Run your own search instance for privacy:</p>
-              <code>docker run -d -p 8888:8080 searxng/searxng</code>
-              <p class="text-muted" style="margin-top: 8px;">
-                Or use Veracity cloud search (default for paid users).
-              </p>
+              {#if searchProvider === 'duckduckgo'}
+                <h4>DuckDuckGo (Recommended)</h4>
+                <p>Free, no setup required. Searches the web using DuckDuckGo's HTML interface.</p>
+              {:else if searchProvider === 'veracity_cloud'}
+                <h4>Veracity Cloud</h4>
+                <p>Cloud-based search service. Requires an active subscription.</p>
+              {:else}
+                <h4>Self-hosted SearXNG</h4>
+                <p>Run your own privacy-respecting search instance:</p>
+                <code>docker run -d -p 8888:8080 searxng/searxng</code>
+              {/if}
             </div>
           </section>
         {:else if activeSection === 'data'}
