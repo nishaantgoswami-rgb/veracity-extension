@@ -2438,6 +2438,8 @@ pub async fn test_llm_connection(
     let provider_lower = provider.to_lowercase();
     let (test_url, headers) = build_test_request(&provider_lower, &endpoint, api_key.as_ref());
 
+    tracing::debug!(url = %test_url, provider = %provider_lower, "Testing LLM connection");
+
     let response = match client.get(&test_url).headers(headers).send().await {
         Ok(r) => r,
         Err(e) => {
@@ -2450,10 +2452,12 @@ pub async fn test_llm_connection(
     };
 
     if !response.status().is_success() {
+        let status = response.status();
+        let error_body = response.text().await.unwrap_or_default();
         return Ok(LlmConnectionStatus {
             available: false,
             models: vec![],
-            message: format!("HTTP error: {}", response.status()),
+            message: format!("HTTP error: {} - {}", status, error_body),
         });
     }
 
@@ -2487,7 +2491,7 @@ fn build_test_request(
         }
         "openai" | "groq" | "together_ai" | "azure_openai" | "mistral" | "perplexity" | "xai"
         | "deepseek" | "meta" | "huggingface" | "fireworks_ai" | "siliconflow" | "langbase"
-        | "cloudflare_ai" => {
+        | "cloudflare_ai" | "zhipu" | "minimax" => {
             let url = format!("{}/v1/models", endpoint.trim_end_matches('/'));
             if let Some(key) = api_key {
                 let _ = headers.insert(
@@ -2521,8 +2525,14 @@ fn build_test_request(
             (url, headers)
         }
         _ => {
-            // Default to Ollama
-            let url = format!("{}/api/tags", endpoint.trim_end_matches('/'));
+            // Default to OpenAI-compatible endpoint
+            let url = format!("{}/v1/models", endpoint.trim_end_matches('/'));
+            if let Some(key) = api_key {
+                let _ = headers.insert(
+                    reqwest::header::AUTHORIZATION,
+                    format!("Bearer {key}").parse().unwrap(),
+                );
+            }
             (url, headers)
         }
     }
@@ -2541,7 +2551,7 @@ fn parse_test_models(provider: &str, body: &serde_json::Value) -> Vec<String> {
             .unwrap_or_default(),
         "openai" | "groq" | "together_ai" | "azure_openai" | "mistral" | "perplexity" | "xai"
         | "deepseek" | "meta" | "huggingface" | "fireworks_ai" | "siliconflow" | "langbase"
-        | "cloudflare_ai" | "cohere" => body["data"]
+        | "cloudflare_ai" | "cohere" | "zhipu" | "minimax" => body["data"]
             .as_array()
             .map(|arr| {
                 arr.iter()
