@@ -25,8 +25,8 @@
   let fontSize: 'small' | 'medium' | 'large' = $state('medium');
   
   // LLM section state
-  let llmProvider: string = $state('ollama');
-  let llmEndpoint = $state('http://localhost:11434');
+  let llmProvider: string = $state('openai');
+  let llmEndpoint = $state('https://api.openai.com/v1');
   let llmApiKey = $state('');
   let llmHasApiKey = $state(false);
   let savedLlmApiKey: string | null = $state(null); // Store the saved API key
@@ -36,28 +36,29 @@
   let isTestingLlm = $state(false);
   let llmSaveStatus: 'idle' | 'saving' | 'saved' | 'error' = $state('idle');
 
-  // Provider configuration with popular 2026 models
+  // Provider configuration - cloud providers first, then local options
+  // Cloud providers work out of the box with just an API key
   const llmProviders = [
-    { id: 'ollama', name: 'Ollama (Local)', defaultEndpoint: 'http://localhost:11434', requiresApiKey: false, popularModels: ['llama3.4', 'llama3.3', 'mistral', 'phi4', 'qwen2.5', 'deepseek-coder-v2'] },
-    { id: 'openai', name: 'OpenAI', defaultEndpoint: 'https://api.openai.com/v1', requiresApiKey: true, popularModels: ['gpt-5.4', 'gpt-5.4-pro', 'gpt-5.2', 'gpt-5.1', 'o4-mini', 'o4'] },
-    { id: 'anthropic', name: 'Anthropic (Claude)', defaultEndpoint: 'https://api.anthropic.com/v1', requiresApiKey: true, popularModels: ['claude-opus-4-20250514', 'claude-sonnet-4-20250514', 'claude-opus-4-6', 'claude-sonnet-4-6', 'claude-3-5-sonnet-20241022'] },
-    { id: 'gemini', name: 'Google Gemini', defaultEndpoint: 'https://generativelanguage.googleapis.com/v1', requiresApiKey: true, popularModels: ['gemini-3.1-pro', 'gemini-3.1-flash', 'gemini-2.5-pro', 'gemini-2.5-flash', 'gemini-2.0-flash'] },
-    { id: 'mistral', name: 'Mistral AI', defaultEndpoint: 'https://api.mistral.ai/v1', requiresApiKey: true, popularModels: ['mistral-large-3', 'mistral-small-3', 'magistral-1.2-reasoning', 'devstral-2', 'pixtral-large-2411'] },
-    { id: 'cohere', name: 'Cohere', defaultEndpoint: 'https://api.cohere.ai/v1', requiresApiKey: true, popularModels: ['command-r-plus-08-2024', 'command-r-08-2024', 'command', 'c4ai-command-r-plus-08-2024'] },
-    { id: 'groq', name: 'Groq', defaultEndpoint: 'https://api.groq.com/openai/v1', requiresApiKey: true, popularModels: ['llama-4-scout-17b-16e-instruct', 'llama-4-maverick-17b-128e-instruct', 'mixtral-8x7b-32768', 'whisper-large-v3'] },
-    { id: 'azure_openai', name: 'Azure OpenAI', defaultEndpoint: 'https://{your-resource}.openai.azure.com', requiresApiKey: true, popularModels: ['gpt-5.4', 'gpt-5.4-pro', 'gpt-5.2', 'o4-mini'] },
-    { id: 'together_ai', name: 'Together AI', defaultEndpoint: 'https://api.together.ai/v1', requiresApiKey: true, popularModels: ['meta-llama/Llama-4-Scout-17B-16E-Instruct', 'meta-llama/Llama-4-Maverick-17B-128E-Instruct', 'Qwen/Qwen3-32B-Instruct', 'deepseek-ai/DeepSeek-V3'] },
-    { id: 'perplexity', name: 'Perplexity', defaultEndpoint: 'https://api.perplexity.ai', requiresApiKey: true, popularModels: ['llama-3.1-sonar-large-128k-online', 'llama-3.1-sonar-small-128k-online', 'llama-3.1-sonar-large-128k-chat', 'sonar-pro'] },
-    { id: 'xai', name: 'xAI (Grok)', defaultEndpoint: 'https://api.x.ai/v1', requiresApiKey: true, popularModels: ['grok-3', 'grok-3-mini', 'grok-2-1212', 'grok-2-vision-1212'] },
-    { id: 'deepseek', name: 'DeepSeek', defaultEndpoint: 'https://api.deepseek.com/v1', requiresApiKey: true, popularModels: ['deepseek-v3', 'deepseek-r2', 'deepseek-chat', 'deepseek-coder'] },
-    { id: 'meta', name: 'Meta (Llama)', defaultEndpoint: 'https://api.meta.com/v1', requiresApiKey: true, popularModels: ['Llama-4-Scout-17B-16E-Instruct', 'Llama-4-Maverick-17B-128E-Instruct', 'Llama-3.3-70B-Instruct', 'Llama-3.2-90B-Instruct'] },
-    { id: 'huggingface', name: 'Hugging Face', defaultEndpoint: 'https://api-inference.huggingface.co/v1', requiresApiKey: true, popularModels: ['Qwen/Qwen3-32B-Instruct', 'meta-llama/Llama-4-Scout-17B-16E-Instruct', 'mistralai/Mistral-7B-Instruct-v0.3'] },
-    { id: 'fireworks_ai', name: 'Fireworks AI', defaultEndpoint: 'https://api.fireworks.ai/v1', requiresApiKey: true, popularModels: ['accounts/fireworks/models/llama-4-scout', 'accounts/fireworks/models/llama-4-maverick', 'accounts/fireworks/models/qwen3-32b', 'accounts/fireworks/models/deepseek-v3'] },
-    { id: 'siliconflow', name: 'SiliconFlow', defaultEndpoint: 'https://api.siliconflow.cn/v1', requiresApiKey: true, popularModels: ['Qwen/Qwen3-32B-Instruct', 'meta-llama/Llama-4-Scout-17B-16E-Instruct', 'deepseek-ai/DeepSeek-V3'] },
-    { id: 'langbase', name: 'LangBase', defaultEndpoint: 'https://api.langbase.com/v1', requiresApiKey: true, popularModels: ['gpt-5.4', 'claude-sonnet-4-6', 'gemini-3.1-pro', 'llama-4-scout'] },
-    { id: 'cloudflare_ai', name: 'Cloudflare Workers AI', defaultEndpoint: 'https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run', requiresApiKey: true, popularModels: ['@cf/meta/llama-4-scout-17b-1d-instruct', '@cf/meta/llama-3.1-70b-instruct', '@cf/qwen/qwen2.5-72b-instruct'] },
-    { id: 'zhipu', name: 'z.ai (GLM)', defaultEndpoint: 'https://api.z.ai/api/paas/v4', requiresApiKey: true, popularModels: ['glm-4', 'glm-4-flash', 'glm-4-plus', 'glm-4v', 'glm-4-flash-0111'] },
-    { id: 'minimax', name: 'MiniMax', defaultEndpoint: 'https://api.minimax.io/v1', requiresApiKey: true, popularModels: ['MiniMax-Text-01', 'abab6.5s-chat', 'abab6.5g-chat', 'abab6s-chat'] },
+    { id: 'openai', name: 'OpenAI', defaultEndpoint: 'https://api.openai.com/v1', requiresApiKey: true, popularModels: ['gpt-4.5', 'gpt-4o', 'gpt-4o-mini', 'o1', 'o1-mini', 'o3-mini'] },
+    { id: 'gemini', name: 'Google Gemini', defaultEndpoint: 'https://generativelanguage.googleapis.com/v1', requiresApiKey: true, popularModels: ['gemini-2.0-flash', 'gemini-2.0-flash-lite', 'gemini-1.5-pro', 'gemini-1.5-flash'] },
+    { id: 'anthropic', name: 'Anthropic (Claude)', defaultEndpoint: 'https://api.anthropic.com/v1', requiresApiKey: true, popularModels: ['claude-sonnet-4-20250514', 'claude-4-sonnet', 'claude-4-opus', 'claude-3-5-sonnet-20241022'] },
+    { id: 'groq', name: 'Groq', defaultEndpoint: 'https://api.groq.com/openai/v1', requiresApiKey: true, popularModels: ['llama-3.3-70b-versatile', 'mixtral-8x7b-32768', 'whisper-large-v3'] },
+    { id: 'mistral', name: 'Mistral AI', defaultEndpoint: 'https://api.mistral.ai/v1', requiresApiKey: true, popularModels: ['mistral-large-latest', 'mistral-small-latest', 'pixtral-large-latest'] },
+    { id: 'deepseek', name: 'DeepSeek', defaultEndpoint: 'https://api.deepseek.com/v1', requiresApiKey: true, popularModels: ['deepseek-chat', 'deepseek-coder'] },
+    { id: 'xai', name: 'xAI (Grok)', defaultEndpoint: 'https://api.x.ai/v1', requiresApiKey: true, popularModels: ['grok-2-vision-1212', 'grok-beta'] },
+    { id: 'perplexity', name: 'Perplexity', defaultEndpoint: 'https://api.perplexity.ai', requiresApiKey: true, popularModels: ['llama-3.1-sonar-small-128k-online', 'llama-3.1-sonar-large-128k-online'] },
+    { id: 'cohere', name: 'Cohere', defaultEndpoint: 'https://api.cohere.ai/v1', requiresApiKey: true, popularModels: ['command-r-plus', 'command-r'] },
+    { id: 'together_ai', name: 'Together AI', defaultEndpoint: 'https://api.together.ai/v1', requiresApiKey: true, popularModels: ['meta-llama/Llama-3.3-70B-Instruct', 'Qwen/Qwen2.5-72B-Instruct'] },
+    { id: 'huggingface', name: 'Hugging Face', defaultEndpoint: 'https://api-inference.huggingface.co/v1', requiresApiKey: true, popularModels: ['Qwen/Qwen2.5-72B-Instruct', 'meta-llama/Llama-3.3-70B-Instruct'] },
+    { id: 'azure_openai', name: 'Azure OpenAI', defaultEndpoint: 'https://{your-resource}.openai.azure.com', requiresApiKey: true, popularModels: ['gpt-4o', 'gpt-4o-mini'] },
+    { id: 'ollama', name: 'Ollama (Local)', defaultEndpoint: 'http://localhost:11434', requiresApiKey: false, popularModels: ['llama3.3', 'mistral', 'phi4', 'qwen2.5', 'deepseek-coder-v2'] },
+    { id: 'meta', name: 'Meta (Llama)', defaultEndpoint: 'https://api.meta.com/v1', requiresApiKey: true, popularModels: ['Llama-3.3-70B-Instruct'] },
+    { id: 'fireworks_ai', name: 'Fireworks AI', defaultEndpoint: 'https://api.fireworks.ai/v1', requiresApiKey: true, popularModels: ['accounts/fireworks/models/qwen2.5-72b-instruct'] },
+    { id: 'siliconflow', name: 'SiliconFlow', defaultEndpoint: 'https://api.siliconflow.cn/v1', requiresApiKey: true, popularModels: ['Qwen/Qwen2.5-72B-Instruct'] },
+    { id: 'langbase', name: 'LangBase', defaultEndpoint: 'https://api.langbase.com/v1', requiresApiKey: true, popularModels: ['gpt-4o', 'claude-sonnet-4'] },
+    { id: 'cloudflare_ai', name: 'Cloudflare Workers AI', defaultEndpoint: 'https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run', requiresApiKey: true, popularModels: ['@cf/meta/llama-3.1-70b-instruct'] },
+    { id: 'zhipu', name: 'z.ai (GLM)', defaultEndpoint: 'https://api.z.ai/api/paas/v4', requiresApiKey: true, popularModels: ['glm-4-flash'] },
+    { id: 'minimax', name: 'MiniMax', defaultEndpoint: 'https://api.minimax.io/v1', requiresApiKey: true, popularModels: ['abab6.5s-chat'] },
   ];
 
   function getProviderConfig(providerId: string) {

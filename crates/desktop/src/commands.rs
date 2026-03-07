@@ -1491,10 +1491,13 @@ async fn check_llm_status(
     api_key: Option<String>,
 ) -> CommandResult<OllamaStatus> {
     let provider_id = convert_provider_to_id(provider);
+    
+    tracing::debug!("Checking LLM status for provider: {:?}, endpoint: {}", provider_id, endpoint);
 
     let auth = if let Some(ref key) = api_key {
         ProviderAuth::with_api_key(key.clone())
     } else if provider_id.requires_api_key() {
+        tracing::warn!("Provider {} requires API key but none provided", provider_id);
         return Ok(OllamaStatus {
             available: false,
             models: vec![],
@@ -1512,6 +1515,8 @@ async fn check_llm_status(
     };
 
     let registry = ProviderRegistry::from_single(config);
+    
+    tracing::debug!("Testing provider connection...");
 
     match registry.test_provider(provider_id).await {
         Ok(result) => {
@@ -1523,12 +1528,15 @@ async fn check_llm_status(
                 has_default_model: !models.is_empty(),
             })
         }
-        Err(_) => Ok(OllamaStatus {
-            available: false,
-            models: vec![],
-            default_model: String::new(),
-            has_default_model: false,
-        }),
+        Err(e) => {
+            tracing::error!("Provider test failed: {:?}", e);
+            Ok(OllamaStatus {
+                available: false,
+                models: vec![],
+                default_model: String::new(),
+                has_default_model: false,
+            })
+        }
     }
 }
 

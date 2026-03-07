@@ -273,13 +273,13 @@
   
   async function checkOllama() {
     try {
-      // First get the configured provider
-      let configuredProvider = 'ollama';
+      // First get the configured provider - default to openai for cloud-first experience
+      let configuredProvider = 'openai';
       try {
         const settings = await getLlmSettings();
         configuredProvider = settings.provider;
       } catch (e) {
-        console.warn('Could not get LLM settings, defaulting to ollama');
+        console.warn('Could not get LLM settings, defaulting to openai');
       }
       
       ollamaStatus = await checkOllamaStatus();
