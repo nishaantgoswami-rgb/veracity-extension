@@ -108,8 +108,19 @@
       llmProvider = settings.provider;
       llmEndpoint = settings.endpoint;
       llmHasApiKey = settings.has_api_key;
-      selectedModel = settings.model;
-      // Test connection to get available models
+      
+      // Get popular models for this provider
+      const providerConfig = getProviderConfig(llmProvider);
+      availableModels = providerConfig.popularModels;
+      
+      // Use saved model if it exists, otherwise use first popular model
+      if (settings.model && availableModels.includes(settings.model)) {
+        selectedModel = settings.model;
+      } else if (availableModels.length > 0) {
+        selectedModel = availableModels[0];
+      }
+      
+      // Test connection to verify and potentially update models
       await testLlmConnectionNow();
     } catch (err) {
       console.error('Failed to load LLM settings:', err);
