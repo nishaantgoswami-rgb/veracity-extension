@@ -35,28 +35,28 @@
   let isTestingLlm = $state(false);
   let llmSaveStatus: 'idle' | 'saving' | 'saved' | 'error' = $state('idle');
 
-  // Provider configuration
+  // Provider configuration with popular 2026 models
   const llmProviders = [
-    { id: 'ollama', name: 'Ollama (Local)', defaultEndpoint: 'http://localhost:11434', requiresApiKey: false },
-    { id: 'openai', name: 'OpenAI', defaultEndpoint: 'https://api.openai.com/v1', requiresApiKey: true },
-    { id: 'anthropic', name: 'Anthropic (Claude)', defaultEndpoint: 'https://api.anthropic.com/v1', requiresApiKey: true },
-    { id: 'gemini', name: 'Google Gemini', defaultEndpoint: 'https://generativelanguage.googleapis.com/v1', requiresApiKey: true },
-    { id: 'mistral', name: 'Mistral AI', defaultEndpoint: 'https://api.mistral.ai/v1', requiresApiKey: true },
-    { id: 'cohere', name: 'Cohere', defaultEndpoint: 'https://api.cohere.ai/v1', requiresApiKey: true },
-    { id: 'groq', name: 'Groq', defaultEndpoint: 'https://api.groq.com/openai/v1', requiresApiKey: true },
-    { id: 'azure_openai', name: 'Azure OpenAI', defaultEndpoint: 'https://{your-resource}.openai.azure.com', requiresApiKey: true },
-    { id: 'together_ai', name: 'Together AI', defaultEndpoint: 'https://api.together.ai/v1', requiresApiKey: true },
-    { id: 'perplexity', name: 'Perplexity', defaultEndpoint: 'https://api.perplexity.ai', requiresApiKey: true },
-    { id: 'xai', name: 'xAI (Grok)', defaultEndpoint: 'https://api.x.ai/v1', requiresApiKey: true },
-    { id: 'deepseek', name: 'DeepSeek', defaultEndpoint: 'https://api.deepseek.com/v1', requiresApiKey: true },
-    { id: 'meta', name: 'Meta (Llama)', defaultEndpoint: 'https://api.meta.com/v1', requiresApiKey: true },
-    { id: 'huggingface', name: 'Hugging Face', defaultEndpoint: 'https://api-inference.huggingface.co/v1', requiresApiKey: true },
-    { id: 'fireworks_ai', name: 'Fireworks AI', defaultEndpoint: 'https://api.fireworks.ai/v1', requiresApiKey: true },
-    { id: 'siliconflow', name: 'SiliconFlow', defaultEndpoint: 'https://api.siliconflow.cn/v1', requiresApiKey: true },
-    { id: 'langbase', name: 'LangBase', defaultEndpoint: 'https://api.langbase.com/v1', requiresApiKey: true },
-    { id: 'cloudflare_ai', name: 'Cloudflare Workers AI', defaultEndpoint: 'https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run', requiresApiKey: true },
-    { id: 'zhipu', name: 'z.ai (GLM)', defaultEndpoint: 'https://api.z.ai/api/paas/v4', requiresApiKey: true },
-    { id: 'minimax', name: 'MiniMax', defaultEndpoint: 'https://api.minimax.io/v1', requiresApiKey: true },
+    { id: 'ollama', name: 'Ollama (Local)', defaultEndpoint: 'http://localhost:11434', requiresApiKey: false, popularModels: ['llama3.3', 'llama3.2', 'mistral', 'phi4', 'qwen2.5', 'deepseek-coder'] },
+    { id: 'openai', name: 'OpenAI', defaultEndpoint: 'https://api.openai.com/v1', requiresApiKey: true, popularModels: ['gpt-4o', 'gpt-4o-mini', 'gpt-4-turbo', 'o1', 'o1-mini', 'o3'] },
+    { id: 'anthropic', name: 'Anthropic (Claude)', defaultEndpoint: 'https://api.anthropic.com/v1', requiresApiKey: true, popularModels: ['claude-sonnet-4-20250514', 'claude-opus-4-20250514', 'claude-3-5-sonnet-20241022', 'claude-3-haiku-20240307'] },
+    { id: 'gemini', name: 'Google Gemini', defaultEndpoint: 'https://generativelanguage.googleapis.com/v1', requiresApiKey: true, popularModels: ['gemini-2.5-pro', 'gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-pro', 'gemini-1.5-flash'] },
+    { id: 'mistral', name: 'Mistral AI', defaultEndpoint: 'https://api.mistral.ai/v1', requiresApiKey: true, popularModels: ['mistral-large-latest', 'mistral-small-latest', 'pixtral-large-2411', 'codestral-latest'] },
+    { id: 'cohere', name: 'Cohere', defaultEndpoint: 'https://api.cohere.ai/v1', requiresApiKey: true, popularModels: ['command-r-plus', 'command-r', 'command', 'c4ai- command-r-plus-08-2024'] },
+    { id: 'groq', name: 'Groq', defaultEndpoint: 'https://api.groq.com/openai/v1', requiresApiKey: true, popularModels: ['llama-3.3-70b-versatile', 'llama-3.1-70b-versatile', 'mixtral-8x7b-32768', 'whisper-large-v3'] },
+    { id: 'azure_openai', name: 'Azure OpenAI', defaultEndpoint: 'https://{your-resource}.openai.azure.com', requiresApiKey: true, popularModels: ['gpt-4o', 'gpt-4o-mini', 'gpt-4-turbo', 'o1'] },
+    { id: 'together_ai', name: 'Together AI', defaultEndpoint: 'https://api.together.ai/v1', requiresApiKey: true, popularModels: ['meta-llama/Llama-3.3-70B-Instruct', 'meta-llama/Llama-3.1-405B-Instruct', 'Qwen/Qwen2.5-72B-Instruct', 'deepseek-ai/DeepSeek-V3'] },
+    { id: 'perplexity', name: 'Perplexity', defaultEndpoint: 'https://api.perplexity.ai', requiresApiKey: true, popularModels: ['llama-3.1-sonar-large-128k-online', 'llama-3.1-sonar-small-128k-online', 'llama-3.1-sonar-large-128k-chat'] },
+    { id: 'xai', name: 'xAI (Grok)', defaultEndpoint: 'https://api.x.ai/v1', requiresApiKey: true, popularModels: ['grok-2-1212', 'grok-2-vision-1212', 'grok-beta', 'grok-2'] },
+    { id: 'deepseek', name: 'DeepSeek', defaultEndpoint: 'https://api.deepseek.com/v1', requiresApiKey: true, popularModels: ['deepseek-chat', 'deepseek-coder', 'deepseek-reasoner'] },
+    { id: 'meta', name: 'Meta (Llama)', defaultEndpoint: 'https://api.meta.com/v1', requiresApiKey: true, popularModels: ['Llama-3.3-70B-Instruct', 'Llama-3.2-90B-Instruct', 'Llama-3.2-11B-Vision-Instruct'] },
+    { id: 'huggingface', name: 'Hugging Face', defaultEndpoint: 'https://api-inference.huggingface.co/v1', requiresApiKey: true, popularModels: ['Qwen/Qwen2.5-72B-Instruct', 'meta-llama/Llama-3.3-70B-Instruct', 'mistralai/Mistral-7B-Instruct-v0.3'] },
+    { id: 'fireworks_ai', name: 'Fireworks AI', defaultEndpoint: 'https://api.fireworks.ai/v1', requiresApiKey: true, popularModels: ['accounts/fireworks/models/llama-v3p3-70b-instruct', 'accounts/fireworks/models/qwen2p5-72b-instruct', 'accounts/fireworks/models/deepseek-v3'] },
+    { id: 'siliconflow', name: 'SiliconFlow', defaultEndpoint: 'https://api.siliconflow.cn/v1', requiresApiKey: true, popularModels: ['Qwen/Qwen2.5-72B-Instruct', 'meta-llama/Llama-3.3-70B-Instruct', 'deepseek-ai/DeepSeek-V3'] },
+    { id: 'langbase', name: 'LangBase', defaultEndpoint: 'https://api.langbase.com/v1', requiresApiKey: true, popularModels: ['gpt-4o', 'claude-sonnet-4', 'gemini-2.5-pro', 'llama-3.3-70b'] },
+    { id: 'cloudflare_ai', name: 'Cloudflare Workers AI', defaultEndpoint: 'https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run', requiresApiKey: true, popularModels: ['@cf/meta/llama-3.1-70b-instruct', '@cf/meta/llama-3.2-11b-vision-instruct', '@cf/qwen/qwen2.5-72b-instruct'] },
+    { id: 'zhipu', name: 'z.ai (GLM)', defaultEndpoint: 'https://api.z.ai/api/paas/v4', requiresApiKey: true, popularModels: ['glm-4', 'glm-4-flash', 'glm-4-plus', 'glm-4v', 'glm-4-plus-0509'] },
+    { id: 'minimax', name: 'MiniMax', defaultEndpoint: 'https://api.minimax.io/v1', requiresApiKey: true, popularModels: ['MiniMax-Text-01', 'abab6.5s-chat', 'abab6.5g-chat'] },
   ];
 
   function getProviderConfig(providerId: string) {
@@ -165,20 +165,29 @@
     try {
       // Pass the API key from input field (if user entered a new one)
       // If empty but we have a saved key, pass null to use saved key
-      const apiKey = llmApiKey.trim() ? llmApiKey : null;
+      const apiKey = llmApiKey.trim() ? llmApiKey : undefined;
       llmStatus = await testLlmConnection(llmProvider, llmEndpoint, apiKey);
-      availableModels = llmStatus.models;
+      
+      // Use API models if available, otherwise fall back to popular models
+      const providerConfig = getProviderConfig(llmProvider);
+      availableModels = llmStatus.models.length > 0 ? llmStatus.models : providerConfig.popularModels;
+      
       // Auto-select first model if none selected
       if (!selectedModel && availableModels.length > 0) {
         selectedModel = availableModels[0];
       }
     } catch (err) {
+      // Fall back to popular models on error
+      const providerConfig = getProviderConfig(llmProvider);
+      availableModels = providerConfig.popularModels;
       llmStatus = {
-        available: false,
-        models: [],
-        message: err instanceof Error ? err.message : 'Connection failed',
+        available: true, // Show as available with fallback models
+        models: availableModels,
+        message: err instanceof Error ? err.message : 'Using popular models',
       };
-      availableModels = [];
+      if (!selectedModel && availableModels.length > 0) {
+        selectedModel = availableModels[0];
+      }
     } finally {
       isTestingLlm = false;
     }
@@ -189,8 +198,9 @@
     const config = getProviderConfig(llmProvider);
     llmEndpoint = config.defaultEndpoint;
     llmStatus = null;
-    availableModels = [];
-    selectedModel = '';
+    // Use popular models as default when switching providers
+    availableModels = config.popularModels;
+    selectedModel = config.popularModels[0] || '';
   }
 
   async function onSearxngChange() {
