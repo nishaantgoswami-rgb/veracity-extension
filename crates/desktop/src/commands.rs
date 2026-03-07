@@ -15,6 +15,8 @@ use veracity_core::{
     content::{ArticlePipeline, ExtractedArticle},
     discovery::{FeedCatalog, FeedFinder},
     ingestion::{RssFeedFetcher, WebContentScraper, WebScrapeFetcher},
+    llm::types::ModelProviderId,
+    llm::{ProviderAuth, ProviderConfig, ProviderRegistry},
     provenance::{ChainSummary, EvidenceChain, PrimarySourceHunter},
     storage::Subscription as CoreSubscription,
     storage::SubscriptionType,
@@ -1482,199 +1484,77 @@ pub async fn check_ollama_status(state: State<'_, AppState>) -> CommandResult<Ol
     check_llm_status(&provider, &endpoint, api_key).await
 }
 
-/// Helper to check LLM status for any provider
+/// Helper to check LLM status for any provider using the core ProviderRegistry
 async fn check_llm_status(
     provider: &crate::state::LlmProvider,
     endpoint: &str,
     api_key: Option<String>,
 ) -> CommandResult<OllamaStatus> {
-    use std::time::Duration;
+    let provider_id = convert_provider_to_id(provider);
 
-    let unavailable = OllamaStatus {
-        available: false,
-        models: vec![],
-        default_model: String::new(),
-        has_default_model: false,
+    let auth = if let Some(ref key) = api_key {
+        ProviderAuth::with_api_key(key.clone())
+    } else if provider_id.requires_api_key() {
+        return Ok(OllamaStatus {
+            available: false,
+            models: vec![],
+            default_model: String::new(),
+            has_default_model: false,
+        });
+    } else {
+        ProviderAuth::for_ollama()
     };
 
-    let client = match reqwest::Client::builder()
-        .timeout(Duration::from_secs(5))
-        .build()
-    {
-        Ok(c) => c,
-        Err(e) => {
-            tracing::debug!(error = %e, "Failed to create HTTP client for LLM check");
-            return Ok(unavailable);
-        }
+    let config = ProviderConfig {
+        provider_id,
+        endpoint: Some(endpoint.to_string()),
+        auth,
     };
 
-    // Build request based on provider type
-    let (url, headers) = build_provider_request(provider, endpoint, api_key.as_ref());
+    let registry = ProviderRegistry::from_single(config);
 
-    // Try to connect - connection failure is not an error
-    let response = match client.get(&url).headers(headers).send().await {
-        Ok(r) => r,
-        Err(e) => {
-            tracing::debug!(error = %e, endpoint = %endpoint, "LLM not reachable (this is fine)");
-            return Ok(unavailable);
+    match registry.test_provider(provider_id).await {
+        Ok(result) => {
+            let models: Vec<String> = result.models.iter().map(|m| m.id.clone()).collect();
+            Ok(OllamaStatus {
+                available: result.success,
+                models: models.clone(),
+                default_model: models.first().cloned().unwrap_or_default(),
+                has_default_model: !models.is_empty(),
+            })
         }
-    };
-
-    if !response.status().is_success() {
-        return Ok(unavailable);
-    }
-
-    // Parse available models
-    let body: serde_json::Value = match response.json().await {
-        Ok(b) => b,
-        Err(e) => {
-            tracing::debug!(error = %e, "Failed to parse LLM response");
-            return Ok(unavailable);
-        }
-    };
-
-    let models = parse_provider_models(provider, &body);
-
-    Ok(OllamaStatus {
-        available: true,
-        models: models.clone(),
-        default_model: models.first().cloned().unwrap_or_default(),
-        has_default_model: !models.is_empty(),
-    })
-}
-
-/// Build the API request URL and headers for a provider
-fn build_provider_request(
-    provider: &crate::state::LlmProvider,
-    endpoint: &str,
-    api_key: Option<&String>,
-) -> (String, reqwest::header::HeaderMap) {
-    let mut headers = reqwest::header::HeaderMap::new();
-
-    match provider {
-        crate::state::LlmProvider::Ollama => {
-            let url = format!("{}/api/tags", endpoint.trim_end_matches('/'));
-            (url, headers)
-        }
-        crate::state::LlmProvider::OpenAI
-        | crate::state::LlmProvider::Groq
-        | crate::state::LlmProvider::TogetherAI
-        | crate::state::LlmProvider::AzureOpenAI
-        | crate::state::LlmProvider::Mistral
-        | crate::state::LlmProvider::Perplexity
-        | crate::state::LlmProvider::Xai
-        | crate::state::LlmProvider::DeepSeek
-        | crate::state::LlmProvider::Meta
-        | crate::state::LlmProvider::HuggingFace
-        | crate::state::LlmProvider::FireworksAI
-        | crate::state::LlmProvider::SiliconFlow
-        | crate::state::LlmProvider::LangBase
-        | crate::state::LlmProvider::Zhipu
-        | crate::state::LlmProvider::MiniMax => {
-            let url = format!("{}/v1/models", endpoint.trim_end_matches('/'));
-            if let Some(key) = api_key {
-                if let Ok(auth) = format!("Bearer {}", key).parse() {
-                    headers.insert(reqwest::header::AUTHORIZATION, auth);
-                }
-            }
-            (url, headers)
-        }
-        crate::state::LlmProvider::Anthropic => {
-            let url = format!("{}/v1/models", endpoint.trim_end_matches('/'));
-            if let Some(key) = api_key {
-                headers.insert("x-api-key", key.parse().unwrap());
-                headers.insert("anthropic-version", "2023-06-01".parse().unwrap());
-            }
-            (url, headers)
-        }
-        crate::state::LlmProvider::Gemini => {
-            // Gemini uses a different endpoint structure
-            let url = format!(
-                "{}/models?key={}",
-                endpoint.trim_end_matches('/'),
-                api_key.unwrap_or(&String::new())
-            );
-            (url, headers)
-        }
-        crate::state::LlmProvider::Cohere => {
-            let url = format!("{}/v1/models", endpoint.trim_end_matches('/'));
-            if let Some(key) = api_key {
-                headers.insert("Authorization", format!("Bearer {}", key).parse().unwrap());
-            }
-            (url, headers)
-        }
-        crate::state::LlmProvider::CloudflareAI => {
-            // Cloudflare Workers AI uses a different endpoint structure
-            let url = format!("{}/v1/models", endpoint.trim_end_matches('/'));
-            if let Some(key) = api_key {
-                if let Ok(auth) = format!("Bearer {}", key).parse() {
-                    headers.insert(reqwest::header::AUTHORIZATION, auth);
-                }
-            }
-            (url, headers)
-        }
+        Err(_) => Ok(OllamaStatus {
+            available: false,
+            models: vec![],
+            default_model: String::new(),
+            has_default_model: false,
+        }),
     }
 }
 
-/// Parse available models from the API response based on provider
-fn parse_provider_models(
-    provider: &crate::state::LlmProvider,
-    body: &serde_json::Value,
-) -> Vec<String> {
+/// Convert desktop LlmProvider to core ModelProviderId
+fn convert_provider_to_id(provider: &crate::state::LlmProvider) -> ModelProviderId {
     match provider {
-        crate::state::LlmProvider::Ollama => body["models"]
-            .as_array()
-            .map(|arr| {
-                arr.iter()
-                    .filter_map(|m| m["name"].as_str().map(String::from))
-                    .collect()
-            })
-            .unwrap_or_default(),
-        // OpenAI-compatible APIs (OpenAI, Groq, Together, Azure, Mistral, Cohere, Perplexity, xAI, DeepSeek, Meta, HuggingFace, Fireworks, SiliconFlow, LangBase, Zhipu, MiniMax)
-        crate::state::LlmProvider::OpenAI
-        | crate::state::LlmProvider::Groq
-        | crate::state::LlmProvider::TogetherAI
-        | crate::state::LlmProvider::AzureOpenAI
-        | crate::state::LlmProvider::Mistral
-        | crate::state::LlmProvider::Cohere
-        | crate::state::LlmProvider::Perplexity
-        | crate::state::LlmProvider::Xai
-        | crate::state::LlmProvider::DeepSeek
-        | crate::state::LlmProvider::Meta
-        | crate::state::LlmProvider::HuggingFace
-        | crate::state::LlmProvider::FireworksAI
-        | crate::state::LlmProvider::SiliconFlow
-        | crate::state::LlmProvider::LangBase
-        | crate::state::LlmProvider::CloudflareAI
-        | crate::state::LlmProvider::Zhipu
-        | crate::state::LlmProvider::MiniMax => body["data"]
-            .as_array()
-            .map(|arr| {
-                arr.iter()
-                    .filter_map(|m| m["id"].as_str().map(String::from))
-                    .collect()
-            })
-            .unwrap_or_default(),
-        crate::state::LlmProvider::Anthropic => body["models"]
-            .as_array()
-            .map(|arr| {
-                arr.iter()
-                    .filter_map(|m| m["id"].as_str().map(String::from))
-                    .collect()
-            })
-            .unwrap_or_default(),
-        crate::state::LlmProvider::Gemini => body["models"]
-            .as_array()
-            .map(|arr| {
-                arr.iter()
-                    .filter_map(|m| {
-                        m["name"]
-                            .as_str()
-                            .map(|s| s.split('/').next_back().unwrap_or(s).to_string())
-                    })
-                    .collect()
-            })
-            .unwrap_or_default(),
+        crate::state::LlmProvider::Ollama => ModelProviderId::Ollama,
+        crate::state::LlmProvider::OpenAI => ModelProviderId::OpenAI,
+        crate::state::LlmProvider::Anthropic => ModelProviderId::Anthropic,
+        crate::state::LlmProvider::Gemini => ModelProviderId::Gemini,
+        crate::state::LlmProvider::Mistral => ModelProviderId::Mistral,
+        crate::state::LlmProvider::Cohere => ModelProviderId::Cohere,
+        crate::state::LlmProvider::Groq => ModelProviderId::Groq,
+        crate::state::LlmProvider::AzureOpenAI => ModelProviderId::AzureOpenAI,
+        crate::state::LlmProvider::TogetherAI => ModelProviderId::TogetherAI,
+        crate::state::LlmProvider::Perplexity => ModelProviderId::Perplexity,
+        crate::state::LlmProvider::Xai => ModelProviderId::Xai,
+        crate::state::LlmProvider::DeepSeek => ModelProviderId::DeepSeek,
+        crate::state::LlmProvider::Meta => ModelProviderId::Meta,
+        crate::state::LlmProvider::HuggingFace => ModelProviderId::HuggingFace,
+        crate::state::LlmProvider::FireworksAI => ModelProviderId::FireworksAI,
+        crate::state::LlmProvider::SiliconFlow => ModelProviderId::SiliconFlow,
+        crate::state::LlmProvider::LangBase => ModelProviderId::LangBase,
+        crate::state::LlmProvider::CloudflareAI => ModelProviderId::CloudflareAI,
+        crate::state::LlmProvider::Zhipu => ModelProviderId::Zhipu,
+        crate::state::LlmProvider::MiniMax => ModelProviderId::MiniMax,
     }
 }
 

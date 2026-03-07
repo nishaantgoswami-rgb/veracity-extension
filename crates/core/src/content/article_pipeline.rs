@@ -175,7 +175,10 @@ mod tests {
         let text = "According to anonymous sources, some say the economy is improving.";
         let result = pipeline.extract_from_text(text, Some(&url));
 
-        assert_eq!(result.source_classification, SourceClassification::Primary);
+        assert_eq!(
+            result.source_classification,
+            SourceClassification::Secondary
+        );
         assert!(!result.weak_signals.is_empty());
         assert!(result.weak_signals_score > 0.0);
     }
