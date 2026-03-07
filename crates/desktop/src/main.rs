@@ -102,6 +102,9 @@ fn main() {
             commands::get_community_notes_count,
             // Narrative Clustering
             commands::generate_heuristic_label,
+            // Research Engine
+            commands::research_query,
+            commands::deep_research,
             // Settings
             commands::get_searxng_url,
             commands::set_searxng_url,

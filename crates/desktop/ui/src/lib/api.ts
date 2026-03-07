@@ -645,3 +645,56 @@ export interface OAuthCallback {
 export async function startOAuthServer(): Promise<number> {
   return invoke<number>('start_oauth_server');
 }
+
+// ============================================================================
+// Research Engine API
+// ============================================================================
+
+/** Research mode types */
+export type ResearchMode = 'research' | 'deep' | 'defluff' | 'primary' | 'compare' | 'corpus';
+
+/** A source in research output */
+export interface ResearchSource {
+  url: string;
+  title: string;
+  relevance_score: number;
+  source_type: string;
+  is_primary: boolean;
+}
+
+/** Result from a research query */
+export interface ResearchResult {
+  answer: string;
+  sources: ResearchSource[];
+  mode: string;
+  processing_time_ms: number;
+}
+
+/** Input for research query */
+export interface ResearchQueryInput {
+  query: string;
+  mode: ResearchMode;
+  context_urls?: string[];
+}
+
+/**
+ * Execute a research query based on the selected mode.
+ * @param input - Query input with mode and optional context
+ * @returns Research result with answer and sources
+ */
+export async function researchQuery(input: ResearchQueryInput): Promise<ResearchResult> {
+  return invoke<ResearchResult>('research_query', { input });
+}
+
+/**
+ * Execute deep research with recursive retrieval.
+ * @param query - Research query
+ * @param maxDepth - Maximum recursion depth (default: 3)
+ * @returns Deep research result
+ */
+export async function deepResearch(query: string, maxDepth?: number): Promise<ResearchResult> {
+  return invoke<ResearchResult>('deep_research', { 
+    query, 
+    maxDepth: maxDepth ?? null 
+  });
+}

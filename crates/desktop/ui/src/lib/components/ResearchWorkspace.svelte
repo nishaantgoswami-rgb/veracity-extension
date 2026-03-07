@@ -1,11 +1,6 @@
 <script lang="ts">
-  import type { 
-    ResearchMode, 
-    ResearchMessage, 
-    ResearchSource,
-    getResearchModeLabel,
-    getResearchModeDescription
-  } from '$lib/types';
+  import type { ResearchMode } from '../api';
+  import { researchQuery, deepResearch, type ResearchSource, type ResearchResult } from '../api';
 
   interface Props {
     mode: ResearchMode;
@@ -18,6 +13,15 @@
   const modes: ResearchMode[] = ['research', 'deep', 'defluff', 'primary', 'compare', 'corpus'];
 
   // Messages state
+  interface ResearchMessage {
+    id: string;
+    role: 'user' | 'assistant';
+    content: string;
+    sources: ResearchSource[];
+    created_at: string;
+    isStreaming?: boolean;
+  }
+  
   let messages: ResearchMessage[] = $state([]);
   let inputValue = $state('');
   let isLoading = $state(false);
@@ -66,7 +70,7 @@
     isLoading = true;
     streamingContent = '';
 
-    // Simulate assistant response (will be replaced with real Tauri command)
+    // Create placeholder for assistant response
     const assistantMessage: ResearchMessage = {
       id: crypto.randomUUID(),
       role: 'assistant',
@@ -78,63 +82,49 @@
 
     messages = [...messages, assistantMessage];
 
-    // Simulate streaming response
-    const response = `Based on my research, here's what I found about "${userMessage.content}":
+    try {
+      let result: ResearchResult;
+      
+      // Use appropriate API based on mode
+      if (mode === 'deep') {
+        result = await deepResearch(userMessage.content);
+      } else {
+        result = await researchQuery({
+          query: userMessage.content,
+          mode: mode,
+        });
+      }
 
-**Key Findings:**
+      // Simulate streaming the answer
+      const response = result.answer;
+      for (let i = 0; i < response.length; i++) {
+        await new Promise(r => setTimeout(r, 15));
+        streamingContent = response.slice(0, i + 1);
+        messages = messages.map((m, idx) => 
+          idx === messages.length - 1 
+            ? { ...m, content: streamingContent }
+            : m
+        );
+      }
 
-1. This topic has multiple perspectives that need to be considered
-2. Primary sources include government documents, academic papers, and direct statements
-3. Several news outlets have covered this, though with different framings
-
-**Source Quality Assessment:**
-
-- Government sources (.gov): High credibility
-- Academic sources (.edu): High credibility  
-- Major news outlets: Variable (some have direct sources, others cite unnamed officials)
-
-**Recommendations:**
-
-- Seek primary documents whenever possible
-- Cross-reference multiple independent sources
-- Be wary of unnamed sources and hearsay
-
-This is a simulated response. The actual implementation will connect to the research engine backend.`;
-
-    // Simulate streaming
-    for (let i = 0; i < response.length; i++) {
-      await new Promise(r => setTimeout(r, 20));
-      streamingContent = response.slice(0, i + 1);
+      // Update with full result including sources
       messages = messages.map((m, idx) => 
         idx === messages.length - 1 
-          ? { ...m, content: streamingContent }
+          ? { ...m, sources: result.sources, isStreaming: false }
+          : m
+      );
+    } catch (error) {
+      console.error('Research failed:', error);
+      messages = messages.map((m, idx) => 
+        idx === messages.length - 1 
+          ? { 
+              ...m, 
+              content: `Sorry, I encountered an error while researching: ${error instanceof Error ? error.message : 'Unknown error'}. Make sure Ollama is running for full functionality.`,
+              isStreaming: false 
+            }
           : m
       );
     }
-
-    // Add some mock sources
-    const mockSources: ResearchSource[] = [
-      {
-        url: 'https://example.gov/document',
-        title: 'Government Report',
-        relevance_score: 95,
-        source_type: 'government',
-        is_primary: true,
-      },
-      {
-        url: 'https://example.edu/paper',
-        title: 'Academic Research Paper',
-        relevance_score: 88,
-        source_type: 'independent',
-        is_primary: true,
-      },
-    ];
-
-    messages = messages.map((m, idx) => 
-      idx === messages.length - 1 
-        ? { ...m, sources: mockSources, isStreaming: false }
-        : m
-    );
 
     isLoading = false;
   }
