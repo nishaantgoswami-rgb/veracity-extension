@@ -213,6 +213,8 @@ pub enum InferenceTask {
         temperature: Option<f32>,
         /// Optional max tokens
         max_tokens: Option<u32>,
+        /// Model ID to use (e.g., "gpt-4o", "llama3.2:3b")
+        model: Option<String>,
     },
     /// Structured extraction with JSON schema
     StructuredExtraction {
@@ -222,6 +224,8 @@ pub enum InferenceTask {
         schema: StructuredOutputSchema,
         /// System prompt for extraction
         system_prompt: String,
+        /// Model ID to use
+        model: Option<String>,
     },
     /// Reasoning task
     Reasoning {
@@ -229,6 +233,8 @@ pub enum InferenceTask {
         prompt: String,
         /// Whether to include chain-of-thought
         include_cot: bool,
+        /// Model ID to use
+        model: Option<String>,
     },
     /// Summarization
     Summarization {
@@ -236,6 +242,8 @@ pub enum InferenceTask {
         text: String,
         /// Target summary length
         max_length: Option<u32>,
+        /// Model ID to use
+        model: Option<String>,
     },
     /// Embeddings
     Embeddings {

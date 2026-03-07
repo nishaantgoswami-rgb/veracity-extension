@@ -82,6 +82,7 @@ pub trait LlmProvider: Send + Sync {
         messages: Vec<super::types::ChatMessage>,
         schema: super::types::StructuredOutputSchema,
         _temperature: Option<f32>,
+        model: Option<String>,
     ) -> ProviderResult<StructuredExtractionResponse> {
         let task = InferenceTask::StructuredExtraction {
             text: messages
@@ -94,6 +95,7 @@ pub trait LlmProvider: Send + Sync {
                 .find(|m| m.role == super::types::MessageRole::System)
                 .map(|m| m.content.clone())
                 .unwrap_or_default(),
+            model,
         };
         let response = self.chat(task).await?;
 

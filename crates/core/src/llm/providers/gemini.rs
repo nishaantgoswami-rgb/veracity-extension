@@ -149,11 +149,12 @@ impl GeminiProvider {
     }
 
     async fn chat(&self, task: InferenceTask) -> ProviderResult<ChatResponse> {
-        let (contents, system_instruction, temperature, max_tokens) = match task {
+        let (contents, system_instruction, temperature, max_tokens, model) = match task {
             InferenceTask::Chat {
                 messages,
                 temperature,
                 max_tokens,
+                model,
             } => {
                 let system_instruction = messages
                     .iter()
@@ -176,12 +177,13 @@ impl GeminiProvider {
                     })
                     .collect();
 
-                (user_contents, system_instruction, temperature, max_tokens)
+                (user_contents, system_instruction, temperature, max_tokens, model)
             }
             InferenceTask::StructuredExtraction {
                 text,
                 schema,
                 system_prompt,
+                model,
             } => {
                 let schema_json = serde_json::to_string(&schema.schema).unwrap_or_default();
                 let prompt = format!(
@@ -202,11 +204,13 @@ impl GeminiProvider {
                     ),
                     Some(0.0),
                     None,
+                    model,
                 )
             }
             InferenceTask::Reasoning {
                 prompt,
                 include_cot,
+                model,
             } => {
                 let content = if include_cot {
                     format!(
@@ -227,9 +231,10 @@ impl GeminiProvider {
                     String::new(),
                     Some(0.7),
                     None,
+                    model,
                 )
             }
-            InferenceTask::Summarization { text, max_length } => (
+            InferenceTask::Summarization { text, max_length, model } => (
                 vec![Content {
                     role: "user".to_string(),
                     parts: vec![Part {
@@ -245,6 +250,7 @@ impl GeminiProvider {
                 String::new(),
                 Some(0.5),
                 None,
+                model,
             ),
             _ => {
                 return Err(ProviderError::UnsupportedOperation(
@@ -274,7 +280,8 @@ impl GeminiProvider {
             generation_config,
         };
 
-        let url = self.build_url("/models/gemini-2.0-flash:generateContent");
+        let model_id = model.unwrap_or_else(|| "gemini-2.0-flash".to_string());
+        let url = self.build_url(&format!("/models/{}:generateContent", model_id));
 
         let response = self
             .http_client

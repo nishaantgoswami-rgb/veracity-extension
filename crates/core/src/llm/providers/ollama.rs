@@ -152,11 +152,12 @@ impl OllamaProvider {
     }
 
     async fn chat(&self, task: InferenceTask) -> ProviderResult<ChatResponse> {
-        let (prompt, system) = match task {
+        let (prompt, system, model) = match task {
             InferenceTask::Chat {
                 messages,
                 temperature: _,
                 max_tokens: _,
+                model,
             } => {
                 let system = messages
                     .iter()
@@ -176,12 +177,13 @@ impl OllamaProvider {
                 }
                 prompt.push_str("Assistant:");
 
-                (prompt, system)
+                (prompt, system, model)
             }
             InferenceTask::StructuredExtraction {
                 text,
                 schema,
                 system_prompt,
+                model,
             } => {
                 let schema_json = serde_json::to_string(&schema.schema).unwrap_or_default();
                 let prompt = format!(
@@ -191,11 +193,12 @@ impl OllamaProvider {
                 (prompt, format!(
                     "You are a structured data extraction assistant. Output valid JSON matching this schema: {}",
                     schema_json
-                ))
+                ), model)
             }
             InferenceTask::Reasoning {
                 prompt,
                 include_cot,
+                model,
             } => {
                 let full_prompt = if include_cot {
                     format!(
@@ -205,9 +208,9 @@ impl OllamaProvider {
                 } else {
                     prompt
                 };
-                (full_prompt, String::new())
+                (full_prompt, String::new(), model)
             }
-            InferenceTask::Summarization { text, max_length } => {
+            InferenceTask::Summarization { text, max_length, model } => {
                 let prompt = format!(
                     "Summarize the following text{}:\n{}",
                     max_length
@@ -215,7 +218,7 @@ impl OllamaProvider {
                         .unwrap_or_default(),
                     text
                 );
-                (prompt, String::new())
+                (prompt, String::new(), model)
             }
             _ => {
                 return Err(ProviderError::UnsupportedOperation(
@@ -224,8 +227,10 @@ impl OllamaProvider {
             }
         };
 
+        let model_id = model.unwrap_or_else(|| "llama2".to_string());
+
         let request = GenerateRequest {
-            model: "llama2".to_string(), // Would need to be configurable
+            model: model_id,
             prompt,
             system: if system.is_empty() {
                 None

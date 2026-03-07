@@ -123,11 +123,12 @@ impl AnthropicProvider {
     }
 
     async fn chat(&self, task: InferenceTask) -> ProviderResult<ChatResponse> {
-        let (messages, system, temperature, max_tokens) = match task {
+        let (messages, system, temperature, max_tokens, model) = match task {
             InferenceTask::Chat {
                 messages,
                 temperature,
                 max_tokens,
+                model,
             } => {
                 let system = messages
                     .iter()
@@ -138,12 +139,13 @@ impl AnthropicProvider {
                     .into_iter()
                     .filter(|m| m.role != MessageRole::System)
                     .collect();
-                (user_messages, system, temperature, max_tokens)
+                (user_messages, system, temperature, max_tokens, model)
             }
             InferenceTask::StructuredExtraction {
                 text,
                 schema,
                 system_prompt,
+                model,
             } => {
                 let schema_json = serde_json::to_string(&schema.schema).unwrap_or_default();
                 let prompt = format!(
@@ -162,11 +164,13 @@ impl AnthropicProvider {
                     ),
                     Some(0.0),
                     None,
+                    model,
                 )
             }
             InferenceTask::Reasoning {
                 prompt,
                 include_cot,
+                model,
             } => {
                 let content = if include_cot {
                     format!(
@@ -185,9 +189,10 @@ impl AnthropicProvider {
                     String::new(),
                     Some(0.7),
                     None,
+                    model,
                 )
             }
-            InferenceTask::Summarization { text, max_length } => (
+            InferenceTask::Summarization { text, max_length, model } => (
                 vec![ChatMessage {
                     role: MessageRole::User,
                     content: format!(
@@ -202,6 +207,7 @@ impl AnthropicProvider {
                 String::new(),
                 Some(0.5),
                 None,
+                model,
             ),
             _ => {
                 return Err(ProviderError::UnsupportedOperation(
@@ -210,8 +216,10 @@ impl AnthropicProvider {
             }
         };
 
+        let model_id = model.unwrap_or_else(|| "claude-3-5-sonnet-20241022".to_string());
+
         let request = AnthropicRequest {
-            model: "claude-3-5-sonnet-20241022".to_string(),
+            model: model_id,
             messages: messages
                 .into_iter()
                 .map(|m| AnthropicMessage {

@@ -162,16 +162,18 @@ impl OpenAiCompatibleProvider {
     }
 
     async fn chat(&self, task: InferenceTask) -> ProviderResult<ChatResponse> {
-        let (messages, temperature, max_tokens) = match task {
+        let (messages, temperature, max_tokens, model) = match task {
             InferenceTask::Chat {
                 messages,
                 temperature,
                 max_tokens,
-            } => (messages, temperature, max_tokens),
+                model,
+            } => (messages, temperature, max_tokens, model),
             InferenceTask::StructuredExtraction {
                 text,
                 schema,
                 system_prompt,
+                model,
             } => {
                 let schema_json = serde_json::to_string(&schema.schema).unwrap_or_default();
                 let prompt = format!(
@@ -196,11 +198,13 @@ impl OpenAiCompatibleProvider {
                     ],
                     Some(0.0),
                     None,
+                    model,
                 )
             }
             InferenceTask::Reasoning {
                 prompt,
                 include_cot,
+                model,
             } => {
                 let content = if include_cot {
                     format!(
@@ -218,9 +222,10 @@ impl OpenAiCompatibleProvider {
                     }],
                     Some(0.7),
                     None,
+                    model,
                 )
             }
-            InferenceTask::Summarization { text, max_length } => (
+            InferenceTask::Summarization { text, max_length, model } => (
                 vec![ChatMessage {
                     role: MessageRole::User,
                     content: format!(
@@ -234,6 +239,7 @@ impl OpenAiCompatibleProvider {
                 }],
                 Some(0.5),
                 None,
+                model,
             ),
             _ => {
                 return Err(ProviderError::UnsupportedOperation(
@@ -242,8 +248,10 @@ impl OpenAiCompatibleProvider {
             }
         };
 
+        let model_id = model.unwrap_or_else(|| "gpt-4o".to_string());
+
         let request = ChatRequest {
-            model: "gpt-4o".to_string(), // Would need to be configurable
+            model: model_id,
             messages: messages
                 .into_iter()
                 .map(|m| ChatRequestMessage {
