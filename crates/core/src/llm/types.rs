@@ -4,6 +4,8 @@ use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 
+use std::fmt;
+
 /// Capabilities that an LLM model may support.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -169,6 +171,64 @@ impl ModelProviderId {
                 | ModelProviderId::MiniMax
                 | ModelProviderId::AzureOpenAI
         )
+    }
+}
+
+impl TryFrom<&str> for ModelProviderId {
+    type Error = String;
+
+    fn try_from(value: &str) -> Result<Self, Self::Error> {
+        match value.to_lowercase().as_str() {
+            "ollama" => Ok(ModelProviderId::Ollama),
+            "openai" => Ok(ModelProviderId::OpenAI),
+            "anthropic" => Ok(ModelProviderId::Anthropic),
+            "gemini" => Ok(ModelProviderId::Gemini),
+            "mistral" => Ok(ModelProviderId::Mistral),
+            "cohere" => Ok(ModelProviderId::Cohere),
+            "groq" => Ok(ModelProviderId::Groq),
+            "azure_openai" | "azure" => Ok(ModelProviderId::AzureOpenAI),
+            "together_ai" | "togetherai" | "together" => Ok(ModelProviderId::TogetherAI),
+            "perplexity" => Ok(ModelProviderId::Perplexity),
+            "xai" => Ok(ModelProviderId::Xai),
+            "deepseek" => Ok(ModelProviderId::DeepSeek),
+            "meta" => Ok(ModelProviderId::Meta),
+            "huggingface" | "hugging_face" => Ok(ModelProviderId::HuggingFace),
+            "fireworks_ai" | "fireworksai" | "fireworks" => Ok(ModelProviderId::FireworksAI),
+            "siliconflow" | "silicon_flow" => Ok(ModelProviderId::SiliconFlow),
+            "langbase" | "lang_base" => Ok(ModelProviderId::LangBase),
+            "cloudflare_ai" | "cloudflareai" | "cloudflare" => Ok(ModelProviderId::CloudflareAI),
+            "zhipu" => Ok(ModelProviderId::Zhipu),
+            "minimax" => Ok(ModelProviderId::MiniMax),
+            _ => Err(format!("Unknown provider: {}", value)),
+        }
+    }
+}
+
+impl fmt::Display for ModelProviderId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let s = match self {
+            ModelProviderId::Ollama => "ollama",
+            ModelProviderId::OpenAI => "openai",
+            ModelProviderId::Anthropic => "anthropic",
+            ModelProviderId::Gemini => "gemini",
+            ModelProviderId::Mistral => "mistral",
+            ModelProviderId::Cohere => "cohere",
+            ModelProviderId::Groq => "groq",
+            ModelProviderId::AzureOpenAI => "azure_openai",
+            ModelProviderId::TogetherAI => "together_ai",
+            ModelProviderId::Perplexity => "perplexity",
+            ModelProviderId::Xai => "xai",
+            ModelProviderId::DeepSeek => "deepseek",
+            ModelProviderId::Meta => "meta",
+            ModelProviderId::HuggingFace => "huggingface",
+            ModelProviderId::FireworksAI => "fireworks_ai",
+            ModelProviderId::SiliconFlow => "siliconflow",
+            ModelProviderId::LangBase => "langbase",
+            ModelProviderId::CloudflareAI => "cloudflare_ai",
+            ModelProviderId::Zhipu => "zhipu",
+            ModelProviderId::MiniMax => "minimax",
+        };
+        write!(f, "{}", s)
     }
 }
 

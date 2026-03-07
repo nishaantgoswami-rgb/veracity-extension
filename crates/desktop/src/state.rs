@@ -163,6 +163,88 @@ impl LlmProvider {
             LlmProvider::MiniMax => "MiniMax",
         }
     }
+
+    /// Parse a provider from a string.
+    #[allow(dead_code)]
+    pub fn from_str(s: &str) -> Option<LlmProvider> {
+        match s.to_lowercase().as_str() {
+            "ollama" => Some(LlmProvider::Ollama),
+            "openai" => Some(LlmProvider::OpenAI),
+            "anthropic" => Some(LlmProvider::Anthropic),
+            "gemini" => Some(LlmProvider::Gemini),
+            "mistral" => Some(LlmProvider::Mistral),
+            "cohere" => Some(LlmProvider::Cohere),
+            "groq" => Some(LlmProvider::Groq),
+            "azure_openai" | "azure" => Some(LlmProvider::AzureOpenAI),
+            "together_ai" | "togetherai" | "together" => Some(LlmProvider::TogetherAI),
+            "perplexity" => Some(LlmProvider::Perplexity),
+            "xai" => Some(LlmProvider::Xai),
+            "deepseek" => Some(LlmProvider::DeepSeek),
+            "meta" => Some(LlmProvider::Meta),
+            "huggingface" | "hugging_face" => Some(LlmProvider::HuggingFace),
+            "fireworks_ai" | "fireworksai" | "fireworks" => Some(LlmProvider::FireworksAI),
+            "siliconflow" | "silicon_flow" => Some(LlmProvider::SiliconFlow),
+            "langbase" | "lang_base" => Some(LlmProvider::LangBase),
+            "cloudflare_ai" | "cloudflareai" | "cloudflare" => Some(LlmProvider::CloudflareAI),
+            "zhipu" => Some(LlmProvider::Zhipu),
+            "minimax" => Some(LlmProvider::MiniMax),
+            _ => None,
+        }
+    }
+
+    /// Convert to core ModelProviderId.
+    #[allow(dead_code)]
+    pub fn to_core(&self) -> ModelProviderId {
+        match self {
+            LlmProvider::Ollama => ModelProviderId::Ollama,
+            LlmProvider::OpenAI => ModelProviderId::OpenAI,
+            LlmProvider::Anthropic => ModelProviderId::Anthropic,
+            LlmProvider::Gemini => ModelProviderId::Gemini,
+            LlmProvider::Mistral => ModelProviderId::Mistral,
+            LlmProvider::Cohere => ModelProviderId::Cohere,
+            LlmProvider::Groq => ModelProviderId::Groq,
+            LlmProvider::AzureOpenAI => ModelProviderId::AzureOpenAI,
+            LlmProvider::TogetherAI => ModelProviderId::TogetherAI,
+            LlmProvider::Perplexity => ModelProviderId::Perplexity,
+            LlmProvider::Xai => ModelProviderId::Xai,
+            LlmProvider::DeepSeek => ModelProviderId::DeepSeek,
+            LlmProvider::Meta => ModelProviderId::Meta,
+            LlmProvider::HuggingFace => ModelProviderId::HuggingFace,
+            LlmProvider::FireworksAI => ModelProviderId::FireworksAI,
+            LlmProvider::SiliconFlow => ModelProviderId::SiliconFlow,
+            LlmProvider::LangBase => ModelProviderId::LangBase,
+            LlmProvider::CloudflareAI => ModelProviderId::CloudflareAI,
+            LlmProvider::Zhipu => ModelProviderId::Zhipu,
+            LlmProvider::MiniMax => ModelProviderId::MiniMax,
+        }
+    }
+}
+
+impl From<ModelProviderId> for LlmProvider {
+    fn from(id: ModelProviderId) -> Self {
+        match id {
+            ModelProviderId::Ollama => LlmProvider::Ollama,
+            ModelProviderId::OpenAI => LlmProvider::OpenAI,
+            ModelProviderId::Anthropic => LlmProvider::Anthropic,
+            ModelProviderId::Gemini => LlmProvider::Gemini,
+            ModelProviderId::Mistral => LlmProvider::Mistral,
+            ModelProviderId::Cohere => LlmProvider::Cohere,
+            ModelProviderId::Groq => LlmProvider::Groq,
+            ModelProviderId::AzureOpenAI => LlmProvider::AzureOpenAI,
+            ModelProviderId::TogetherAI => LlmProvider::TogetherAI,
+            ModelProviderId::Perplexity => LlmProvider::Perplexity,
+            ModelProviderId::Xai => LlmProvider::Xai,
+            ModelProviderId::DeepSeek => LlmProvider::DeepSeek,
+            ModelProviderId::Meta => LlmProvider::Meta,
+            ModelProviderId::HuggingFace => LlmProvider::HuggingFace,
+            ModelProviderId::FireworksAI => LlmProvider::FireworksAI,
+            ModelProviderId::SiliconFlow => LlmProvider::SiliconFlow,
+            ModelProviderId::LangBase => LlmProvider::LangBase,
+            ModelProviderId::CloudflareAI => LlmProvider::CloudflareAI,
+            ModelProviderId::Zhipu => LlmProvider::Zhipu,
+            ModelProviderId::MiniMax => LlmProvider::MiniMax,
+        }
+    }
 }
 
 impl Default for AppSettings {

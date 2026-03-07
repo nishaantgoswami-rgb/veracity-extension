@@ -1534,28 +1534,7 @@ async fn check_llm_status(
 
 /// Convert desktop LlmProvider to core ModelProviderId
 fn convert_provider_to_id(provider: &crate::state::LlmProvider) -> ModelProviderId {
-    match provider {
-        crate::state::LlmProvider::Ollama => ModelProviderId::Ollama,
-        crate::state::LlmProvider::OpenAI => ModelProviderId::OpenAI,
-        crate::state::LlmProvider::Anthropic => ModelProviderId::Anthropic,
-        crate::state::LlmProvider::Gemini => ModelProviderId::Gemini,
-        crate::state::LlmProvider::Mistral => ModelProviderId::Mistral,
-        crate::state::LlmProvider::Cohere => ModelProviderId::Cohere,
-        crate::state::LlmProvider::Groq => ModelProviderId::Groq,
-        crate::state::LlmProvider::AzureOpenAI => ModelProviderId::AzureOpenAI,
-        crate::state::LlmProvider::TogetherAI => ModelProviderId::TogetherAI,
-        crate::state::LlmProvider::Perplexity => ModelProviderId::Perplexity,
-        crate::state::LlmProvider::Xai => ModelProviderId::Xai,
-        crate::state::LlmProvider::DeepSeek => ModelProviderId::DeepSeek,
-        crate::state::LlmProvider::Meta => ModelProviderId::Meta,
-        crate::state::LlmProvider::HuggingFace => ModelProviderId::HuggingFace,
-        crate::state::LlmProvider::FireworksAI => ModelProviderId::FireworksAI,
-        crate::state::LlmProvider::SiliconFlow => ModelProviderId::SiliconFlow,
-        crate::state::LlmProvider::LangBase => ModelProviderId::LangBase,
-        crate::state::LlmProvider::CloudflareAI => ModelProviderId::CloudflareAI,
-        crate::state::LlmProvider::Zhipu => ModelProviderId::Zhipu,
-        crate::state::LlmProvider::MiniMax => ModelProviderId::MiniMax,
-    }
+    provider.to_core()
 }
 
 /// Ollama status information
@@ -2270,28 +2249,9 @@ pub struct LlmSettings {
 pub async fn get_llm_settings(state: State<'_, AppState>) -> CommandResult<LlmSettings> {
     let settings = state.settings.read().await;
     Ok(LlmSettings {
-        provider: match settings.llm_provider {
-            crate::state::LlmProvider::Ollama => "ollama".to_string(),
-            crate::state::LlmProvider::OpenAI => "openai".to_string(),
-            crate::state::LlmProvider::Anthropic => "anthropic".to_string(),
-            crate::state::LlmProvider::Gemini => "gemini".to_string(),
-            crate::state::LlmProvider::Mistral => "mistral".to_string(),
-            crate::state::LlmProvider::Cohere => "cohere".to_string(),
-            crate::state::LlmProvider::Groq => "groq".to_string(),
-            crate::state::LlmProvider::AzureOpenAI => "azure_openai".to_string(),
-            crate::state::LlmProvider::TogetherAI => "together_ai".to_string(),
-            crate::state::LlmProvider::Perplexity => "perplexity".to_string(),
-            crate::state::LlmProvider::Xai => "xai".to_string(),
-            crate::state::LlmProvider::DeepSeek => "deepseek".to_string(),
-            crate::state::LlmProvider::Meta => "meta".to_string(),
-            crate::state::LlmProvider::HuggingFace => "huggingface".to_string(),
-            crate::state::LlmProvider::FireworksAI => "fireworks_ai".to_string(),
-            crate::state::LlmProvider::SiliconFlow => "siliconflow".to_string(),
-            crate::state::LlmProvider::LangBase => "langbase".to_string(),
-            crate::state::LlmProvider::CloudflareAI => "cloudflare_ai".to_string(),
-            crate::state::LlmProvider::Zhipu => "zhipu".to_string(),
-            crate::state::LlmProvider::MiniMax => "minimax".to_string(),
-        },
+        provider: crate::state::LlmProvider::display_name(&settings.llm_provider)
+            .to_lowercase()
+            .replace(' ', "_"),
         endpoint: settings.llm_endpoint.clone(),
         has_api_key: settings.llm_api_key.is_some(),
         model: settings.llm_model.clone(),
@@ -2309,29 +2269,10 @@ pub async fn set_llm_settings(
 ) -> CommandResult<bool> {
     let mut settings = state.settings.write().await;
 
-    // Parse provider
-    settings.llm_provider = match provider.to_lowercase().as_str() {
-        "openai" => crate::state::LlmProvider::OpenAI,
-        "anthropic" => crate::state::LlmProvider::Anthropic,
-        "gemini" => crate::state::LlmProvider::Gemini,
-        "mistral" => crate::state::LlmProvider::Mistral,
-        "cohere" => crate::state::LlmProvider::Cohere,
-        "groq" => crate::state::LlmProvider::Groq,
-        "azure_openai" => crate::state::LlmProvider::AzureOpenAI,
-        "together_ai" => crate::state::LlmProvider::TogetherAI,
-        "perplexity" => crate::state::LlmProvider::Perplexity,
-        "xai" => crate::state::LlmProvider::Xai,
-        "deepseek" => crate::state::LlmProvider::DeepSeek,
-        "meta" => crate::state::LlmProvider::Meta,
-        "huggingface" => crate::state::LlmProvider::HuggingFace,
-        "fireworks_ai" => crate::state::LlmProvider::FireworksAI,
-        "siliconflow" => crate::state::LlmProvider::SiliconFlow,
-        "langbase" => crate::state::LlmProvider::LangBase,
-        "cloudflare_ai" => crate::state::LlmProvider::CloudflareAI,
-        "zhipu" => crate::state::LlmProvider::Zhipu,
-        "minimax" => crate::state::LlmProvider::MiniMax,
-        _ => crate::state::LlmProvider::Ollama,
-    };
+    settings.llm_provider = crate::state::LlmProvider::from_str(&provider).unwrap_or_else(|| {
+        tracing::warn!("Unknown provider: {}, defaulting to Ollama", provider);
+        crate::state::LlmProvider::Ollama
+    });
 
     // Validate and set endpoint
     if !endpoint.trim().is_empty() {
@@ -2384,32 +2325,13 @@ pub async fn test_llm_connection(
     use veracity_core::llm::ProviderConfig;
     use veracity_core::llm::ProviderRegistry;
 
-    let provider_id = match provider.to_lowercase().as_str() {
-        "ollama" => ModelProviderId::Ollama,
-        "openai" => ModelProviderId::OpenAI,
-        "anthropic" => ModelProviderId::Anthropic,
-        "gemini" => ModelProviderId::Gemini,
-        "mistral" => ModelProviderId::Mistral,
-        "cohere" => ModelProviderId::Cohere,
-        "groq" => ModelProviderId::Groq,
-        "azure_openai" => ModelProviderId::AzureOpenAI,
-        "together_ai" => ModelProviderId::TogetherAI,
-        "perplexity" => ModelProviderId::Perplexity,
-        "xai" => ModelProviderId::Xai,
-        "deepseek" => ModelProviderId::DeepSeek,
-        "meta" => ModelProviderId::Meta,
-        "huggingface" => ModelProviderId::HuggingFace,
-        "fireworks_ai" => ModelProviderId::FireworksAI,
-        "siliconflow" => ModelProviderId::SiliconFlow,
-        "langbase" => ModelProviderId::LangBase,
-        "cloudflare_ai" => ModelProviderId::CloudflareAI,
-        "zhipu" => ModelProviderId::Zhipu,
-        "minimax" => ModelProviderId::MiniMax,
-        _ => {
+    let provider_id = match ModelProviderId::try_from(provider.as_str()) {
+        Ok(id) => id,
+        Err(e) => {
             return Ok(LlmConnectionStatus {
                 available: false,
                 models: vec![],
-                message: format!("Unknown provider: {}", provider),
+                message: e,
             });
         }
     };
