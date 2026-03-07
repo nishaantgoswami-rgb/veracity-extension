@@ -70,6 +70,7 @@
     extractFacts,
     getReadArticleIds,
     markArticleRead,
+    getLlmSettings,
   } from './lib/api';
   import type {
     Article,
@@ -272,28 +273,62 @@
   
   async function checkOllama() {
     try {
+      // First get the configured provider
+      let configuredProvider = 'ollama';
+      try {
+        const settings = await getLlmSettings();
+        configuredProvider = settings.provider;
+      } catch (e) {
+        console.warn('Could not get LLM settings, defaulting to ollama');
+      }
+      
       ollamaStatus = await checkOllamaStatus();
+      
+      const isOllama = configuredProvider === 'ollama';
+      const providerDisplayName = isOllama ? 'Ollama' : configuredProvider;
+      
       if (!ollamaStatus.available) {
-        showNotification('warning', 'Ollama is not running. AI analysis features are disabled.', {
-          action: {
-            label: 'Settings',
-            handler: () => { showSettingsModal = true; }
-          },
-          autoDismiss: false,
-        });
+        if (isOllama) {
+          showNotification('warning', 'Ollama is not running. AI analysis features are disabled.', {
+            action: {
+              label: 'Settings',
+              handler: () => { showSettingsModal = true; }
+            },
+            autoDismiss: false,
+          });
+        } else {
+          showNotification('warning', `${providerDisplayName} is not available. Check your API key and settings.`, {
+            action: {
+              label: 'Settings',
+              handler: () => { showSettingsModal = true; }
+            },
+            autoDismiss: false,
+          });
+        }
       } else if (!ollamaStatus.has_default_model) {
-        showNotification('warning', 'No AI model installed. Run: ollama pull qwen2.5-coder:7b', {
-          action: {
-            label: 'Settings',
-            handler: () => { showSettingsModal = true; }
-          },
-          autoDismiss: false,
-        });
+        if (isOllama) {
+          showNotification('warning', 'No AI model installed. Run: ollama pull qwen2.5-coder:7b', {
+            action: {
+              label: 'Settings',
+              handler: () => { showSettingsModal = true; }
+            },
+            autoDismiss: false,
+          });
+        } else {
+          // For non-Ollama providers, models come from the API - this shouldn't normally happen
+          showNotification('warning', `No models available from ${providerDisplayName}. Check your API key.`, {
+            action: {
+              label: 'Settings',
+              handler: () => { showSettingsModal = true; }
+            },
+            autoDismiss: false,
+          });
+        }
       }
     } catch {
       ollamaStatus = null;
-      // Silent failure - Ollama check is non-critical
-      console.warn('Could not check Ollama status');
+      // Silent failure - LLM check is non-critical
+      console.warn('Could not check LLM status');
     }
   }
 
