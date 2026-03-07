@@ -625,3 +625,110 @@ export function getClusterColor(index: number): string {
   ];
   return colors[index % colors.length];
 }
+
+// ============================================================================
+// Research Engine Types
+// ============================================================================
+
+/** Research mode types */
+export type ResearchMode = 'research' | 'deep' | 'defluff' | 'primary' | 'compare' | 'corpus';
+
+/** Get display label for research mode */
+export function getResearchModeLabel(mode: ResearchMode): string {
+  switch (mode) {
+    case 'research':
+      return 'Research';
+    case 'deep':
+      return 'Deep Research';
+    case 'defluff':
+      return 'De-Fluff';
+    case 'primary':
+      return 'Primary Source';
+    case 'compare':
+      return 'Compare Narratives';
+    case 'corpus':
+      return 'Corpus';
+  }
+}
+
+/** Get description for research mode */
+export function getResearchModeDescription(mode: ResearchMode): string {
+  switch (mode) {
+    case 'research':
+      return 'Standard sourced answers for broad questions';
+    case 'deep':
+      return 'Recursive retrieval, tracing, and synthesis';
+    case 'defluff':
+      return 'Extract factual assertions from noisy content';
+    case 'primary':
+      return 'Prioritize origin documents and strongest evidence';
+    case 'compare':
+      return 'Inspect differing frames and missing support';
+    case 'corpus':
+      return 'Combine web research with uploads and saved sources';
+  }
+}
+
+/** A research session (conversation thread) */
+export interface ResearchSession {
+  /** Unique identifier */
+  id: string;
+  /** Session title (first question or user-defined) */
+  title: string;
+  /** Research mode used */
+  mode: ResearchMode;
+  /** When the session was created */
+  created_at: string;
+  /** Last activity time */
+  updated_at: string;
+  /** Number of messages in this session */
+  message_count: number;
+}
+
+/** A message in a research session */
+export interface ResearchMessage {
+  /** Unique identifier */
+  id: string;
+  /** Whether this is a user message or assistant */
+  role: 'user' | 'assistant';
+  /** Message content */
+  content: string;
+  /** Sources/citations used (for assistant messages) */
+  sources: ResearchSource[];
+  /** Timestamp */
+  created_at: string;
+  /** Whether the message is being streamed */
+  isStreaming?: boolean;
+}
+
+/** A source cited in research output */
+export interface ResearchSource {
+  /** Source URL */
+  url: string;
+  /** Source title */
+  title: string;
+  /** Relevance score (0-100) */
+  relevance_score: number;
+  /** Source type */
+  source_type: SourceType;
+  /** Whether this is a primary source */
+  is_primary: boolean;
+}
+
+/** A saved research workspace */
+export interface Workspace {
+  /** Unique identifier */
+  id: string;
+  /** Workspace name */
+  name: string;
+  /** Optional description */
+  description: string | null;
+  /** Topics covered */
+  topics: string[];
+  /** Number of sessions */
+  session_count: number;
+  /** When created */
+  created_at: string;
+  /** Last modified */
+  updated_at: string;
+}

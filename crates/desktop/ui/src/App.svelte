@@ -5,6 +5,7 @@
   import ArticleList from './lib/components/ArticleList.svelte';
   import ArticleDetail from './lib/components/ArticleDetail.svelte';
   import FeedDiscovery from './lib/components/FeedDiscovery.svelte';
+  import ResearchWorkspace from './lib/components/ResearchWorkspace.svelte';
   
   import LoginModal from './lib/components/LoginModal.svelte';
   import SettingsModal from './lib/components/SettingsModal.svelte';
@@ -74,6 +75,7 @@
     EvidenceChainInfo,
     CommunityNoteMatchInfo,
     NarrativeClusterInfo,
+    ResearchMode,
   } from './lib/types';
 
   // ============================================================================
@@ -109,6 +111,22 @@
   let showLoginModal = $state(false);
   let showSettingsModal = $state(false);
   let showMobileMenu = $state(false);
+  
+  // View navigation state
+  let currentView: 'feed' | 'research' = $state('feed');
+  let researchMode: ResearchMode = $state('research');
+  
+  function switchToFeed() {
+    currentView = 'feed';
+  }
+  
+  function switchToResearch() {
+    currentView = 'research';
+  }
+  
+  function handleResearchModeChange(mode: ResearchMode) {
+    researchMode = mode;
+  }
   
   // Notification system
   type NotificationType = 'error' | 'warning' | 'info' | 'success';
@@ -1004,6 +1022,7 @@
     selectedId={selectedSubscriptionId}
     collapsed={sidebarCollapsed}
     isAddingFeed={showFeedDiscovery}
+    currentView={currentView}
     onSelect={handleSubscriptionSelect}
     onAddFeed={handleAddFeed}
     onUnsubscribe={handleUnsubscribe}
@@ -1011,10 +1030,16 @@
     onShowLogin={() => (showLoginModal = true)}
     onShowSettings={() => (showSettingsModal = true)}
     onToggleCollapse={toggleSidebar}
+    onSwitchView={(view) => { currentView = view; }}
   />
 
   <main class="main-content">
-    {#if showFeedDiscovery}
+    {#if currentView === 'research'}
+      <ResearchWorkspace 
+        mode={researchMode} 
+        onModeChange={handleResearchModeChange}
+      />
+    {:else if showFeedDiscovery}
       <!-- Add Sources Page -->
       <header class="content-header">
         <div class="header-left">

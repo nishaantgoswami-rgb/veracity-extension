@@ -1,0 +1,877 @@
+<script lang="ts">
+  import type { 
+    ResearchMode, 
+    ResearchMessage, 
+    ResearchSource,
+    getResearchModeLabel,
+    getResearchModeDescription
+  } from '$lib/types';
+
+  interface Props {
+    mode: ResearchMode;
+    onModeChange: (mode: ResearchMode) => void;
+  }
+
+  let { mode, onModeChange }: Props = $props();
+
+  // Research modes
+  const modes: ResearchMode[] = ['research', 'deep', 'defluff', 'primary', 'compare', 'corpus'];
+
+  // Messages state
+  let messages: ResearchMessage[] = $state([]);
+  let inputValue = $state('');
+  let isLoading = $state(false);
+  let streamingContent = $state('');
+
+  // Source panel state
+  let showSourcePanel = $state(true);
+
+  function getModeLabel(m: ResearchMode): string {
+    const labels: Record<ResearchMode, string> = {
+      research: 'Research',
+      deep: 'Deep Research',
+      defluff: 'De-Fluff',
+      primary: 'Primary Source',
+      compare: 'Compare Narratives',
+      corpus: 'Corpus',
+    };
+    return labels[m];
+  }
+
+  function getModeDescription(m: ResearchMode): string {
+    const descriptions: Record<ResearchMode, string> = {
+      research: 'Standard sourced answers for broad questions',
+      deep: 'Recursive retrieval, tracing, and synthesis',
+      defluff: 'Extract factual assertions from noisy content',
+      primary: 'Prioritize origin documents and strongest evidence',
+      compare: 'Inspect differing frames and missing support',
+      corpus: 'Combine web research with uploads and saved sources',
+    };
+    return descriptions[m];
+  }
+
+  async function handleSubmit() {
+    if (!inputValue.trim() || isLoading) return;
+
+    const userMessage: ResearchMessage = {
+      id: crypto.randomUUID(),
+      role: 'user',
+      content: inputValue.trim(),
+      sources: [],
+      created_at: new Date().toISOString(),
+    };
+
+    messages = [...messages, userMessage];
+    inputValue = '';
+    isLoading = true;
+    streamingContent = '';
+
+    // Simulate assistant response (will be replaced with real Tauri command)
+    const assistantMessage: ResearchMessage = {
+      id: crypto.randomUUID(),
+      role: 'assistant',
+      content: '',
+      sources: [],
+      created_at: new Date().toISOString(),
+      isStreaming: true,
+    };
+
+    messages = [...messages, assistantMessage];
+
+    // Simulate streaming response
+    const response = `Based on my research, here's what I found about "${userMessage.content}":
+
+**Key Findings:**
+
+1. This topic has multiple perspectives that need to be considered
+2. Primary sources include government documents, academic papers, and direct statements
+3. Several news outlets have covered this, though with different framings
+
+**Source Quality Assessment:**
+
+- Government sources (.gov): High credibility
+- Academic sources (.edu): High credibility  
+- Major news outlets: Variable (some have direct sources, others cite unnamed officials)
+
+**Recommendations:**
+
+- Seek primary documents whenever possible
+- Cross-reference multiple independent sources
+- Be wary of unnamed sources and hearsay
+
+This is a simulated response. The actual implementation will connect to the research engine backend.`;
+
+    // Simulate streaming
+    for (let i = 0; i < response.length; i++) {
+      await new Promise(r => setTimeout(r, 20));
+      streamingContent = response.slice(0, i + 1);
+      messages = messages.map((m, idx) => 
+        idx === messages.length - 1 
+          ? { ...m, content: streamingContent }
+          : m
+      );
+    }
+
+    // Add some mock sources
+    const mockSources: ResearchSource[] = [
+      {
+        url: 'https://example.gov/document',
+        title: 'Government Report',
+        relevance_score: 95,
+        source_type: 'government',
+        is_primary: true,
+      },
+      {
+        url: 'https://example.edu/paper',
+        title: 'Academic Research Paper',
+        relevance_score: 88,
+        source_type: 'independent',
+        is_primary: true,
+      },
+    ];
+
+    messages = messages.map((m, idx) => 
+      idx === messages.length - 1 
+        ? { ...m, sources: mockSources, isStreaming: false }
+        : m
+    );
+
+    isLoading = false;
+  }
+
+  function handleKeydown(e: KeyboardEvent) {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      handleSubmit();
+    }
+  }
+
+  function clearConversation() {
+    messages = [];
+    streamingContent = '';
+  }
+</script>
+
+<div class="research-workspace">
+  <!-- Left Sidebar: Mode Selector & Sessions -->
+  <aside class="research-sidebar">
+    <div class="mode-selector">
+      <h3 class="sidebar-title">Research Mode</h3>
+      <div class="mode-buttons">
+        {#each modes as m}
+          <button
+            class="mode-btn"
+            class:active={mode === m}
+            onclick={() => onModeChange(m)}
+            title={getModeDescription(m)}
+          >
+            {getModeLabel(m)}
+          </button>
+        {/each}
+      </div>
+    </div>
+
+    <div class="sessions-section">
+      <div class="section-header">
+        <h3 class="sidebar-title">Recent Sessions</h3>
+        <button class="icon-btn" title="New Session" onclick={clearConversation}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 5v14M5 12h14"/>
+          </svg>
+        </button>
+      </div>
+      <div class="sessions-list">
+        {#if messages.length === 0}
+          <p class="empty-state">No active session. Start a new research conversation above.</p>
+        {:else}
+          <div class="session-item active">
+            <span class="session-title">Current Conversation</span>
+            <span class="session-mode">{getModeLabel(mode)}</span>
+          </div>
+        {/if}
+      </div>
+    </div>
+  </aside>
+
+  <!-- Main Canvas: Chat Interface -->
+  <main class="research-main">
+    <div class="chat-container">
+      {#if messages.length === 0}
+        <!-- Welcome state -->
+        <div class="welcome-state">
+          <h2>Research Workspace</h2>
+          <p class="mode-desc">{getModeDescription(mode)}</p>
+          <div class="suggestions">
+            <p>Try asking:</p>
+            <button onclick={() => { inputValue = 'What are the primary sources about the recent policy change?'; }}>
+              "What are the primary sources about the recent policy change?"
+            </button>
+            <button onclick={() => { inputValue = 'Compare narratives on this topic'; }}>
+              "Compare narratives on this topic"
+            </button>
+            <button onclick={() => { inputValue = 'Extract facts from this article'; }}>
+              "Extract facts from this article"
+            </button>
+          </div>
+        </div>
+      {:else}
+        <!-- Messages -->
+        <div class="messages">
+          {#each messages as message (message.id)}
+            <div class="message" class:user={message.role === 'user'} class:assistant={message.role === 'assistant'}>
+              <div class="message-avatar">
+                {#if message.role === 'user'}
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/>
+                  </svg>
+                {:else}
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/>
+                  </svg>
+                {/if}
+              </div>
+              <div class="message-content">
+                <div class="message-text">
+                  {#each message.content.split('\n') as line}
+                    {#if line.startsWith('**') && line.endsWith('**')}
+                      <strong>{line.slice(2, -2)}</strong>
+                    {:else if line.startsWith('- ')}
+                      <li>{line.slice(2)}</li>
+                    {:else if line.match(/^\d+\./)}
+                      <li>{line.replace(/^\d+\.\s*/, '')}</li>
+                    {:else if line.trim()}
+                      {line}
+                    {:else}
+                      <br/>
+                    {/if}
+                    <br/>
+                  {/each}
+                </div>
+                {#if message.role === 'assistant' && message.sources.length > 0}
+                  <div class="message-sources">
+                    <span class="sources-label">Sources:</span>
+                    {#each message.sources as source}
+                      <a href={source.url} target="_blank" rel="noopener" class="source-badge" class:primary={source.is_primary}>
+                        {source.title}
+                      </a>
+                    {/each}
+                  </div>
+                {/if}
+                {#if message.isStreaming}
+                  <span class="streaming-indicator">Thinking...</span>
+                {/if}
+              </div>
+            </div>
+          {/each}
+        </div>
+      {/if}
+
+      <!-- Input Area -->
+      <div class="input-area">
+        <div class="input-container">
+          <textarea
+            bind:value={inputValue}
+            onkeydown={handleKeydown}
+            placeholder="Ask a research question..."
+            rows="2"
+            disabled={isLoading}
+          ></textarea>
+          <button 
+            class="send-btn" 
+            onclick={handleSubmit}
+            disabled={isLoading || !inputValue.trim()}
+          >
+            {#if isLoading}
+              <svg width="20" height="20" viewBox="0 0 24 24" class="spinning">
+                <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="2" fill="none" stroke-dasharray="32" stroke-dashoffset="12"/>
+              </svg>
+            {:else}
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/>
+              </svg>
+            {/if}
+          </button>
+        </div>
+        <p class="input-hint">Press Enter to send, Shift+Enter for new line</p>
+      </div>
+    </div>
+  </main>
+
+  <!-- Right Sidebar: Sources & Evidence -->
+  {#if showSourcePanel}
+    <aside class="research-panel">
+      <div class="panel-header">
+        <h3>Sources & Evidence</h3>
+        <button class="icon-btn" onclick={() => showSourcePanel = false}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M18 6L6 18M6 6l12 12"/>
+          </svg>
+        </button>
+      </div>
+      
+      <div class="panel-content">
+        {#if messages.length > 0}
+          {@const lastAssistantMsg = [...messages].reverse().find(m => m.role === 'assistant')}
+          {#if lastAssistantMsg && lastAssistantMsg.sources.length > 0}
+            <div class="sources-list">
+              {#each lastAssistantMsg.sources as source}
+                <div class="source-card" class:primary={source.is_primary}>
+                  <div class="source-header">
+                    <span class="source-type">{source.source_type}</span>
+                    {#if source.is_primary}
+                      <span class="primary-badge">Primary</span>
+                    {/if}
+                  </div>
+                  <a href={source.url} target="_blank" class="source-title">{source.title}</a>
+                  <div class="source-score">
+                    <span>Relevance:</span>
+                    <div class="score-bar">
+                      <div class="score-fill" style="width: {source.relevance_score}%"></div>
+                    </div>
+                    <span>{source.relevance_score}%</span>
+                  </div>
+                </div>
+              {/each}
+            </div>
+          {:else}
+            <p class="empty-panel">Ask a question to see sources and evidence here.</p>
+          {/if}
+        {:else}
+          <p class="empty-panel">Sources will appear here as you research.</p>
+        {/if}
+
+        <div class="panel-section">
+          <h4>Research Context</h4>
+          <div class="context-item">
+            <span class="context-label">Mode:</span>
+            <span class="context-value">{getModeLabel(mode)}</span>
+          </div>
+          <div class="context-item">
+            <span class="context-label">Messages:</span>
+            <span class="context-value">{messages.length}</span>
+          </div>
+        </div>
+      </div>
+    </aside>
+  {/if}
+</div>
+
+<style>
+  .research-workspace {
+    display: flex;
+    height: 100%;
+    background: var(--bg-primary);
+  }
+
+  /* Left Sidebar */
+  .research-sidebar {
+    width: 240px;
+    background: var(--bg-secondary);
+    border-right: 1px solid var(--glass-border);
+    display: flex;
+    flex-direction: column;
+    padding: 16px;
+    gap: 24px;
+    flex-shrink: 0;
+  }
+
+  .sidebar-title {
+    font-size: 0.75rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-tertiary);
+    margin: 0 0 12px 0;
+  }
+
+  .mode-buttons {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .mode-btn {
+    padding: 8px 12px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 0.875rem;
+    text-align: left;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+
+  .mode-btn:hover {
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+  }
+
+  .mode-btn.active {
+    background: var(--accent-color);
+    color: white;
+  }
+
+  .sessions-section {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .section-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+  }
+
+  .section-header .sidebar-title {
+    margin: 0;
+  }
+
+  .icon-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-tertiary);
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+
+  .icon-btn:hover {
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+  }
+
+  .sessions-list {
+    flex: 1;
+    overflow-y: auto;
+  }
+
+  .empty-state {
+    font-size: 0.8rem;
+    color: var(--text-tertiary);
+    padding: 8px;
+  }
+
+  .session-item {
+    display: flex;
+    flex-direction: column;
+    padding: 10px 12px;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+
+  .session-item:hover {
+    background: var(--bg-tertiary);
+  }
+
+  .session-item.active {
+    background: rgba(88, 166, 255, 0.1);
+    border: 1px solid var(--accent-color);
+  }
+
+  .session-title {
+    font-size: 0.875rem;
+    color: var(--text-primary);
+  }
+
+  .session-mode {
+    font-size: 0.75rem;
+    color: var(--text-tertiary);
+  }
+
+  /* Main Chat Area */
+  .research-main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .chat-container {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    max-width: 800px;
+    width: 100%;
+    margin: 0 auto;
+    padding: 24px;
+  }
+
+  .welcome-state {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    gap: 16px;
+  }
+
+  .welcome-state h2 {
+    font-size: 1.5rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    margin: 0;
+  }
+
+  .mode-desc {
+    font-size: 0.9rem;
+    color: var(--text-secondary);
+    margin: 0;
+  }
+
+  .suggestions {
+    margin-top: 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .suggestions p {
+    font-size: 0.8rem;
+    color: var(--text-tertiary);
+    margin: 0 0 8px 0;
+  }
+
+  .suggestions button {
+    padding: 10px 16px;
+    border: 1px solid var(--glass-border);
+    border-radius: 8px;
+    background: var(--glass-bg);
+    color: var(--text-secondary);
+    font-size: 0.875rem;
+    cursor: pointer;
+    transition: all 0.15s;
+    text-align: left;
+  }
+
+  .suggestions button:hover {
+    border-color: var(--accent-color);
+    color: var(--text-primary);
+    background: var(--bg-tertiary);
+  }
+
+  .messages {
+    flex: 1;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding-bottom: 16px;
+  }
+
+  .message {
+    display: flex;
+    gap: 12px;
+    padding: 12px;
+    border-radius: 12px;
+  }
+
+  .message.user {
+    background: rgba(88, 166, 255, 0.1);
+  }
+
+  .message.assistant {
+    background: var(--bg-secondary);
+  }
+
+  .message-avatar {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .message.user .message-avatar {
+    background: var(--accent-color);
+    color: white;
+  }
+
+  .message.assistant .message-avatar {
+    background: var(--bg-tertiary);
+    color: var(--text-secondary);
+  }
+
+  .message-content {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .message-text {
+    font-size: 0.9rem;
+    line-height: 1.6;
+    color: var(--text-primary);
+  }
+
+  .message-text :global(strong) {
+    color: var(--text-primary);
+  }
+
+  .message-text :global(li) {
+    margin-left: 16px;
+    color: var(--text-secondary);
+  }
+
+  .message-sources {
+    margin-top: 12px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .sources-label {
+    font-size: 0.75rem;
+    color: var(--text-tertiary);
+  }
+
+  .source-badge {
+    font-size: 0.75rem;
+    padding: 4px 8px;
+    border-radius: 4px;
+    background: var(--bg-tertiary);
+    color: var(--text-secondary);
+    text-decoration: none;
+    transition: all 0.15s;
+  }
+
+  .source-badge:hover {
+    background: var(--accent-color);
+    color: white;
+  }
+
+  .source-badge.primary {
+    background: rgba(46, 160, 67, 0.2);
+    color: #2ea043;
+  }
+
+  .streaming-indicator {
+    font-size: 0.75rem;
+    color: var(--text-tertiary);
+    font-style: italic;
+    margin-top: 8px;
+    display: block;
+  }
+
+  /* Input Area */
+  .input-area {
+    border-top: 1px solid var(--glass-border);
+    padding-top: 16px;
+  }
+
+  .input-container {
+    display: flex;
+    gap: 8px;
+    background: var(--bg-secondary);
+    border: 1px solid var(--glass-border);
+    border-radius: 12px;
+    padding: 8px;
+  }
+
+  .input-container textarea {
+    flex: 1;
+    border: none;
+    background: transparent;
+    color: var(--text-primary);
+    font-size: 0.9rem;
+    resize: none;
+    outline: none;
+    padding: 8px;
+    font-family: inherit;
+  }
+
+  .input-container textarea::placeholder {
+    color: var(--text-tertiary);
+  }
+
+  .send-btn {
+    width: 40px;
+    height: 40px;
+    border: none;
+    border-radius: 8px;
+    background: var(--accent-color);
+    color: white;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.15s;
+  }
+
+  .send-btn:hover:not(:disabled) {
+    background: var(--accent-primary);
+  }
+
+  .send-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  .input-hint {
+    font-size: 0.75rem;
+    color: var(--text-tertiary);
+    margin: 8px 0 0 0;
+    text-align: center;
+  }
+
+  .spinning {
+    animation: spin 1s linear infinite;
+  }
+
+  @keyframes spin {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+  }
+
+  /* Right Panel */
+  .research-panel {
+    width: 280px;
+    background: var(--bg-secondary);
+    border-left: 1px solid var(--glass-border);
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+  }
+
+  .panel-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px;
+    border-bottom: 1px solid var(--glass-border);
+  }
+
+  .panel-header h3 {
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    margin: 0;
+  }
+
+  .panel-content {
+    flex: 1;
+    overflow-y: auto;
+    padding: 16px;
+  }
+
+  .empty-panel {
+    font-size: 0.8rem;
+    color: var(--text-tertiary);
+    text-align: center;
+    padding: 24px;
+  }
+
+  .sources-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .source-card {
+    padding: 12px;
+    border-radius: 8px;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--glass-border);
+  }
+
+  .source-card.primary {
+    border-color: rgba(46, 160, 67, 0.3);
+  }
+
+  .source-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+
+  .source-type {
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    color: var(--text-tertiary);
+  }
+
+  .primary-badge {
+    font-size: 0.65rem;
+    padding: 2px 6px;
+    border-radius: 4px;
+    background: rgba(46, 160, 67, 0.2);
+    color: #2ea043;
+  }
+
+  .source-title {
+    font-size: 0.8rem;
+    color: var(--accent-color);
+    text-decoration: none;
+    display: block;
+    margin-bottom: 8px;
+  }
+
+  .source-title:hover {
+    text-decoration: underline;
+  }
+
+  .source-score {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.75rem;
+    color: var(--text-tertiary);
+  }
+
+  .score-bar {
+    flex: 1;
+    height: 4px;
+    background: var(--glass-border);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+
+  .score-fill {
+    height: 100%;
+    background: var(--accent-color);
+    border-radius: 2px;
+  }
+
+  .panel-section {
+    margin-top: 24px;
+    padding-top: 16px;
+    border-top: 1px solid var(--glass-border);
+  }
+
+  .panel-section h4 {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--text-tertiary);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    margin: 0 0 12px 0;
+  }
+
+  .context-item {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.8rem;
+    padding: 6px 0;
+  }
+
+  .context-label {
+    color: var(--text-tertiary);
+  }
+
+  .context-value {
+    color: var(--text-secondary);
+  }
+</style>
