@@ -3928,11 +3928,10 @@ pub async fn research_query(
         _ => "research",
     };
 
-    // For now, do a web search and return results
-    // Full implementation would use LLM for synthesis
+    // Do a web search and return results
     let search = create_web_search(&state).await;
 
-    let search_results = search.search_source(query).await.map_err(|e| {
+    let search_results = search.search_web(query).await.map_err(|e| {
         tracing::error!(query = %query, mode = %mode, error = %e, "Search failed");
         CommandError::ApiRequest(format!("Search failed in {} mode: {}", mode, e))
     })?;
@@ -4384,7 +4383,7 @@ pub async fn deep_research(
     let search = create_web_search(&state).await;
 
     // Search for the main topic
-    let main_results = search.search_source(trimmed_query).await.map_err(|e| {
+    let main_results = search.search_web(trimmed_query).await.map_err(|e| {
         tracing::error!(query = %trimmed_query, depth = depth, error = %e, "Deep search failed");
         CommandError::ApiRequest(format!("Deep search failed (depth {}): {}", depth, e))
     })?;

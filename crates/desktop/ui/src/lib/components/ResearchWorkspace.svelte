@@ -626,8 +626,7 @@
   .message-sources {
     margin-top: 12px;
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
+    flex-direction: column;
     gap: 8px;
   }
 
