@@ -118,7 +118,7 @@ impl GeminiProvider {
             
         tracing::debug!("Gemini raw response: {} models found", response.models.len());
 
-        let models = response
+        let models: Vec<ModelDescriptor> = response
             .models
             .into_iter()
             .filter_map(|m| {
@@ -153,6 +153,7 @@ impl GeminiProvider {
             })
             .collect();
 
+        tracing::debug!("Gemini returning {} models after filtering", models.len());
         Ok(models)
     }
 

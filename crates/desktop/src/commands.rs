@@ -1521,6 +1521,7 @@ async fn check_llm_status(
     match registry.test_provider(provider_id).await {
         Ok(result) => {
             let models: Vec<String> = result.models.iter().map(|m| m.id.clone()).collect();
+            tracing::debug!("Provider test result: success={}, models={:?}", result.success, models);
             Ok(OllamaStatus {
                 available: result.success,
                 models: models.clone(),

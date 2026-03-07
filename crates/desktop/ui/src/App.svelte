@@ -283,49 +283,30 @@
       }
       
       ollamaStatus = await checkOllamaStatus();
-      console.log('checkOllamaStatus result:', ollamaStatus);
+      console.log('LLM Status:', ollamaStatus);
       
       const isOllama = configuredProvider === 'ollama';
-      const providerDisplayName = isOllama ? 'Ollama' : configuredProvider;
       
-      if (!ollamaStatus.available) {
-        if (isOllama) {
-          showNotification('warning', 'Ollama is not running. AI analysis features are disabled.', {
-            action: {
-              label: 'Settings',
-              handler: () => { showSettingsModal = true; }
-            },
-            autoDismiss: false,
-          });
-        } else {
-          showNotification('warning', `${providerDisplayName} is not available. Check your API key and settings.`, {
-            action: {
-              label: 'Settings',
-              handler: () => { showSettingsModal = true; }
-            },
-            autoDismiss: false,
-          });
-        }
-      } else if (!ollamaStatus.has_default_model) {
-        if (isOllama) {
-          showNotification('warning', 'No AI model installed. Run: ollama pull qwen2.5-coder:7b', {
-            action: {
-              label: 'Settings',
-              handler: () => { showSettingsModal = true; }
-            },
-            autoDismiss: false,
-          });
-        } else {
-          // For non-Ollama providers, models come from the API - this shouldn't normally happen
-          showNotification('warning', `No models available from ${providerDisplayName}. Check your API key.`, {
-            action: {
-              label: 'Settings',
-              handler: () => { showSettingsModal = true; }
-            },
-            autoDismiss: false,
-          });
-        }
+      // Only show warnings for Ollama - cloud providers handle their own errors
+      if (isOllama && !ollamaStatus.available) {
+        showNotification('warning', 'Ollama is not running. AI analysis features are disabled.', {
+          action: {
+            label: 'Settings',
+            handler: () => { showSettingsModal = true; }
+          },
+          autoDismiss: false,
+        });
+      } else if (isOllama && !ollamaStatus.has_default_model) {
+        showNotification('warning', 'No AI model installed. Run: ollama pull qwen2.5-coder:7b', {
+          action: {
+            label: 'Settings',
+            handler: () => { showSettingsModal = true; }
+          },
+          autoDismiss: false,
+        });
       }
+      // For cloud providers (OpenAI, Gemini, Anthropic, etc.), don't show warning on startup
+      // If there's an issue, it will be shown in the Settings panel when testing
     } catch {
       ollamaStatus = null;
       // Silent failure - LLM check is non-critical
