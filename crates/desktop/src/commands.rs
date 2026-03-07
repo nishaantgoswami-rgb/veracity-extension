@@ -2424,11 +2424,17 @@ pub async fn set_llm_settings(
 /// Test LLM connection with current settings.
 #[tauri::command]
 pub async fn test_llm_connection(
+    state: State<'_, AppState>,
     provider: String,
     endpoint: String,
     api_key: Option<String>,
 ) -> CommandResult<LlmConnectionStatus> {
     use std::time::Duration;
+
+    // Get saved API key if none provided
+    let settings = state.settings.read().await;
+    let api_key = api_key.or_else(|| settings.llm_api_key.clone());
+    drop(settings);
 
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(10))

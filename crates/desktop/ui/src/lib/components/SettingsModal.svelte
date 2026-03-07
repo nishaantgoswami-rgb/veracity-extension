@@ -163,7 +163,9 @@
     isTestingLlm = true;
     llmStatus = null;
     try {
-      const apiKey = llmApiKey.trim() || (llmHasApiKey ? undefined : undefined);
+      // Pass the API key from input field (if user entered a new one)
+      // If empty but we have a saved key, pass null to use saved key
+      const apiKey = llmApiKey.trim() ? llmApiKey : null;
       llmStatus = await testLlmConnection(llmProvider, llmEndpoint, apiKey);
       availableModels = llmStatus.models;
       // Auto-select first model if none selected
