@@ -55,6 +55,8 @@
     { id: 'siliconflow', name: 'SiliconFlow', defaultEndpoint: 'https://api.siliconflow.cn/v1', requiresApiKey: true },
     { id: 'langbase', name: 'LangBase', defaultEndpoint: 'https://api.langbase.com/v1', requiresApiKey: true },
     { id: 'cloudflare_ai', name: 'Cloudflare Workers AI', defaultEndpoint: 'https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run', requiresApiKey: true },
+    { id: 'zhipu', name: 'z.ai (GLM)', defaultEndpoint: 'https://api.z.ai/api/paas/v4', requiresApiKey: true },
+    { id: 'minimax', name: 'MiniMax', defaultEndpoint: 'https://api.minimax.io/v1', requiresApiKey: true },
   ];
 
   function getProviderConfig(providerId: string) {
@@ -506,6 +508,14 @@
                 {:else if llmProvider === 'cloudflare_ai'}
                   <h4>Cloudflare Workers AI Setup:</h4>
                   <p>Get your API key from <a href="https://dash.cloudflare.com" target="_blank">Cloudflare Dashboard</a></p>
+                {:else if llmProvider === 'zhipu'}
+                  <h4>z.ai (GLM) Setup:</h4>
+                  <p>Get your API key from <a href="https://z.ai" target="_blank">z.ai</a></p>
+                  <p class="text-muted">Note: China users may need to use a different endpoint.</p>
+                {:else if llmProvider === 'minimax'}
+                  <h4>MiniMax Setup:</h4>
+                  <p>Get your API key from <a href="https://platform.minimax.io" target="_blank">platform.minimax.io</a></p>
+                  <p class="text-muted">International: api.minimax.io | China: api.minimaxi.com</p>
                 {/if}
               </div>
             {/if}

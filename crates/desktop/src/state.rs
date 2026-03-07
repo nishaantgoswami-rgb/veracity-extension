@@ -63,6 +63,10 @@ pub enum LlmProvider {
     LangBase,
     /// Cloudflare Workers AI
     CloudflareAI,
+    /// z.ai (GLM / Zhipu AI)
+    Zhipu,
+    /// MiniMax
+    MiniMax,
 }
 
 /// Application settings that can be modified at runtime.
@@ -117,7 +121,11 @@ impl LlmProvider {
             LlmProvider::FireworksAI => "https://api.fireworks.ai/v1".to_string(),
             LlmProvider::SiliconFlow => "https://api.siliconflow.cn/v1".to_string(),
             LlmProvider::LangBase => "https://api.langbase.com/v1".to_string(),
-            LlmProvider::CloudflareAI => "https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run".to_string(),
+            LlmProvider::CloudflareAI => {
+                "https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run".to_string()
+            }
+            LlmProvider::Zhipu => "https://api.z.ai/api/paas/v4".to_string(),
+            LlmProvider::MiniMax => "https://api.minimax.io/v1".to_string(),
         }
     }
 
@@ -149,6 +157,8 @@ impl LlmProvider {
             LlmProvider::SiliconFlow => "SiliconFlow",
             LlmProvider::LangBase => "LangBase",
             LlmProvider::CloudflareAI => "Cloudflare Workers AI",
+            LlmProvider::Zhipu => "z.ai (GLM)",
+            LlmProvider::MiniMax => "MiniMax",
         }
     }
 }
