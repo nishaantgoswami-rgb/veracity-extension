@@ -9,8 +9,7 @@ use url::Url;
 use uuid::Uuid;
 use veracity_core::{
     analysis::{
-        DeFluffer, DefluffedContent, DetectedFallacy, ExtractedFact, OllamaDeFluffer,
-        OllamaDeFlufferConfig, PhraseCategory, RemovedPhrase,
+        DeFluffer, DefluffedContent, DetectedFallacy, ExtractedFact, PhraseCategory, RemovedPhrase,
     },
     content::{ArticlePipeline, ExtractedArticle},
     discovery::{FeedCatalog, FeedFinder},
@@ -1372,22 +1371,21 @@ pub async fn defluff_article(
     }
 
     let settings = state.settings.read().await;
-    let provider = settings.llm_provider.clone();
-    let endpoint = settings.llm_endpoint.clone();
+    let provider_id = settings.llm_provider.to_core();
     let model = settings.llm_model.clone();
+    let registry = settings.to_provider_registry();
     drop(settings);
 
-    if matches!(provider, crate::state::LlmProvider::Ollama) {
+    if let Some(provider_impl) = registry.get_provider(provider_id) {
         llm_available = true;
         tracing::info!(
             text_len = text_to_analyze.len(),
-            provider = ?provider,
+            provider = ?provider_id,
             model = %model,
             "Starting LLM analysis"
         );
 
-        let defluffer =
-            OllamaDeFluffer::with_config(OllamaDeFlufferConfig::with_model(&model).host(&endpoint));
+        let defluffer = veracity_core::analysis::LlmDeFluffer::new(provider_impl, model);
 
         match defluffer.defluff(&text_to_analyze).await {
             Ok(result) => {
@@ -1399,7 +1397,7 @@ pub async fn defluff_article(
             }
         }
     } else {
-        tracing::info!(provider = ?provider, "Non-Ollama provider, skipping LLM analysis");
+        tracing::info!(provider = ?provider_id, "No LLM provider available, skipping analysis");
     }
 
     Ok(ArticleAnalysisResult {
@@ -1420,20 +1418,32 @@ pub async fn defluff_article(
 /// # Returns
 /// Emotional score from 0.0 (neutral) to 1.0 (highly emotional)
 #[tauri::command]
-pub async fn quick_emotional_score(text: String) -> CommandResult<f32> {
+pub async fn quick_emotional_score(state: State<'_, AppState>, text: String) -> CommandResult<f32> {
     if text.trim().is_empty() {
         return Ok(0.0);
     }
 
-    let defluffer = OllamaDeFluffer::new();
+    let settings = state.settings.read().await;
+    let provider_id = settings.llm_provider.to_core();
+    let model = settings.llm_model.clone();
+    let registry = settings.to_provider_registry();
+    drop(settings);
 
-    defluffer.quick_emotional_score(&text).await.map_err(|e| {
-        tracing::warn!(error = %e, "Quick score failed");
-        CommandError::Internal(format!(
-            "Quick scoring failed: {}. Make sure Ollama is running.",
-            e
+    if let Some(provider_impl) = registry.get_provider(provider_id) {
+        let defluffer = veracity_core::analysis::LlmDeFluffer::new(provider_impl, model);
+
+        defluffer.quick_emotional_score(&text).await.map_err(|e| {
+            tracing::warn!(error = %e, "Quick score failed");
+            CommandError::Internal(format!(
+                "Quick scoring failed: {}. Make sure AI provider is reachable.",
+                e
+            ))
+        })
+    } else {
+        Err(CommandError::Internal(
+            "No AI provider available".to_string(),
         ))
-    })
+    }
 }
 
 /// Extract factual claims from article text.
@@ -1491,13 +1501,20 @@ async fn check_llm_status(
     api_key: Option<String>,
 ) -> CommandResult<OllamaStatus> {
     let provider_id = convert_provider_to_id(provider);
-    
-    tracing::debug!("Checking LLM status for provider: {:?}, endpoint: {}", provider_id, endpoint);
+
+    tracing::debug!(
+        "Checking LLM status for provider: {:?}, endpoint: {}",
+        provider_id,
+        endpoint
+    );
 
     let auth = if let Some(ref key) = api_key {
         ProviderAuth::with_api_key(key.clone())
     } else if provider_id.requires_api_key() {
-        tracing::warn!("Provider {} requires API key but none provided", provider_id);
+        tracing::warn!(
+            "Provider {} requires API key but none provided",
+            provider_id
+        );
         return Ok(OllamaStatus {
             available: false,
             models: vec![],
@@ -1515,13 +1532,17 @@ async fn check_llm_status(
     };
 
     let registry = ProviderRegistry::from_single(config);
-    
+
     tracing::debug!("Testing provider connection...");
 
     match registry.test_provider(provider_id).await {
         Ok(result) => {
             let models: Vec<String> = result.models.iter().map(|m| m.id.clone()).collect();
-            tracing::debug!("Provider test result: success={}, models={:?}", result.success, models);
+            tracing::debug!(
+                "Provider test result: success={}, models={:?}",
+                result.success,
+                models
+            );
             Ok(OllamaStatus {
                 available: result.success,
                 models: models.clone(),
@@ -3776,7 +3797,11 @@ pub async fn research_query(
     // Build dynamic answer using actual search results
     let (answer, source_count) = match mode {
         "defluff" => {
-            let defluffer = OllamaDeFluffer::new();
+            let settings = state.settings.read().await;
+            let provider_id = settings.llm_provider.to_core();
+            let model = settings.llm_model.clone();
+            let registry = settings.to_provider_registry();
+            drop(settings);
 
             let mut answer_text = format!(
                 "## De-Fluff Research: {}\n\nI've analyzed {} sources to identify factual claims and remove emotional language.\n\n",
@@ -3784,38 +3809,40 @@ pub async fn research_query(
                 sources.len()
             );
 
-            let mut ollama_available = true;
+            let mut ai_available = false;
             let mut total_emotional_score = 0.0f32;
             let mut all_removed_phrases: Vec<RemovedPhrase> = Vec::new();
             let mut all_fallacies: Vec<DetectedFallacy> = Vec::new();
             let mut cleaned_snippets: Vec<String> = Vec::new();
 
-            for r in search_results.iter().take(5) {
-                let snippet = r.description.trim();
-                if snippet.is_empty() {
-                    continue;
-                }
+            if let Some(provider_impl) = registry.get_provider(provider_id) {
+                ai_available = true;
+                let defluffer = veracity_core::analysis::LlmDeFluffer::new(provider_impl, model);
 
-                match defluffer.defluff(snippet).await {
-                    Ok(result) => {
-                        total_emotional_score += result.emotional_score;
-                        all_removed_phrases.extend(result.removed_phrases);
-                        all_fallacies.extend(result.fallacies);
-                        cleaned_snippets.push(result.cleaned);
+                for r in search_results.iter().take(5) {
+                    let snippet = r.description.trim();
+                    if snippet.is_empty() {
+                        continue;
                     }
-                    Err(e) => {
-                        let error_str = e.to_string().to_lowercase();
-                        if error_str.contains("connection") || error_str.contains("ollama") {
-                            ollama_available = false;
+
+                    match defluffer.defluff(snippet).await {
+                        Ok(result) => {
+                            total_emotional_score += result.emotional_score;
+                            all_removed_phrases.extend(result.removed_phrases);
+                            all_fallacies.extend(result.fallacies);
+                            cleaned_snippets.push(result.cleaned);
                         }
-                        cleaned_snippets.push(snippet.to_string());
+                        Err(e) => {
+                            tracing::warn!(error = %e, "Defluff failed for snippet");
+                            cleaned_snippets.push(snippet.to_string());
+                        }
                     }
                 }
             }
 
-            if !ollama_available {
-                answer_text.push_str("### Ollama Not Available\n");
-                answer_text.push_str("Ollama is not running. Starting Ollama with `ollama serve` enables LLM-powered de-fluff analysis.\n\n");
+            if !ai_available {
+                answer_text.push_str("### AI Analysis Not Available\n");
+                answer_text.push_str("AI analysis features are currently unavailable. Check your LLM settings to enable LLM-powered de-fluff analysis.\n\n");
                 answer_text.push_str("Showing basic search results:\n\n");
 
                 for (i, r) in search_results.iter().take(5).enumerate() {
@@ -4132,7 +4159,7 @@ pub async fn research_query(
             }
 
             answer_text.push_str(
-                "\n*Note: Full synthesis with LLM analysis requires Ollama to be running.*",
+                "\n*Note: Full synthesis with LLM analysis requires an AI provider to be configured in Settings.*",
             );
 
             (answer_text, sources.len())
@@ -4270,7 +4297,7 @@ pub async fn deep_research(
     answer.push_str(
         "For full deep research synthesis with LLM-powered analysis and provenance tracking, ",
     );
-    answer.push_str("run this query with Ollama enabled.\n");
+    answer.push_str("configure an AI provider in Settings.\n");
 
     let processing_time = start.elapsed().as_millis() as u64;
 

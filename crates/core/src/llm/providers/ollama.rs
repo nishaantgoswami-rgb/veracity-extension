@@ -210,7 +210,11 @@ impl OllamaProvider {
                 };
                 (full_prompt, String::new(), model)
             }
-            InferenceTask::Summarization { text, max_length, model } => {
+            InferenceTask::Summarization {
+                text,
+                max_length,
+                model,
+            } => {
                 let prompt = format!(
                     "Summarize the following text{}:\n{}",
                     max_length

@@ -67,7 +67,7 @@ impl GeminiProvider {
 
     async fn list_models(&self) -> ProviderResult<Vec<ModelDescriptor>> {
         let url = self.build_url("/models");
-        
+
         tracing::debug!("Gemini list_models: GET {}", url);
 
         let response = self
@@ -84,7 +84,11 @@ impl GeminiProvider {
         if !response.status().is_success() {
             let status = response.status();
             let body = response.text().await.unwrap_or_default();
-            tracing::error!("Gemini list_models failed: status={}, body={}", status, body);
+            tracing::error!(
+                "Gemini list_models failed: status={}, body={}",
+                status,
+                body
+            );
             return Err(ProviderError::ProviderError(format!(
                 "Status {}: {}",
                 status, body
@@ -115,8 +119,11 @@ impl GeminiProvider {
             .json()
             .await
             .map_err(|e| ProviderError::ParseError(format!("Failed to parse models: {}", e)))?;
-            
-        tracing::debug!("Gemini raw response: {} models found", response.models.len());
+
+        tracing::debug!(
+            "Gemini raw response: {} models found",
+            response.models.len()
+        );
 
         let models: Vec<ModelDescriptor> = response
             .models
@@ -127,10 +134,22 @@ impl GeminiProvider {
 
                 // Filter to generation models only
                 let supported_methods = m.supported_generation_methods.unwrap_or_default();
-                if !supported_methods
-                    .iter()
-                    .any(|s| s.contains("generateContent"))
-                {
+                tracing::debug!("Model {} supported_methods: {:?}", name, supported_methods);
+
+                // Be more lenient - accept models with any generation capability
+                let has_generation = supported_methods.iter().any(|s| {
+                    s.contains("generate")
+                        || s.contains("predict")
+                        || s.contains("chat")
+                        || s.contains("completion")
+                });
+
+                // If it's a known text model but doesn't have generation methods listed, include it anyway
+                let is_known_text_model =
+                    name.contains("gemini") || name.contains("text") || name.contains("chat");
+
+                if !has_generation && !supported_methods.is_empty() && !is_known_text_model {
+                    // If methods exist but none look like generation, and it's not a known text model, skip
                     return None;
                 }
 
@@ -186,7 +205,13 @@ impl GeminiProvider {
                     })
                     .collect();
 
-                (user_contents, system_instruction, temperature, max_tokens, model)
+                (
+                    user_contents,
+                    system_instruction,
+                    temperature,
+                    max_tokens,
+                    model,
+                )
             }
             InferenceTask::StructuredExtraction {
                 text,
@@ -243,7 +268,11 @@ impl GeminiProvider {
                     model,
                 )
             }
-            InferenceTask::Summarization { text, max_length, model } => (
+            InferenceTask::Summarization {
+                text,
+                max_length,
+                model,
+            } => (
                 vec![Content {
                     role: "user".to_string(),
                     parts: vec![Part {

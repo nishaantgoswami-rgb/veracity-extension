@@ -225,7 +225,11 @@ impl OpenAiCompatibleProvider {
                     model,
                 )
             }
-            InferenceTask::Summarization { text, max_length, model } => (
+            InferenceTask::Summarization {
+                text,
+                max_length,
+                model,
+            } => (
                 vec![ChatMessage {
                     role: MessageRole::User,
                     content: format!(

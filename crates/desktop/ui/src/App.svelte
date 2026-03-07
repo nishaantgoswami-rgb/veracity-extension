@@ -78,7 +78,6 @@
     Topic,
     FeedItem,
     ExtractedFact,
-    DefluffedContent,
     ArticleAnalysisResult,
     CatalogEntry,
     OllamaStatus,
@@ -123,7 +122,7 @@
   let showMobileMenu = $state(false);
   
   // View navigation state
-  let currentView: 'feed' | 'research' | 'library' | 'sources' | 'discover' | 'exports' = $state('feed');
+  let currentView: 'feed' | 'research' | 'library' | 'sources' | 'discover' | 'exports' | 'settings' = $state('feed');
   let researchMode: ResearchMode = $state('research');
   
   function switchToFeed() {
@@ -186,8 +185,8 @@
   // Read state tracking
   let readArticleIds: Set<string> = $state(new Set());
   
-  // Ollama status
-  let ollamaStatus: OllamaStatus | null = $state(null);
+  // LLM status
+  let llmStatus: OllamaStatus | null = $state(null);
   
   // Sidebar collapse state
   let sidebarCollapsed = $state(false);
@@ -240,7 +239,7 @@
   // Persistence (SQLite via Tauri)
   // ============================================================================
 
-  // Load subscriptions, check Ollama, and init auth on mount
+  // Load subscriptions, check LLM, and init auth on mount
   onMount(async () => {
     // Set up deep-link listener for desktop OAuth callbacks (production mode)
     if (isTauri()) {
@@ -265,13 +264,13 @@
     
     await loadSubscriptions();
     await loadTopics();
-    await checkOllama();
+    await checkLlm();
     
     // Load Today view after subscriptions are available
     await loadTodayView();
   });
   
-  async function checkOllama() {
+  async function checkLlm() {
     try {
       // First get the configured provider - default to openai for cloud-first experience
       let configuredProvider = 'openai';
@@ -282,33 +281,36 @@
         console.warn('Could not get LLM settings, defaulting to openai');
       }
       
-      ollamaStatus = await checkOllamaStatus();
-      console.log('LLM Status:', ollamaStatus);
+      llmStatus = await checkOllamaStatus();
+      console.log('LLM Status:', llmStatus);
       
       const isOllama = configuredProvider === 'ollama';
       
       // Only show warnings for Ollama - cloud providers handle their own errors
-      if (isOllama && !ollamaStatus.available) {
-        showNotification('warning', 'Ollama is not running. AI analysis features are disabled.', {
+      if (isOllama && !llmStatus.available) {
+        showNotification('warning', 'Ollama is not running. Local AI analysis features are disabled.', {
           action: {
             label: 'Settings',
             handler: () => { showSettingsModal = true; }
           },
           autoDismiss: false,
         });
-      } else if (isOllama && !ollamaStatus.has_default_model) {
-        showNotification('warning', 'No AI model installed. Run: ollama pull qwen2.5-coder:7b', {
+      } else if (isOllama && !llmStatus.has_default_model) {
+        showNotification('warning', 'Ollama is running but model is missing. Run: ollama pull qwen2.5-coder:7b', {
           action: {
             label: 'Settings',
             handler: () => { showSettingsModal = true; }
           },
           autoDismiss: false,
         });
+      } else if (!isOllama && !llmStatus.available) {
+        // Cloud provider configured but failed (likely missing API key or models)
+        console.log(`Cloud provider ${configuredProvider} not available:`, llmStatus);
+        // We don't show a persistent notification here because the user might still be setting it up
+        // and cloud providers usually show errors in the Settings modal during testing.
       }
-      // For cloud providers (OpenAI, Gemini, Anthropic, etc.), don't show warning on startup
-      // If there's an issue, it will be shown in the Settings panel when testing
     } catch {
-      ollamaStatus = null;
+      llmStatus = null;
       // Silent failure - LLM check is non-critical
       console.warn('Could not check LLM status');
     }
@@ -826,8 +828,8 @@
           // Continue without notes - not critical
         }
 
-        // Run LLM analysis if Ollama is available
-        if (ollamaStatus?.available) {
+        // Run LLM analysis if LLM is available
+        if (llmStatus?.available) {
           try {
             console.log('Starting defluff analysis...');
             defluffedContent = await defluffArticle(articleText);
@@ -870,7 +872,7 @@
             // Don't show error toast for analysis failure, just log it
           }
         } else {
-          // No Ollama - show raw content with extracted data if available
+          // No LLM - show raw content with extracted data if available
           defluffedContent = {
             extracted: defluffedContent?.extracted || null,
             llm_analysis: {
@@ -1238,7 +1240,7 @@
 
 <!-- Settings Modal -->
 {#if showSettingsModal || currentView === 'settings'}
-  <SettingsModal onClose={() => { showSettingsModal = false; currentView = 'feed'; }} />
+  <SettingsModal onClose={() => { showSettingsModal = false; currentView = 'feed'; checkLlm(); }} />
 {/if}
 
 <!-- Mobile Menu Overlay -->

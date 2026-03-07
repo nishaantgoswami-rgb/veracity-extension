@@ -98,7 +98,7 @@ fn default_search_provider() -> String {
 }
 
 fn default_llm_endpoint() -> String {
-    LlmProvider::default_endpoint(&LlmProvider::Ollama)
+    LlmProvider::default_endpoint(&LlmProvider::OpenAI)
 }
 
 impl LlmProvider {
@@ -252,8 +252,8 @@ impl Default for AppSettings {
         Self {
             search_provider: default_search_provider(),
             searxng_url: None,
-            llm_provider: LlmProvider::Ollama,
-            llm_endpoint: LlmProvider::default_endpoint(&LlmProvider::Ollama),
+            llm_provider: LlmProvider::OpenAI,
+            llm_endpoint: LlmProvider::default_endpoint(&LlmProvider::OpenAI),
             llm_api_key: None,
             llm_model: String::new(), // Will be set from available models
         }
