@@ -1,4 +1,7 @@
 {
-  "database": "beads.db",
-  "jsonl_export": "issues.jsonl"
+  "database": "dolt",
+  "backend": "dolt",
+  "dolt_mode": "server",
+  "dolt_database": "Veracity",
+  "project_id": "02578724-9523-42e9-9d0b-d82aa5d49ab6"
 }

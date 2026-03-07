@@ -4,7 +4,7 @@ Guidelines for AI coding agents working in this repository.
 
 ## Project Overview
 
-**Veracity** is an AI-powered forensic news analysis platform (pre-implementation phase).
+**Veracity** is an AI-powered forensic news analysis platform.
 
 - **Stack:** Tauri v2 + Rust + SQLite + Svelte + Local LLMs (Ollama)
 - **Target:** Linux Desktop first, then Windows/macOS, Web, Mobile
@@ -15,29 +15,31 @@ Guidelines for AI coding agents working in this repository.
 
 ## Build / Lint / Test Commands
 
-### Rust
+### Rust (workspace root)
 
 ```bash
 cargo build                              # Build all crates
 cargo test                               # Run all tests
 cargo test test_name                     # Single test by name
-cargo test test_name -- --nocapture      # With stdout
+cargo test test_name -- --nocapture      # Single test with stdout
 cargo test -p veracity-core              # Tests in specific crate
-cargo clippy -- -D warnings              # Linting
+cargo clippy -- -D warnings              # Linting (fail on warnings)
 cargo fmt                                # Format code
 cargo fmt --check                        # CI format check
 ```
 
-### Tauri Desktop
+### Tauri Desktop (run from crates/desktop)
 
 ```bash
+cd crates/desktop
 cargo tauri dev                          # Development mode
 cargo tauri build                        # Production build
 ```
 
-### Frontend (Svelte - crates/desktop/ui/)
+### Frontend (crates/desktop/ui/)
 
 ```bash
+cd crates/desktop/ui
 bun install                              # Install dependencies
 bun run dev                              # Dev server
 bun run build                            # Production build
@@ -98,28 +100,20 @@ pub enum IngestionError {
 
 ```
 veracity/
-├── Cargo.toml                 # Workspace manifest
+├── Cargo.toml              # Workspace manifest
 ├── docs/
-│   ├── VeracityBRD.md         # Requirements spec
-│   └── 000X-*.md              # ADRs
-├── extension/                 # Browser extension (PUBLIC on GitHub)
-│   ├── src/content/           # Content scripts
-│   ├── src/popup/             # Extension popup
-│   ├── src/background/        # Service worker
-│   └── LICENSE                # Source-available license
-├── api/                       # Cloudflare Worker API (PRIVATE)
-└── crates/
-    ├── core/                  # Shared Rust library (Truth Engine)
-    │   └── src/
-    │       ├── lib.rs
-    │       ├── ingestion.rs   # RSS, web scraping
-    │       ├── processor.rs   # De-fluffing, fallacy detection
-    │       ├── hunter.rs      # Primary source tracking
-    │       ├── storage.rs     # SQLite models
-    │       └── narrative.rs   # Clustering & analysis
-    ├── desktop/               # Tauri v2 app
-    ├── server/                # Future Axum API
-    └── frontend/              # Svelte UI
+│   ├── VeracityBRD.md      # Requirements spec
+│   └── 000X-*.md           # ADRs
+├── crates/
+│   ├── core/               # veracity-core (Truth Engine)
+│   │   └── src/            # ingestion, processor, hunter, storage, narrative
+│   ├── desktop/            # Tauri v2 app (run from here)
+│   │   ├── src/            # commands.rs, main.rs, state.rs
+│   │   ├── ui/             # Svelte frontend
+│   │   └── tauri.conf.json
+│   └── server/             # Future Axum API
+├── extension/              # Browser extension (public on GitHub)
+└── api/                   # Cloudflare Worker API
 ```
 
 ---
@@ -128,55 +122,7 @@ veracity/
 
 **Rust:** `tokio`, `serde`, `sqlx`/`rusqlite`, `feed-rs`, `reqwest`, `scraper`, `ollama-rs`, `tauri` v2, `anyhow`/`thiserror`
 
-**Frontend:** Svelte 5, TypeScript, Vite
-
----
-
-## Database
-
-Local-first SQLite. Key tables: `claims`, `evidence_chain`, `narratives`, `community_notes`, `subscriptions`. Schema in BRD Section 4.7.
-
----
-
-## Git Workflow
-
-- Branches: `feature/desc`, `fix/desc`, `docs/desc`
-- Commits: Conventional format (`feat:`, `fix:`, `docs:`)
-- Always run `cargo fmt && cargo clippy` before committing
-
-### Remotes
-
-This repo has two remotes:
-
-| Remote | URL | Content |
-|--------|-----|---------|
-| `origin` | code.mahakalp.dev (private) | Full repo - all code |
-| `github` | github.com/nishaantgoswami-rgb/veracity-extension | Extension only (public, source-available) |
-
-### Publishing Extension to GitHub
-
-The `extension/` folder is published to GitHub for transparency (clean, no history).
-
-```bash
-# After making changes to extension/
-git push origin main                              # Push everything to private
-
-# Sync to GitHub (fresh commit, no history):
-rm -rf /tmp/veracity-extension
-cp -r extension /tmp/veracity-extension
-cd /tmp/veracity-extension && rm -rf dist node_modules .git
-git init -b main && git add -A
-git commit -m "Update: brief description of changes"
-git remote add origin git@github.com:nishaantgoswami-rgb/veracity-extension.git
-git push --force origin main
-```
-
-**IMPORTANT:**
-- Only `extension/` folder is public - everything else stays private
-- The extension is **source-available**, NOT open source (see `extension/LICENSE`)
-- Always push to `origin` first, then sync to `github`
-- GitHub repo has NO commit history (intentional - prevents leaking sensitive info)
-- Never commit secrets/API keys to `extension/` folder
+**Frontend:** Svelte 5, TypeScript, Vite, Bun
 
 ---
 
@@ -185,16 +131,12 @@ git push --force origin main
 **Use Beads (`bd`) for all task management. Do NOT use TodoWrite.**
 
 ```bash
-bd list                                  # List all tasks
-bd add "Task description"                # Create new task
-bd start <id>                            # Start working on task
-bd done <id>                             # Mark task complete
-bd show <id>                             # View task details
+bd list                    # List all tasks
+bd add "Task description" # Create new task
+bd start <id>              # Start working on task
+bd done <id>               # Mark task complete
+bd show <id>               # View task details
 ```
-
-When starting work: `bd start <id>` immediately.
-When discovering new work: `bd add "description"` with context.
-When finishing: `bd done <id>` before moving on.
 
 ---
 
@@ -207,6 +149,7 @@ When finishing: `bd done <id>` before moving on.
 5. **Privacy Critical:** No telemetry/data collection without explicit user consent
 6. **Error Context:** Always use `.context()` with anyhow for meaningful errors
 7. **Async I/O:** Use async/await for all I/O operations
+8. **Run Quality Gates:** Always run `cargo fmt && cargo clippy` before committing
 
 ---
 
@@ -223,9 +166,115 @@ When finishing: `bd done <id>` before moving on.
 3. Call from frontend: `invoke('command_name', { args })`
 
 **LLM Integration:**
-- Use `ollama-rs` crate
+- Use `ollama-rs` crate with timeout handling
 - Default models: Qwen2.5-Coder-7B or Llama 3.2-3B
-- All LLM calls must have timeout handling
+
+---
+
+## Landing the Plane (Session Completion)
+
+**MANDATORY - Work is NOT complete until `git push` succeeds.**
+
+1. **File tasks for remaining work** - Use `bd add` with context
+2. **Run quality gates:** `cargo fmt && cargo clippy && cargo test`
+3. **Update task status:** Close finished work with `bd done`
+4. **Push to remote:**
+   ```bash
+   git pull --rebase
+   bd export -o .beads/issues.jsonl
+   git add . && git commit -m "description"
+   git push
+   git status  # MUST show "up to date with origin"
+   ```
+5. **Clean up** - Clear stashes, prune remote branches
+6. **Hand off** - Provide context for next session
+
+**NEVER stop before pushing - that leaves work stranded locally.**
+
+<!-- BEGIN BEADS INTEGRATION -->
+## Issue Tracking with bd (beads)
+
+**IMPORTANT**: This project uses **bd (beads)** for ALL issue tracking. Do NOT use markdown TODOs, task lists, or other tracking methods.
+
+### Why bd?
+
+- Dependency-aware: Track blockers and relationships between issues
+- Git-friendly: Dolt-powered version control with native sync
+- Agent-optimized: JSON output, ready work detection, discovered-from links
+- Prevents duplicate tracking systems and confusion
+
+### Quick Start
+
+**Check for ready work:**
+
+```bash
+bd ready --json
+```
+
+**Create new issues:**
+
+```bash
+bd create "Issue title" --description="Detailed context" -t bug|feature|task -p 0-4 --json
+bd create "Issue title" --description="What this issue is about" -p 1 --deps discovered-from:bd-123 --json
+```
+
+**Claim and update:**
+
+```bash
+bd update <id> --claim --json
+bd update bd-42 --priority 1 --json
+```
+
+**Complete work:**
+
+```bash
+bd close bd-42 --reason "Completed" --json
+```
+
+### Issue Types
+
+- `bug` - Something broken
+- `feature` - New functionality
+- `task` - Work item (tests, docs, refactoring)
+- `epic` - Large feature with subtasks
+- `chore` - Maintenance (dependencies, tooling)
+
+### Priorities
+
+- `0` - Critical (security, data loss, broken builds)
+- `1` - High (major features, important bugs)
+- `2` - Medium (default, nice-to-have)
+- `3` - Low (polish, optimization)
+- `4` - Backlog (future ideas)
+
+### Workflow for AI Agents
+
+1. **Check ready work**: `bd ready` shows unblocked issues
+2. **Claim your task atomically**: `bd update <id> --claim`
+3. **Work on it**: Implement, test, document
+4. **Discover new work?** Create linked issue:
+   - `bd create "Found bug" --description="Details about what was found" -p 1 --deps discovered-from:<parent-id>`
+5. **Complete**: `bd close <id> --reason "Done"`
+
+### Auto-Sync
+
+bd automatically syncs via Dolt:
+
+- Each write auto-commits to Dolt history
+- Use `bd dolt push`/`bd dolt pull` for remote sync
+- No manual export/import needed!
+
+### Important Rules
+
+- ✅ Use bd for ALL task tracking
+- ✅ Always use `--json` flag for programmatic use
+- ✅ Link discovered work with `discovered-from` dependencies
+- ✅ Check `bd ready` before asking "what should I work on?"
+- ❌ Do NOT create markdown TODO lists
+- ❌ Do NOT use external issue trackers
+- ❌ Do NOT duplicate tracking systems
+
+For more details, see README.md and docs/QUICKSTART.md.
 
 ## Landing the Plane (Session Completion)
 
@@ -252,3 +301,5 @@ When finishing: `bd done <id>` before moving on.
 - NEVER stop before pushing - that leaves work stranded locally
 - NEVER say "ready to push when you are" - YOU must push
 - If push fails, resolve and retry until it succeeds
+
+<!-- END BEADS INTEGRATION -->
