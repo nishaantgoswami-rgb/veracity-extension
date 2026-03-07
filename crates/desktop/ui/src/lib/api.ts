@@ -662,12 +662,34 @@ export interface ResearchSource {
   is_primary: boolean;
 }
 
+/** Source from user's personal corpus (saved articles, subscriptions) */
+export interface CorpusSource {
+  url: string;
+  title: string;
+  source_type: string;
+  relevance_score: number;
+  provenance_score: number;
+  corpus_type: string;
+  summary?: string;
+  fetched_at?: string;
+}
+
+/** Gap analysis between corpus and web sources */
+export interface GapAnalysis {
+  has_corpus_coverage: boolean;
+  web_only_topics: string[];
+  corpus_only_topics: string[];
+  recommendation: string;
+}
+
 /** Result from a research query */
 export interface ResearchResult {
   answer: string;
   sources: ResearchSource[];
   mode: string;
   processing_time_ms: number;
+  corpus_sources?: CorpusSource[];
+  gap_analysis?: GapAnalysis;
 }
 
 /** Input for research query */
