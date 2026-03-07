@@ -10,7 +10,7 @@
     selectedId: string | null;
     collapsed?: boolean;
     isAddingFeed?: boolean;
-    currentView?: 'feed' | 'research';
+    currentView?: 'feed' | 'research' | 'library';
     onSelect: (id: string) => void;
     onAddFeed: () => void;
     onUnsubscribe: (id: string) => void;
@@ -18,7 +18,7 @@
     onShowLogin: () => void;
     onShowSettings: () => void;
     onToggleCollapse?: () => void;
-    onSwitchView?: (view: 'feed' | 'research') => void;
+    onSwitchView?: (view: 'feed' | 'research' | 'library') => void;
   }
 
   let { subscriptions, topics, selectedId, collapsed = false, isAddingFeed = false, currentView = 'feed', onSelect, onAddFeed, onUnsubscribe, onUnfollowTopic, onShowLogin, onShowSettings, onToggleCollapse, onSwitchView }: Props = $props();
@@ -105,19 +105,54 @@
         </svg>
         <span>Research</span>
       </button>
+      <button 
+        class="view-btn" 
+        class:active={currentView === 'library'}
+        onclick={() => onSwitchView?.('library')}
+        title="Workspace Library"
+      >
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M3 7v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-6l-2-2H5a2 2 0 0 0-2 2z"/>
+        </svg>
+        <span>Library</span>
+      </button>
     </div>
   {:else}
-    <button 
-      class="nav-item view-toggle" 
-      class:active={currentView === 'research'}
-      onclick={() => onSwitchView?.('research')}
-      title={currentView === 'research' ? 'Research' : 'Switch to Research'}
-    >
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-        <circle cx="11" cy="11" r="8"/>
-        <path d="m21 21-4.3-4.3"/>
-      </svg>
-    </button>
+    <div class="collapsed-views">
+      <button 
+        class="nav-item" 
+        class:active={currentView === 'feed'}
+        onclick={() => onSwitchView?.('feed')}
+        title="Feed"
+      >
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M4 11a9 9 0 0 1 9 9"/>
+          <path d="M4 4a16 16 0 0 1 16 16"/>
+          <circle cx="5" cy="19" r="1"/>
+        </svg>
+      </button>
+      <button 
+        class="nav-item" 
+        class:active={currentView === 'research'}
+        onclick={() => onSwitchView?.('research')}
+        title="Research"
+      >
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="11" cy="11" r="8"/>
+          <path d="m21 21-4.3-4.3"/>
+        </svg>
+      </button>
+      <button 
+        class="nav-item" 
+        class:active={currentView === 'library'}
+        onclick={() => onSwitchView?.('library')}
+        title="Library"
+      >
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M3 7v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-6l-2-2H5a2 2 0 0 0-2 2z"/>
+        </svg>
+      </button>
+    </div>
   {/if}
 
   <nav class="sidebar-nav">
@@ -312,6 +347,27 @@
 
   .view-toggle {
     margin: 8px auto !important;
+  }
+
+  .collapsed-views {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    padding: 8px;
+    border-bottom: 1px solid var(--glass-border);
+  }
+
+  .collapsed-views .nav-item {
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .collapsed-views .nav-item.active {
+    background: var(--accent-color);
+    color: white;
   }
 
   .collapse-toggle {

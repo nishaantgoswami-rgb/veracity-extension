@@ -6,6 +6,7 @@
   import ArticleDetail from './lib/components/ArticleDetail.svelte';
   import FeedDiscovery from './lib/components/FeedDiscovery.svelte';
   import ResearchWorkspace from './lib/components/ResearchWorkspace.svelte';
+  import WorkspaceLibrary from './lib/components/WorkspaceLibrary.svelte';
   
   import LoginModal from './lib/components/LoginModal.svelte';
   import SettingsModal from './lib/components/SettingsModal.svelte';
@@ -113,7 +114,7 @@
   let showMobileMenu = $state(false);
   
   // View navigation state
-  let currentView: 'feed' | 'research' = $state('feed');
+  let currentView: 'feed' | 'research' | 'library' = $state('feed');
   let researchMode: ResearchMode = $state('research');
   
   function switchToFeed() {
@@ -1039,6 +1040,8 @@
         mode={researchMode} 
         onModeChange={handleResearchModeChange}
       />
+    {:else if currentView === 'library'}
+      <WorkspaceLibrary />
     {:else if showFeedDiscovery}
       <!-- Add Sources Page -->
       <header class="content-header">
