@@ -1,6 +1,5 @@
 <script lang="ts">
   import { searchAndDiscover, followTopic } from '../api';
-  import { listen, type UnlistenFn } from '@tauri-apps/api/event';
   import { onMount } from 'svelte';
   import type { DiscoveredSource, DiscoveredFeed, Topic } from '../types';
 
@@ -31,8 +30,8 @@
   let followingTopic = $state(false);
 
   // Event listeners
-  let unlistenSource: UnlistenFn | null = null;
-  let unlistenComplete: UnlistenFn | null = null;
+  let unlistenSource: (() => void) | null = null;
+  let unlistenComplete: (() => void) | null = null;
 
   onMount(() => {
     setupEventListeners();
@@ -43,13 +42,19 @@
   });
 
   async function setupEventListeners() {
-    unlistenSource = await listen<DiscoveredSource>('discovered-source', (event) => {
-      sources = [...sources, event.payload];
-    });
-    
-    unlistenComplete = await listen('discovery-complete', () => {
-      isSearching = false;
-    });
+    try {
+      const { listen } = await import('@tauri-apps/api/event');
+      
+      unlistenSource = await listen<DiscoveredSource>('discovered-source', (event) => {
+        sources = [...sources, event.payload];
+      });
+      
+      unlistenComplete = await listen('discovery-complete', () => {
+        isSearching = false;
+      });
+    } catch (e) {
+      console.log('Running in browser mode - Tauri events not available');
+    }
   }
 
   function onInput() {

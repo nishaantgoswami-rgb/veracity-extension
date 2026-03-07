@@ -1,6 +1,5 @@
 <script lang="ts">
   import { searchFeeds, getFeaturedFeeds, getFeedsByCategory, getCategories, searchAndDiscover } from '../api';
-  import { listen, type UnlistenFn } from '@tauri-apps/api/event';
   import { onMount } from 'svelte';
   import type { CatalogEntry, CategoryInfo, DiscoveredSource, DiscoveredFeed } from '../types';
 
@@ -27,8 +26,8 @@
   let addingUrl = $state<string | null>(null);
   
   // Event listeners cleanup
-  let unlistenSource: UnlistenFn | null = null;
-  let unlistenComplete: UnlistenFn | null = null;
+  let unlistenSource: (() => void) | null = null;
+  let unlistenComplete: (() => void) | null = null;
   
   // Debounce timer
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
@@ -52,17 +51,23 @@
   });
   
   async function setupEventListeners() {
-    // Listen for streamed discovered sources
-    unlistenSource = await listen<DiscoveredSource>('discovered-source', (event) => {
-      const source = event.payload;
-      // Add to flat list (new results appear at bottom)
-      webResults = [...webResults, source];
-    });
-    
-    // Listen for discovery completion
-    unlistenComplete = await listen('discovery-complete', () => {
-      isSearchingWeb = false;
-    });
+    try {
+      const { listen } = await import('@tauri-apps/api/event');
+      
+      // Listen for streamed discovered sources
+      unlistenSource = await listen<DiscoveredSource>('discovered-source', (event) => {
+        const source = event.payload;
+        // Add to flat list (new results appear at bottom)
+        webResults = [...webResults, source];
+      });
+      
+      // Listen for discovery completion
+      unlistenComplete = await listen('discovery-complete', () => {
+        isSearchingWeb = false;
+      });
+    } catch (e) {
+      console.log('Running in browser mode - Tauri events not available');
+    }
   }
 
   async function loadInitialData() {

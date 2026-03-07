@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { getCurrentWindow } from '@tauri-apps/api/window';
+  import { isTauri } from './lib/stores/auth';
   import Sidebar from './lib/components/Sidebar.svelte';
   import ArticleList from './lib/components/ArticleList.svelte';
   import ArticleDetail from './lib/components/ArticleDetail.svelte';
@@ -11,34 +11,40 @@
   
   import LoginModal from './lib/components/LoginModal.svelte';
   import SettingsModal from './lib/components/SettingsModal.svelte';
-  import { auth, handleOAuthCallback, setupDeepLinkListener, isTauri } from './lib/stores/auth';
+  import { auth, handleOAuthCallback, setupDeepLinkListener } from './lib/stores/auth';
 
 
 
-  // Window controls
-  const appWindow = getCurrentWindow();
+  // Window controls - only in Tauri mode
   let isMaximized = $state(false);
+  let appWindow: any = null;
 
   async function minimizeWindow() {
-    await appWindow.minimize();
+    if (appWindow) await appWindow.minimize();
   }
 
   async function toggleMaximize() {
-    await appWindow.toggleMaximize();
-    isMaximized = await appWindow.isMaximized();
+    if (appWindow) {
+      await appWindow.toggleMaximize();
+      isMaximized = await appWindow.isMaximized();
+    }
   }
 
   async function closeWindow() {
-    await appWindow.close();
+    if (appWindow) await appWindow.close();
   }
 
   // Check maximize state on mount
   onMount(async () => {
-    isMaximized = await appWindow.isMaximized();
-    // Listen for maximize changes
-    await appWindow.onResized(async () => {
+    if (isTauri()) {
+      const { getCurrentWindow } = await import('@tauri-apps/api/window');
+      appWindow = getCurrentWindow();
       isMaximized = await appWindow.isMaximized();
-    });
+      // Listen for maximize changes
+      await appWindow.onResized(async () => {
+        isMaximized = await appWindow.isMaximized();
+      });
+    }
     
     // Load font size preference
     const savedFontSize = localStorage.getItem('veracity_font_size');
