@@ -6,15 +6,20 @@
 //! - /users/* - User profile and settings
 //! - /subscriptions/* - Payment and subscription management
 //! - /sync/* - Cross-device data sync
-//! - /proxy/* - VCN and LLM proxy for clients
+//! - /v1/search - Web search via SearXNG
+//! - /v1/notes - Community Notes lookup
+//! - /v1/stats - Community Notes statistics
 
 mod auth;
+mod community_db;
 mod config;
 mod db;
 mod error;
 mod routes;
+mod search;
 mod services;
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use axum::Router;
@@ -28,8 +33,10 @@ use tower_http::{
 use tracing_subscriber::{fmt, prelude::*, EnvFilter};
 
 use crate::auth::JwtKeys;
+use crate::community_db::Database as NotesDatabase;
 use crate::config::Config;
 use crate::db::Database;
+use crate::search::SearchService;
 
 /// CLI arguments.
 #[derive(Parser, Debug)]
@@ -45,9 +52,11 @@ struct Args {
 #[derive(Clone)]
 pub struct AppState {
     pub db: Arc<Database>,
+    pub notes_db: Arc<NotesDatabase>,
     pub config: Arc<Config>,
     pub jwt_keys: Arc<JwtKeys>,
     pub http_client: reqwest::Client,
+    pub search: Arc<SearchService>,
 }
 
 #[tokio::main]
@@ -82,6 +91,17 @@ async fn main() -> anyhow::Result<()> {
 
     let db = Arc::new(db);
 
+    // Initialize Community Notes database
+    let notes_db_path = std::env::var("NOTES_DATABASE_PATH")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| PathBuf::from("data/notes.db"));
+
+    let notes_db = NotesDatabase::connect(&notes_db_path).await?;
+    notes_db.run_migrations().await?;
+    tracing::info!(path = %notes_db_path.display(), "Notes database initialized");
+
+    let notes_db = Arc::new(notes_db);
+
     // Initialize JWT keys
     let jwt_keys = Arc::new(JwtKeys::new(&config.jwt_secret));
 
@@ -90,12 +110,18 @@ async fn main() -> anyhow::Result<()> {
         .timeout(std::time::Duration::from_secs(30))
         .build()?;
 
+    // Create search service
+    let search = Arc::new(SearchService::new(config.searxng_url.clone()));
+    tracing::info!(searxng_url = %config.searxng_url, "Search service initialized");
+
     // Create application state
     let state = AppState {
         db,
+        notes_db,
         config: Arc::new(config.clone()),
         jwt_keys,
         http_client,
+        search,
     };
 
     // Build router

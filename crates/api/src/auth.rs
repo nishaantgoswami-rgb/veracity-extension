@@ -78,6 +78,7 @@ impl Claims {
 
 /// Token response returned to clients.
 #[derive(Debug, Serialize)]
+#[allow(dead_code)]
 pub struct TokenResponse {
     pub access_token: String,
     pub token_type: String,
@@ -86,6 +87,7 @@ pub struct TokenResponse {
 }
 
 impl TokenResponse {
+    #[allow(dead_code)]
     pub fn new(access_token: String, expires_in: u64, refresh_token: Option<String>) -> Self {
         Self {
             access_token,
@@ -120,7 +122,12 @@ pub fn hash_token(token: &str) -> String {
 ///     // user.id, user.email, user.plan are available
 /// }
 /// ```
+/// async fn protected_route(user: AuthUser) -> impl IntoResponse {
+///     // user.id, user.email, user.plan are available
+/// }
+/// ```
 #[derive(Debug, Clone)]
+#[allow(dead_code)]
 pub struct AuthUser {
     pub id: String,
     pub email: String,

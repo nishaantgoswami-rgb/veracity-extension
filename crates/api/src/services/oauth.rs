@@ -5,6 +5,7 @@ use serde::Deserialize;
 
 /// Google OAuth token response.
 #[derive(Debug, Deserialize)]
+#[allow(dead_code)]
 pub struct GoogleTokenResponse {
     pub access_token: String,
     pub token_type: String,
@@ -14,6 +15,7 @@ pub struct GoogleTokenResponse {
 
 /// Google user info from the userinfo endpoint.
 #[derive(Debug, Deserialize)]
+#[allow(dead_code)]
 pub struct GoogleUserInfo {
     pub id: String,
     pub email: String,
@@ -24,6 +26,7 @@ pub struct GoogleUserInfo {
 
 /// GitHub OAuth token response.
 #[derive(Debug, Deserialize)]
+#[allow(dead_code)]
 pub struct GitHubTokenResponse {
     pub access_token: String,
     pub token_type: String,
@@ -32,6 +35,7 @@ pub struct GitHubTokenResponse {
 
 /// GitHub user info from the user endpoint.
 #[derive(Debug, Deserialize)]
+#[allow(dead_code)]
 pub struct GitHubUserInfo {
     pub id: i64,
     pub login: String,

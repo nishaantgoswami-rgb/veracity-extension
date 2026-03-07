@@ -29,6 +29,7 @@ pub enum SubscriptionStatus {
 
 /// Razorpay subscription response.
 #[derive(Debug, Deserialize)]
+#[allow(dead_code)]
 pub struct RazorpaySubscription {
     pub id: String,
     pub plan_id: String,
@@ -41,6 +42,7 @@ pub struct RazorpaySubscription {
 
 /// Razorpay customer response.
 #[derive(Debug, Deserialize)]
+#[allow(dead_code)]
 pub struct RazorpayCustomer {
     pub id: String,
     pub email: Option<String>,
@@ -78,6 +80,7 @@ pub struct WebhookEvent {
 
 /// Razorpay webhook payload.
 #[derive(Debug, Deserialize)]
+#[allow(dead_code)]
 pub struct WebhookPayload {
     pub subscription: Option<WebhookSubscription>,
     pub payment: Option<WebhookPayment>,
@@ -85,17 +88,20 @@ pub struct WebhookPayload {
 
 /// Subscription entity in webhook.
 #[derive(Debug, Deserialize)]
+#[allow(dead_code)]
 pub struct WebhookSubscription {
     pub entity: RazorpaySubscription,
 }
 
 /// Payment entity in webhook.
 #[derive(Debug, Deserialize)]
+#[allow(dead_code)]
 pub struct WebhookPayment {
     pub entity: WebhookPaymentEntity,
 }
 
 #[derive(Debug, Deserialize)]
+#[allow(dead_code)]
 pub struct WebhookPaymentEntity {
     pub id: String,
     pub amount: i64,
@@ -217,6 +223,7 @@ impl RazorpayClient {
     }
 
     /// Get subscription by ID.
+    #[allow(dead_code)]
     pub async fn get_subscription(&self, subscription_id: &str) -> Result<RazorpaySubscription> {
         let response = self
             .http
@@ -305,6 +312,7 @@ impl RazorpayClient {
 
 /// Map Razorpay plan IDs to our plan names.
 /// These should match the plans created in Razorpay dashboard.
+#[allow(dead_code)]
 pub struct PlanMapping {
     pub standard_inr: String, // e.g., "plan_xxx" for INR Standard
     pub premium_inr: String,  // e.g., "plan_yyy" for INR Premium
@@ -314,6 +322,7 @@ pub struct PlanMapping {
 
 impl PlanMapping {
     /// Get plan ID for a given plan name and currency.
+    #[allow(dead_code)]
     pub fn get_plan_id(&self, plan: &str, currency: &str) -> Option<&str> {
         match (plan, currency.to_uppercase().as_str()) {
             ("standard", "INR") => Some(&self.standard_inr),

@@ -6570,6 +6570,7 @@ dependencies = [
  "chrono",
  "clap",
  "dotenvy",
+ "flate2",
  "hex",
  "hmac",
  "jsonwebtoken",
@@ -6592,6 +6593,8 @@ dependencies = [
  "url",
  "urlencoding",
  "uuid",
+ "veracity-core",
+ "zip",
 ]
 
 [[package]]

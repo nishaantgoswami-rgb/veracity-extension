@@ -30,6 +30,7 @@ pub struct MagicLinkRequest {
 
 /// Magic link verification.
 #[derive(Debug, Deserialize)]
+#[allow(dead_code)]
 pub struct MagicLinkVerify {
     pub token: String,
 }

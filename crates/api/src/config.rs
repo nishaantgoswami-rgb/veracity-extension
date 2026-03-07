@@ -58,6 +58,19 @@ pub struct Config {
     // GeoIP
     /// Path to MaxMind GeoLite2 database
     pub geoip_db_path: Option<String>,
+
+    // Search
+    /// SearXNG instance URL for search
+    pub searxng_url: String,
+
+    // Rate limiting
+    /// Rate limit: requests per hour for free tier
+    pub rate_limit_free: u32,
+    /// Rate limit: requests per hour for premium tier
+    pub rate_limit_premium: u32,
+
+    /// Valid API keys for premium tier
+    pub api_keys: Option<Vec<String>>,
 }
 
 impl Config {
@@ -117,6 +130,26 @@ impl Config {
 
             // GeoIP
             geoip_db_path: std::env::var("GEOIP_DB_PATH").ok(),
+
+            // Search
+            searxng_url: std::env::var("SEARXNG_URL")
+                .unwrap_or_else(|_| "http://localhost:8888".to_string()),
+
+            // Rate limiting
+            rate_limit_free: std::env::var("RATE_LIMIT_FREE")
+                .ok()
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(100),
+            rate_limit_premium: std::env::var("RATE_LIMIT_PREMIUM")
+                .ok()
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(10000),
+            api_keys: std::env::var("API_KEYS").ok().map(|s| {
+                s.split(',')
+                    .map(|k| k.trim().to_string())
+                    .filter(|k| !k.is_empty())
+                    .collect()
+            }),
         })
     }
 
