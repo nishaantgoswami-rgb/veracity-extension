@@ -29,8 +29,24 @@ pub enum LlmProvider {
     /// Local Ollama instance
     #[default]
     Ollama,
-    /// OpenAI-compatible API (OpenAI, Groq, Together, etc.)
+    /// OpenAI
     OpenAI,
+    /// Anthropic (Claude)
+    Anthropic,
+    /// Google Gemini
+    Gemini,
+    /// Mistral AI
+    Mistral,
+    /// Cohere
+    Cohere,
+    /// Groq
+    Groq,
+    /// Azure OpenAI
+    AzureOpenAI,
+    /// Together AI
+    TogetherAI,
+    /// Perplexity
+    Perplexity,
 }
 
 /// Application settings that can be modified at runtime.
@@ -52,7 +68,49 @@ pub struct AppSettings {
 }
 
 fn default_llm_endpoint() -> String {
-    "http://localhost:11434".to_string()
+    LlmProvider::default_endpoint(&LlmProvider::Ollama)
+}
+
+impl LlmProvider {
+    /// Get the default endpoint for a provider.
+    #[allow(dead_code)]
+    pub fn default_endpoint(provider: &LlmProvider) -> String {
+        match provider {
+            LlmProvider::Ollama => "http://localhost:11434".to_string(),
+            LlmProvider::OpenAI => "https://api.openai.com/v1".to_string(),
+            LlmProvider::Anthropic => "https://api.anthropic.com/v1".to_string(),
+            LlmProvider::Gemini => "https://generativelanguage.googleapis.com/v1".to_string(),
+            LlmProvider::Mistral => "https://api.mistral.ai/v1".to_string(),
+            LlmProvider::Cohere => "https://api.cohere.ai/v1".to_string(),
+            LlmProvider::Groq => "https://api.groq.com/openai/v1".to_string(),
+            LlmProvider::AzureOpenAI => "https://{your-resource}.openai.azure.com".to_string(),
+            LlmProvider::TogetherAI => "https://api.together.ai/v1".to_string(),
+            LlmProvider::Perplexity => "https://api.perplexity.ai".to_string(),
+        }
+    }
+
+    /// Check if a provider requires an API key.
+    #[allow(dead_code)]
+    pub fn requires_api_key(provider: &LlmProvider) -> bool {
+        !matches!(provider, LlmProvider::Ollama)
+    }
+
+    /// Get display name for a provider.
+    #[allow(dead_code)]
+    pub fn display_name(provider: &LlmProvider) -> &'static str {
+        match provider {
+            LlmProvider::Ollama => "Ollama (Local)",
+            LlmProvider::OpenAI => "OpenAI",
+            LlmProvider::Anthropic => "Anthropic (Claude)",
+            LlmProvider::Gemini => "Google Gemini",
+            LlmProvider::Mistral => "Mistral AI",
+            LlmProvider::Cohere => "Cohere",
+            LlmProvider::Groq => "Groq",
+            LlmProvider::AzureOpenAI => "Azure OpenAI",
+            LlmProvider::TogetherAI => "Together AI",
+            LlmProvider::Perplexity => "Perplexity",
+        }
+    }
 }
 
 impl Default for AppSettings {
@@ -60,7 +118,7 @@ impl Default for AppSettings {
         Self {
             searxng_url: None,
             llm_provider: LlmProvider::Ollama,
-            llm_endpoint: default_llm_endpoint(),
+            llm_endpoint: LlmProvider::default_endpoint(&LlmProvider::Ollama),
             llm_api_key: None,
             llm_model: String::new(), // Will be set from available models
         }

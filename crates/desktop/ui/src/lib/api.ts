@@ -514,7 +514,7 @@ export async function setLlmModel(model: string): Promise<boolean> {
 
 /** LLM settings response */
 export interface LlmSettings {
-  provider: 'ollama' | 'openai';
+  provider: string;
   endpoint: string;
   has_api_key: boolean;
   model: string;

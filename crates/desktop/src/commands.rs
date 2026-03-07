@@ -1391,13 +1391,22 @@ pub async fn extract_facts(text: String) -> CommandResult<Vec<ExtractedFact>> {
 /// This never returns an error - LLM being unavailable is a normal condition.
 #[tauri::command]
 pub async fn check_ollama_status(state: State<'_, AppState>) -> CommandResult<OllamaStatus> {
-    use std::time::Duration;
-
     let settings = state.settings.read().await;
     let endpoint = settings.llm_endpoint.clone();
     let provider = settings.llm_provider.clone();
     let api_key = settings.llm_api_key.clone();
     drop(settings); // Release lock
+
+    check_llm_status(&provider, &endpoint, api_key).await
+}
+
+/// Helper to check LLM status for any provider
+async fn check_llm_status(
+    provider: &crate::state::LlmProvider,
+    endpoint: &str,
+    api_key: Option<String>,
+) -> CommandResult<OllamaStatus> {
+    use std::time::Duration;
 
     let unavailable = OllamaStatus {
         available: false,
@@ -1418,22 +1427,7 @@ pub async fn check_ollama_status(state: State<'_, AppState>) -> CommandResult<Ol
     };
 
     // Build request based on provider type
-    let (url, headers) = match provider {
-        crate::state::LlmProvider::OpenAI => {
-            let url = format!("{}/v1/models", endpoint.trim_end_matches('/'));
-            let mut headers = reqwest::header::HeaderMap::new();
-            if let Some(key) = &api_key {
-                if let Ok(auth) = format!("Bearer {}", key).parse() {
-                    headers.insert(reqwest::header::AUTHORIZATION, auth);
-                }
-            }
-            (url, headers)
-        }
-        crate::state::LlmProvider::Ollama => {
-            let url = format!("{}/api/tags", endpoint.trim_end_matches('/'));
-            (url, reqwest::header::HeaderMap::new())
-        }
-    };
+    let (url, headers) = build_provider_request(provider, endpoint, api_key.as_ref());
 
     // Try to connect - connection failure is not an error
     let response = match client.get(&url).headers(headers).send().await {
@@ -1457,15 +1451,92 @@ pub async fn check_ollama_status(state: State<'_, AppState>) -> CommandResult<Ol
         }
     };
 
-    let models: Vec<String> = match provider {
-        crate::state::LlmProvider::OpenAI => body["data"]
-            .as_array()
-            .map(|arr| {
-                arr.iter()
-                    .filter_map(|m| m["id"].as_str().map(String::from))
-                    .collect()
-            })
-            .unwrap_or_default(),
+    let models = parse_provider_models(provider, &body);
+
+    Ok(OllamaStatus {
+        available: true,
+        models: models.clone(),
+        default_model: models.first().cloned().unwrap_or_default(),
+        has_default_model: !models.is_empty(),
+    })
+}
+
+/// Build the API request URL and headers for a provider
+fn build_provider_request(
+    provider: &crate::state::LlmProvider,
+    endpoint: &str,
+    api_key: Option<&String>,
+) -> (String, reqwest::header::HeaderMap) {
+    let mut headers = reqwest::header::HeaderMap::new();
+
+    match provider {
+        crate::state::LlmProvider::Ollama => {
+            let url = format!("{}/api/tags", endpoint.trim_end_matches('/'));
+            (url, headers)
+        }
+        crate::state::LlmProvider::OpenAI
+        | crate::state::LlmProvider::Groq
+        | crate::state::LlmProvider::TogetherAI
+        | crate::state::LlmProvider::AzureOpenAI => {
+            let url = format!("{}/v1/models", endpoint.trim_end_matches('/'));
+            if let Some(key) = api_key {
+                if let Ok(auth) = format!("Bearer {}", key).parse() {
+                    headers.insert(reqwest::header::AUTHORIZATION, auth);
+                }
+            }
+            (url, headers)
+        }
+        crate::state::LlmProvider::Anthropic => {
+            let url = format!("{}/v1/models", endpoint.trim_end_matches('/'));
+            if let Some(key) = api_key {
+                headers.insert("x-api-key", key.parse().unwrap());
+                headers.insert("anthropic-version", "2023-06-01".parse().unwrap());
+            }
+            (url, headers)
+        }
+        crate::state::LlmProvider::Gemini => {
+            // Gemini uses a different endpoint structure
+            let url = format!(
+                "{}/models?key={}",
+                endpoint.trim_end_matches('/'),
+                api_key.unwrap_or(&String::new())
+            );
+            (url, headers)
+        }
+        crate::state::LlmProvider::Mistral => {
+            let url = format!("{}/v1/models", endpoint.trim_end_matches('/'));
+            if let Some(key) = api_key {
+                if let Ok(auth) = format!("Bearer {}", key).parse() {
+                    headers.insert(reqwest::header::AUTHORIZATION, auth);
+                }
+            }
+            (url, headers)
+        }
+        crate::state::LlmProvider::Cohere => {
+            let url = format!("{}/v1/models", endpoint.trim_end_matches('/'));
+            if let Some(key) = api_key {
+                headers.insert("Authorization", format!("Bearer {}", key).parse().unwrap());
+            }
+            (url, headers)
+        }
+        crate::state::LlmProvider::Perplexity => {
+            let url = format!("{}/v1/models", endpoint.trim_end_matches('/'));
+            if let Some(key) = api_key {
+                if let Ok(auth) = format!("Bearer {}", key).parse() {
+                    headers.insert(reqwest::header::AUTHORIZATION, auth);
+                }
+            }
+            (url, headers)
+        }
+    }
+}
+
+/// Parse available models from the API response based on provider
+fn parse_provider_models(
+    provider: &crate::state::LlmProvider,
+    body: &serde_json::Value,
+) -> Vec<String> {
+    match provider {
         crate::state::LlmProvider::Ollama => body["models"]
             .as_array()
             .map(|arr| {
@@ -1474,14 +1545,42 @@ pub async fn check_ollama_status(state: State<'_, AppState>) -> CommandResult<Ol
                     .collect()
             })
             .unwrap_or_default(),
-    };
-
-    Ok(OllamaStatus {
-        available: true,
-        models: models.clone(),
-        default_model: models.first().cloned().unwrap_or_default(),
-        has_default_model: !models.is_empty(),
-    })
+        // OpenAI-compatible APIs (OpenAI, Groq, Together, Azure, Mistral, Cohere, Perplexity)
+        crate::state::LlmProvider::OpenAI
+        | crate::state::LlmProvider::Groq
+        | crate::state::LlmProvider::TogetherAI
+        | crate::state::LlmProvider::AzureOpenAI
+        | crate::state::LlmProvider::Mistral
+        | crate::state::LlmProvider::Cohere
+        | crate::state::LlmProvider::Perplexity => body["data"]
+            .as_array()
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|m| m["id"].as_str().map(String::from))
+                    .collect()
+            })
+            .unwrap_or_default(),
+        crate::state::LlmProvider::Anthropic => body["models"]
+            .as_array()
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|m| m["id"].as_str().map(String::from))
+                    .collect()
+            })
+            .unwrap_or_default(),
+        crate::state::LlmProvider::Gemini => body["models"]
+            .as_array()
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|m| {
+                        m["name"]
+                            .as_str()
+                            .map(|s| s.split('/').next_back().unwrap_or(s).to_string())
+                    })
+                    .collect()
+            })
+            .unwrap_or_default(),
+    }
 }
 
 /// Ollama status information
@@ -2183,6 +2282,14 @@ pub async fn get_llm_settings(state: State<'_, AppState>) -> CommandResult<LlmSe
         provider: match settings.llm_provider {
             crate::state::LlmProvider::Ollama => "ollama".to_string(),
             crate::state::LlmProvider::OpenAI => "openai".to_string(),
+            crate::state::LlmProvider::Anthropic => "anthropic".to_string(),
+            crate::state::LlmProvider::Gemini => "gemini".to_string(),
+            crate::state::LlmProvider::Mistral => "mistral".to_string(),
+            crate::state::LlmProvider::Cohere => "cohere".to_string(),
+            crate::state::LlmProvider::Groq => "groq".to_string(),
+            crate::state::LlmProvider::AzureOpenAI => "azure_openai".to_string(),
+            crate::state::LlmProvider::TogetherAI => "together_ai".to_string(),
+            crate::state::LlmProvider::Perplexity => "perplexity".to_string(),
         },
         endpoint: settings.llm_endpoint.clone(),
         has_api_key: settings.llm_api_key.is_some(),
@@ -2204,6 +2311,14 @@ pub async fn set_llm_settings(
     // Parse provider
     settings.llm_provider = match provider.to_lowercase().as_str() {
         "openai" => crate::state::LlmProvider::OpenAI,
+        "anthropic" => crate::state::LlmProvider::Anthropic,
+        "gemini" => crate::state::LlmProvider::Gemini,
+        "mistral" => crate::state::LlmProvider::Mistral,
+        "cohere" => crate::state::LlmProvider::Cohere,
+        "groq" => crate::state::LlmProvider::Groq,
+        "azure_openai" => crate::state::LlmProvider::AzureOpenAI,
+        "together_ai" => crate::state::LlmProvider::TogetherAI,
+        "perplexity" => crate::state::LlmProvider::Perplexity,
         _ => crate::state::LlmProvider::Ollama,
     };
 
@@ -2212,6 +2327,9 @@ pub async fn set_llm_settings(
         let _ = Url::parse(&endpoint)
             .map_err(|e| CommandError::InvalidUrl(format!("Invalid endpoint URL: {}", e)))?;
         settings.llm_endpoint = endpoint;
+    } else {
+        // Use default endpoint for the provider
+        settings.llm_endpoint = crate::state::LlmProvider::default_endpoint(&settings.llm_provider);
     }
 
     // Set API key (only update if provided, use empty string to clear)
@@ -2254,27 +2372,10 @@ pub async fn test_llm_connection(
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(10))
         .build()
-        .map_err(|e| CommandError::Internal(format!("HTTP client error: {}", e)))?;
+        .map_err(|e| CommandError::Internal(format!("HTTP client error: {e}")))?;
 
-    let (test_url, headers) = match provider.to_lowercase().as_str() {
-        "openai" => {
-            // OpenAI-compatible: GET /v1/models
-            let url = format!("{}/v1/models", endpoint.trim_end_matches('/'));
-            let mut headers = reqwest::header::HeaderMap::new();
-            if let Some(key) = &api_key {
-                headers.insert(
-                    reqwest::header::AUTHORIZATION,
-                    format!("Bearer {}", key).parse().unwrap(),
-                );
-            }
-            (url, headers)
-        }
-        _ => {
-            // Ollama: GET /api/tags
-            let url = format!("{}/api/tags", endpoint.trim_end_matches('/'));
-            (url, reqwest::header::HeaderMap::new())
-        }
-    };
+    let provider_lower = provider.to_lowercase();
+    let (test_url, headers) = build_test_request(&provider_lower, &endpoint, api_key.as_ref());
 
     let response = match client.get(&test_url).headers(headers).send().await {
         Ok(r) => r,
@@ -2282,7 +2383,7 @@ pub async fn test_llm_connection(
             return Ok(LlmConnectionStatus {
                 available: false,
                 models: vec![],
-                message: format!("Connection failed: {}", e),
+                message: format!("Connection failed: {e}"),
             });
         }
     };
@@ -2301,36 +2402,111 @@ pub async fn test_llm_connection(
         .await
         .unwrap_or(serde_json::Value::Object(serde_json::Map::new()));
 
-    let models: Vec<String> = match provider.to_lowercase().as_str() {
-        "openai" => {
-            // OpenAI format: { "data": [{ "id": "model-name" }, ...] }
-            body["data"]
-                .as_array()
-                .map(|arr| {
-                    arr.iter()
-                        .filter_map(|m| m["id"].as_str().map(String::from))
-                        .collect()
-                })
-                .unwrap_or_default()
-        }
-        _ => {
-            // Ollama format: { "models": [{ "name": "model-name" }, ...] }
-            body["models"]
-                .as_array()
-                .map(|arr| {
-                    arr.iter()
-                        .filter_map(|m| m["name"].as_str().map(String::from))
-                        .collect()
-                })
-                .unwrap_or_default()
-        }
-    };
+    let models = parse_test_models(&provider_lower, &body);
 
     Ok(LlmConnectionStatus {
         available: true,
         models,
         message: "Connected successfully".to_string(),
     })
+}
+
+/// Build test request URL and headers for test_llm_connection
+fn build_test_request(
+    provider: &str,
+    endpoint: &str,
+    api_key: Option<&String>,
+) -> (String, reqwest::header::HeaderMap) {
+    let mut headers = reqwest::header::HeaderMap::new();
+
+    match provider {
+        "ollama" => {
+            let url = format!("{}/api/tags", endpoint.trim_end_matches('/'));
+            (url, headers)
+        }
+        "openai" | "groq" | "together_ai" | "azure_openai" | "mistral" | "perplexity" => {
+            let url = format!("{}/v1/models", endpoint.trim_end_matches('/'));
+            if let Some(key) = api_key {
+                let _ = headers.insert(
+                    reqwest::header::AUTHORIZATION,
+                    format!("Bearer {key}").parse().unwrap(),
+                );
+            }
+            (url, headers)
+        }
+        "anthropic" => {
+            let url = format!("{}/v1/models", endpoint.trim_end_matches('/'));
+            if let Some(key) = api_key {
+                let _ = headers.insert("x-api-key", key.parse().unwrap());
+                let _ = headers.insert("anthropic-version", "2023-06-01".parse().unwrap());
+            }
+            (url, headers)
+        }
+        "gemini" => {
+            let url = format!(
+                "{}/models?key={}",
+                endpoint.trim_end_matches('/'),
+                api_key.unwrap_or(&String::new())
+            );
+            (url, headers)
+        }
+        "cohere" => {
+            let url = format!("{}/v1/models", endpoint.trim_end_matches('/'));
+            if let Some(key) = api_key {
+                let _ = headers.insert("Authorization", format!("Bearer {key}").parse().unwrap());
+            }
+            (url, headers)
+        }
+        _ => {
+            // Default to Ollama
+            let url = format!("{}/api/tags", endpoint.trim_end_matches('/'));
+            (url, headers)
+        }
+    }
+}
+
+/// Parse models from test response
+fn parse_test_models(provider: &str, body: &serde_json::Value) -> Vec<String> {
+    match provider {
+        "ollama" => body["models"]
+            .as_array()
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|m| m["name"].as_str().map(String::from))
+                    .collect()
+            })
+            .unwrap_or_default(),
+        "openai" | "groq" | "together_ai" | "azure_openai" | "mistral" | "perplexity"
+        | "cohere" => body["data"]
+            .as_array()
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|m| m["id"].as_str().map(String::from))
+                    .collect()
+            })
+            .unwrap_or_default(),
+        "anthropic" => body["models"]
+            .as_array()
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|m| m["id"].as_str().map(String::from))
+                    .collect()
+            })
+            .unwrap_or_default(),
+        "gemini" => body["models"]
+            .as_array()
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|m| {
+                        m["name"]
+                            .as_str()
+                            .map(|s| s.split('/').next_back().unwrap_or(s).to_string())
+                    })
+                    .collect()
+            })
+            .unwrap_or_default(),
+        _ => vec![],
+    }
 }
 
 /// LLM connection test result.

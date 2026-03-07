@@ -1,6 +1,5 @@
 <script lang="ts">
   import { 
-    checkOllamaStatus, 
     getSearxngUrl, 
     setSearxngUrl, 
     testSearxngConnection, 
@@ -9,10 +8,8 @@
     testLlmConnection,
     clearReadHistory, 
     type SearxngStatus,
-    type LlmSettings,
     type LlmConnectionStatus,
   } from '../api';
-  import type { OllamaStatus } from '../types';
   import { onMount } from 'svelte';
 
   interface Props {
@@ -28,7 +25,7 @@
   let fontSize: 'small' | 'medium' | 'large' = $state('medium');
   
   // LLM section state
-  let llmProvider: 'ollama' | 'openai' = $state('ollama');
+  let llmProvider: string = $state('ollama');
   let llmEndpoint = $state('http://localhost:11434');
   let llmApiKey = $state('');
   let llmHasApiKey = $state(false);
@@ -37,6 +34,28 @@
   let llmStatus: LlmConnectionStatus | null = $state(null);
   let isTestingLlm = $state(false);
   let llmSaveStatus: 'idle' | 'saving' | 'saved' | 'error' = $state('idle');
+
+  // Provider configuration
+  const llmProviders = [
+    { id: 'ollama', name: 'Ollama (Local)', defaultEndpoint: 'http://localhost:11434', requiresApiKey: false },
+    { id: 'openai', name: 'OpenAI', defaultEndpoint: 'https://api.openai.com/v1', requiresApiKey: true },
+    { id: 'anthropic', name: 'Anthropic (Claude)', defaultEndpoint: 'https://api.anthropic.com/v1', requiresApiKey: true },
+    { id: 'gemini', name: 'Google Gemini', defaultEndpoint: 'https://generativelanguage.googleapis.com/v1', requiresApiKey: true },
+    { id: 'mistral', name: 'Mistral AI', defaultEndpoint: 'https://api.mistral.ai/v1', requiresApiKey: true },
+    { id: 'cohere', name: 'Cohere', defaultEndpoint: 'https://api.cohere.ai/v1', requiresApiKey: true },
+    { id: 'groq', name: 'Groq', defaultEndpoint: 'https://api.groq.com/openai/v1', requiresApiKey: true },
+    { id: 'azure_openai', name: 'Azure OpenAI', defaultEndpoint: 'https://{your-resource}.openai.azure.com', requiresApiKey: true },
+    { id: 'together_ai', name: 'Together AI', defaultEndpoint: 'https://api.together.ai/v1', requiresApiKey: true },
+    { id: 'perplexity', name: 'Perplexity', defaultEndpoint: 'https://api.perplexity.ai', requiresApiKey: true },
+  ];
+
+  function getProviderConfig(providerId: string) {
+    return llmProviders.find(p => p.id === providerId) || llmProviders[0];
+  }
+
+  function requiresApiKey(providerId: string): boolean {
+    return getProviderConfig(providerId).requiresApiKey;
+  }
 
   // SearXNG section state
   let searxngUrl = $state('');
@@ -68,7 +87,7 @@
   async function loadLlmSettings() {
     try {
       const settings = await getLlmSettings();
-      llmProvider = settings.provider as 'ollama' | 'openai';
+      llmProvider = settings.provider;
       llmEndpoint = settings.endpoint;
       llmHasApiKey = settings.has_api_key;
       selectedModel = settings.model;
@@ -129,12 +148,9 @@
   }
 
   function onProviderChange() {
-    // Set default endpoints for each provider
-    if (llmProvider === 'ollama') {
-      llmEndpoint = 'http://localhost:11434';
-    } else {
-      llmEndpoint = 'https://api.openai.com';
-    }
+    // Set default endpoint for each provider
+    const config = getProviderConfig(llmProvider);
+    llmEndpoint = config.defaultEndpoint;
     llmStatus = null;
     availableModels = [];
     selectedModel = '';
@@ -297,8 +313,9 @@
                 <span class="setting-description">Choose your LLM provider</span>
               </label>
               <select class="setting-select" bind:value={llmProvider} onchange={onProviderChange}>
-                <option value="ollama">Ollama (Local)</option>
-                <option value="openai">OpenAI-compatible API</option>
+                {#each llmProviders as provider}
+                  <option value={provider.id}>{provider.name}</option>
+                {/each}
               </select>
             </div>
 
@@ -306,22 +323,18 @@
               <label class="setting-label">
                 <span class="setting-name">API Endpoint</span>
                 <span class="setting-description">
-                  {#if llmProvider === 'ollama'}
-                    Ollama server URL (default: http://localhost:11434)
-                  {:else}
-                    OpenAI-compatible API URL (OpenAI, Groq, Together, etc.)
-                  {/if}
+                  {getProviderConfig(llmProvider).name} API endpoint URL
                 </span>
               </label>
               <input 
                 type="text"
                 class="setting-input"
-                placeholder={llmProvider === 'ollama' ? 'http://localhost:11434' : 'https://api.openai.com'}
+                placeholder={getProviderConfig(llmProvider).defaultEndpoint}
                 bind:value={llmEndpoint}
               />
             </div>
 
-            {#if llmProvider === 'openai'}
+            {#if requiresApiKey(llmProvider)}
               <div class="setting-group">
                 <label class="setting-label">
                   <span class="setting-name">API Key</span>
@@ -329,14 +342,14 @@
                     {#if llmHasApiKey}
                       API key is configured. Enter a new key to replace it.
                     {:else}
-                      Required for OpenAI-compatible APIs
+                      Required for {getProviderConfig(llmProvider).name}
                     {/if}
                   </span>
                 </label>
                 <input 
                   type="password"
                   class="setting-input"
-                  placeholder={llmHasApiKey ? '••••••••••••••••' : 'sk-...'}
+                  placeholder={llmHasApiKey ? '••••••••••••••••' : 'Enter your API key'}
                   bind:value={llmApiKey}
                 />
               </div>
@@ -396,14 +409,33 @@
                     <li>Run <code>ollama serve</code></li>
                     <li>Pull a model: <code>ollama pull llama3.2</code></li>
                   </ol>
-                {:else}
-                  <h4>OpenAI-compatible providers:</h4>
-                  <ul>
-                    <li><strong>OpenAI:</strong> https://api.openai.com</li>
-                    <li><strong>Groq:</strong> https://api.groq.com/openai</li>
-                    <li><strong>Together:</strong> https://api.together.xyz</li>
-                    <li><strong>Local (llama.cpp):</strong> http://localhost:8080</li>
-                  </ul>
+                {:else if llmProvider === 'openai'}
+                  <h4>OpenAI Setup:</h4>
+                  <p>Get your API key from <a href="https://platform.openai.com/api-keys" target="_blank">platform.openai.com</a></p>
+                {:else if llmProvider === 'anthropic'}
+                  <h4>Anthropic (Claude) Setup:</h4>
+                  <p>Get your API key from <a href="https://console.anthropic.com" target="_blank">console.anthropic.com</a></p>
+                {:else if llmProvider === 'gemini'}
+                  <h4>Google Gemini Setup:</h4>
+                  <p>Get your API key from <a href="https://aistudio.google.com/app/apikey" target="_blank">Google AI Studio</a></p>
+                {:else if llmProvider === 'mistral'}
+                  <h4>Mistral AI Setup:</h4>
+                  <p>Get your API key from <a href="https://console.mistral.ai" target="_blank">console.mistral.ai</a></p>
+                {:else if llmProvider === 'cohere'}
+                  <h4>Cohere Setup:</h4>
+                  <p>Get your API key from <a href="https://dashboard.cohere.com" target="_blank">dashboard.cohere.com</a></p>
+                {:else if llmProvider === 'groq'}
+                  <h4>Groq Setup:</h4>
+                  <p>Get your API key from <a href="https://console.groq.com" target="_blank">console.groq.com</a></p>
+                {:else if llmProvider === 'azure_openai'}
+                  <h4>Azure OpenAI Setup:</h4>
+                  <p>Create a resource in <a href="https://portal.azure.com" target="_blank">Azure Portal</a></p>
+                {:else if llmProvider === 'together_ai'}
+                  <h4>Together AI Setup:</h4>
+                  <p>Get your API key from <a href="https://together.ai" target="_blank">together.ai</a></p>
+                {:else if llmProvider === 'perplexity'}
+                  <h4>Perplexity Setup:</h4>
+                  <p>Get your API key from <a href="https://www.perplexity.ai/settings" target="_blank">perplexity.ai/settings</a></p>
                 {/if}
               </div>
             {/if}
