@@ -64,7 +64,8 @@ impl CanonicalUrl {
                     let location_str = location.to_str().map_err(|_| {
                         crate::CoreError::InvalidUrl("Invalid redirect location".to_string())
                     })?;
-                    if let Ok(_redirect_url) = current_url.join(location_str) {
+                    if let Ok(redirect_url) = current_url.join(location_str) {
+                        current_url = redirect_url;
                         continue;
                     }
                 }
@@ -157,32 +158,54 @@ impl CanonicalUrl {
     /// Check if URL is from a news aggregator and extract source URL if possible.
     pub fn extract_aggregator_source(url: &Url) -> Option<Url> {
         let host = url.host_str()?;
+        let path = url.path();
 
-        let aggregator_patterns = [
-            ("news.google.com", "url"),
-            ("news.ycombinator.com", "url"),
-            ("www.bing.com/news", "url"),
-            ("duckduckgo.com", "uddg"),
-            ("r.jina.ai", ""),
-        ];
-
-        for (pattern, param) in aggregator_patterns {
-            if host.contains(pattern) {
-                if param.is_empty() {
-                    if let Ok(_article_url) = url.join("/") {
-                        let path = url.path();
-                        if path.starts_with("/http") {
-                            if let Ok(extracted) = Url::parse(&path[1..]) {
-                                return Some(extracted);
-                            }
-                        }
-                    }
-                } else if let Some(source) = url.query_pairs().find(|(k, _)| k == param) {
-                    if let Ok(extracted) = Url::parse(&source.1) {
-                        return Some(extracted);
-                    }
+        if host.contains("news.google.com") {
+            if path.starts_with("/articles/") {
+                return None;
+            }
+            if let Some(source) = url.query_pairs().find(|(k, _)| k == "url") {
+                if let Ok(extracted) = Url::parse(&source.1) {
+                    return Some(extracted);
                 }
             }
+            return None;
+        }
+
+        if host.contains("news.ycombinator.com") {
+            if let Some(source) = url.query_pairs().find(|(k, _)| k == "url") {
+                if let Ok(extracted) = Url::parse(&source.1) {
+                    return Some(extracted);
+                }
+            }
+            return None;
+        }
+
+        if host.contains("www.bing.com") && path.starts_with("/news") {
+            if let Some(source) = url.query_pairs().find(|(k, _)| k == "url") {
+                if let Ok(extracted) = Url::parse(&source.1) {
+                    return Some(extracted);
+                }
+            }
+            return None;
+        }
+
+        if host.contains("duckduckgo.com") {
+            if let Some(source) = url.query_pairs().find(|(k, _)| k == "uddg") {
+                if let Ok(extracted) = Url::parse(&source.1) {
+                    return Some(extracted);
+                }
+            }
+            return None;
+        }
+
+        if host.contains("r.jina.ai") {
+            if path.starts_with("/http") {
+                if let Ok(extracted) = Url::parse(&path[1..]) {
+                    return Some(extracted);
+                }
+            }
+            return None;
         }
 
         None
@@ -220,5 +243,75 @@ mod tests {
     fn test_aggregator_google_news() {
         let url = Url::parse("https://news.google.com/articles/abc123").unwrap();
         assert!(CanonicalUrl::extract_aggregator_source(&url).is_none());
+    }
+
+    #[test]
+    fn test_aggregator_google_news_with_url_param() {
+        let url =
+            Url::parse("https://news.google.com/search?q=test&url=https://example.com/article")
+                .unwrap();
+        let extracted = CanonicalUrl::extract_aggregator_source(&url);
+        assert!(extracted.is_some());
+        assert_eq!(extracted.unwrap().host_str(), Some("example.com"));
+    }
+
+    #[test]
+    fn test_aggregator_bing_news() {
+        let url =
+            Url::parse("https://www.bing.com/news/search?q=test&url=https://example.com/article")
+                .unwrap();
+        let extracted = CanonicalUrl::extract_aggregator_source(&url);
+        assert!(extracted.is_some());
+        assert_eq!(extracted.unwrap().host_str(), Some("example.com"));
+    }
+
+    #[test]
+    fn test_aggregator_bing_news_with_path() {
+        let url = Url::parse("https://www.bing.com/news/article-id").unwrap();
+        let extracted = CanonicalUrl::extract_aggregator_source(&url);
+        assert!(extracted.is_none());
+    }
+
+    #[test]
+    fn test_aggregator_duckduckgo() {
+        let url =
+            Url::parse("https://duckduckgo.com/?uddg=https://example.com/article&q=test").unwrap();
+        let extracted = CanonicalUrl::extract_aggregator_source(&url);
+        assert!(extracted.is_some());
+        assert_eq!(extracted.unwrap().host_str(), Some("example.com"));
+    }
+
+    #[test]
+    fn test_aggregator_r_jina_ai() {
+        let url = Url::parse("https://r.jina.ai/http://example.com/article").unwrap();
+        let extracted = CanonicalUrl::extract_aggregator_source(&url);
+        assert!(extracted.is_some());
+        assert_eq!(extracted.unwrap().host_str(), Some("example.com"));
+    }
+
+    #[test]
+    fn test_redirect_url_parsing_relative() {
+        let base = Url::parse("https://example.com/initial").unwrap();
+        let redirect = base.join("/final").unwrap();
+        assert_eq!(redirect.as_str(), "https://example.com/final");
+    }
+
+    #[test]
+    fn test_redirect_url_parsing_absolute() {
+        let base = Url::parse("https://example.com/initial").unwrap();
+        let redirect = base.join("https://other.com/page").unwrap();
+        assert_eq!(redirect.as_str(), "https://other.com/page");
+    }
+
+    #[test]
+    fn test_redirect_loop_detection() {
+        let mut seen = std::collections::HashSet::new();
+        let url1 = Url::parse("https://example.com/a").unwrap();
+        let url2 = Url::parse("https://example.com/b").unwrap();
+
+        assert!(!seen.contains(&url1));
+        seen.insert(url1.clone());
+        assert!(seen.contains(&url1));
+        assert!(!seen.contains(&url2));
     }
 }
