@@ -109,18 +109,18 @@
       llmEndpoint = settings.endpoint;
       llmHasApiKey = settings.has_api_key;
       
-      // Get popular models for this provider
+      // Always use popular models for this provider
       const providerConfig = getProviderConfig(llmProvider);
       availableModels = providerConfig.popularModels;
       
-      // Use saved model if it exists, otherwise use first popular model
+      // Use saved model if valid, otherwise first popular
       if (settings.model && availableModels.includes(settings.model)) {
         selectedModel = settings.model;
       } else if (availableModels.length > 0) {
         selectedModel = availableModels[0];
       }
       
-      // Test connection to verify and potentially update models
+      // Just test connection, don't overwrite models
       await testLlmConnectionNow();
     } catch (err) {
       console.error('Failed to load LLM settings:', err);
@@ -179,12 +179,14 @@
       const apiKey = llmApiKey.trim() ? llmApiKey : undefined;
       llmStatus = await testLlmConnection(llmProvider, llmEndpoint, apiKey);
       
-      // Use API models if available, otherwise fall back to popular models
+      // Always use popular models - API model lists are often stale
       const providerConfig = getProviderConfig(llmProvider);
-      availableModels = llmStatus.models.length > 0 ? llmStatus.models : providerConfig.popularModels;
+      availableModels = providerConfig.popularModels;
       
-      // Auto-select first model if none selected
-      if (!selectedModel && availableModels.length > 0) {
+      // Try to use saved model first if it's valid, otherwise use first popular
+      if (selectedModel && availableModels.includes(selectedModel)) {
+        // keep saved model
+      } else if (availableModels.length > 0) {
         selectedModel = availableModels[0];
       }
     } catch (err) {
