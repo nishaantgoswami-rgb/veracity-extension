@@ -162,14 +162,46 @@ impl WeakSignalDetector {
         "up in the air",
     ];
 
+    const UNATTRIBUTED_CLAIM_PATTERNS: &'static [&'static str] = &[
+        "it is claimed",
+        "it is alleged",
+        "sources claim",
+        "officials claim",
+        "authorities claim",
+        "experts claim",
+        "claim that",
+        "claims made",
+        "claims indicate",
+        "claims suggest",
+    ];
+
+    const UNVERIFIED_ASSERTION_PATTERNS: &'static [&'static str] = &[
+        "unverified",
+        "not confirmed",
+        "not yet verified",
+        "still under investigation",
+        "has not been proven",
+        "cannot be verified",
+        "verification pending",
+        "awaiting confirmation",
+        "unconfirmed reports",
+        "unconfirmed information",
+    ];
+
     pub fn detect(text: &str) -> Vec<WeakSignal> {
         let mut signals = Vec::new();
         let sentence_delimiters = ['.', '!', '?'];
         let sentences: Vec<_> = text.split(|c| sentence_delimiters.contains(&c)).collect();
 
+        let mut offset = 0usize;
         for sentence in sentences {
+            if sentence.trim().is_empty() {
+                offset += sentence.len() + 1;
+                continue;
+            }
+
             let sentence_lower = sentence.to_lowercase();
-            let position = text.find(sentence).unwrap_or(0);
+            let position = offset;
 
             for pattern in Self::ANONYMOUS_SOURCE_PATTERNS {
                 if sentence_lower.contains(&pattern.to_lowercase()) {
@@ -236,6 +268,30 @@ impl WeakSignalDetector {
                     });
                 }
             }
+
+            for pattern in Self::UNATTRIBUTED_CLAIM_PATTERNS {
+                if sentence_lower.contains(&pattern.to_lowercase()) {
+                    signals.push(WeakSignal {
+                        phrase: pattern.to_string(),
+                        signal_type: WeakSignalType::UnattributedClaim,
+                        context: sentence.trim().to_string(),
+                        position,
+                    });
+                }
+            }
+
+            for pattern in Self::UNVERIFIED_ASSERTION_PATTERNS {
+                if sentence_lower.contains(&pattern.to_lowercase()) {
+                    signals.push(WeakSignal {
+                        phrase: pattern.to_string(),
+                        signal_type: WeakSignalType::UnverifiedAssertion,
+                        context: sentence.trim().to_string(),
+                        position,
+                    });
+                }
+            }
+
+            offset += sentence.len() + 1;
         }
 
         signals
@@ -263,7 +319,7 @@ impl WeakSignalDetector {
         let count = signals.len() as f32;
 
         let avg_severity = total_severity / count;
-        let density_penalty = count.min(1.0) * 0.2;
+        let density_penalty = (1.0 - (1.0 / count.sqrt())) * 0.3;
 
         (avg_severity - density_penalty).clamp(0.0, 1.0)
     }
@@ -323,5 +379,122 @@ mod tests {
 
         let score = WeakSignalDetector::overall_weakness_score(&signals);
         assert!(score > 0.0);
+    }
+
+    #[test]
+    fn test_multiple_signals_increase_score() {
+        let signals_one = vec![WeakSignal {
+            phrase: "some say".to_string(),
+            signal_type: WeakSignalType::WeaselWord,
+            context: "test".to_string(),
+            position: 0,
+        }];
+
+        let signals_three = vec![
+            WeakSignal {
+                phrase: "some say".to_string(),
+                signal_type: WeakSignalType::WeaselWord,
+                context: "test".to_string(),
+                position: 0,
+            },
+            WeakSignal {
+                phrase: "anonymous source".to_string(),
+                signal_type: WeakSignalType::AnonymousSource,
+                context: "test".to_string(),
+                position: 0,
+            },
+            WeakSignal {
+                phrase: "reportedly".to_string(),
+                signal_type: WeakSignalType::HearsayPhrase,
+                context: "test".to_string(),
+                position: 0,
+            },
+        ];
+
+        let score_one = WeakSignalDetector::overall_weakness_score(&signals_one);
+        let score_three = WeakSignalDetector::overall_weakness_score(&signals_three);
+
+        assert!(
+            score_three > score_one,
+            "More signals should yield higher score: {} vs {}",
+            score_three,
+            score_one
+        );
+    }
+
+    #[test]
+    fn test_detect_unattributed_claim() {
+        let text = "Sources claim the investigation is ongoing.";
+        let signals = WeakSignalDetector::detect(text);
+
+        assert!(signals
+            .iter()
+            .any(|s| s.signal_type == WeakSignalType::UnattributedClaim));
+    }
+
+    #[test]
+    fn test_detect_unverified_assertion() {
+        let text = "The allegations remain unverified at this time.";
+        let signals = WeakSignalDetector::detect(text);
+
+        assert!(signals
+            .iter()
+            .any(|s| s.signal_type == WeakSignalType::UnverifiedAssertion));
+    }
+
+    #[test]
+    fn test_all_signal_types_emitted() {
+        let text = "Anonymous sources say reportedly some say widely seen shocking could be sources claim unverified.";
+        let signals = WeakSignalDetector::detect(text);
+
+        let types: Vec<_> = signals.iter().map(|s| s.signal_type).collect();
+
+        assert!(
+            types.contains(&WeakSignalType::AnonymousSource),
+            "AnonymousSource not detected"
+        );
+        assert!(
+            types.contains(&WeakSignalType::HearsayPhrase),
+            "HearsayPhrase not detected"
+        );
+        assert!(
+            types.contains(&WeakSignalType::WeaselWord),
+            "WeaselWord not detected"
+        );
+        assert!(
+            types.contains(&WeakSignalType::LoadedAdjective),
+            "LoadedAdjective not detected"
+        );
+        assert!(
+            types.contains(&WeakSignalType::VagueAttribution),
+            "VagueAttribution not detected"
+        );
+        assert!(
+            types.contains(&WeakSignalType::Speculation),
+            "Speculation not detected"
+        );
+        assert!(
+            types.contains(&WeakSignalType::UnattributedClaim),
+            "UnattributedClaim not detected"
+        );
+        assert!(
+            types.contains(&WeakSignalType::UnverifiedAssertion),
+            "UnverifiedAssertion not detected"
+        );
+    }
+
+    #[test]
+    fn test_repeated_sentence_positions() {
+        let text = "The report is shocking. The report is shocking.";
+        let signals = WeakSignalDetector::detect(text);
+
+        assert_eq!(signals.len(), 2);
+
+        let positions: Vec<_> = signals.iter().map(|s| s.position).collect();
+        assert!(
+            positions[0] < positions[1],
+            "Second occurrence should have higher position: {:?}",
+            positions
+        );
     }
 }
