@@ -1,5 +1,6 @@
 //! API routes.
 
+mod admin;
 mod auth;
 mod health;
 mod public;
@@ -7,19 +8,33 @@ mod subscriptions;
 mod sync;
 mod users;
 
-use axum::Router;
+use axum::{middleware, Router};
 
+use crate::rate_limiter::rate_limit_middleware;
 use crate::AppState;
 
 /// Build the main router with all routes.
 pub fn router(state: AppState) -> Router<AppState> {
+    let rate_limiter = state.rate_limiter.clone();
+
     Router::new()
         .merge(health::router())
-        .merge(public::search_router(state.clone()))
-        .merge(public::notes_router(state.clone()))
+        .merge(
+            public::search_router(state.clone()).layer(middleware::from_fn_with_state(
+                rate_limiter.clone(),
+                rate_limit_middleware,
+            )),
+        )
+        .merge(
+            public::notes_router(state.clone()).layer(middleware::from_fn_with_state(
+                rate_limiter.clone(),
+                rate_limit_middleware,
+            )),
+        )
         .merge(public::tiers_router(state.clone()))
         .nest("/auth", auth::router())
         .nest("/users", users::router())
         .nest("/subscriptions", subscriptions::router())
         .nest("/sync", sync::router())
+        .merge(admin::router(state))
 }

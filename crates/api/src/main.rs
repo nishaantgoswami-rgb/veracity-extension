@@ -10,20 +10,24 @@
 //! - /v1/notes - Community Notes lookup
 //! - /v1/stats - Community Notes statistics
 
+mod admin_auth;
 mod auth;
 mod community_db;
 mod config;
 mod db;
 mod error;
+mod rate_limiter;
 mod routes;
 mod search;
 mod services;
+mod sync_worker;
 
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use axum::Router;
 use clap::Parser;
+use rate_limiter::RateLimiterState;
 use tokio::net::TcpListener;
 use tower_http::{
     compression::CompressionLayer,
@@ -37,6 +41,7 @@ use crate::community_db::Database as NotesDatabase;
 use crate::config::Config;
 use crate::db::Database;
 use crate::search::SearchService;
+use crate::sync_worker::SyncWorker;
 
 /// CLI arguments.
 #[derive(Parser, Debug)]
@@ -57,6 +62,8 @@ pub struct AppState {
     pub jwt_keys: Arc<JwtKeys>,
     pub http_client: reqwest::Client,
     pub search: Arc<SearchService>,
+    pub rate_limiter: Arc<RateLimiterState>,
+    pub sync_worker: Arc<SyncWorker>,
 }
 
 #[tokio::main]
@@ -114,6 +121,18 @@ async fn main() -> anyhow::Result<()> {
     let search = Arc::new(SearchService::new(config.searxng_url.clone()));
     tracing::info!(searxng_url = %config.searxng_url, "Search service initialized");
 
+    // Create rate limiter state
+    let rate_limiter = Arc::new(RateLimiterState::new(&config));
+    tracing::info!(
+        free_limit = config.rate_limit_free,
+        premium_limit = config.rate_limit_premium,
+        "Rate limiter initialized"
+    );
+
+    // Create sync worker for Community Notes
+    let sync_worker = Arc::new(SyncWorker::new(notes_db.clone()));
+    tracing::info!("Sync worker initialized");
+
     // Create application state
     let state = AppState {
         db,
@@ -122,6 +141,8 @@ async fn main() -> anyhow::Result<()> {
         jwt_keys,
         http_client,
         search,
+        rate_limiter,
+        sync_worker,
     };
 
     // Build router
