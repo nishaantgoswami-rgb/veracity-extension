@@ -2926,6 +2926,10 @@ pub struct ResearchSource {
     pub source_type: String,
     pub is_primary: bool,
     pub provenance_label: String,
+    #[serde(default)]
+    pub is_corpus: bool,
+    #[serde(default)]
+    pub corpus_type: Option<String>,
 }
 
 /// Research result containing answer and sources
@@ -2935,6 +2939,32 @@ pub struct ResearchResult {
     pub sources: Vec<ResearchSource>,
     pub mode: String,
     pub processing_time_ms: u64,
+    #[serde(default)]
+    pub corpus_sources: Vec<CorpusSource>,
+    #[serde(default)]
+    pub gap_analysis: Option<GapAnalysis>,
+}
+
+/// A source from the user's personal corpus (saved articles, subscriptions, topics)
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CorpusSource {
+    pub url: String,
+    pub title: String,
+    pub source_type: String,
+    pub relevance_score: u8,
+    pub provenance_score: u8,
+    pub corpus_type: String,
+    pub summary: Option<String>,
+    pub fetched_at: Option<String>,
+}
+
+/// Analysis of gaps between local corpus knowledge and web results
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GapAnalysis {
+    pub has_corpus_coverage: bool,
+    pub web_only_topics: Vec<String>,
+    pub corpus_only_topics: Vec<String>,
+    pub recommendation: String,
 }
 
 /// Input for a research query
@@ -3006,6 +3036,609 @@ fn calculate_provenance(url: &str) -> (u8, bool, String) {
     (score.min(100), is_primary, label)
 }
 
+fn calculate_article_relevance(query: &str, title: &str, text: &str) -> u8 {
+    let query_lower = query.to_lowercase();
+    let title_lower = title.to_lowercase();
+    let text_lower = text.to_lowercase();
+
+    let mut score: u8 = 0;
+
+    if title_lower.contains(&query_lower) {
+        score += 50;
+    }
+
+    let query_words: Vec<&str> = query_lower.split_whitespace().collect();
+    let matching_words = query_words
+        .iter()
+        .filter(|w| title_lower.contains(*w) || text_lower.contains(*w))
+        .count();
+
+    let word_match_ratio = if !query_words.is_empty() {
+        matching_words as f32 / query_words.len() as f32
+    } else {
+        0.0
+    };
+
+    score += (word_match_ratio * 30.0) as u8;
+
+    score.min(100)
+}
+
+#[allow(dead_code)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum MediaPerspective {
+    Left,
+    Right,
+    Center,
+    Government,
+    Academic,
+    Independent,
+    Unknown,
+}
+
+#[allow(dead_code)]
+fn detect_perspective(url: &str, _title: &str) -> MediaPerspective {
+    let url_lower = url.to_lowercase();
+    if url_lower.contains(".gov") || url_lower.contains(".mil") {
+        return MediaPerspective::Government;
+    }
+    if url_lower.contains(".edu")
+        || url_lower.contains(".ac.uk")
+        || url_lower.contains("arxiv")
+        || url_lower.contains("pubmed")
+        || url_lower.contains("jstor")
+    {
+        return MediaPerspective::Academic;
+    }
+    let left_domains = [
+        "cnn.com",
+        "msnbc.com",
+        "theguardian.com",
+        "huffpost.com",
+        "vox.com",
+        "motherjones.com",
+        "thedailybeast.com",
+        "slate.com",
+        "nytimes.com",
+        "washingtonpost.com",
+        "apnews.com",
+        "reuters.com",
+        "npr.org",
+        "pbs.org",
+    ];
+    let right_domains = [
+        "foxnews.com",
+        "breitbart.com",
+        "dailywire.com",
+        "nypost.com",
+        "washingtonexaminer.com",
+        "thefederalist.com",
+        "nationalreview.com",
+        "reason.com",
+        "wsj.com",
+        "investors.com",
+        "dailycaller.com",
+    ];
+    for domain in left_domains {
+        if url_lower.contains(domain) {
+            return MediaPerspective::Left;
+        }
+    }
+    for domain in right_domains {
+        if url_lower.contains(domain) {
+            return MediaPerspective::Right;
+        }
+    }
+    if url_lower.contains("substack")
+        || url_lower.contains("medium.com")
+        || url_lower.contains("blog")
+        || url_lower.contains("theconversation.com")
+        || url_lower.contains("factcheck.org")
+        || url_lower.contains("snopes.com")
+        || url_lower.contains("politifact")
+    {
+        return MediaPerspective::Independent;
+    }
+    MediaPerspective::Unknown
+}
+
+#[allow(dead_code)]
+#[allow(clippy::if_same_then_else)]
+fn detect_framing_tone(title: &str, description: &str) -> &'static str {
+    let text = format!("{} {}", title, description).to_lowercase();
+    let alarmist_words = [
+        "crisis",
+        "emergency",
+        "shocking",
+        "devastating",
+        "catastrophic",
+        "explodes",
+        "outrage",
+        "slammed",
+        " DESTROYED",
+        "obliterate",
+        "terrifying",
+        "panic",
+        "warning",
+        "urgent",
+        "BREAKING",
+        "scandal",
+        "fails",
+        "disaster",
+    ];
+    let dismissive_words = [
+        "dismiss",
+        "no big deal",
+        "nothing to see",
+        "hoax",
+        "fake",
+        "overblown",
+        "hysteria",
+        "media hype",
+        "nothingburger",
+        "silly",
+        "ridiculous",
+    ];
+    let neutral_words = [
+        "reports",
+        "says",
+        "according to",
+        "data shows",
+        "study finds",
+        "analysis",
+        "research",
+        "official",
+        "announced",
+    ];
+    let alarmist_count = alarmist_words.iter().filter(|w| text.contains(**w)).count();
+    let dismissive_count = dismissive_words
+        .iter()
+        .filter(|w| text.contains(**w))
+        .count();
+    let neutral_count = neutral_words.iter().filter(|w| text.contains(**w)).count();
+    if alarmist_count > dismissive_count && alarmist_count > neutral_count {
+        "Alarmist"
+    } else if dismissive_count > alarmist_count && dismissive_count > neutral_count {
+        "Dismissive"
+    } else {
+        "Neutral"
+    }
+}
+
+#[allow(dead_code)]
+fn extract_topics(title: &str, description: &str) -> Vec<String> {
+    let text = format!("{} {}", title, description).to_lowercase();
+    let mut topics = Vec::new();
+    let topic_keywords: Vec<(&str, &[&str])> = vec![
+        (
+            "economy",
+            &[
+                "economy",
+                "economic",
+                "jobs",
+                "unemployment",
+                "gdp",
+                "recession",
+                "inflation",
+                "market",
+                "stock",
+            ],
+        ),
+        (
+            "immigration",
+            &[
+                "immigration",
+                "immigrant",
+                "border",
+                "migrants",
+                "asylum",
+                "deportation",
+            ],
+        ),
+        (
+            "climate",
+            &[
+                "climate",
+                "environment",
+                "carbon",
+                "emissions",
+                "global warming",
+                "green",
+                "energy",
+            ],
+        ),
+        (
+            "healthcare",
+            &[
+                "healthcare",
+                "health",
+                "hospital",
+                "medical",
+                "insurance",
+                "medicare",
+                "medicaid",
+            ],
+        ),
+        (
+            "politics",
+            &[
+                "congress",
+                "senate",
+                "house",
+                "election",
+                "vote",
+                "bipartisan",
+                "partisan",
+            ],
+        ),
+        (
+            "security",
+            &[
+                "security",
+                "military",
+                "defense",
+                "terrorism",
+                "threat",
+                "intelligence",
+            ],
+        ),
+        (
+            "technology",
+            &[
+                "tech",
+                "technology",
+                "ai",
+                "artificial intelligence",
+                "digital",
+                "cyber",
+            ],
+        ),
+    ];
+    for (topic, keywords) in topic_keywords {
+        for keyword in keywords.iter() {
+            if text.contains(keyword) {
+                if !topics.contains(&topic.to_string()) {
+                    topics.push(topic.to_string());
+                }
+                break;
+            }
+        }
+    }
+    topics
+}
+
+#[allow(dead_code)]
+fn build_compare_analysis(
+    query: &str,
+    search_results: &[veracity_core::discovery::WebSearchResult],
+) -> String {
+    use std::collections::{HashMap, HashSet};
+    let analyzed: Vec<_> = search_results
+        .iter()
+        .map(|r| {
+            (
+                r,
+                detect_perspective(&r.url, &r.title),
+                detect_framing_tone(&r.title, &r.description),
+                extract_topics(&r.title, &r.description),
+            )
+        })
+        .collect();
+
+    let left_sources: Vec<_> = analyzed
+        .iter()
+        .filter(|(_, p, _, _)| *p == MediaPerspective::Left)
+        .collect();
+    let right_sources: Vec<_> = analyzed
+        .iter()
+        .filter(|(_, p, _, _)| *p == MediaPerspective::Right)
+        .collect();
+    let gov_sources: Vec<_> = analyzed
+        .iter()
+        .filter(|(_, p, _, _)| *p == MediaPerspective::Government)
+        .collect();
+    let academic_sources: Vec<_> = analyzed
+        .iter()
+        .filter(|(_, p, _, _)| *p == MediaPerspective::Academic)
+        .collect();
+    let independent_sources: Vec<_> = analyzed
+        .iter()
+        .filter(|(_, p, _, _)| *p == MediaPerspective::Independent)
+        .collect();
+
+    let mut answer = String::new();
+    answer.push_str(&format!(
+        "## Comparative Analysis: {}
+
+**Found {} sources across different perspectives**
+
+",
+        query,
+        search_results.len()
+    ));
+
+    answer.push_str(
+        "### Perspectives Found
+",
+    );
+    if !left_sources.is_empty() {
+        answer.push_str(&format!(
+            "- **Left-leaning:** {} sources
+",
+            left_sources.len()
+        ));
+    }
+    if !right_sources.is_empty() {
+        answer.push_str(&format!(
+            "- **Right-leaning:** {} sources
+",
+            right_sources.len()
+        ));
+    }
+    if !gov_sources.is_empty() {
+        answer.push_str(&format!(
+            "- **Government/Official:** {} sources
+",
+            gov_sources.len()
+        ));
+    }
+    if !academic_sources.is_empty() {
+        answer.push_str(&format!(
+            "- **Academic:** {} sources
+",
+            academic_sources.len()
+        ));
+    }
+    if !independent_sources.is_empty() {
+        answer.push_str(&format!(
+            "- **Independent:** {} sources
+",
+            independent_sources.len()
+        ));
+    }
+    answer.push('\n');
+
+    answer.push_str(
+        "### Side-by-Side Comparison
+
+",
+    );
+    if !left_sources.is_empty() || !right_sources.is_empty() {
+        answer.push_str(
+            "#### Left vs Right Perspectives
+
+**Left-leaning sources:**
+",
+        );
+        for (r, _, t, top) in left_sources.iter().take(3) {
+            let ts = if !top.is_empty() {
+                format!("({})", top.join(", "))
+            } else {
+                String::new()
+            };
+            answer.push_str(&format!(
+                "- [{}]({})
+  *Tone: {}* {}
+",
+                r.title, r.url, t, ts
+            ));
+        }
+        answer.push_str(
+            "
+**Right-leaning sources:**
+",
+        );
+        for (r, _, t, top) in right_sources.iter().take(3) {
+            let ts = if !top.is_empty() {
+                format!("({})", top.join(", "))
+            } else {
+                String::new()
+            };
+            answer.push_str(&format!(
+                "- [{}]({})
+  *Tone: {}* {}
+",
+                r.title, r.url, t, ts
+            ));
+        }
+        answer.push('\n');
+    }
+    if !gov_sources.is_empty() || !academic_sources.is_empty() {
+        answer.push_str(
+            "#### Official/Academic Sources
+
+",
+        );
+        for (r, _, _, _) in gov_sources.iter().take(2) {
+            answer.push_str(&format!(
+                "- [{}]({})
+  *Government source*
+",
+                r.title, r.url
+            ));
+        }
+        for (r, _, _, _) in academic_sources.iter().take(2) {
+            answer.push_str(&format!(
+                "- [{}]({})
+  *Academic source*
+",
+                r.title, r.url
+            ));
+        }
+        answer.push('\n');
+    }
+
+    answer.push_str(
+        "### Topic Emphasis by Perspective
+
+*Which topics each perspective emphasizes:*
+
+",
+    );
+    let perspective_names = [
+        (MediaPerspective::Left, "Left"),
+        (MediaPerspective::Right, "Right"),
+        (MediaPerspective::Government, "Government"),
+        (MediaPerspective::Academic, "Academic"),
+    ];
+    for (perspective, name) in perspective_names {
+        let persp: Vec<_> = analyzed
+            .iter()
+            .filter(|(_, p, _, _)| p == &perspective)
+            .collect();
+        if persp.is_empty() {
+            continue;
+        }
+        let mut topic_counts: HashMap<&str, usize> = HashMap::new();
+        for (_, _, _, top) in &persp {
+            for t in top {
+                *topic_counts.entry(t).or_insert(0) += 1;
+            }
+        }
+        let mut sorted: Vec<_> = topic_counts.iter().collect();
+        sorted.sort_by(|a, b| b.1.cmp(a.1));
+        if !sorted.is_empty() {
+            answer.push_str(&format!("**{}:** ", name));
+            answer.push_str(
+                &sorted
+                    .iter()
+                    .take(4)
+                    .map(|(t, c)| format!("{} ({})", t, c))
+                    .collect::<Vec<_>>()
+                    .join(", "),
+            );
+            answer.push_str(
+                "
+
+",
+            );
+        }
+    }
+
+    let left_topics: HashSet<_> = left_sources
+        .iter()
+        .flat_map(|(_, _, _, t)| t.iter())
+        .collect();
+    let right_topics: HashSet<_> = right_sources
+        .iter()
+        .flat_map(|(_, _, _, t)| t.iter())
+        .collect();
+    let common: Vec<_> = left_topics.intersection(&right_topics).collect();
+
+    if !common.is_empty() {
+        answer.push_str(
+            "### Areas of Agreement
+
+Topics covered by multiple perspectives:
+
+",
+        );
+        for t in common {
+            let srcs: Vec<_> = analyzed
+                .iter()
+                .filter(|(_, _, _, top)| top.contains(*t))
+                .map(|(_, p, _, _)| match p {
+                    MediaPerspective::Left => "Left",
+                    MediaPerspective::Right => "Right",
+                    MediaPerspective::Government => "Government",
+                    MediaPerspective::Academic => "Academic",
+                    _ => "Other",
+                })
+                .collect();
+            answer.push_str(&format!(
+                "- **{}**: Mentioned by {}
+",
+                t,
+                srcs.join(", ")
+            ));
+        }
+        answer.push('\n');
+    }
+
+    answer.push_str(
+        "### Potential Gaps in Coverage
+
+",
+    );
+    let mut gaps = Vec::new();
+    if left_sources.is_empty() && !right_sources.is_empty() {
+        gaps.push("No left-leaning sources found");
+    }
+    if right_sources.is_empty() && !left_sources.is_empty() {
+        gaps.push("No right-leaning sources found");
+    }
+    if gov_sources.is_empty() {
+        gaps.push("No government/official sources found");
+    }
+    if academic_sources.is_empty() {
+        gaps.push("No academic sources found");
+    }
+    if independent_sources.is_empty() && (left_sources.len() > 2 || right_sources.len() > 2) {
+        gaps.push("Limited independent/fact-checking perspectives");
+    }
+    if gaps.is_empty() {
+        answer.push_str(
+            "*Good coverage across multiple perspectives.*
+
+",
+        );
+    } else {
+        for g in gaps {
+            answer.push_str(&format!(
+                "- {}
+",
+                g
+            ));
+        }
+        answer.push('\n');
+    }
+
+    let mut tone_counts: HashMap<&str, usize> = HashMap::new();
+    for (_, _, t, _) in &analyzed {
+        *tone_counts.entry(t).or_insert(0) += 1;
+    }
+    answer.push_str(
+        "### Framing Tone Analysis
+
+",
+    );
+    for (t, c) in &tone_counts {
+        let pct = (*c as f64 / analyzed.len() as f64 * 100.0) as i32;
+        answer.push_str(&format!(
+            "- {}: {} sources ({}%)
+",
+            t, c, pct
+        ));
+    }
+    answer.push('\n');
+
+    answer.push_str(
+        "### All Sources Analyzed
+
+",
+    );
+    for (i, (r, p, _, _)) in analyzed.iter().enumerate() {
+        let label = match p {
+            MediaPerspective::Left => "Left",
+            MediaPerspective::Right => "Right",
+            MediaPerspective::Center => "Center",
+            MediaPerspective::Government => "Government",
+            MediaPerspective::Academic => "Academic",
+            MediaPerspective::Independent => "Independent",
+            MediaPerspective::Unknown => "Unknown",
+        };
+        answer.push_str(&format!(
+            "{}. [{}]({}) [{}]
+",
+            i + 1,
+            r.title,
+            r.url,
+            label
+        ));
+    }
+    answer
+}
+
 /// Execute a research query based on the selected mode.
 ///
 /// This command performs research using web search, content scraping,
@@ -3073,9 +3706,14 @@ pub async fn research_query(
                 source_type: source_type.to_string(),
                 is_primary,
                 provenance_label,
+                is_corpus: false,
+                corpus_type: None,
             }
         })
         .collect();
+
+    let mut corpus_sources: Vec<CorpusSource> = Vec::new();
+    let mut gap_analysis: Option<GapAnalysis> = None;
 
     // Build dynamic answer using actual search results
     let (answer, source_count) = match mode {
@@ -3266,46 +3904,152 @@ pub async fn research_query(
             (answer_text, sorted_sources.len())
         }
         "compare" => {
-            let mut answer_text = format!(
-                "## Comparative Analysis: {}\n\nExamining {} sources representing different perspectives.\n\n",
-                query,
-                sources.len()
-            );
+            let answer_text = build_compare_analysis(query, &search_results);
+            (answer_text, sources.len())
+        }
+        "corpus" => {
+            let mut corpus_srcs: Vec<CorpusSource> = Vec::new();
+            let mut corpus_topics: Vec<String> = Vec::new();
+            let query_lower = query.to_lowercase();
 
-            if !search_results.is_empty() {
-                answer_text.push_str("### Sources with Descriptions:\n\n");
-                for (i, r) in search_results.iter().take(8).enumerate() {
-                    let desc = r.description.trim();
-                    if !desc.is_empty() {
-                        answer_text.push_str(&format!(
-                            "**{}. {}**\n{}\n[Link]({})\n\n",
-                            i + 1,
-                            r.title,
-                            desc,
-                            r.url
-                        ));
-                    } else {
-                        answer_text.push_str(&format!(
-                            "**{}. {}**\n[Link]({})\n\n",
-                            i + 1,
-                            r.title,
-                            r.url
-                        ));
-                    }
+            let all_topics = state
+                .topics
+                .get_all()
+                .await
+                .map_err(|e| CommandError::Storage(format!("Failed to fetch topics: {}", e)))?;
+
+            for topic in &all_topics {
+                let topic_name_lower = topic.name.to_lowercase();
+                let topic_query_lower = topic.query.to_lowercase();
+
+                if topic_name_lower.contains(&query_lower)
+                    || topic_query_lower.contains(&query_lower)
+                    || query_lower.contains(&topic_name_lower)
+                {
+                    corpus_topics.push(topic.name.clone());
                 }
             }
 
-            answer_text.push_str("### Source Types Found:\n");
-            let mut type_counts: std::collections::HashMap<&str, usize> =
-                std::collections::HashMap::new();
-            for s in &sources {
-                *type_counts.entry(s.source_type.as_str()).or_insert(0) += 1;
-            }
-            for (t, c) in type_counts {
-                answer_text.push_str(&format!("- {}: {}\n", t, c));
+            let saved_articles =
+                state.articles.search(query, 10).await.map_err(|e| {
+                    CommandError::Storage(format!("Failed to search articles: {}", e))
+                })?;
+
+            for article in &saved_articles {
+                let relevance = calculate_article_relevance(query, &article.title, &article.text);
+                if relevance > 0 {
+                    corpus_srcs.push(CorpusSource {
+                        url: article.url.to_string(),
+                        title: article.title.clone(),
+                        source_type: "saved_article".to_string(),
+                        relevance_score: relevance,
+                        provenance_score: article.provenance_score,
+                        corpus_type: "saved_article".to_string(),
+                        summary: Some(article.text.chars().take(200).collect()),
+                        fetched_at: Some(article.fetched_at.to_rfc3339()),
+                    });
+                }
             }
 
-            (answer_text, sources.len())
+            let active_subs = state.subscriptions.find_active().await.map_err(|e| {
+                CommandError::Storage(format!("Failed to fetch subscriptions: {}", e))
+            })?;
+
+            for sub in &active_subs {
+                let sub_name_lower = sub.name.to_lowercase();
+                if sub_name_lower.contains(&query_lower) || query_lower.contains(&sub_name_lower) {
+                    corpus_srcs.push(CorpusSource {
+                        url: sub.feed_url.to_string(),
+                        title: sub.name.clone(),
+                        source_type: "subscription".to_string(),
+                        relevance_score: 70,
+                        provenance_score: 50,
+                        corpus_type: "subscription".to_string(),
+                        summary: sub.tags.first().cloned(),
+                        fetched_at: sub.last_fetched.map(|dt| dt.to_rfc3339()),
+                    });
+                }
+            }
+
+            let has_corpus = !corpus_srcs.is_empty();
+            let gap = GapAnalysis {
+                has_corpus_coverage: has_corpus,
+                web_only_topics: vec!["Web search provides additional perspectives".to_string()],
+                corpus_only_topics: corpus_topics.clone(),
+                recommendation: if has_corpus {
+                    "Your local corpus provides a solid foundation. Web results supplement with additional sources.".to_string()
+                } else {
+                    "No relevant sources found in your corpus. Consider saving articles or following topics related to this query.".to_string()
+                },
+            };
+
+            let mut answer_text = format!(
+                "## Corpus Research: {}\n\nCombined research from your personal library and the web.\n\n",
+                query
+            );
+
+            if !corpus_srcs.is_empty() {
+                answer_text.push_str("### Your Personal Sources:\n\n");
+                for (i, cs) in corpus_srcs.iter().enumerate() {
+                    let corpus_label = match cs.corpus_type.as_str() {
+                        "saved_article" => "Saved Article",
+                        "subscription" => "Subscription",
+                        _ => "Source",
+                    };
+                    answer_text.push_str(&format!(
+                        "{}. **{}** ({})\n   Relevance: {}% | Credibility: {}\n   [View]({})\n\n",
+                        i + 1,
+                        cs.title,
+                        corpus_label,
+                        cs.relevance_score,
+                        cs.provenance_score,
+                        cs.url
+                    ));
+                }
+            } else {
+                answer_text.push_str("### Your Personal Library\n");
+                answer_text.push_str(
+                    "*No relevant saved articles or subscriptions found for this query.*\n\n",
+                );
+            }
+
+            if !corpus_topics.is_empty() {
+                answer_text.push_str("### Related Topics You're Following:\n\n");
+                for topic in &corpus_topics {
+                    answer_text.push_str(&format!("- {}\n", topic));
+                }
+                answer_text.push('\n');
+            }
+
+            answer_text.push_str("### Web Sources (Supplementing Your Corpus):\n\n");
+            for (i, s) in sources.iter().enumerate() {
+                answer_text.push_str(&format!(
+                    "{}. [{}]({})\n   Type: {} | Credibility: {}\n\n",
+                    i + 1,
+                    s.title,
+                    s.url,
+                    s.source_type,
+                    s.provenance_label
+                ));
+            }
+
+            answer_text.push_str("### Gap Analysis\n\n");
+            answer_text.push_str(&format!(
+                "- **Corpus Coverage:** {}\n",
+                if has_corpus { "Yes" } else { "No" }
+            ));
+            answer_text.push_str(&format!("- **Web Sources Found:** {}\n", sources.len()));
+            answer_text.push_str(&format!(
+                "- **Your Related Topics:** {}\n\n",
+                corpus_topics.len()
+            ));
+            answer_text.push_str(&format!("*{}*\n", gap.recommendation));
+
+            corpus_sources = corpus_srcs;
+            gap_analysis = Some(gap);
+
+            let total_corpus = corpus_sources.len();
+            (answer_text, sources.len() + total_corpus)
         }
         _ => {
             let mut answer_text = format!(
@@ -3352,6 +4096,8 @@ pub async fn research_query(
         sources,
         mode: mode.to_string(),
         processing_time_ms: processing_time,
+        corpus_sources,
+        gap_analysis,
     })
 }
 
@@ -3402,9 +4148,14 @@ pub async fn deep_research(
                 source_type: "research".to_string(),
                 is_primary,
                 provenance_label,
+                is_corpus: false,
+                corpus_type: None,
             }
         })
         .collect();
+
+    let corpus_sources: Vec<CorpusSource> = Vec::new();
+    let gap_analysis: Option<GapAnalysis> = None;
 
     // Build dynamic answer from actual search results
     let mut answer = format!(
@@ -3478,6 +4229,8 @@ pub async fn deep_research(
         sources,
         mode: "deep".to_string(),
         processing_time_ms: processing_time,
+        corpus_sources,
+        gap_analysis,
     })
 }
 

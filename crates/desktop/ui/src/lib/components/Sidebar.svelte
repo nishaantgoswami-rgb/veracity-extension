@@ -10,7 +10,7 @@
     selectedId: string | null;
     collapsed?: boolean;
     isAddingFeed?: boolean;
-    currentView?: 'feed' | 'research' | 'library' | 'sources' | 'discover';
+    currentView?: 'feed' | 'research' | 'library' | 'sources' | 'discover' | 'exports';
     onSelect: (id: string) => void;
     onAddFeed: () => void;
     onUnsubscribe: (id: string) => void;
@@ -18,7 +18,7 @@
     onShowLogin: () => void;
     onShowSettings: () => void;
     onToggleCollapse?: () => void;
-    onSwitchView?: (view: 'feed' | 'research' | 'library' | 'sources' | 'discover') => void;
+    onSwitchView?: (view: 'feed' | 'research' | 'library' | 'sources' | 'discover' | 'exports') => void;
   }
 
   let { subscriptions, topics, selectedId, collapsed = false, isAddingFeed = false, currentView = 'feed', onSelect, onAddFeed, onUnsubscribe, onUnfollowTopic, onShowLogin, onShowSettings, onToggleCollapse, onSwitchView }: Props = $props();
@@ -140,6 +140,19 @@
         </svg>
         <span>Discover</span>
       </button>
+      <button 
+        class="view-btn" 
+        class:active={currentView === 'exports'}
+        onclick={() => onSwitchView?.('exports')}
+        title="Export Data"
+      >
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+          <polyline points="7 10 12 15 17 10"/>
+          <line x1="12" y1="15" x2="12" y2="3"/>
+        </svg>
+        <span>Exports</span>
+      </button>
     </div>
   {:else}
     <div class="collapsed-views">
@@ -196,6 +209,18 @@
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <circle cx="12" cy="12" r="10"/>
           <path d="M12 16v-4M12 8h.01"/>
+        </svg>
+      </button>
+      <button 
+        class="nav-item" 
+        class:active={currentView === 'exports'}
+        onclick={() => onSwitchView?.('exports')}
+        title="Exports"
+      >
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+          <polyline points="7 10 12 15 17 10"/>
+          <line x1="12" y1="15" x2="12" y2="3"/>
         </svg>
       </button>
     </div>

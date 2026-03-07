@@ -26,6 +26,12 @@
   let inputValue = $state('');
   let isLoading = $state(false);
   let streamingContent = $state('');
+  let cancelled = $state(false);
+
+  // Cleanup on unmount to prevent memory leaks during streaming
+  $effect(() => {
+    return () => { cancelled = true; };
+  });
 
   // Source panel state
   let showSourcePanel = $state(true);
@@ -56,6 +62,8 @@
 
   async function handleSubmit() {
     if (!inputValue.trim() || isLoading) return;
+
+    cancelled = false;
 
     const userMessage: ResearchMessage = {
       id: crypto.randomUUID(),
@@ -98,6 +106,7 @@
       // Simulate streaming the answer
       const response = result.answer;
       for (let i = 0; i < response.length; i++) {
+        if (cancelled) break;
         await new Promise(r => setTimeout(r, 15));
         streamingContent = response.slice(0, i + 1);
         messages = messages.map((m, idx) => 

@@ -7,6 +7,7 @@
   import FeedDiscovery from './lib/components/FeedDiscovery.svelte';
   import ResearchWorkspace from './lib/components/ResearchWorkspace.svelte';
   import WorkspaceLibrary from './lib/components/WorkspaceLibrary.svelte';
+  import ExportsView from './lib/components/ExportsView.svelte';
   
   import LoginModal from './lib/components/LoginModal.svelte';
   import SettingsModal from './lib/components/SettingsModal.svelte';
@@ -114,7 +115,7 @@
   let showMobileMenu = $state(false);
   
   // View navigation state
-  let currentView: 'feed' | 'research' | 'library' | 'sources' | 'discover' = $state('feed');
+  let currentView: 'feed' | 'research' | 'library' | 'sources' | 'discover' | 'exports' = $state('feed');
   let researchMode: ResearchMode = $state('research');
   
   function switchToFeed() {
@@ -1087,6 +1088,9 @@
           {subscribedFeedUrls}
         />
       </div>
+    {:else if currentView === 'exports'}
+      <!-- Exports View -->
+      <ExportsView />
     {:else if showFeedDiscovery}
       <!-- Add Sources Page -->
       <header class="content-header">
@@ -1159,8 +1163,8 @@
 {/if}
 
 <!-- Settings Modal -->
-{#if showSettingsModal}
-  <SettingsModal onClose={() => (showSettingsModal = false)} />
+{#if showSettingsModal || currentView === 'settings'}
+  <SettingsModal onClose={() => { showSettingsModal = false; currentView = 'feed'; }} />
 {/if}
 
 <!-- Mobile Menu Overlay -->

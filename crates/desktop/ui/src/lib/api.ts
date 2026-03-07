@@ -674,7 +674,6 @@ export interface ResearchResult {
 export interface ResearchQueryInput {
   query: string;
   mode: ResearchMode;
-  context_urls?: string[];
 }
 
 /**
