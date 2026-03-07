@@ -1,6 +1,11 @@
 <script lang="ts">
-  import type { ResearchMode } from '../api';
-  import { researchQuery, deepResearch } from '../api';
+  import { getWorkspaces, createWorkspace as apiCreateWorkspace, deleteWorkspace as apiDeleteWorkspace } from '../api';
+
+  interface Props {
+    onSelect?: (workspace: { id: string }) => void;
+  }
+
+  let { onSelect }: Props = $props();
 
   interface Workspace {
     id: string;
@@ -12,41 +17,28 @@
     updated_at: string;
   }
 
-  // Mock workspaces - in production, load from database
-  let workspaces: Workspace[] = $state([
-    {
-      id: '1',
-      name: 'Climate Policy Research',
-      description: 'Investigating climate change policies and their impacts',
-      topics: ['climate', 'policy', 'environment'],
-      session_count: 12,
-      created_at: '2026-01-15T10:00:00Z',
-      updated_at: '2026-03-01T14:30:00Z',
-    },
-    {
-      id: '2',
-      name: 'Tech Industry Analysis',
-      description: 'Analysis of major tech companies and market trends',
-      topics: ['technology', 'business', 'AI'],
-      session_count: 8,
-      created_at: '2026-02-01T09:00:00Z',
-      updated_at: '2026-02-28T16:45:00Z',
-    },
-    {
-      id: '3',
-      name: 'Health News Verification',
-      description: 'Fact-checking health and medical news stories',
-      topics: ['health', 'medicine', 'fact-check'],
-      session_count: 5,
-      created_at: '2026-02-15T11:00:00Z',
-      updated_at: '2026-03-05T10:15:00Z',
-    },
-  ]);
+  let workspaces: Workspace[] = $state([]);
 
   let showNewWorkspaceModal = $state(false);
   let newWorkspaceName = $state('');
   let newWorkspaceDescription = $state('');
   let searchQuery = $state('');
+  let loading = $state(true);
+
+  async function loadWorkspaces() {
+    try {
+      workspaces = await getWorkspaces();
+    } catch (e) {
+      console.error('Failed to load workspaces:', e);
+      workspaces = [];
+    } finally {
+      loading = false;
+    }
+  }
+
+  $effect(() => {
+    loadWorkspaces();
+  });
 
   let filteredWorkspaces = $derived(
     searchQuery.trim()
@@ -67,27 +59,33 @@
     });
   }
 
-  function createWorkspace() {
+  async function createWorkspace() {
     if (!newWorkspaceName.trim()) return;
 
-    const newWorkspace: Workspace = {
-      id: crypto.randomUUID(),
-      name: newWorkspaceName.trim(),
-      description: newWorkspaceDescription.trim() || null,
-      topics: [],
-      session_count: 0,
-      created_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    };
-
-    workspaces = [newWorkspace, ...workspaces];
-    newWorkspaceName = '';
-    newWorkspaceDescription = '';
-    showNewWorkspaceModal = false;
+    try {
+      const newWorkspace = await apiCreateWorkspace(newWorkspaceName.trim(), newWorkspaceDescription.trim() || null);
+      workspaces = [newWorkspace, ...workspaces];
+      newWorkspaceName = '';
+      newWorkspaceDescription = '';
+      showNewWorkspaceModal = false;
+    } catch (e) {
+      console.error('Failed to create workspace:', e);
+    }
   }
 
-  function deleteWorkspace(id: string) {
-    workspaces = workspaces.filter(w => w.id !== id);
+  async function deleteWorkspace(id: string) {
+    try {
+      await apiDeleteWorkspace(id);
+      workspaces = workspaces.filter(w => w.id !== id);
+    } catch (e) {
+      console.error('Failed to delete workspace:', e);
+    }
+  }
+
+  function openWorkspace(id: string) {
+    if (onSelect) {
+      onSelect({ id });
+    }
   }
 </script>
 
@@ -119,7 +117,14 @@
   </header>
 
   <div class="workspace-grid">
-    {#if filteredWorkspaces.length === 0}
+    {#if loading}
+      <div class="empty-state">
+        <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" class="spin">
+          <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/>
+        </svg>
+        <h3>Loading workspaces...</h3>
+      </div>
+    {:else if filteredWorkspaces.length === 0}
       <div class="empty-state">
         <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
           <path d="M3 7v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-6l-2-2H5a2 2 0 0 0-2 2z"/>
@@ -157,7 +162,7 @@
             <span class="date">Updated {formatDate(workspace.updated_at)}</span>
           </div>
           
-          <button class="open-btn">Open Workspace</button>
+          <button class="open-btn" onclick={() => openWorkspace(workspace.id)}>Open Workspace</button>
         </div>
       {/each}
     {/if}

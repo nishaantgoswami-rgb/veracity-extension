@@ -698,3 +698,70 @@ export async function deepResearch(query: string, maxDepth?: number): Promise<Re
     maxDepth: maxDepth ?? null 
   });
 }
+
+// ============================================================================
+// Workspace Operations
+// ============================================================================
+
+/** Workspace type matching the backend */
+export interface Workspace {
+  id: string;
+  name: string;
+  description: string | null;
+  topics: string[];
+  session_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+/**
+ * Create a new workspace.
+ * @param name - Workspace name
+ * @param description - Optional description
+ * @returns The created workspace
+ */
+export async function createWorkspace(
+  name: string,
+  description?: string | null
+): Promise<Workspace> {
+  return invoke<Workspace>('create_workspace', { 
+    name, 
+    description: description ?? null 
+  });
+}
+
+/**
+ * Get all workspaces.
+ * @returns Array of workspaces
+ */
+export async function getWorkspaces(): Promise<Workspace[]> {
+  return invoke<Workspace[]>('get_workspaces');
+}
+
+/**
+ * Delete a workspace.
+ * @param id - Workspace UUID
+ * @returns true if deleted
+ */
+export async function deleteWorkspace(id: string): Promise<boolean> {
+  return invoke<boolean>('delete_workspace', { id });
+}
+
+/**
+ * Update a workspace.
+ * @param id - Workspace UUID
+ * @param name - New name
+ * @param description - New description
+ * @returns The updated workspace
+ */
+export async function updateWorkspace(
+  id: string,
+  name: string,
+  description?: string | null
+): Promise<Workspace> {
+  return invoke<Workspace>('update_workspace', { 
+    id, 
+    name, 
+    description: description ?? null 
+  });
+}

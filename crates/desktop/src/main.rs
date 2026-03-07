@@ -105,6 +105,11 @@ fn main() {
             // Research Engine
             commands::research_query,
             commands::deep_research,
+            // Workspaces
+            commands::create_workspace,
+            commands::get_workspaces,
+            commands::delete_workspace,
+            commands::update_workspace,
             // Settings
             commands::get_searxng_url,
             commands::set_searxng_url,

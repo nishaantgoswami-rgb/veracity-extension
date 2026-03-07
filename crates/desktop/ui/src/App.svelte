@@ -1041,7 +1041,7 @@
         onModeChange={handleResearchModeChange}
       />
     {:else if currentView === 'library'}
-      <WorkspaceLibrary />
+      <WorkspaceLibrary onSelect={(workspace) => { currentView = 'research'; }} />
     {:else if showFeedDiscovery}
       <!-- Add Sources Page -->
       <header class="content-header">

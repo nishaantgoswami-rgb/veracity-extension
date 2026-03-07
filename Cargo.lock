@@ -6629,6 +6629,8 @@ dependencies = [
  "chrono",
  "dirs",
  "futures",
+ "lazy_static",
+ "once_cell",
  "reqwest 0.12.28",
  "serde",
  "serde_json",
