@@ -385,16 +385,15 @@
 
   .view-switcher {
     display: flex;
+    flex-direction: column;
     gap: 4px;
     padding: 12px;
     border-bottom: 1px solid var(--glass-border);
   }
 
   .view-btn {
-    flex: 1;
     display: flex;
     align-items: center;
-    justify-content: center;
     gap: 6px;
     padding: 8px 12px;
     border: none;
