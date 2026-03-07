@@ -8,7 +8,10 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use url::Url;
 use uuid::Uuid;
 use veracity_core::{
-    analysis::{DeFluffer, DefluffedContent, ExtractedFact, OllamaDeFluffer},
+    analysis::{
+        DeFluffer, DefluffedContent, DetectedFallacy, ExtractedFact, OllamaDeFluffer,
+        PhraseCategory, RemovedPhrase,
+    },
     discovery::{FeedCatalog, FeedFinder},
     ingestion::{RssFeedFetcher, WebContentScraper, WebScrapeFetcher},
     provenance::{ChainSummary, EvidenceChain, PrimarySourceHunter},
@@ -2919,8 +2922,10 @@ pub struct ResearchSource {
     pub url: String,
     pub title: String,
     pub relevance_score: u8,
+    pub provenance_score: u8,
     pub source_type: String,
     pub is_primary: bool,
+    pub provenance_label: String,
 }
 
 /// Research result containing answer and sources
@@ -2939,7 +2944,66 @@ pub struct ResearchResult {
 pub struct ResearchQueryInput {
     pub query: String,
     pub mode: String,
-    pub context_urls: Option<Vec<String>>,
+}
+
+fn calculate_provenance(url: &str) -> (u8, bool, String) {
+    let mut score: u8 = 0;
+    let url_lower = url.to_lowercase();
+
+    if url_lower.contains(".gov") {
+        score += 50;
+    }
+    if url_lower.contains(".edu") {
+        score += 45;
+    }
+    if url_lower.contains("arxiv.org")
+        || url_lower.contains("pubmed")
+        || url_lower.contains("ncbi.nlm.nih.gov")
+    {
+        score += 40;
+    }
+    if url_lower.contains(".pdf") {
+        score += 25;
+    }
+    if url_lower.contains("github.com") && !url_lower.contains("gist") {
+        score += 20;
+    }
+    if url_lower.contains("data.")
+        || url_lower.contains("reports.")
+        || url_lower.contains("documents.")
+    {
+        score += 15;
+    }
+    if url_lower.contains("whitehouse.gov")
+        || url_lower.contains("congress.gov")
+        || url_lower.contains("senate.gov")
+        || url_lower.contains("house.gov")
+    {
+        score += 10;
+    }
+    if url_lower.contains("cdc.gov")
+        || url_lower.contains("nih.gov")
+        || url_lower.contains("who.int")
+    {
+        score += 10;
+    }
+
+    let is_primary = score >= 40;
+    let label = if score >= 50 {
+        "Government Document".to_string()
+    } else if score >= 45 {
+        "Academic/Research".to_string()
+    } else if score >= 40 {
+        "Primary Research".to_string()
+    } else if score >= 25 {
+        "Original Document".to_string()
+    } else if score >= 20 {
+        "Code/Data Repository".to_string()
+    } else {
+        "Secondary Source".to_string()
+    };
+
+    (score.min(100), is_primary, label)
 }
 
 /// Execute a research query based on the selected mode.
@@ -2984,7 +3048,7 @@ pub async fn research_query(
         CommandError::ApiRequest(format!("Search failed in {} mode: {}", mode, e))
     })?;
 
-    // Convert to research sources
+    // Convert to research sources with provenance scoring
     let sources: Vec<ResearchSource> = search_results
         .iter()
         .take(10)
@@ -2993,21 +3057,22 @@ pub async fn research_query(
                 "government"
             } else if r.url.contains("substack") || r.url.contains("blog") {
                 "substack"
+            } else if r.url.contains("arxiv") || r.url.contains("pubmed") {
+                "academic"
             } else {
                 "news"
             };
 
-            let is_primary = r.url.contains(".gov")
-                || r.url.contains(".edu")
-                || r.url.contains(".pdf")
-                || r.url.contains("arxiv");
+            let (provenance_score, is_primary, provenance_label) = calculate_provenance(&r.url);
 
             ResearchSource {
                 url: r.url.clone(),
                 title: r.title.clone(),
                 relevance_score: 75,
+                provenance_score,
                 source_type: source_type.to_string(),
                 is_primary,
+                provenance_label,
             }
         })
         .collect();
@@ -3015,27 +3080,141 @@ pub async fn research_query(
     // Build dynamic answer using actual search results
     let (answer, source_count) = match mode {
         "defluff" => {
+            let defluffer = OllamaDeFluffer::new();
+
             let mut answer_text = format!(
-                "## Research: {}\n\nI've analyzed {} sources to identify factual claims and remove emotional language.\n\n",
+                "## De-Fluff Research: {}\n\nI've analyzed {} sources to identify factual claims and remove emotional language.\n\n",
                 query,
                 sources.len()
             );
 
-            if !search_results.is_empty() {
-                answer_text.push_str("### Key Findings from Sources:\n\n");
-                for (i, r) in search_results.iter().take(5).enumerate() {
-                    let snippet = r.description.trim();
-                    if !snippet.is_empty() {
-                        answer_text.push_str(&format!("{}. *{}\n\n", i + 1, snippet));
+            let mut ollama_available = true;
+            let mut total_emotional_score = 0.0f32;
+            let mut all_removed_phrases: Vec<RemovedPhrase> = Vec::new();
+            let mut all_fallacies: Vec<DetectedFallacy> = Vec::new();
+            let mut cleaned_snippets: Vec<String> = Vec::new();
+
+            for r in search_results.iter().take(5) {
+                let snippet = r.description.trim();
+                if snippet.is_empty() {
+                    continue;
+                }
+
+                match defluffer.defluff(snippet).await {
+                    Ok(result) => {
+                        total_emotional_score += result.emotional_score;
+                        all_removed_phrases.extend(result.removed_phrases);
+                        all_fallacies.extend(result.fallacies);
+                        cleaned_snippets.push(result.cleaned);
+                    }
+                    Err(e) => {
+                        let error_str = e.to_string().to_lowercase();
+                        if error_str.contains("connection") || error_str.contains("ollama") {
+                            ollama_available = false;
+                        }
+                        cleaned_snippets.push(snippet.to_string());
                     }
                 }
             }
 
-            answer_text.push_str("### Analysis Summary:\n");
-            answer_text
-                .push_str("To complete the de-fluff analysis (removing emotional language), ");
-            answer_text
-                .push_str("run this query with Ollama enabled for LLM-powered synthesis.\n\n");
+            if !ollama_available {
+                answer_text.push_str("### Ollama Not Available\n");
+                answer_text.push_str("Ollama is not running. Starting Ollama with `ollama serve` enables LLM-powered de-fluff analysis.\n\n");
+                answer_text.push_str("Showing basic search results:\n\n");
+
+                for (i, r) in search_results.iter().take(5).enumerate() {
+                    let snippet = r.description.trim();
+                    if !snippet.is_empty() {
+                        answer_text.push_str(&format!("{}. {}\n\n", i + 1, snippet));
+                    }
+                }
+            } else {
+                let avg_emotional_score = if !cleaned_snippets.is_empty() {
+                    total_emotional_score / cleaned_snippets.len() as f32
+                } else {
+                    0.0
+                };
+
+                let emotional_level = if avg_emotional_score >= 0.7 {
+                    "High"
+                } else if avg_emotional_score >= 0.4 {
+                    "Moderate"
+                } else {
+                    "Low"
+                };
+
+                answer_text.push_str("### Emotional Analysis\n");
+                answer_text.push_str(&format!(
+                    "**Overall Emotional Score:** {:.0}% ({})\n",
+                    avg_emotional_score * 100.0,
+                    emotional_level
+                ));
+
+                if !all_removed_phrases.is_empty() {
+                    answer_text.push_str("\n**Flagged Emotional Language:**\n");
+                    for (i, phrase) in all_removed_phrases.iter().take(10).enumerate() {
+                        let category_str = match phrase.category {
+                            PhraseCategory::EmotionalAdjective => "emotional adjective",
+                            PhraseCategory::LoadedAdverb => "loaded adverb",
+                            PhraseCategory::WeaselWord => "weasel word",
+                            PhraseCategory::AppealToEmotion => "appeal to emotion",
+                            PhraseCategory::UnattributedClaim => "unattributed claim",
+                        };
+                        answer_text.push_str(&format!(
+                            "{}. \"{}\" ({}) - {}\n",
+                            i + 1,
+                            phrase.phrase,
+                            category_str,
+                            phrase.reason
+                        ));
+                    }
+                }
+
+                if !all_fallacies.is_empty() {
+                    answer_text.push_str("\n**Detected Logical Fallacies:**\n");
+                    for (i, fallacy) in all_fallacies.iter().take(5).enumerate() {
+                        let fallacy_name = match fallacy.fallacy_type {
+                            veracity_core::analysis::FallacyType::AdHominem => "Ad Hominem",
+                            veracity_core::analysis::FallacyType::StrawMan => "Straw Man",
+                            veracity_core::analysis::FallacyType::AppealToAuthority => {
+                                "Appeal to Authority"
+                            }
+                            veracity_core::analysis::FallacyType::BeggingTheQuestion => {
+                                "Begging the Question"
+                            }
+                            veracity_core::analysis::FallacyType::FalseDichotomy => {
+                                "False Dichotomy"
+                            }
+                            veracity_core::analysis::FallacyType::FalseCause => "False Cause",
+                            veracity_core::analysis::FallacyType::Bandwagon => "Bandwagon",
+                            veracity_core::analysis::FallacyType::WeakAnalogy => "Weak Analogy",
+                            veracity_core::analysis::FallacyType::AppealToEmotion => {
+                                "Appeal to Emotion"
+                            }
+                            veracity_core::analysis::FallacyType::CircularReasoning => {
+                                "Circular Reasoning"
+                            }
+                        };
+                        answer_text.push_str(&format!(
+                            "{}. **{}** ({}% confidence)\n   {}\n",
+                            i + 1,
+                            fallacy_name,
+                            (fallacy.confidence * 100.0) as i32,
+                            fallacy.explanation
+                        ));
+                    }
+                }
+
+                answer_text.push_str("\n### Neutral Versions (De-Fluffed):\n\n");
+                for (i, cleaned) in cleaned_snippets.iter().enumerate() {
+                    if !cleaned.is_empty() {
+                        answer_text.push_str(&format!("{}. {}\n\n", i + 1, cleaned));
+                    }
+                }
+
+                answer_text.push_str("### Factual Claims Extracted\n");
+                answer_text.push_str("The de-fluffed content above represents the factual claims from each source with emotional language removed.\n\n");
+            }
 
             answer_text.push_str("### Sources Analyzed:\n");
             for (i, s) in sources.iter().take(5).enumerate() {
@@ -3045,31 +3224,46 @@ pub async fn research_query(
             (answer_text, sources.len())
         }
         "primary" => {
-            let primary_sources: Vec<_> = sources.iter().filter(|s| s.is_primary).collect();
+            let mut sorted_sources = sources.clone();
+            sorted_sources.sort_by(|a, b| b.provenance_score.cmp(&a.provenance_score));
+
+            let primary_sources: Vec<_> = sorted_sources.iter().filter(|s| s.is_primary).collect();
             let mut answer_text = format!(
                 "## Primary Source Research: {}\n\nFound {} sources total, including {} primary sources.\n\n",
                 query,
-                sources.len(),
+                sorted_sources.len(),
                 primary_sources.len()
             );
 
             if !primary_sources.is_empty() {
-                answer_text.push_str("### Primary Sources (Government, Academic, PDF):\n");
-                for s in primary_sources.iter().take(5) {
-                    answer_text.push_str(&format!("- [{}]({})\n", s.title, s.url));
+                answer_text.push_str(
+                    "### Primary Sources (Government, Academic, Original Documents):\n\n",
+                );
+                for (i, s) in primary_sources.iter().enumerate() {
+                    answer_text.push_str(&format!(
+                        "{}. **[{}]({})** [{}{}]\n",
+                        i + 1,
+                        s.title,
+                        s.url,
+                        s.provenance_label,
+                        if s.provenance_score >= 50 { " ★" } else { "" }
+                    ));
                 }
                 answer_text.push('\n');
             }
 
-            let other_sources: Vec<_> = sources.iter().filter(|s| !s.is_primary).collect();
-            if !other_sources.is_empty() {
-                answer_text.push_str("### Secondary Sources:\n");
-                for s in other_sources.iter().take(5) {
-                    answer_text.push_str(&format!("- [{}]({})\n", s.title, s.url));
+            let secondary_sources: Vec<_> =
+                sorted_sources.iter().filter(|s| !s.is_primary).collect();
+            if !secondary_sources.is_empty() {
+                answer_text.push_str("### Secondary Sources (Included for context):\n");
+                for (i, s) in secondary_sources.iter().take(5).enumerate() {
+                    answer_text.push_str(&format!("{}. [{}]({})\n", i + 1, s.title, s.url));
                 }
             }
 
-            (answer_text, sources.len())
+            answer_text.push_str("\n---\n*Primary sources include government documents (.gov), academic papers (.edu), preprints (arXiv), and original PDFs. Higher provenance scores indicate more authoritative sources.*");
+
+            (answer_text, sorted_sources.len())
         }
         "compare" => {
             let mut answer_text = format!(
@@ -3198,17 +3392,16 @@ pub async fn deep_research(
         .iter()
         .take(15)
         .map(|r| {
-            let is_primary = r.url.contains(".gov")
-                || r.url.contains(".edu")
-                || r.url.contains(".pdf")
-                || r.url.contains("arxiv");
+            let (provenance_score, is_primary, provenance_label) = calculate_provenance(&r.url);
 
             ResearchSource {
                 url: r.url.clone(),
                 title: r.title.clone(),
                 relevance_score: 85,
+                provenance_score,
                 source_type: "research".to_string(),
                 is_primary,
+                provenance_label,
             }
         })
         .collect();
