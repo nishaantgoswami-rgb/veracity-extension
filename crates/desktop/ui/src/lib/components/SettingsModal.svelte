@@ -47,6 +47,14 @@
     { id: 'azure_openai', name: 'Azure OpenAI', defaultEndpoint: 'https://{your-resource}.openai.azure.com', requiresApiKey: true },
     { id: 'together_ai', name: 'Together AI', defaultEndpoint: 'https://api.together.ai/v1', requiresApiKey: true },
     { id: 'perplexity', name: 'Perplexity', defaultEndpoint: 'https://api.perplexity.ai', requiresApiKey: true },
+    { id: 'xai', name: 'xAI (Grok)', defaultEndpoint: 'https://api.x.ai/v1', requiresApiKey: true },
+    { id: 'deepseek', name: 'DeepSeek', defaultEndpoint: 'https://api.deepseek.com/v1', requiresApiKey: true },
+    { id: 'meta', name: 'Meta (Llama)', defaultEndpoint: 'https://api.meta.com/v1', requiresApiKey: true },
+    { id: 'huggingface', name: 'Hugging Face', defaultEndpoint: 'https://api-inference.huggingface.co/v1', requiresApiKey: true },
+    { id: 'fireworks_ai', name: 'Fireworks AI', defaultEndpoint: 'https://api.fireworks.ai/v1', requiresApiKey: true },
+    { id: 'siliconflow', name: 'SiliconFlow', defaultEndpoint: 'https://api.siliconflow.cn/v1', requiresApiKey: true },
+    { id: 'langbase', name: 'LangBase', defaultEndpoint: 'https://api.langbase.com/v1', requiresApiKey: true },
+    { id: 'cloudflare_ai', name: 'Cloudflare Workers AI', defaultEndpoint: 'https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run', requiresApiKey: true },
   ];
 
   function getProviderConfig(providerId: string) {
@@ -474,6 +482,30 @@
                 {:else if llmProvider === 'perplexity'}
                   <h4>Perplexity Setup:</h4>
                   <p>Get your API key from <a href="https://www.perplexity.ai/settings" target="_blank">perplexity.ai/settings</a></p>
+                {:else if llmProvider === 'xai'}
+                  <h4>xAI (Grok) Setup:</h4>
+                  <p>Get your API key from <a href="https://console.x.ai" target="_blank">console.x.ai</a></p>
+                {:else if llmProvider === 'deepseek'}
+                  <h4>DeepSeek Setup:</h4>
+                  <p>Get your API key from <a href="https://platform.deepseek.com" target="_blank">platform.deepseek.com</a></p>
+                {:else if llmProvider === 'meta'}
+                  <h4>Meta (Llama) Setup:</h4>
+                  <p>Get your API key from <a href="https://developers.meta.com" target="_blank">developers.meta.com</a></p>
+                {:else if llmProvider === 'huggingface'}
+                  <h4>Hugging Face Setup:</h4>
+                  <p>Get your API key from <a href="https://huggingface.co/settings/inference" target="_blank">huggingface.co/settings</a></p>
+                {:else if llmProvider === 'fireworks_ai'}
+                  <h4>Fireworks AI Setup:</h4>
+                  <p>Get your API key from <a href="https://fireworks.ai" target="_blank">fireworks.ai</a></p>
+                {:else if llmProvider === 'siliconflow'}
+                  <h4>SiliconFlow Setup:</h4>
+                  <p>Get your API key from <a href="https://siliconflow.cn" target="_blank">siliconflow.cn</a></p>
+                {:else if llmProvider === 'langbase'}
+                  <h4>LangBase Setup:</h4>
+                  <p>Get your API key from <a href="https://langbase.com" target="_blank">langbase.com</a></p>
+                {:else if llmProvider === 'cloudflare_ai'}
+                  <h4>Cloudflare Workers AI Setup:</h4>
+                  <p>Get your API key from <a href="https://dash.cloudflare.com" target="_blank">Cloudflare Dashboard</a></p>
                 {/if}
               </div>
             {/if}

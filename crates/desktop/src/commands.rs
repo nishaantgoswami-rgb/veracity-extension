@@ -1489,7 +1489,16 @@ fn build_provider_request(
         crate::state::LlmProvider::OpenAI
         | crate::state::LlmProvider::Groq
         | crate::state::LlmProvider::TogetherAI
-        | crate::state::LlmProvider::AzureOpenAI => {
+        | crate::state::LlmProvider::AzureOpenAI
+        | crate::state::LlmProvider::Mistral
+        | crate::state::LlmProvider::Perplexity
+        | crate::state::LlmProvider::Xai
+        | crate::state::LlmProvider::DeepSeek
+        | crate::state::LlmProvider::Meta
+        | crate::state::LlmProvider::HuggingFace
+        | crate::state::LlmProvider::FireworksAI
+        | crate::state::LlmProvider::SiliconFlow
+        | crate::state::LlmProvider::LangBase => {
             let url = format!("{}/v1/models", endpoint.trim_end_matches('/'));
             if let Some(key) = api_key {
                 if let Ok(auth) = format!("Bearer {}", key).parse() {
@@ -1515,15 +1524,6 @@ fn build_provider_request(
             );
             (url, headers)
         }
-        crate::state::LlmProvider::Mistral => {
-            let url = format!("{}/v1/models", endpoint.trim_end_matches('/'));
-            if let Some(key) = api_key {
-                if let Ok(auth) = format!("Bearer {}", key).parse() {
-                    headers.insert(reqwest::header::AUTHORIZATION, auth);
-                }
-            }
-            (url, headers)
-        }
         crate::state::LlmProvider::Cohere => {
             let url = format!("{}/v1/models", endpoint.trim_end_matches('/'));
             if let Some(key) = api_key {
@@ -1531,7 +1531,8 @@ fn build_provider_request(
             }
             (url, headers)
         }
-        crate::state::LlmProvider::Perplexity => {
+        crate::state::LlmProvider::CloudflareAI => {
+            // Cloudflare Workers AI uses a different endpoint structure
             let url = format!("{}/v1/models", endpoint.trim_end_matches('/'));
             if let Some(key) = api_key {
                 if let Ok(auth) = format!("Bearer {}", key).parse() {
@@ -1557,14 +1558,22 @@ fn parse_provider_models(
                     .collect()
             })
             .unwrap_or_default(),
-        // OpenAI-compatible APIs (OpenAI, Groq, Together, Azure, Mistral, Cohere, Perplexity)
+        // OpenAI-compatible APIs (OpenAI, Groq, Together, Azure, Mistral, Cohere, Perplexity, xAI, DeepSeek, Meta, HuggingFace, Fireworks, SiliconFlow, LangBase)
         crate::state::LlmProvider::OpenAI
         | crate::state::LlmProvider::Groq
         | crate::state::LlmProvider::TogetherAI
         | crate::state::LlmProvider::AzureOpenAI
         | crate::state::LlmProvider::Mistral
         | crate::state::LlmProvider::Cohere
-        | crate::state::LlmProvider::Perplexity => body["data"]
+        | crate::state::LlmProvider::Perplexity
+        | crate::state::LlmProvider::Xai
+        | crate::state::LlmProvider::DeepSeek
+        | crate::state::LlmProvider::Meta
+        | crate::state::LlmProvider::HuggingFace
+        | crate::state::LlmProvider::FireworksAI
+        | crate::state::LlmProvider::SiliconFlow
+        | crate::state::LlmProvider::LangBase
+        | crate::state::LlmProvider::CloudflareAI => body["data"]
             .as_array()
             .map(|arr| {
                 arr.iter()
@@ -2318,6 +2327,14 @@ pub async fn get_llm_settings(state: State<'_, AppState>) -> CommandResult<LlmSe
             crate::state::LlmProvider::AzureOpenAI => "azure_openai".to_string(),
             crate::state::LlmProvider::TogetherAI => "together_ai".to_string(),
             crate::state::LlmProvider::Perplexity => "perplexity".to_string(),
+            crate::state::LlmProvider::Xai => "xai".to_string(),
+            crate::state::LlmProvider::DeepSeek => "deepseek".to_string(),
+            crate::state::LlmProvider::Meta => "meta".to_string(),
+            crate::state::LlmProvider::HuggingFace => "huggingface".to_string(),
+            crate::state::LlmProvider::FireworksAI => "fireworks_ai".to_string(),
+            crate::state::LlmProvider::SiliconFlow => "siliconflow".to_string(),
+            crate::state::LlmProvider::LangBase => "langbase".to_string(),
+            crate::state::LlmProvider::CloudflareAI => "cloudflare_ai".to_string(),
         },
         endpoint: settings.llm_endpoint.clone(),
         has_api_key: settings.llm_api_key.is_some(),
@@ -2347,6 +2364,14 @@ pub async fn set_llm_settings(
         "azure_openai" => crate::state::LlmProvider::AzureOpenAI,
         "together_ai" => crate::state::LlmProvider::TogetherAI,
         "perplexity" => crate::state::LlmProvider::Perplexity,
+        "xai" => crate::state::LlmProvider::Xai,
+        "deepseek" => crate::state::LlmProvider::DeepSeek,
+        "meta" => crate::state::LlmProvider::Meta,
+        "huggingface" => crate::state::LlmProvider::HuggingFace,
+        "fireworks_ai" => crate::state::LlmProvider::FireworksAI,
+        "siliconflow" => crate::state::LlmProvider::SiliconFlow,
+        "langbase" => crate::state::LlmProvider::LangBase,
+        "cloudflare_ai" => crate::state::LlmProvider::CloudflareAI,
         _ => crate::state::LlmProvider::Ollama,
     };
 
@@ -2452,7 +2477,9 @@ fn build_test_request(
             let url = format!("{}/api/tags", endpoint.trim_end_matches('/'));
             (url, headers)
         }
-        "openai" | "groq" | "together_ai" | "azure_openai" | "mistral" | "perplexity" => {
+        "openai" | "groq" | "together_ai" | "azure_openai" | "mistral" | "perplexity"
+        | "xai" | "deepseek" | "meta" | "huggingface" | "fireworks_ai" | "siliconflow"
+        | "langbase" | "cloudflare_ai" => {
             let url = format!("{}/v1/models", endpoint.trim_end_matches('/'));
             if let Some(key) = api_key {
                 let _ = headers.insert(
@@ -2505,7 +2532,8 @@ fn parse_test_models(provider: &str, body: &serde_json::Value) -> Vec<String> {
             })
             .unwrap_or_default(),
         "openai" | "groq" | "together_ai" | "azure_openai" | "mistral" | "perplexity"
-        | "cohere" => body["data"]
+        | "xai" | "deepseek" | "meta" | "huggingface" | "fireworks_ai" | "siliconflow"
+        | "langbase" | "cloudflare_ai" | "cohere" => body["data"]
             .as_array()
             .map(|arr| {
                 arr.iter()

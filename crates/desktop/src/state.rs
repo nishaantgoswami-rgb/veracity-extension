@@ -47,6 +47,22 @@ pub enum LlmProvider {
     TogetherAI,
     /// Perplexity
     Perplexity,
+    /// xAI (Grok)
+    Xai,
+    /// DeepSeek
+    DeepSeek,
+    /// Meta (Llama)
+    Meta,
+    /// Hugging Face
+    HuggingFace,
+    /// Fireworks AI
+    FireworksAI,
+    /// SiliconFlow
+    SiliconFlow,
+    /// LangBase
+    LangBase,
+    /// Cloudflare Workers AI
+    CloudflareAI,
 }
 
 /// Application settings that can be modified at runtime.
@@ -94,6 +110,14 @@ impl LlmProvider {
             LlmProvider::AzureOpenAI => "https://{your-resource}.openai.azure.com".to_string(),
             LlmProvider::TogetherAI => "https://api.together.ai/v1".to_string(),
             LlmProvider::Perplexity => "https://api.perplexity.ai".to_string(),
+            LlmProvider::Xai => "https://api.x.ai/v1".to_string(),
+            LlmProvider::DeepSeek => "https://api.deepseek.com/v1".to_string(),
+            LlmProvider::Meta => "https://api.meta.com/v1".to_string(),
+            LlmProvider::HuggingFace => "https://api-inference.huggingface.co/v1".to_string(),
+            LlmProvider::FireworksAI => "https://api.fireworks.ai/v1".to_string(),
+            LlmProvider::SiliconFlow => "https://api.siliconflow.cn/v1".to_string(),
+            LlmProvider::LangBase => "https://api.langbase.com/v1".to_string(),
+            LlmProvider::CloudflareAI => "https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run".to_string(),
         }
     }
 
@@ -117,6 +141,14 @@ impl LlmProvider {
             LlmProvider::AzureOpenAI => "Azure OpenAI",
             LlmProvider::TogetherAI => "Together AI",
             LlmProvider::Perplexity => "Perplexity",
+            LlmProvider::Xai => "xAI (Grok)",
+            LlmProvider::DeepSeek => "DeepSeek",
+            LlmProvider::Meta => "Meta (Llama)",
+            LlmProvider::HuggingFace => "Hugging Face",
+            LlmProvider::FireworksAI => "Fireworks AI",
+            LlmProvider::SiliconFlow => "SiliconFlow",
+            LlmProvider::LangBase => "LangBase",
+            LlmProvider::CloudflareAI => "Cloudflare Workers AI",
         }
     }
 }
