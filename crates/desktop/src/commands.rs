@@ -2494,65 +2494,92 @@ pub async fn set_llm_settings(
 /// Test LLM connection with current settings.
 #[tauri::command]
 pub async fn test_llm_connection(
-    state: State<'_, AppState>,
+    _state: State<'_, AppState>,
     provider: String,
     endpoint: String,
     api_key: Option<String>,
 ) -> CommandResult<LlmConnectionStatus> {
-    use std::time::Duration;
+    use veracity_core::llm::types::ModelProviderId;
+    use veracity_core::llm::ProviderAuth;
+    use veracity_core::llm::ProviderConfig;
+    use veracity_core::llm::ProviderRegistry;
 
-    // Get saved API key if none provided
-    let settings = state.settings.read().await;
-    let api_key = api_key.or_else(|| settings.llm_api_key.clone());
-    drop(settings);
-
-    let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(10))
-        .build()
-        .map_err(|e| CommandError::Internal(format!("HTTP client error: {e}")))?;
-
-    let provider_lower = provider.to_lowercase();
-    let (test_url, headers) = build_test_request(&provider_lower, &endpoint, api_key.as_ref());
-
-    tracing::debug!(url = %test_url, provider = %provider_lower, "Testing LLM connection");
-
-    let response = match client.get(&test_url).headers(headers).send().await {
-        Ok(r) => r,
-        Err(e) => {
+    let provider_id = match provider.to_lowercase().as_str() {
+        "ollama" => ModelProviderId::Ollama,
+        "openai" => ModelProviderId::OpenAI,
+        "anthropic" => ModelProviderId::Anthropic,
+        "gemini" => ModelProviderId::Gemini,
+        "mistral" => ModelProviderId::Mistral,
+        "cohere" => ModelProviderId::Cohere,
+        "groq" => ModelProviderId::Groq,
+        "azure_openai" => ModelProviderId::AzureOpenAI,
+        "together_ai" => ModelProviderId::TogetherAI,
+        "perplexity" => ModelProviderId::Perplexity,
+        "xai" => ModelProviderId::Xai,
+        "deepseek" => ModelProviderId::DeepSeek,
+        "meta" => ModelProviderId::Meta,
+        "huggingface" => ModelProviderId::HuggingFace,
+        "fireworks_ai" => ModelProviderId::FireworksAI,
+        "siliconflow" => ModelProviderId::SiliconFlow,
+        "langbase" => ModelProviderId::LangBase,
+        "cloudflare_ai" => ModelProviderId::CloudflareAI,
+        "zhipu" => ModelProviderId::Zhipu,
+        "minimax" => ModelProviderId::MiniMax,
+        _ => {
             return Ok(LlmConnectionStatus {
                 available: false,
                 models: vec![],
-                message: format!("Connection failed: {e}"),
+                message: format!("Unknown provider: {}", provider),
             });
         }
     };
 
-    if !response.status().is_success() {
-        let status = response.status();
-        let error_body = response.text().await.unwrap_or_default();
+    let auth = if let Some(ref key) = api_key {
+        ProviderAuth::with_api_key(key.clone())
+    } else if provider_id.requires_api_key() {
         return Ok(LlmConnectionStatus {
             available: false,
             models: vec![],
-            message: format!("HTTP error: {} - {}", status, error_body),
+            message: "API key required".to_string(),
         });
+    } else {
+        ProviderAuth::for_ollama()
+    };
+
+    let config = ProviderConfig {
+        provider_id,
+        endpoint: Some(endpoint),
+        auth,
+    };
+
+    let registry = ProviderRegistry::from_single(config);
+
+    match registry.test_provider(provider_id).await {
+        Ok(result) => {
+            if result.success {
+                Ok(LlmConnectionStatus {
+                    available: true,
+                    models: result.models.iter().map(|m| m.id.clone()).collect(),
+                    message: format!("Connected successfully (latency: {}ms)", result.latency_ms),
+                })
+            } else {
+                Ok(LlmConnectionStatus {
+                    available: false,
+                    models: vec![],
+                    message: result.error.unwrap_or_else(|| "Unknown error".to_string()),
+                })
+            }
+        }
+        Err(e) => Ok(LlmConnectionStatus {
+            available: false,
+            models: vec![],
+            message: format!("Connection failed: {}", e),
+        }),
     }
-
-    // Parse models list
-    let body: serde_json::Value = response
-        .json()
-        .await
-        .unwrap_or(serde_json::Value::Object(serde_json::Map::new()));
-
-    let models = parse_test_models(&provider_lower, &body);
-
-    Ok(LlmConnectionStatus {
-        available: true,
-        models,
-        message: "Connected successfully".to_string(),
-    })
 }
 
 /// Build test request URL and headers for test_llm_connection
+#[allow(dead_code)]
 fn build_test_request(
     provider: &str,
     endpoint: &str,
@@ -2615,6 +2642,7 @@ fn build_test_request(
 }
 
 /// Parse models from test response
+#[allow(dead_code)]
 fn parse_test_models(provider: &str, body: &serde_json::Value) -> Vec<String> {
     match provider {
         "ollama" => body["models"]

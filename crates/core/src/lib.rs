@@ -39,6 +39,7 @@ pub mod community;
 pub mod content;
 pub mod discovery;
 pub mod ingestion;
+pub mod llm;
 pub mod media;
 pub mod narrative;
 pub mod provenance;

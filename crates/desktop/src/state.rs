@@ -9,6 +9,8 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use tokio::sync::RwLock;
+use veracity_core::llm::types::{ModelProviderId, ProviderAuth};
+use veracity_core::llm::{ProviderConfig, ProviderRegistry};
 use veracity_core::storage::sqlite::{
     SqliteArticleRepository, SqliteMediaRepository, SqlitePool, SqliteSubscriptionRepository,
     SqliteTopicRepository,
@@ -218,6 +220,47 @@ impl AppSettings {
         std::fs::write(&path, contents)?;
         tracing::info!(?path, "Saved settings to disk");
         Ok(())
+    }
+
+    /// Convert settings to provider registry.
+    #[allow(dead_code)]
+    pub fn to_provider_registry(&self) -> ProviderRegistry {
+        let provider_id = match self.llm_provider {
+            LlmProvider::Ollama => ModelProviderId::Ollama,
+            LlmProvider::OpenAI => ModelProviderId::OpenAI,
+            LlmProvider::Anthropic => ModelProviderId::Anthropic,
+            LlmProvider::Gemini => ModelProviderId::Gemini,
+            LlmProvider::Mistral => ModelProviderId::Mistral,
+            LlmProvider::Cohere => ModelProviderId::Cohere,
+            LlmProvider::Groq => ModelProviderId::Groq,
+            LlmProvider::AzureOpenAI => ModelProviderId::AzureOpenAI,
+            LlmProvider::TogetherAI => ModelProviderId::TogetherAI,
+            LlmProvider::Perplexity => ModelProviderId::Perplexity,
+            LlmProvider::Xai => ModelProviderId::Xai,
+            LlmProvider::DeepSeek => ModelProviderId::DeepSeek,
+            LlmProvider::Meta => ModelProviderId::Meta,
+            LlmProvider::HuggingFace => ModelProviderId::HuggingFace,
+            LlmProvider::FireworksAI => ModelProviderId::FireworksAI,
+            LlmProvider::SiliconFlow => ModelProviderId::SiliconFlow,
+            LlmProvider::LangBase => ModelProviderId::LangBase,
+            LlmProvider::CloudflareAI => ModelProviderId::CloudflareAI,
+            LlmProvider::Zhipu => ModelProviderId::Zhipu,
+            LlmProvider::MiniMax => ModelProviderId::MiniMax,
+        };
+
+        let auth = if let Some(ref api_key) = self.llm_api_key {
+            ProviderAuth::with_api_key(api_key.clone())
+        } else {
+            ProviderAuth::for_ollama()
+        };
+
+        let config = ProviderConfig {
+            provider_id,
+            endpoint: Some(self.llm_endpoint.clone()),
+            auth,
+        };
+
+        ProviderRegistry::from_single(config)
     }
 }
 
