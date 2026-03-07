@@ -732,3 +732,78 @@ export interface Workspace {
   /** Last modified */
   updated_at: string;
 }
+
+// ============================================================================
+// API Types (for transport layer)
+// ============================================================================
+
+/** Input for saving an article */
+export interface SaveArticleInput {
+  url: string;
+  title: string;
+  text: string;
+  rawText?: string | null;
+  author?: string | null;
+  publishedAt?: string | null;
+  emotionalScore: number;
+  provenanceScore: number;
+  sourceFeed?: string | null;
+}
+
+/** SearXNG connection status */
+export interface SearxngStatus {
+  available: boolean;
+  url: string;
+  message: string;
+}
+
+/** LLM settings response */
+export interface LlmSettings {
+  provider: string;
+  endpoint: string;
+  has_api_key: boolean;
+  model: string;
+}
+
+/** LLM connection test result */
+export interface LlmConnectionStatus {
+  available: boolean;
+  models: string[];
+  message: string;
+}
+
+/** Input for research query */
+export interface ResearchQueryInput {
+  query: string;
+  mode: ResearchMode;
+}
+
+/** Corpus source from user's personal articles */
+export interface CorpusSource {
+  url: string;
+  title: string;
+  source_type: string;
+  relevance_score: number;
+  provenance_score: number;
+  corpus_type: string;
+  summary?: string;
+  fetched_at?: string;
+}
+
+/** Gap analysis between corpus and web sources */
+export interface GapAnalysis {
+  has_corpus_coverage: boolean;
+  web_only_topics: string[];
+  corpus_only_topics: string[];
+  recommendation: string;
+}
+
+/** Result from a research query */
+export interface ResearchResult {
+  answer: string;
+  sources: ResearchSource[];
+  mode: string;
+  processing_time_ms: number;
+  corpus_sources?: CorpusSource[];
+  gap_analysis?: GapAnalysis;
+}

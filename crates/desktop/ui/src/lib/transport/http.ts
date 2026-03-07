@@ -1,0 +1,386 @@
+import type { Transport, TransportConfig } from './mod';
+import type {
+  FeedItem,
+  FeedMetadata,
+  ScrapedContent,
+  Article,
+  Subscription,
+  Topic,
+  CatalogEntry,
+  CategoryInfo,
+  DiscoveredFeed,
+  DefluffedContent,
+  ExtractedFact,
+  OllamaStatus,
+  EvidenceChainInfo,
+  CommunityNoteMatchInfo,
+  WebSearchResult,
+  SourceDiscoveryResult,
+  SaveArticleInput,
+  LlmSettings,
+  LlmConnectionStatus,
+  ResearchQueryInput,
+  ResearchResult,
+  Workspace,
+  SearxngStatus,
+} from '../types';
+
+const DEFAULT_API_URL = 'https://api.veracity.life';
+
+export function createHttpTransport(config?: TransportConfig): Transport {
+  const baseUrl = config?.baseUrl ?? DEFAULT_API_URL;
+  const apiKey = config?.apiKey;
+
+  async function request<T>(endpoint: string, options?: RequestInit): Promise<T> {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+    };
+
+    if (apiKey) {
+      headers['Authorization'] = `Bearer ${apiKey}`;
+    }
+
+    const response = await fetch(`${baseUrl}${endpoint}`, {
+      ...options,
+      headers: {
+        ...headers,
+        ...options?.headers,
+      },
+    });
+
+    if (!response.ok) {
+      const error = await response.text();
+      throw new Error(`HTTP ${response.status}: ${error || response.statusText}`);
+    }
+
+    return response.json();
+  }
+
+  return {
+    async fetchFeed(url: string): Promise<FeedItem[]> {
+      return request<FeedItem[]>('/api/feeds/fetch', {
+        method: 'POST',
+        body: JSON.stringify({ url }),
+      });
+    },
+
+    async getFeedMetadata(url: string): Promise<FeedMetadata> {
+      return request<FeedMetadata>('/api/feeds/metadata', {
+        method: 'POST',
+        body: JSON.stringify({ url }),
+      });
+    },
+
+    async fetchSubscriptionArticles(url: string, subscriptionType: string): Promise<FeedItem[]> {
+      return request<FeedItem[]>('/api/subscriptions/articles', {
+        method: 'POST',
+        body: JSON.stringify({ url, subscription_type: subscriptionType }),
+      });
+    },
+
+    async scrapeArticle(url: string): Promise<ScrapedContent> {
+      return request<ScrapedContent>('/api/articles/scrape', {
+        method: 'POST',
+        body: JSON.stringify({ url }),
+      });
+    },
+
+    async saveArticle(input: SaveArticleInput): Promise<Article> {
+      return request<Article>('/api/articles', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      });
+    },
+
+    async getArticle(id: string): Promise<Article | null> {
+      return request<Article | null>(`/api/articles/${id}`);
+    },
+
+    async getArticleByUrl(url: string): Promise<Article | null> {
+      return request<Article | null>('/api/articles/by-url', {
+        method: 'POST',
+        body: JSON.stringify({ url }),
+      });
+    },
+
+    async getArticles(sourceFeed?: string, limit?: number, offset?: number): Promise<Article[]> {
+      const params = new URLSearchParams();
+      if (sourceFeed) params.set('source_feed', sourceFeed);
+      if (limit) params.set('limit', String(limit));
+      if (offset) params.set('offset', String(offset));
+      return request<Article[]>(`/api/articles?${params}`);
+    },
+
+    async getRecentArticles(limit?: number): Promise<Article[]> {
+      const params = limit ? `?limit=${limit}` : '';
+      return request<Article[]>(`/api/articles/recent${params}`);
+    },
+
+    async searchArticles(query: string, limit?: number): Promise<Article[]> {
+      const params = new URLSearchParams({ query });
+      if (limit) params.set('limit', String(limit));
+      return request<Article[]>(`/api/articles/search?${params}`);
+    },
+
+    async deleteArticle(id: string): Promise<boolean> {
+      return request<boolean>(`/api/articles/${id}`, { method: 'DELETE' });
+    },
+
+    async getArticleCount(): Promise<number> {
+      return request<number>('/api/articles/count');
+    },
+
+    async getSubscriptions(): Promise<Subscription[]> {
+      return request<Subscription[]>('/api/subscriptions');
+    },
+
+    async addSubscription(url: string, name: string, sourceType?: string, tags?: string[]): Promise<Subscription> {
+      return request<Subscription>('/api/subscriptions', {
+        method: 'POST',
+        body: JSON.stringify({ url, name, source_type: sourceType, tags }),
+      });
+    },
+
+    async removeSubscription(id: string): Promise<void> {
+      return request<void>(`/api/subscriptions/${id}`, { method: 'DELETE' });
+    },
+
+    async toggleSubscription(id: string, isActive: boolean): Promise<void> {
+      return request<void>(`/api/subscriptions/${id}/toggle`, {
+        method: 'POST',
+        body: JSON.stringify({ is_active: isActive }),
+      });
+    },
+
+    async getTopics(): Promise<Topic[]> {
+      return request<Topic[]>('/api/topics');
+    },
+
+    async followTopic(name: string, query?: string, description?: string): Promise<Topic> {
+      return request<Topic>('/api/topics', {
+        method: 'POST',
+        body: JSON.stringify({ name, query, description }),
+      });
+    },
+
+    async unfollowTopic(id: string): Promise<boolean> {
+      return request<boolean>(`/api/topics/${id}`, { method: 'DELETE' });
+    },
+
+    async defluffArticle(text: string): Promise<DefluffedContent> {
+      return request<DefluffedContent>('/api/analysis/defluff', {
+        method: 'POST',
+        body: JSON.stringify({ text }),
+      });
+    },
+
+    async quickEmotionalScore(text: string): Promise<number> {
+      return request<number>('/api/analysis/emotional-score', {
+        method: 'POST',
+        body: JSON.stringify({ text }),
+      });
+    },
+
+    async checkOllamaStatus(): Promise<OllamaStatus> {
+      return request<OllamaStatus>('/api/llm/status');
+    },
+
+    async extractFacts(text: string): Promise<ExtractedFact[]> {
+      return request<ExtractedFact[]>('/api/analysis/facts', {
+        method: 'POST',
+        body: JSON.stringify({ text }),
+      });
+    },
+
+    async traceProvenance(
+      articleUrl: string,
+      articleTitle: string,
+      links: string[],
+      claim?: string
+    ): Promise<EvidenceChainInfo> {
+      return request<EvidenceChainInfo>('/api/provenance/trace', {
+        method: 'POST',
+        body: JSON.stringify({ article_url: articleUrl, article_title: articleTitle, links, claim }),
+      });
+    },
+
+    async quickProvenanceScore(articleUrl: string, links: string[]): Promise<number> {
+      return request<number>('/api/provenance/score', {
+        method: 'POST',
+        body: JSON.stringify({ article_url: articleUrl, links }),
+      });
+    },
+
+    async findCommunityNotes(url: string): Promise<CommunityNoteMatchInfo> {
+      return request<CommunityNoteMatchInfo>('/api/community-notes/find', {
+        method: 'POST',
+        body: JSON.stringify({ url }),
+      });
+    },
+
+    async getCommunityNotesCount(): Promise<number> {
+      return request<number>('/api/community-notes/count');
+    },
+
+    async refreshAllFeeds(): Promise<number> {
+      return request<number>('/api/feeds/refresh', { method: 'POST' });
+    },
+
+    async generateHeuristicLabel(titles: string[]): Promise<string> {
+      return request<string>('/api/narrative/label', {
+        method: 'POST',
+        body: JSON.stringify({ titles }),
+      });
+    },
+
+    async searchFeeds(query: string): Promise<CatalogEntry[]> {
+      return request<CatalogEntry[]>(`/api/catalog/search?q=${encodeURIComponent(query)}`);
+    },
+
+    async getFeedsByCategory(category: string): Promise<CatalogEntry[]> {
+      return request<CatalogEntry[]>(`/api/catalog/category/${category}`);
+    },
+
+    async getFeaturedFeeds(): Promise<CatalogEntry[]> {
+      return request<CatalogEntry[]>('/api/catalog/featured');
+    },
+
+    async getCategories(): Promise<CategoryInfo[]> {
+      return request<CategoryInfo[]>('/api/catalog/categories');
+    },
+
+    async discoverFeeds(url: string): Promise<DiscoveredFeed[]> {
+      return request<DiscoveredFeed[]>('/api/feeds/discover', {
+        method: 'POST',
+        body: JSON.stringify({ url }),
+      });
+    },
+
+    async searchWeb(query: string): Promise<WebSearchResult[]> {
+      return request<WebSearchResult[]>(`/api/search?q=${encodeURIComponent(query)}`);
+    },
+
+    async searchAndDiscover(query: string, includeWebSearch?: boolean): Promise<SourceDiscoveryResult> {
+      return request<SourceDiscoveryResult>('/api/search/discover', {
+        method: 'POST',
+        body: JSON.stringify({ query, include_web_search: includeWebSearch }),
+      });
+    },
+
+    async getSearxngUrl(): Promise<string | null> {
+      return request<string | null>('/api/settings/searxng');
+    },
+
+    async setSearxngUrl(url: string): Promise<boolean> {
+      return request<boolean>('/api/settings/searxng', {
+        method: 'POST',
+        body: JSON.stringify({ url }),
+      });
+    },
+
+    async testSearxngConnection(url: string): Promise<SearxngStatus> {
+      return request<SearxngStatus>('/api/settings/searxng/test', {
+        method: 'POST',
+        body: JSON.stringify({ url }),
+      });
+    },
+
+    async getLlmModel(): Promise<string> {
+      return request<string>('/api/settings/llm/model');
+    },
+
+    async setLlmModel(model: string): Promise<boolean> {
+      return request<boolean>('/api/settings/llm/model', {
+        method: 'POST',
+        body: JSON.stringify({ model }),
+      });
+    },
+
+    async getLlmSettings(): Promise<LlmSettings> {
+      return request<LlmSettings>('/api/settings/llm');
+    },
+
+    async setLlmSettings(
+      provider: string,
+      endpoint: string,
+      apiKey: string | null,
+      model: string
+    ): Promise<boolean> {
+      return request<boolean>('/api/settings/llm', {
+        method: 'POST',
+        body: JSON.stringify({ provider, endpoint, api_key: apiKey, model }),
+      });
+    },
+
+    async testLlmConnection(
+      provider: string,
+      endpoint: string,
+      apiKey?: string
+    ): Promise<LlmConnectionStatus> {
+      return request<LlmConnectionStatus>('/api/llm/test', {
+        method: 'POST',
+        body: JSON.stringify({ provider, endpoint, api_key: apiKey }),
+      });
+    },
+
+    async markArticleRead(articleId: string): Promise<boolean> {
+      return request<boolean>(`/api/read/${encodeURIComponent(articleId)}`, { method: 'POST' });
+    },
+
+    async markArticleUnread(articleId: string): Promise<boolean> {
+      return request<boolean>(`/api/read/${encodeURIComponent(articleId)}`, { method: 'DELETE' });
+    },
+
+    async getReadArticleIds(): Promise<string[]> {
+      return request<string[]>('/api/read');
+    },
+
+    async clearReadHistory(): Promise<number> {
+      return request<number>('/api/read/clear', { method: 'POST' });
+    },
+
+    async startOAuthServer(): Promise<number> {
+      return request<number>('/api/oauth/server', { method: 'POST' });
+    },
+
+    async researchQuery(input: ResearchQueryInput): Promise<ResearchResult> {
+      return request<ResearchResult>('/api/research/query', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      });
+    },
+
+    async deepResearch(query: string, maxDepth?: number): Promise<ResearchResult> {
+      return request<ResearchResult>('/api/research/deep', {
+        method: 'POST',
+        body: JSON.stringify({ query, max_depth: maxDepth }),
+      });
+    },
+
+    async createWorkspace(name: string, description?: string | null): Promise<Workspace> {
+      return request<Workspace>('/api/workspaces', {
+        method: 'POST',
+        body: JSON.stringify({ name, description }),
+      });
+    },
+
+    async getWorkspaces(): Promise<Workspace[]> {
+      return request<Workspace[]>('/api/workspaces');
+    },
+
+    async deleteWorkspace(id: string): Promise<boolean> {
+      return request<boolean>(`/api/workspaces/${id}`, { method: 'DELETE' });
+    },
+
+    async updateWorkspace(id: string, name: string, description?: string | null): Promise<Workspace> {
+      return request<Workspace>(`/api/workspaces/${id}`, {
+        method: 'PUT',
+        body: JSON.stringify({ name, description }),
+      });
+    },
+
+    async getModels(): Promise<string[]> {
+      return request<string[]>('/api/llm/models');
+    },
+  };
+}
