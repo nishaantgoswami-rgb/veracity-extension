@@ -70,7 +70,8 @@
     if (defluffedContent !== null) return 'provenance';
     // If we have facts, we're running LLM analysis
     if (facts.length > 0) return 'llm';
-    // Otherwise we're scraping/extracting claims
+    // Article exists but no LLM data yet - extracting claims
+    if (article) return 'claims';
     return 'scraping';
   });
 
@@ -84,7 +85,7 @@
   ];
 
   const currentStageIndex = $derived(stages.findIndex(s => s.key === currentStage));
-  const progressPercent = $derived(((currentStageIndex + 1) / stages.length) * 100);
+  const progressPercent = $derived((currentStageIndex / stages.length) * 100);
 </script>
 
 <article class="article-detail">
@@ -94,13 +95,13 @@
       <p class="text-secondary">Select an article from the list to view its details</p>
     </div>
   {:else if isLoading}
-    <div class="loading-state">
+    <div class="loading-state" role="status" aria-live="polite">
       <div class="progress-container">
         <div class="progress-header">
           <span class="progress-stage">{stages[currentStageIndex]?.label || 'Loading...'}</span>
           <span class="progress-percent">{Math.round(progressPercent)}%</span>
         </div>
-        <div class="progress-bar-container">
+        <div class="progress-bar-container" role="progressbar" aria-label="Analysis progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow={Math.round(progressPercent)}>
           <div class="progress-bar" style="width: {progressPercent}%"></div>
         </div>
         <div class="progress-stages">
@@ -226,11 +227,13 @@
     {/if}
 
     <!-- Content Tabs -->
-    <nav class="tabs">
+    <nav class="tabs" role="tablist" aria-label="Article content">
       <button
         class="tab"
         class:active={activeTab === 'cleaned'}
         onclick={() => (activeTab = 'cleaned')}
+        role="tab"
+        aria-selected={activeTab === 'cleaned'}
       >
         De-fluffed
       </button>
@@ -238,13 +241,15 @@
         class="tab"
         class:active={activeTab === 'original'}
         onclick={() => (activeTab = 'original')}
+        role="tab"
+        aria-selected={activeTab === 'original'}
       >
         Original
       </button>
-      <button class="tab" class:active={activeTab === 'claims'} onclick={() => (activeTab = 'claims')}>
+      <button class="tab" class:active={activeTab === 'claims'} onclick={() => (activeTab = 'claims')} role="tab" aria-selected={activeTab === 'claims'}>
         Claims ({facts.length})
       </button>
-      <button class="tab" class:active={activeTab === 'provenance'} onclick={() => (activeTab = 'provenance')}>
+      <button class="tab" class:active={activeTab === 'provenance'} onclick={() => (activeTab = 'provenance')} role="tab" aria-selected={activeTab === 'provenance'}>
         Sources ({evidenceChain?.nodes.length ?? 0})
       </button>
     </nav>
