@@ -231,7 +231,7 @@ impl OllamaProvider {
             }
         };
 
-        let model_id = model.unwrap_or_else(|| "llama2".to_string());
+        let model_id = model.unwrap_or_else(|| "qwen2.5-coder:7b".to_string());
 
         let request = GenerateRequest {
             model: model_id,
