@@ -1,159 +1,135 @@
-import type { FeedItem, NarrativeClusterInfo } from '../types';
-import { generateHeuristicLabel } from '../api';
+import type { FeedItem, NarrativeClusterInfo } from "../types";
 
-/**
- * Maximum number of clusters to generate
- */
-const MAX_CLUSTERS = 5;
-
-/**
- * Minimum number of articles required for clustering
- */
-const MIN_ITEMS_FOR_CLUSTERING = 3;
-
-/**
- * Minimum occurrences for a topic word
- */
-const MIN_WORD_OCCURRENCES = 2;
-
-/**
- * Maximum fraction of articles a topic word can appear in
- */
-const MAX_WORD_FREQUENCY_FRACTION = 0.6;
-
-/**
- * Common stop words to filter out when analyzing titles
- */
-const STOP_WORDS = new Set([
-  'the', 'a', 'an', 'is', 'are', 'was', 'were', 'be', 'been', 'being',
-  'have', 'has', 'had', 'do', 'does', 'did', 'will', 'would', 'could',
-  'should', 'may', 'might', 'must', 'can', 'to', 'of', 'in', 'for',
-  'on', 'with', 'at', 'by', 'from', 'as', 'into', 'through', 'during',
-  'before', 'after', 'above', 'below', 'between', 'under', 'again',
-  'further', 'then', 'once', 'here', 'there', 'when', 'where', 'why',
-  'how', 'all', 'each', 'few', 'more', 'most', 'other', 'some', 'such',
-  'no', 'nor', 'not', 'only', 'own', 'same', 'so', 'than', 'too', 'very',
-  's', 't', 'just', 'don', 'now', 'and', 'but', 'or', 'if', 'because',
-  'while', 'about', 'against', 'this', 'that', 'these', 'those', 'new',
-  'says', 'said', 'report', 'reports', 'news', 'latest', 'us', 'uk',
-]);
-
-/**
- * Perform heuristic clustering on feed items.
- * Groups articles by topic similarity based on title keywords.
- *
- * @param items - Array of feed items to cluster
- * @returns Array of narrative clusters
- */
-export async function clusterFeedItems(items: FeedItem[]): Promise<NarrativeClusterInfo[]> {
-  if (items.length < MIN_ITEMS_FOR_CLUSTERING) {
-    return [];
-  }
-
-  try {
-    // Simple keyword-based grouping using title analysis
-    // Group by dominant topic words
-    const clusters = await groupByTopics(items);
-    console.log('Narrative clustering complete:', clusters.length, 'clusters');
-    return clusters;
-  } catch (err) {
-    console.error('Clustering failed:', err);
-    return [];
-  }
+export interface ClusteringOptions {
+  maxClusters?: number;  // default: 8
+  minClusterSize?: number;  // default: 2
 }
 
-/**
- * Simple topic-based grouping using common words in titles.
- *
- * @param items - Array of feed items to group
- * @returns Array of narrative clusters
- */
-export async function groupByTopics(items: FeedItem[]): Promise<NarrativeClusterInfo[]> {
-  // Extract keywords from titles
-  // Count word frequency across all titles
-  const wordCounts: Map<string, number> = new Map();
-  const wordToArticles: Map<string, number[]> = new Map();
+// Complete stop word set as specified
+const STOP_WORDS = new Set([
+  "the","a","an","is","are","was","were","be","been","being",
+  "have","has","had","do","does","did","will","would","could",
+  "should","may","might","shall","can","need","dare","ought","used",
+  "to","of","in","on","at","by","for","with","about","against",
+  "between","into","through","during","before","after","above","below",
+  "from","up","down","out","off","over","under","again","then","once",
+  "and","but","or","nor","so","yet","both","either","neither","not",
+  "no","this","that","these","those","it","its","i","we","you","he",
+  "she","they","them","their","what","which","who","how","when","where",
+  "why","all","each","few","more","most","other","some","such","only",
+  "own","same","than","too","very","just","now"
+]);
 
-  items.forEach((item, idx) => {
-    const words = item.title
-      .toLowerCase()
-      .replace(/[^a-z0-9\s]/g, '')
-      .split(/\s+/)
-      .filter(w => w.length > 2 && !STOP_WORDS.has(w));
+function tokenize(text: string): string[] {
+  return text
+    .toLowerCase()
+    .split(/\W+/)  // split on non-word characters
+    .filter(w => w.length >= 4 && !STOP_WORDS.has(w));
+}
 
-    const uniqueWords = new Set(words);
-    uniqueWords.forEach(word => {
-      wordCounts.set(word, (wordCounts.get(word) || 0) + 1);
-      const articles = wordToArticles.get(word) || [];
-      articles.push(idx);
-      wordToArticles.set(word, articles);
-    });
+export function clusterFeedItems(
+  items: FeedItem[],
+  options: ClusteringOptions = {}
+): NarrativeClusterInfo[] {
+  const { maxClusters = 8, minClusterSize = 2 } = options;
+
+  if (items.length === 0) return [];
+
+  // Step 1: Tokenize title + summary for each item
+  const itemTokenSets = items.map(item => {
+    const text = [item.title ?? "", item.summary ?? ""].join(" ");
+    return new Set(tokenize(text));
   });
 
-  // Find topic keywords (appear in 2+ articles but not too common)
-  const topicWords = [...wordCounts.entries()]
-    .filter(([_, count]) => count >= MIN_WORD_OCCURRENCES && count <= items.length * MAX_WORD_FREQUENCY_FRACTION)
+  // Step 2: Count global word frequency
+  const freq = new Map<string, number>();
+  for (const tokens of itemTokenSets) {
+    for (const token of tokens) {
+      freq.set(token, (freq.get(token) ?? 0) + 1);
+    }
+  }
+
+  if (freq.size === 0) return [];
+
+  // Step 3: Take top N keywords by frequency
+  const topKeywords = [...freq.entries()]
     .sort((a, b) => b[1] - a[1])
-    .slice(0, 10)
+    .slice(0, Math.min(maxClusters, 8))
     .map(([word]) => word);
 
-  if (topicWords.length === 0) {
-    // No clear topics - return single "General News" cluster
-    return [{
-      id: 0,
-      label: 'General News',
-      description: null,
-      article_count: items.length,
-      article_ids: items.map((_, i) => String(i)),
-      representative_titles: items.slice(0, 3).map(i => i.title),
-      percentage: 100,
-    }];
-  }
+  if (topKeywords.length === 0) return [];
 
-  // Assign articles to clusters based on dominant topic word
-  const assigned = new Set<number>();
-  const clusters: NarrativeClusterInfo[] = [];
+  // Step 4: Assign each item to best-matching keyword cluster
+  const clusters = new Map<string, number[]>();  // keyword -> item indices
+  const unassigned: number[] = [];
 
-  for (const topic of topicWords) {
-    const articleIndices = (wordToArticles.get(topic) || [])
-      .filter(idx => !assigned.has(idx));
+  for (let i = 0; i < items.length; i++) {
+    const tokens = itemTokenSets[i];
+    let bestKeyword = "";
+    let bestCount = 0;
 
-    if (articleIndices.length >= 2) {
-      articleIndices.forEach(idx => assigned.add(idx));
-
-      const titles = articleIndices.map(idx => items[idx].title);
-      const label = await generateHeuristicLabel(titles);
-
-      clusters.push({
-        id: clusters.length,
-        label,
-        description: null,
-        article_count: articleIndices.length,
-        article_ids: articleIndices.map(String),
-        representative_titles: titles.slice(0, 3),
-        percentage: (articleIndices.length / items.length) * 100,
-      });
+    for (const kw of topKeywords) {
+      const count = tokens.has(kw) ? 1 : 0;
+      if (count > bestCount) {
+        bestCount = count;
+        bestKeyword = kw;
+      }
     }
 
-    if (clusters.length >= MAX_CLUSTERS) break; // Max 5 clusters
+    if (bestKeyword) {
+      const existing = clusters.get(bestKeyword) ?? [];
+      clusters.set(bestKeyword, [...existing, i]);
+    } else {
+      unassigned.push(i);
+    }
   }
 
-  // Add "Other" cluster for unassigned articles
-  const unassigned = items
-    .map((_, idx) => idx)
-    .filter(idx => !assigned.has(idx));
+  // Step 5: Build result, filtering clusters smaller than minClusterSize
+  const result: NarrativeClusterInfo[] = [];
 
-  if (unassigned.length > 0) {
-    clusters.push({
-      id: clusters.length,
-      label: 'Other Topics',
+  for (const [keyword, indices] of clusters) {
+    if (indices.length < minClusterSize) {
+      unassigned.push(...indices);
+      continue;
+    }
+
+    // Get representative titles (up to 3)
+    const representativeTitles = indices
+      .slice(0, 3)
+      .map(i => items[i].title);
+
+    // Get article IDs
+    const articleIds = indices.map(i => items[i].id);
+
+    result.push({
+      id: result.length + 1,
+      label: keyword.charAt(0).toUpperCase() + keyword.slice(1),
       description: null,
-      article_count: unassigned.length,
-      article_ids: unassigned.map(String),
-      representative_titles: unassigned.slice(0, 3).map(idx => items[idx].title),
-      percentage: (unassigned.length / items.length) * 100,
+      article_count: indices.length,
+      article_ids: articleIds,
+      representative_titles: representativeTitles,
+      percentage: Math.round((indices.length / items.length) * 100),
     });
   }
 
-  return clusters;
+  // Step 6: Add "Other" cluster if there are unassigned items >= minClusterSize
+  if (unassigned.length >= minClusterSize) {
+    const representativeTitles = unassigned
+      .slice(0, 3)
+      .map(i => items[i].title);
+    const articleIds = unassigned.map(i => items[i].id);
+
+    result.push({
+      id: result.length + 1,
+      label: "Other",
+      description: null,
+      article_count: unassigned.length,
+      article_ids: articleIds,
+      representative_titles: representativeTitles,
+      percentage: Math.round((unassigned.length / items.length) * 100),
+    });
+  }
+
+  // Step 7: Sort by article_count descending
+  return result.sort((a, b) => b.article_count - a.article_count);
 }

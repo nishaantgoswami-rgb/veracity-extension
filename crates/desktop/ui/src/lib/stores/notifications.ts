@@ -1,142 +1,65 @@
-/**
- * Notification state management.
- * Handles displaying, dismissing, and queuing notifications.
- */
+// Svelte 5 runes store — must live in a .ts file, not .svelte
+// $state in .ts files requires the svelte compiler — this is valid in SvelteKit/Vite+Svelte projects
 
-import { writable, get } from 'svelte/store';
-
-// ============================================================================
-// Types
-// ============================================================================
-
-export type NotificationType = 'error' | 'warning' | 'info' | 'success';
-
-export interface NotificationAction {
-  label: string;
-  handler: () => void;
-}
+export type NotificationType = "error" | "warning" | "info" | "success";
 
 export interface Notification {
   id: string;
   type: NotificationType;
   message: string;
-  action?: NotificationAction;
-  autoDismiss?: boolean;
+  action?: { label: string; handler: () => void };
 }
 
-// ============================================================================
-// Store
-// ============================================================================
+// Module-level reactive state using Svelte 5 runes
+// In a plain .ts file used by Svelte components, use a class pattern for $state:
+class NotificationStore {
+  notifications = $state<Notification[]>([]);
 
-function createNotificationsStore() {
-  const { subscribe, set, update } = writable<Notification[]>([]);
-
-  /**
-   * Show a new notification.
-   * @param type - The notification type (error, warning, info, success)
-   * @param message - The notification message
-   * @param options - Optional configuration (action, autoDismiss)
-   * @returns The notification id
-   */
-  function show(
+  show(
     type: NotificationType,
     message: string,
-    options?: { action?: NotificationAction; autoDismiss?: boolean }
-  ): string {
+    action?: { label: string; handler: () => void }
+  ): void {
     const id = crypto.randomUUID();
-    const notification: Notification = {
-      id,
-      type,
-      message,
-      action: options?.action,
-      autoDismiss: options?.autoDismiss ?? (type !== 'error'),
-    };
-
-    update(notifications => [...notifications, notification]);
-
-    // Auto-dismiss non-error notifications after 5 seconds
-    if (notification.autoDismiss) {
-      setTimeout(() => dismiss(id), 5000);
+    const notification: Notification = { id, type, message, action };
+    this.notifications = [...this.notifications, notification];
+    // Auto-dismiss non-errors after 5 seconds
+    if (type !== "error") {
+      const timer = setTimeout(() => this.dismiss(id), 5000);
+      // Store timer so dismiss can cancel it
+      pendingTimers.set(id, timer);
     }
-
-    return id;
   }
 
-  /**
-   * Dismiss a notification by id.
-   * @param id - The notification id to dismiss
-   */
-  function dismiss(id: string): void {
-    update(notifications => notifications.filter(n => n.id !== id));
+  dismiss(id: string): void {
+    const timer = pendingTimers.get(id);
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      pendingTimers.delete(id);
+    }
+    this.notifications = this.notifications.filter((n) => n.id !== id);
   }
-
-  /**
-   * Dismiss all notifications.
-   */
-  function dismissAll(): void {
-    set([]);
-  }
-
-  /**
-   * Get the current notifications.
-   */
-  function getAll(): Notification[] {
-    return get({ subscribe });
-  }
-
-  return {
-    subscribe,
-    show,
-    dismiss,
-    dismissAll,
-    getAll,
-  };
 }
 
-export const notifications = createNotificationsStore();
+const pendingTimers = new Map<string, ReturnType<typeof setTimeout>>();
+export const notificationStore = new NotificationStore();
 
-// ============================================================================
-// Convenience Functions
-// ============================================================================
-
-/**
- * Show an error notification.
- */
-export function showError(message: string, options?: { action?: NotificationAction; autoDismiss?: boolean }): string {
-  return notifications.show('error', message, options);
+// Convenience exports matching the required interface
+export function showNotification(
+  type: NotificationType,
+  message: string,
+  action?: { label: string; handler: () => void }
+): void {
+  notificationStore.show(type, message, action);
 }
 
-/**
- * Show a warning notification.
- */
-export function showWarning(message: string, options?: { action?: NotificationAction; autoDismiss?: boolean }): string {
-  return notifications.show('warning', message, options);
-}
-
-/**
- * Show an info notification.
- */
-export function showInfo(message: string, options?: { action?: NotificationAction; autoDismiss?: boolean }): string {
-  return notifications.show('info', message, options);
-}
-
-/**
- * Show a success notification.
- */
-export function showSuccess(message: string, options?: { action?: NotificationAction; autoDismiss?: boolean }): string {
-  return notifications.show('success', message, options);
-}
-
-/**
- * Dismiss a notification by id.
- */
 export function dismissNotification(id: string): void {
-  notifications.dismiss(id);
+  notificationStore.dismiss(id);
 }
 
-/**
- * Dismiss all notifications.
- */
-export function dismissAllNotifications(): void {
-  notifications.dismissAll();
-}
+// Named convenience wrappers (keep for backward compat with components that already use them)
+export const showError = (msg: string, action?: { label: string; handler: () => void }) =>
+  showNotification("error", msg, action);
+export const showSuccess = (msg: string) => showNotification("success", msg);
+export const showWarning = (msg: string) => showNotification("warning", msg);
+export const showInfo = (msg: string) => showNotification("info", msg);

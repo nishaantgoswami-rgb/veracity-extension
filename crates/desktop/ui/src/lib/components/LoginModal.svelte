@@ -1,6 +1,6 @@
 <script lang="ts">
   import { login, loginWithGoogle, isAuthenticated } from '../stores/auth';
-  import { onMount } from 'svelte';
+  import { trapFocus } from '../utils/focusTrap';
 
   // Props
   let { onClose }: { onClose: () => void } = $props();
@@ -8,7 +8,7 @@
   // State
   let isLoading = $state(false);
   let error = $state<string | null>(null);
-  let modalElement: HTMLDivElement;
+  let modalPanelEl: HTMLElement;
   let previouslyFocused: HTMLElement | null = null;
 
   // Close modal when authentication succeeds
@@ -19,57 +19,15 @@
     }
   });
 
-  // Get all focusable elements within the modal
-  function getFocusableElements(): HTMLElement[] {
-    if (!modalElement) return [];
-    const focusableSelectors = [
-      'button',
-      'input',
-      'select',
-      'textarea',
-      'a[href]',
-      '[tabindex]:not([tabindex="-1"])'
-    ].join(', ');
-    return Array.from(modalElement.querySelectorAll<HTMLElement>(focusableSelectors))
-      .filter(el => !el.hasAttribute('disabled') && el.offsetParent !== null);
-  }
-
-  // Handle focus trap
-  function handleKeydown(e: KeyboardEvent) {
-    if (e.key === 'Escape') {
-      onClose();
-      return;
-    }
-
-    if (e.key !== 'Tab') return;
-
-    const focusableElements = getFocusableElements();
-    if (focusableElements.length === 0) return;
-
-    const firstElement = focusableElements[0];
-    const lastElement = focusableElements[focusableElements.length - 1];
-
-    if (e.shiftKey) {
-      // Shift + Tab: if on first element, move to last
-      if (document.activeElement === firstElement) {
-        e.preventDefault();
-        lastElement.focus();
-      }
-    } else {
-      // Tab: if on last element, move to first
-      if (document.activeElement === lastElement) {
-        e.preventDefault();
-        firstElement.focus();
-      }
-    }
-  }
-
-  // Focus first focusable element on mount
-  onMount(() => {
-    previouslyFocused = document.activeElement as HTMLElement;
-    const focusableElements = getFocusableElements();
-    if (focusableElements.length > 0) {
-      focusableElements[0].focus();
+  // Focus trap using shared utility
+  $effect(() => {
+    if (modalPanelEl) {
+      previouslyFocused = document.activeElement as HTMLElement;
+      const cleanup = trapFocus(modalPanelEl);
+      return () => {
+        cleanup();
+        previouslyFocused?.focus();
+      };
     }
   });
 
@@ -104,20 +62,27 @@
       onClose();
     }
   }
-</script>
 
-<svelte:window onkeydown={handleKeydown} />
+  function handleKeydown(e: KeyboardEvent) {
+    if (e.key === 'Escape') {
+      onClose();
+    }
+  }
+</script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <div
-  class="modal-backdrop"
-  bind:this={modalElement}
+  class="modal-overlay"
   onclick={handleBackdropClick}
-  role="dialog"
-  aria-modal="true"
-  aria-labelledby="login-modal-title"
 >
-  <div class="modal">
+  <div
+    class="modal"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="login-modal-title"
+    bind:this={modalPanelEl}
+    onkeydown={handleKeydown}
+  >
     <button class="close-btn" onclick={onClose} aria-label="Close">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
         <path d="M18 6L6 18M6 6l12 12" />

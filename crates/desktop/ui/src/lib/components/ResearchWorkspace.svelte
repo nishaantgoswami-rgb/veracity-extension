@@ -149,6 +149,41 @@
     messages = [];
     streamingContent = '';
   }
+
+  // Helper to group message lines by type (unordered list, ordered list, or text)
+  interface LineGroup {
+    type: 'unordered' | 'ordered' | 'text';
+    items: string[];
+  }
+
+  function groupMessageLines(content: string): LineGroup[] {
+    const lines = content.split('\n');
+    const groups: LineGroup[] = [];
+    let current: LineGroup | null = null;
+
+    for (const line of lines) {
+      if (line.startsWith('- ')) {
+        if (current?.type !== 'unordered') {
+          current = { type: 'unordered', items: [] };
+          groups.push(current);
+        }
+        current.items.push(line.slice(2));
+      } else if (/^\d+\./.test(line)) {
+        if (current?.type !== 'ordered') {
+          current = { type: 'ordered', items: [] };
+          groups.push(current);
+        }
+        current.items.push(line.replace(/^\d+\.\s*/, ''));
+      } else {
+        if (current?.type !== 'text') {
+          current = { type: 'text', items: [] };
+          groups.push(current);
+        }
+        current.items.push(line);
+      }
+    }
+    return groups;
+  }
 </script>
 
 <div class="research-workspace">
@@ -231,19 +266,18 @@
               </div>
               <div class="message-content">
                 <div class="message-text">
-                  {#each message.content.split('\n') as line}
-                    {#if line.startsWith('**') && line.endsWith('**')}
-                      <strong>{line.slice(2, -2)}</strong>
-                    {:else if line.startsWith('- ')}
-                      <li>{line.slice(2)}</li>
-                    {:else if line.match(/^\d+\./)}
-                      <li>{line.replace(/^\d+\.\s*/, '')}</li>
-                    {:else if line.trim()}
-                      {line}
+                  {#each groupMessageLines(message.content) as group}
+                    {#if group.type === 'unordered'}
+                      <ul>
+                        {#each group.items as item}<li>{item}</li>{/each}
+                      </ul>
+                    {:else if group.type === 'ordered'}
+                      <ol>
+                        {#each group.items as item}<li>{item}</li>{/each}
+                      </ol>
                     {:else}
-                      <br/>
+                      {#each group.items as item}{#if item.trim()}<p>{item}</p>{/if}{/each}
                     {/if}
-                    <br/>
                   {/each}
                 </div>
                 {#if message.role === 'assistant' && message.sources.length > 0}
@@ -275,10 +309,11 @@
             rows="2"
             disabled={isLoading}
           ></textarea>
-          <button 
-            class="send-btn" 
+          <button
+            class="send-btn"
             onclick={handleSubmit}
             disabled={isLoading || !inputValue.trim()}
+            aria-label={isLoading ? "Sending..." : "Send message"}
           >
             {#if isLoading}
               <svg width="20" height="20" viewBox="0 0 24 24" class="spinning">

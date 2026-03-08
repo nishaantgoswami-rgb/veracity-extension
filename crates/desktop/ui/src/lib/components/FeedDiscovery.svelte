@@ -82,6 +82,7 @@
       categories = cats;
     } catch (err) {
       console.error('Failed to load discovery data:', err);
+      showError("Failed to load sources. Pull to refresh or check your connection.");
     } finally {
       isLoading = false;
     }
@@ -713,12 +714,6 @@
   .feed-region {
     font-size: var(--font-size-xs);
     color: var(--text-tertiary);
-  }
-
-  .no-results {
-    text-align: center;
-    color: var(--text-secondary);
-    padding: var(--spacing-xl);
   }
 
   .loading {

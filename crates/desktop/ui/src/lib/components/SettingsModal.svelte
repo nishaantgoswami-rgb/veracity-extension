@@ -11,7 +11,8 @@
     type LlmConnectionStatus,
   } from '../api';
   import { onMount } from 'svelte';
-  import { trapFocus } from "$lib/utils/focusTrap";
+  import { trapFocus } from "../utils/focusTrap";
+  import { showSuccess, showError } from "../stores/notifications";
 
   interface Props {
     onClose: () => void;
@@ -356,11 +357,11 @@
             <h3>General Settings</h3>
             
             <div class="setting-group">
-              <label class="setting-label">
+              <label class="setting-label" for="setting-font-size">
                 <span class="setting-name">Font Size</span>
                 <span class="setting-description">Adjust text size for readability</span>
               </label>
-              <select class="setting-select" bind:value={fontSize} onchange={onFontSizeChange}>
+              <select id="setting-font-size" class="setting-select" bind:value={fontSize} onchange={onFontSizeChange}>
                 <option value="small">Small</option>
                 <option value="medium">Medium (Default)</option>
                 <option value="large">Large</option>
@@ -368,11 +369,11 @@
             </div>
 
             <div class="setting-group">
-              <label class="setting-label">
+              <label class="setting-label" for="setting-theme">
                 <span class="setting-name">Theme</span>
                 <span class="setting-description">Choose your preferred appearance</span>
               </label>
-              <select class="setting-select" disabled>
+              <select id="setting-theme" class="setting-select" disabled>
                 <option value="dark">Dark (Default)</option>
                 <option value="light">Light</option>
                 <option value="system">System</option>
@@ -381,11 +382,11 @@
             </div>
 
             <div class="setting-group">
-              <label class="setting-label">
+              <label class="setting-label" for="setting-auto-refresh">
                 <span class="setting-name">Auto-refresh</span>
                 <span class="setting-description">Automatically check for new articles</span>
               </label>
-              <select class="setting-select" disabled>
+              <select id="setting-auto-refresh" class="setting-select" disabled>
                 <option value="never">Never</option>
                 <option value="15">Every 15 minutes</option>
                 <option value="30">Every 30 minutes</option>
@@ -399,11 +400,11 @@
             <h3>LLM / Analysis Settings</h3>
             
             <div class="setting-group">
-              <label class="setting-label">
+              <label class="setting-label" for="setting-provider">
                 <span class="setting-name">Provider</span>
                 <span class="setting-description">Choose your LLM provider</span>
               </label>
-              <select class="setting-select" bind:value={llmProvider} onchange={onProviderChange}>
+              <select id="setting-provider" class="setting-select" bind:value={llmProvider} onchange={onProviderChange}>
                 {#each llmProviders as provider}
                   <option value={provider.id}>{provider.name}</option>
                 {/each}
@@ -411,13 +412,14 @@
             </div>
 
             <div class="setting-group">
-              <label class="setting-label">
+              <label class="setting-label" for="setting-endpoint">
                 <span class="setting-name">API Endpoint</span>
                 <span class="setting-description">
                   {getProviderConfig(llmProvider).name} API endpoint URL
                 </span>
               </label>
-              <input 
+              <input
+                id="setting-endpoint"
                 type="text"
                 class="setting-input"
                 placeholder={getProviderConfig(llmProvider).defaultEndpoint}
@@ -427,7 +429,7 @@
 
             {#if requiresApiKey(llmProvider)}
               <div class="setting-group">
-                <label class="setting-label">
+                <label class="setting-label" for="setting-api-key">
                   <span class="setting-name">API Key</span>
                   <span class="setting-description">
                     {#if llmHasApiKey}
@@ -437,7 +439,8 @@
                     {/if}
                   </span>
                 </label>
-                <input 
+                <input
+                  id="setting-api-key"
                   type="password"
                   class="setting-input"
                   placeholder={llmHasApiKey ? '••••••••••••••••' : 'Enter your API key'}
@@ -480,13 +483,14 @@
             </div>
 
             <div class="setting-group">
-              <label class="setting-label">
+              <label class="setting-label" for="setting-model">
                 <span class="setting-name">Model</span>
                 <span class="setting-description">Enter model name manually</span>
               </label>
-              <input 
-                type="text" 
-                class="setting-input" 
+              <input
+                id="setting-model"
+                type="text"
+                class="setting-input"
                 placeholder="e.g., MiniMax-M2.5, gpt-4o, claude-3-opus"
                 bind:value={customModelName}
               />
@@ -494,10 +498,10 @@
 
             {#if availableModels.length > 0}
               <div class="setting-group">
-                <label class="setting-label">
+                <label class="setting-label" for="setting-model-list">
                   <span class="setting-name">Or select from list</span>
                 </label>
-                <select class="setting-select" onchange={(e) => customModelName = e.currentTarget.value}>
+                <select id="setting-model-list" class="setting-select" onchange={(e) => customModelName = e.currentTarget.value}>
                   <option value="">-- Select a model --</option>
                   {#each availableModels as model}
                     <option value={model}>{model}</option>
@@ -607,13 +611,14 @@
             <div class="setting-divider"></div>
             
             <div class="setting-group">
-              <label class="setting-label">
+              <label class="setting-label" for="setting-search-provider">
                 <span class="setting-name">Search Provider</span>
                 <span class="setting-description">Choose how Veracity searches for news sources</span>
               </label>
-              <select 
-                class="setting-select" 
-                bind:value={searchProvider} 
+              <select
+                id="setting-search-provider"
+                class="setting-select"
+                bind:value={searchProvider}
                 onchange={onSearchProviderChange}
                 style="width: 100%;"
               >
@@ -625,12 +630,13 @@
 
             {#if searchProvider === 'searxng'}
               <div class="setting-group">
-                <label class="setting-label">
+                <label class="setting-label" for="setting-searxng-url">
                   <span class="setting-name">SearXNG URL</span>
                   <span class="setting-description">Your self-hosted SearXNG instance</span>
                 </label>
                 <div class="searxng-input-row">
-                  <input 
+                  <input
+                    id="setting-searxng-url"
                     type="text"
                     class="setting-input"
                     placeholder="http://localhost:8888"
@@ -686,14 +692,14 @@
                 <span class="setting-name">Clear Read History</span>
                 <span class="setting-description">Remove all read article markers</span>
               </label>
-              <button 
+              <button
                 class="btn-danger"
                 onclick={async () => {
                   try {
                     const count = await clearReadHistory();
-                    alert(`Read history cleared (${count} articles)`);
+                    showSuccess(`Read history cleared (${count} articles)`);
                   } catch (err) {
-                    alert(`Failed to clear history: ${err}`);
+                    showError(`Failed to clear history. Please try again.`);
                   }
                 }}
               >

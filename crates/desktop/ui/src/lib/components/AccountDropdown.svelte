@@ -33,15 +33,6 @@
     }
   }
 
-  // Get plan badge color
-  function getPlanColor(plan: string): string {
-    switch (plan) {
-      case 'premium': return 'var(--source-independent)';
-      case 'standard': return 'var(--accent-primary)';
-      default: return 'var(--text-muted)';
-    }
-  }
-
   $effect(() => {
     if (isOpen) {
       document.addEventListener('click', handleClickOutside);
@@ -63,7 +54,7 @@
         </div>
       {/if}
       {#if !collapsed}
-        <span class="plan-badge" style="background-color: {getPlanColor($userPlan)}">
+        <span class="plan-badge plan-badge--{$userPlan}">
           {$userPlan}
         </span>
       {/if}
@@ -190,6 +181,18 @@
     font-weight: 600;
     letter-spacing: 0.5px;
     opacity: 0.9;
+  }
+
+  .plan-badge--premium {
+    background-color: #a855f7;
+  }
+
+  .plan-badge--standard {
+    background-color: var(--accent-primary);
+  }
+
+  .plan-badge--free {
+    background-color: var(--text-muted);
   }
 
   .sign-in-btn {

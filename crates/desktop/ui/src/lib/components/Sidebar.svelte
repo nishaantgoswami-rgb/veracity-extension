@@ -156,68 +156,68 @@
     </div>
   {:else}
     <div class="collapsed-views">
-      <button 
-        class="nav-item" 
+      <button
+        class="nav-item"
         class:active={currentView === 'feed'}
         onclick={() => onSwitchView?.('feed')}
-        title="Feed"
+        aria-label="Feed"
       >
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
           <path d="M4 11a9 9 0 0 1 9 9"/>
           <path d="M4 4a16 16 0 0 1 16 16"/>
           <circle cx="5" cy="19" r="1"/>
         </svg>
       </button>
-      <button 
-        class="nav-item" 
+      <button
+        class="nav-item"
         class:active={currentView === 'research'}
         onclick={() => onSwitchView?.('research')}
-        title="Research"
+        aria-label="Research"
       >
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
           <circle cx="11" cy="11" r="8"/>
           <path d="m21 21-4.3-4.3"/>
         </svg>
       </button>
-      <button 
-        class="nav-item" 
+      <button
+        class="nav-item"
         class:active={currentView === 'library'}
         onclick={() => onSwitchView?.('library')}
-        title="Library"
+        aria-label="Library"
       >
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
           <path d="M3 7v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-6l-2-2H5a2 2 0 0 0-2 2z"/>
         </svg>
       </button>
-      <button 
-        class="nav-item" 
+      <button
+        class="nav-item"
         class:active={currentView === 'sources'}
         onclick={() => onSwitchView?.('sources')}
-        title="Sources"
+        aria-label="Sources"
       >
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
           <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
           <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
         </svg>
       </button>
-      <button 
-        class="nav-item" 
+      <button
+        class="nav-item"
         class:active={currentView === 'discover'}
         onclick={() => onSwitchView?.('discover')}
-        title="Discover"
+        aria-label="Discover"
       >
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
           <circle cx="12" cy="12" r="10"/>
           <path d="M12 16v-4M12 8h.01"/>
         </svg>
       </button>
-      <button 
-        class="nav-item" 
+      <button
+        class="nav-item"
         class:active={currentView === 'exports'}
         onclick={() => onSwitchView?.('exports')}
-        title="Exports"
+        aria-label="Exports"
       >
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
           <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
           <polyline points="7 10 12 15 17 10"/>
           <line x1="12" y1="15" x2="12" y2="3"/>
@@ -274,11 +274,11 @@
                 </button>
                 <button
                   class="unsubscribe-btn"
-                  aria-label="Unfollow topic"
+                  aria-label={`Unfollow topic ${topic.name}`}
                   title="Unfollow topic"
                   onclick={() => onUnfollowTopic(topic.id)}
                 >
-                  <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor">
+                  <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
                     <path d="M4.646 4.646a.5.5 0 0 1 .708 0L8 7.293l2.646-2.647a.5.5 0 0 1 .708.708L8.707 8l2.647 2.646a.5.5 0 0 1-.708.708L8 8.707l-2.646 2.647a.5.5 0 0 1-.708-.708L7.293 8 4.646 5.354a.5.5 0 0 1 0-.708z"/>
                   </svg>
                 </button>
@@ -311,11 +311,11 @@
                   </button>
                   <button
                     class="unsubscribe-btn"
-                    aria-label="Unsubscribe"
+                    aria-label={`Unsubscribe from ${sub.name}`}
                     title="Unsubscribe"
                     onclick={() => onUnsubscribe(sub.id)}
                   >
-                    <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor">
+                    <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
                       <path d="M4.646 4.646a.5.5 0 0 1 .708 0L8 7.293l2.646-2.647a.5.5 0 0 1 .708.708L8.707 8l2.647 2.646a.5.5 0 0 1-.708.708L8 8.707l-2.646 2.647a.5.5 0 0 1-.708-.708L7.293 8 4.646 5.354a.5.5 0 0 1 0-.708z"/>
                     </svg>
                   </button>
@@ -329,7 +329,7 @@
       {#if subscriptions.length === 0}
         <div class="empty-state">
           <div class="empty-icon">
-            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
               <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
               <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
             </svg>
@@ -342,15 +342,15 @@
     </nav>
 
     <footer class="sidebar-footer">
-      <button class="collapse-toggle" class:expanded={!isEffectivelyCollapsed} aria-label={isEffectivelyCollapsed ? "Expand sidebar" : "Collapse sidebar"} onclick={onToggleCollapse} title={isEffectivelyCollapsed ? "Expand sidebar (Ctrl+B)" : "Collapse sidebar (Ctrl+B)"}>
+      <button class="collapse-toggle" class:expanded={!isEffectivelyCollapsed} aria-label={isEffectivelyCollapsed ? "Expand sidebar" : "Collapse sidebar"} aria-expanded={!isEffectivelyCollapsed} onclick={onToggleCollapse} title={isEffectivelyCollapsed ? "Expand sidebar (Ctrl+B)" : "Collapse sidebar (Ctrl+B)"}>
         {#if isEffectivelyCollapsed}
           <!-- Expand icon (chevron right with bar) -->
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <path d="M4 4h2v16H4V4zm6.293 3.293a1 1 0 0 1 1.414 0l5 5a1 1 0 0 1 0 1.414l-5 5a1 1 0 0 1-1.414-1.414L14.586 13H9a1 1 0 1 1 0-2h5.586l-4.293-4.293a1 1 0 0 1 0-1.414z"/>
           </svg>
         {:else}
           <!-- Collapse icon (chevron left with bar) -->
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <path d="M18 4h2v16h-2V4zm-4.293 3.293a1 1 0 0 1 0 1.414L9.414 13H15a1 1 0 1 1 0 2H9.414l4.293 4.293a1 1 0 0 1-1.414 1.414l-5-5a1 1 0 0 1 0-1.414l5-5a1 1 0 0 1 1.414 0z"/>
           </svg>
           <span>Collapse</span>

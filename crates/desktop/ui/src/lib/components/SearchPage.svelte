@@ -24,7 +24,7 @@
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
   
   // Track current search to discard stale results
-  let currentSearchId = 0;
+  let currentSearchId = $state(0);
   
   // Adding state
   let addingUrl = $state<string | null>(null);

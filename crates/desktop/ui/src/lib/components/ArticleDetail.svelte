@@ -9,10 +9,11 @@
     evidenceChain: EvidenceChainInfo | null;
     communityNotes: CommunityNoteMatchInfo | null;
     isLoading: boolean;
+    analysisProgress: {stage: string; stageLabel: string; percent: number} | null;
     onClose: () => void;
   }
 
-  let { article, facts, defluffedContent, evidenceChain, communityNotes, isLoading, onClose }: Props = $props();
+  let { article, facts, defluffedContent, evidenceChain, communityNotes, isLoading, analysisProgress, onClose }: Props = $props();
 
   let llm = $derived(defluffedContent?.llm_analysis ?? null);
 
@@ -282,10 +283,11 @@
         {/if}
       {:else if activeTab === 'original'}
         <div class="webview-container">
-          <iframe 
+          <iframe
             src={article.url}
-            title="Original article from {new URL(article.url).hostname}"
+            title="Original article{(() => { try { return ' from ' + new URL(article.url).hostname; } catch { return ''; } })()}"
             referrerpolicy="no-referrer-when-downgrade"
+            sandbox="allow-scripts allow-same-origin allow-popups allow-forms"
           ></iframe>
           <div class="webview-fallback">
             <p class="text-secondary">Can't see the article? Some sites block embedded viewing.</p>

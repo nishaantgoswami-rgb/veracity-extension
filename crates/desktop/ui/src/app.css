@@ -81,17 +81,40 @@
   --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.4);
   --shadow-lg: 0 8px 32px rgba(0, 0, 0, 0.5);
   --shadow-glow: 0 0 20px var(--glass-glow);
-}
 
-/* Reduced Motion Support */
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-  }
+  /* Font weights */
+  --font-weight-normal: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+
+  /* Line heights */
+  --line-height-tight: 1.25;
+  --line-height-normal: 1.6;
+
+  /* Z-index scale */
+  --z-dropdown: 100;
+  --z-notification: 200;
+  --z-modal: 1000;
+
+  /* Transitions */
+  --transition-fast: 0.15s ease;
+  --transition-normal: 0.2s ease;
+
+  /* Disabled opacity */
+  --opacity-disabled: 0.5;
+
+  /* Border radius small */
+  --border-radius-sm: 4px;
+
+  /* Modal customization */
+  --modal-bg: var(--glass-bg);
+  --modal-border: var(--glass-border);
+  --modal-border-radius: var(--border-radius-lg);
+  --modal-padding: var(--spacing-lg);
+  --modal-min-width: 400px;
+  --modal-max-width: 500px;
+  --modal-shadow: var(--shadow-lg), var(--shadow-glow);
 }
 
 /* Reset */
@@ -225,7 +248,7 @@ button.primary {
 }
 
 button.primary:hover {
-  background-color: #79c0ff;
+  background-color: var(--accent-primary-hover);
 }
 
 /* Inputs */
@@ -402,7 +425,7 @@ select option {
 }
 
 /* Modal */
-.modal-backdrop {
+.modal-overlay {
   position: fixed;
   inset: 0;
   background-color: rgba(0, 0, 0, 0.6);
@@ -412,19 +435,6 @@ select option {
   align-items: center;
   justify-content: center;
   z-index: 1000;
-}
-
-/* CSS Custom Properties for modal customization */
-:root {
-  --modal-backdrop-bg: rgba(0, 0, 0, 0.6);
-  --modal-backdrop-blur: 4px;
-  --modal-bg: var(--glass-bg);
-  --modal-border: var(--glass-border);
-  --modal-border-radius: var(--border-radius-lg);
-  --modal-padding: var(--spacing-lg);
-  --modal-min-width: 400px;
-  --modal-max-width: 500px;
-  --modal-shadow: var(--shadow-lg), var(--shadow-glow);
 }
 
 .modal {
@@ -438,6 +448,23 @@ select option {
   max-width: var(--modal-max-width);
   box-shadow: var(--modal-shadow);
   position: relative;
+}
+
+@keyframes modal-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.95) translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .modal {
+    animation: modal-enter 0.15s ease forwards;
+  }
 }
 
 .modal-header {
@@ -495,4 +522,18 @@ select option {
   justify-content: flex-end;
   gap: var(--spacing-sm);
   margin-top: var(--spacing-lg);
+}
+
+/* ============================================================
+   REDUCED MOTION — must be at end of file to override all rules
+   ============================================================ */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
