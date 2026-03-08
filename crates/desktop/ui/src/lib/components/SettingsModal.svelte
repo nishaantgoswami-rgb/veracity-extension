@@ -11,6 +11,7 @@
     type LlmConnectionStatus,
   } from '../api';
   import { onMount } from 'svelte';
+  import { trapFocus } from "$lib/utils/focusTrap";
 
   interface Props {
     onClose: () => void;
@@ -263,61 +264,26 @@
     }
   }
 
-  // Focus trap state
-  let modalElement: HTMLDivElement;
-  let previouslyFocused: HTMLElement | null = null;
-
-  // Get all focusable elements within the modal
-  function getFocusableElements(): HTMLElement[] {
-    if (!modalElement) return [];
-    const focusableSelectors = [
-      'button',
-      'input',
-      'select',
-      'textarea',
-      'a[href]',
-      '[tabindex]:not([tabindex="-1"])'
-    ].join(', ');
-    return Array.from(modalElement.querySelectorAll<HTMLElement>(focusableSelectors))
-      .filter(el => !el.hasAttribute('disabled') && el.offsetParent !== null);
-  }
-
-  // Handle focus trap
+  // Handle Escape key
   function handleKeydown(e: KeyboardEvent) {
     if (e.key === 'Escape') {
       onClose();
-      return;
-    }
-
-    if (e.key !== 'Tab') return;
-
-    const focusableElements = getFocusableElements();
-    if (focusableElements.length === 0) return;
-
-    const firstElement = focusableElements[0];
-    const lastElement = focusableElements[focusableElements.length - 1];
-
-    if (e.shiftKey) {
-      // Shift + Tab: if on first element, move to last
-      if (document.activeElement === firstElement) {
-        e.preventDefault();
-        lastElement.focus();
-      }
-    } else {
-      // Tab: if on last element, move to first
-      if (document.activeElement === lastElement) {
-        e.preventDefault();
-        firstElement.focus();
-      }
     }
   }
 
-  // Focus first focusable element on mount
-  onMount(() => {
-    previouslyFocused = document.activeElement as HTMLElement;
-    const focusableElements = getFocusableElements();
-    if (focusableElements.length > 0) {
-      focusableElements[0].focus();
+  // Focus trap state
+  let modalPanelEl: HTMLElement;
+  let previouslyFocused: HTMLElement | null = null;
+
+  // Focus trap effect
+  $effect(() => {
+    if (modalPanelEl) {
+      previouslyFocused = document.activeElement as HTMLElement;
+      const cleanup = trapFocus(modalPanelEl);
+      return () => {
+        cleanup();
+        previouslyFocused?.focus();
+      };
     }
   });
 </script>
@@ -325,8 +291,8 @@
 <svelte:window onkeydown={handleKeydown} />
 
 <!-- svelte-ignore a11y_click_events_have_key_events a11y_interactive_supports_focus -->
-<div class="modal-backdrop" bind:this={modalElement} onclick={handleBackdropClick} role="dialog" aria-modal="true" aria-labelledby="settings-modal-title">
-  <div class="settings-modal" onclick={(e) => e.stopPropagation()}>
+<div class="modal-backdrop" onclick={handleBackdropClick}>
+  <div class="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title" bind:this={modalPanelEl} onclick={(e) => e.stopPropagation()}>
     <header class="modal-header">
       <h2 id="settings-modal-title">Settings</h2>
       <button class="close-btn" onclick={onClose} aria-label="Close settings">
@@ -789,18 +755,6 @@
 </div>
 
 <style>
-  .modal-backdrop {
-    position: fixed;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    background: rgba(0, 0, 0, 0.6);
-    z-index: 1000;
-    backdrop-filter: blur(4px);
-    -webkit-backdrop-filter: blur(4px);
-  }
-
   .settings-modal {
     position: absolute;
     top: 50%;
