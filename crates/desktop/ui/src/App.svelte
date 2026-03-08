@@ -285,25 +285,9 @@
       console.log('LLM Status:', llmStatus);
       
       const isOllama = configuredProvider === 'ollama';
-      
-      // Only show warnings for Ollama - cloud providers handle their own errors
-      if (isOllama && !llmStatus.available) {
-        showNotification('warning', 'Ollama is not running. Local AI analysis features are disabled.', {
-          action: {
-            label: 'Settings',
-            handler: () => { showSettingsModal = true; }
-          },
-          autoDismiss: false,
-        });
-      } else if (isOllama && !llmStatus.has_default_model) {
-        showNotification('warning', 'Ollama is running but model is missing. Run: ollama pull qwen2.5-coder:7b', {
-          action: {
-            label: 'Settings',
-            handler: () => { showSettingsModal = true; }
-          },
-          autoDismiss: false,
-        });
-      } else if (!isOllama && !llmStatus.available) {
+
+      // Log when LLM is not available (cloud provider or otherwise)
+      if (!isOllama && llmStatus && !llmStatus.available) {
         // Cloud provider configured but failed (likely missing API key or models)
         console.log(`Cloud provider ${configuredProvider} not available:`, llmStatus);
         // We don't show a persistent notification here because the user might still be setting it up
