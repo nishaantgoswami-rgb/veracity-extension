@@ -1,5 +1,6 @@
 <script lang="ts">
   import { login, loginWithGoogle, isAuthenticated } from '../stores/auth';
+  import { onMount } from 'svelte';
 
   // Props
   let { onClose }: { onClose: () => void } = $props();
@@ -7,12 +8,68 @@
   // State
   let isLoading = $state(false);
   let error = $state<string | null>(null);
+  let modalElement: HTMLDivElement;
+  let previouslyFocused: HTMLElement | null = null;
 
   // Close modal when authentication succeeds
   $effect(() => {
     if ($isAuthenticated) {
       console.log('Auth successful, closing login modal');
       onClose();
+    }
+  });
+
+  // Get all focusable elements within the modal
+  function getFocusableElements(): HTMLElement[] {
+    if (!modalElement) return [];
+    const focusableSelectors = [
+      'button',
+      'input',
+      'select',
+      'textarea',
+      'a[href]',
+      '[tabindex]:not([tabindex="-1"])'
+    ].join(', ');
+    return Array.from(modalElement.querySelectorAll<HTMLElement>(focusableSelectors))
+      .filter(el => !el.hasAttribute('disabled') && el.offsetParent !== null);
+  }
+
+  // Handle focus trap
+  function handleKeydown(e: KeyboardEvent) {
+    if (e.key === 'Escape') {
+      onClose();
+      return;
+    }
+
+    if (e.key !== 'Tab') return;
+
+    const focusableElements = getFocusableElements();
+    if (focusableElements.length === 0) return;
+
+    const firstElement = focusableElements[0];
+    const lastElement = focusableElements[focusableElements.length - 1];
+
+    if (e.shiftKey) {
+      // Shift + Tab: if on first element, move to last
+      if (document.activeElement === firstElement) {
+        e.preventDefault();
+        lastElement.focus();
+      }
+    } else {
+      // Tab: if on last element, move to first
+      if (document.activeElement === lastElement) {
+        e.preventDefault();
+        firstElement.focus();
+      }
+    }
+  }
+
+  // Focus first focusable element on mount
+  onMount(() => {
+    previouslyFocused = document.activeElement as HTMLElement;
+    const focusableElements = getFocusableElements();
+    if (focusableElements.length > 0) {
+      focusableElements[0].focus();
     }
   });
 
@@ -47,12 +104,6 @@
       onClose();
     }
   }
-
-  function handleKeydown(e: KeyboardEvent) {
-    if (e.key === 'Escape') {
-      onClose();
-    }
-  }
 </script>
 
 <svelte:window onkeydown={handleKeydown} />
@@ -60,11 +111,11 @@
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <div
   class="modal-backdrop"
+  bind:this={modalElement}
   onclick={handleBackdropClick}
-  onkeydown={(e) => e.key === 'Escape' && onClose()}
   role="dialog"
   aria-modal="true"
-  tabindex="-1"
+  aria-labelledby="login-modal-title"
 >
   <div class="modal">
     <button class="close-btn" onclick={onClose} aria-label="Close">
@@ -74,13 +125,19 @@
     </button>
 
     <div class="modal-header">
-      <h2>Sign in to Veracity</h2>
+      <h2 id="login-modal-title">Sign in to Veracity</h2>
       <p class="subtitle">Sync your settings across devices and unlock premium features</p>
     </div>
 
     {#if error}
-      <div class="error-message" role="alert">
+      <div class="error-message" role="alert" aria-live="polite">
         {error}
+      </div>
+    {/if}
+
+    {#if isLoading}
+      <div class="loading-status" aria-live="polite" aria-atomic="true">
+        <span class="sr-only">Redirecting to login...</span>
       </div>
     {/if}
 
@@ -286,5 +343,30 @@
 
   .terms a:hover {
     text-decoration: underline;
+  }
+
+  /* Accessibility: screen-reader only text */
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .loading-status {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
   }
 </style>

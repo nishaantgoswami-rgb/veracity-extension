@@ -263,20 +263,72 @@
     }
   }
 
+  // Focus trap state
+  let modalElement: HTMLDivElement;
+  let previouslyFocused: HTMLElement | null = null;
+
+  // Get all focusable elements within the modal
+  function getFocusableElements(): HTMLElement[] {
+    if (!modalElement) return [];
+    const focusableSelectors = [
+      'button',
+      'input',
+      'select',
+      'textarea',
+      'a[href]',
+      '[tabindex]:not([tabindex="-1"])'
+    ].join(', ');
+    return Array.from(modalElement.querySelectorAll<HTMLElement>(focusableSelectors))
+      .filter(el => !el.hasAttribute('disabled') && el.offsetParent !== null);
+  }
+
+  // Handle focus trap
   function handleKeydown(e: KeyboardEvent) {
     if (e.key === 'Escape') {
       onClose();
+      return;
+    }
+
+    if (e.key !== 'Tab') return;
+
+    const focusableElements = getFocusableElements();
+    if (focusableElements.length === 0) return;
+
+    const firstElement = focusableElements[0];
+    const lastElement = focusableElements[focusableElements.length - 1];
+
+    if (e.shiftKey) {
+      // Shift + Tab: if on first element, move to last
+      if (document.activeElement === firstElement) {
+        e.preventDefault();
+        lastElement.focus();
+      }
+    } else {
+      // Tab: if on last element, move to first
+      if (document.activeElement === lastElement) {
+        e.preventDefault();
+        firstElement.focus();
+      }
     }
   }
+
+  // Focus first focusable element on mount
+  onMount(() => {
+    previouslyFocused = document.activeElement as HTMLElement;
+    const focusableElements = getFocusableElements();
+    if (focusableElements.length > 0) {
+      focusableElements[0].focus();
+    }
+  });
 </script>
 
-<svelte:window on:keydown={handleKeydown} />
+<svelte:window onkeydown={handleKeydown} />
 
 <!-- svelte-ignore a11y_click_events_have_key_events a11y_interactive_supports_focus -->
-<div class="modal-backdrop" onclick={handleBackdropClick} role="dialog" aria-modal="true">
+<div class="modal-backdrop" bind:this={modalElement} onclick={handleBackdropClick} role="dialog" aria-modal="true" aria-labelledby="settings-modal-title">
   <div class="settings-modal" onclick={(e) => e.stopPropagation()}>
     <header class="modal-header">
-      <h2>Settings</h2>
+      <h2 id="settings-modal-title">Settings</h2>
       <button class="close-btn" onclick={onClose} aria-label="Close settings">
         <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor">
           <path d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z"/>
@@ -559,8 +611,17 @@
             {/if}
 
             <div class="setting-actions">
-              <button 
-                class="btn-primary" 
+              <div class="save-status" aria-live="polite" aria-atomic="true">
+                {#if llmSaveStatus === 'saving'}
+                  <span class="sr-only">Saving LLM settings...</span>
+                {:else if llmSaveStatus === 'saved'}
+                  <span class="sr-only">LLM settings saved successfully</span>
+                {:else if llmSaveStatus === 'error'}
+                  <span class="sr-only">Failed to save LLM settings</span>
+                {/if}
+              </div>
+              <button
+                class="btn-primary"
                 onclick={saveLlmSettings}
                 disabled={llmSaveStatus === 'saving'}
               >
@@ -1255,5 +1316,30 @@
 
   .text-muted {
     color: var(--text-muted);
+  }
+
+  /* Accessibility: screen-reader only text */
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .save-status {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
   }
 </style>
