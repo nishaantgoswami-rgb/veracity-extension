@@ -420,7 +420,7 @@
   }
 
   .view-btn.active {
-    background: var(--accent-color);
+    background: var(--accent-primary);
     color: white;
   }
 
@@ -445,7 +445,7 @@
   }
 
   .collapsed-views .nav-item.active {
-    background: var(--accent-color);
+    background: var(--accent-primary);
     color: white;
   }
 

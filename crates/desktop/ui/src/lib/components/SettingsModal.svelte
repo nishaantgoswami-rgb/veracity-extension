@@ -1108,7 +1108,7 @@
   }
 
   .btn-primary:hover:not(:disabled) {
-    background: var(--accent-color-hover);
+    background: var(--accent-primary-hover);
   }
 
   .btn-primary:disabled {

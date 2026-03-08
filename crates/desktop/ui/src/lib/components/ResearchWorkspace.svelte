@@ -407,7 +407,7 @@
   }
 
   .mode-btn.active {
-    background: var(--accent-color);
+    background: var(--accent-primary);
     color: white;
   }
 
@@ -474,7 +474,7 @@
 
   .session-item.active {
     background: rgba(88, 166, 255, 0.1);
-    border: 1px solid var(--accent-color);
+    border: 1px solid var(--accent-primary);
   }
 
   .session-title {
@@ -554,7 +554,7 @@
   }
 
   .suggestions button:hover {
-    border-color: var(--accent-color);
+    border-color: var(--accent-primary);
     color: var(--text-primary);
     background: var(--bg-tertiary);
   }
@@ -594,7 +594,7 @@
   }
 
   .message.user .message-avatar {
-    background: var(--accent-color);
+    background: var(--accent-primary);
     color: white;
   }
 
@@ -646,7 +646,7 @@
   }
 
   .source-badge:hover {
-    background: var(--accent-color);
+    background: var(--accent-primary);
     color: white;
   }
 
@@ -699,7 +699,7 @@
     height: 40px;
     border: none;
     border-radius: 8px;
-    background: var(--accent-color);
+    background: var(--accent-primary);
     color: white;
     cursor: pointer;
     display: flex;
@@ -811,7 +811,7 @@
 
   .source-title {
     font-size: 0.8rem;
-    color: var(--accent-color);
+    color: var(--accent-primary);
     text-decoration: none;
     display: block;
     margin-bottom: 8px;
@@ -839,7 +839,7 @@
 
   .score-fill {
     height: 100%;
-    background: var(--accent-color);
+    background: var(--accent-primary);
     border-radius: 2px;
   }
 

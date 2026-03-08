@@ -197,7 +197,7 @@
   }
 
   .modal {
-    background: var(--color-surface);
+    background: var(--bg-secondary);
     border-radius: 12px;
     padding: 32px;
     max-width: 400px;
@@ -212,15 +212,15 @@
     right: 16px;
     background: none;
     border: none;
-    color: var(--color-text-muted);
+    color: var(--text-muted);
     cursor: pointer;
     padding: 4px;
     border-radius: 4px;
   }
 
   .close-btn:hover {
-    color: var(--color-text);
-    background: var(--color-surface-hover);
+    color: var(--text-primary);
+    background: var(--bg-hover);
   }
 
   .modal-header {
@@ -231,11 +231,11 @@
   .modal-header h2 {
     margin: 0 0 8px 0;
     font-size: 1.5rem;
-    color: var(--color-text);
+    color: var(--text-primary);
   }
 
   .subtitle {
-    color: var(--color-text-muted);
+    color: var(--text-muted);
     font-size: 0.9rem;
     margin: 0;
   }
@@ -267,7 +267,7 @@
     font-weight: 500;
     cursor: pointer;
     transition: all 0.2s;
-    border: 1px solid var(--color-border);
+    border: 1px solid var(--border-color);
   }
 
   .oauth-btn:disabled {
@@ -296,11 +296,11 @@
     content: '';
     flex: 1;
     height: 1px;
-    background: var(--color-border);
+    background: var(--border-color);
   }
 
   .divider span {
-    color: var(--color-text-muted);
+    color: var(--text-muted);
     font-size: 0.85rem;
   }
 
@@ -310,7 +310,7 @@
     justify-content: center;
     gap: 12px;
     padding: 12px 16px;
-    background: var(--color-primary);
+    background: var(--accent-primary);
     color: white;
     border: none;
     border-radius: 8px;
@@ -321,7 +321,7 @@
   }
 
   .email-btn:hover:not(:disabled) {
-    background: var(--color-primary-hover);
+    background: var(--accent-primary-hover);
   }
 
   .email-btn:disabled {
@@ -333,11 +333,11 @@
     margin-top: 20px;
     text-align: center;
     font-size: 0.8rem;
-    color: var(--color-text-muted);
+    color: var(--text-muted);
   }
 
   .terms a {
-    color: var(--color-primary);
+    color: var(--accent-primary);
     text-decoration: none;
   }
 

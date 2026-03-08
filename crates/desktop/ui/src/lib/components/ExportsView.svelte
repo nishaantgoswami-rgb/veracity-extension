@@ -174,9 +174,9 @@
   }
 
   .export-btn:not(:disabled):hover {
-    background: var(--accent-color);
+    background: var(--accent-primary);
     color: white;
-    border-color: var(--accent-color);
+    border-color: var(--accent-primary);
     cursor: pointer;
   }
 
