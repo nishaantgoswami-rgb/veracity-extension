@@ -1,6 +1,31 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { isTauri } from './lib/stores/auth';
+  import {
+    notifications,
+    showError,
+    showWarning,
+    showInfo,
+    showSuccess,
+    dismissNotification,
+    dismissAllNotifications,
+  } from './lib/stores/notifications';
+  import {
+    subscriptions,
+    subscriptionsList,
+    selectedSubscriptionId,
+    selectedSubscription,
+  } from './lib/stores/subscriptions';
+  import {
+    startWindowResizeListener,
+    stopWindowResizeListener,
+    windowWidth,
+    windowHeight,
+  } from './lib/stores/window';
+  import {
+    analyzeArticle,
+    analysisToArticle,
+  } from './lib/services/articleAnalysis';
   import Sidebar from './lib/components/Sidebar.svelte';
   import ArticleList from './lib/components/ArticleList.svelte';
   import ArticleDetail from './lib/components/ArticleDetail.svelte';
@@ -137,48 +162,12 @@
   function handleResearchModeChange(mode: ResearchMode) {
     researchMode = mode;
   }
-  
-  // Notification system
-  type NotificationType = 'error' | 'warning' | 'info' | 'success';
-  interface Notification {
-    id: string;
-    type: NotificationType;
-    message: string;
-    action?: { label: string; handler: () => void };
-    autoDismiss?: boolean;
-  }
-  let notifications: Notification[] = $state([]);
-  
-  function showNotification(
-    type: NotificationType, 
-    message: string, 
-    options?: { action?: Notification['action']; autoDismiss?: boolean }
-  ) {
-    const id = crypto.randomUUID();
-    const notification: Notification = {
-      id,
-      type,
-      message,
-      action: options?.action,
-      autoDismiss: options?.autoDismiss ?? (type !== 'error'),
-    };
-    notifications = [...notifications, notification];
-    
-    // Auto-dismiss non-error notifications after 5 seconds
-    if (notification.autoDismiss) {
-      setTimeout(() => dismissNotification(id), 5000);
-    }
-  }
-  
-  function dismissNotification(id: string) {
-    notifications = notifications.filter(n => n.id !== id);
-  }
-  
+
   // Legacy error message (for backward compatibility during transition)
   let errorMessage: string | null = $state(null);
   $effect(() => {
     if (errorMessage) {
-      showNotification('error', errorMessage);
+      showError(errorMessage);
       errorMessage = null;
     }
   });
@@ -253,7 +242,7 @@
       // Redirect to home after callback
       window.history.replaceState({}, '', '/');
       if (success) {
-        showNotification('success', 'Successfully signed in!');
+        showSuccess('Successfully signed in!');
       }
     }
     
@@ -381,7 +370,7 @@
       clusterFeedItems(todayFeedItems);
     } catch (err) {
       console.error('Failed to load Today view:', err);
-      showNotification('error', 'Failed to load Today view. Check your connection.', {
+      showError('Failed to load Today view. Check your connection.', {
         action: {
           label: 'Retry',
           handler: () => { todayLastLoaded = null; loadTodayView(); },
@@ -476,8 +465,8 @@
       const errorMsg = err instanceof Error ? err.message : String(err);
       const isNetworkError = errorMsg.includes('network') || errorMsg.includes('fetch') || errorMsg.includes('timeout');
       
-      showNotification('error', 
-        isNetworkError 
+      showError(
+        isNetworkError
           ? `Network error loading "${sub.name}". Check your connection.`
           : `Failed to load "${sub.name}": ${errorMsg}`,
         {
@@ -789,7 +778,7 @@
       const errorMsg = err instanceof Error ? err.message : String(err);
       const isNetworkError = errorMsg.includes('network') || errorMsg.includes('fetch') || errorMsg.includes('timeout');
       
-      showNotification('error',
+      showError(
         isNetworkError
           ? 'Network error loading article. Check your connection.'
           : `Failed to load article: ${errorMsg}`,
@@ -823,7 +812,7 @@
   async function handleSubscribeFromCatalog(entry: CatalogEntry) {
     // Check if already subscribed
     if (subscriptions.some(s => s.feed_url === entry.feed_url)) {
-      showNotification('info', `Already subscribed to ${entry.name}`);
+      showInfo(`Already subscribed to ${entry.name}`);
       return;
     }
 
@@ -1086,10 +1075,12 @@
             articles={selectedSubscriptionId ? articles : todayArticles}
             feedItems={selectedSubscriptionId ? filteredFeedItems : todayFeedItems}
             selectedId={null}
+            {subscriptions}
             onSelect={handleArticleSelect}
             onFeedItemSelect={handleFeedItemSelect}
             isLoading={selectedSubscriptionId ? isLoadingArticles : isLoadingToday}
             {readArticleIds}
+            onSwitchView={handleSwitchView}
           />
         {/if}
       </div>
@@ -1365,7 +1356,7 @@
 
   .topic-select:focus {
     outline: none;
-    border-color: var(--accent-color);
+    border-color: var(--accent-primary);
   }
 
   /* Icon button in header */
@@ -1887,7 +1878,7 @@
   .add-source-btn {
     margin-top: 16px;
     padding: 10px 20px;
-    background: var(--accent-color);
+    background: var(--accent-primary);
     border: none;
     border-radius: 8px;
     color: white;

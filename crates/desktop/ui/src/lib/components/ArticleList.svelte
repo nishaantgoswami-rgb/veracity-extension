@@ -5,20 +5,26 @@
     articles: Article[];
     feedItems: FeedItem[];
     selectedId: string | null;
+    subscriptions?: Subscription[];
     onSelect: (article: Article) => void;
     onFeedItemSelect: (item: FeedItem) => void;
     isLoading: boolean;
     readArticleIds: Set<string>;
+    onSwitchView?: (view: 'feed' | 'research' | 'library' | 'sources' | 'discover' | 'exports') => void;
   }
 
-  let { 
-    articles, 
-    feedItems, 
-    selectedId, 
-    onSelect, 
-    onFeedItemSelect, 
+  import type { Subscription } from '../types';
+
+  let {
+    articles,
+    feedItems,
+    selectedId,
+    subscriptions = [],
+    onSelect,
+    onFeedItemSelect,
     isLoading,
     readArticleIds = new Set(),
+    onSwitchView,
   }: Props = $props();
 
   function isRead(id: string): boolean {
@@ -89,7 +95,25 @@
     </div>
   {:else if displayItems.length === 0}
     <div class="empty-state" role="status">
-      <p>No articles yet</p>
+      <div class="empty-icon">
+        <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+          <path d="M19 20H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v1m2 13a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2z"/>
+          <path d="M9 9h6M9 13h6M9 17h4"/>
+        </svg>
+      </div>
+      <h3 class="empty-title">No articles yet</h3>
+      <p class="empty-description">
+        {#if subscriptions.length === 0}
+          Subscribe to some feeds to see articles here. Go to <strong>Sources</strong> to add your first feed.
+        {:else}
+          No articles match your current filter. Try selecting a different feed or topic.
+        {/if}
+      </p>
+      {#if subscriptions.length === 0}
+        <button class="empty-action" onclick={() => onSwitchView?.('sources')}>
+          Add Your First Feed
+        </button>
+      {/if}
     </div>
   {:else}
     <div class="list-scroll">
@@ -156,6 +180,48 @@
     height: 100%;
     color: #8b949e;
     gap: 12px;
+    padding: 32px;
+    text-align: center;
+  }
+
+  .empty-icon {
+    color: #484f58;
+    margin-bottom: 8px;
+  }
+
+  .empty-title {
+    font-size: var(--font-size-lg, 16px);
+    font-weight: 600;
+    color: #e6edf3;
+    margin: 0 0 8px 0;
+  }
+
+  .empty-description {
+    font-size: var(--font-size-md, 14px);
+    line-height: 1.6;
+    color: #8b949e;
+    margin: 0 0 20px 0;
+    max-width: 320px;
+  }
+
+  .empty-description strong {
+    color: #58a6ff;
+  }
+
+  .empty-action {
+    padding: 10px 20px;
+    background: #238636;
+    color: white;
+    border: none;
+    border-radius: 6px;
+    font-size: var(--font-size-md, 14px);
+    font-weight: 500;
+    cursor: pointer;
+    transition: background 0.15s ease;
+  }
+
+  .empty-action:hover {
+    background: #2ea043;
   }
 
   .list-scroll {

@@ -328,7 +328,14 @@
 
       {#if subscriptions.length === 0}
         <div class="empty-state">
-          <p class="text-secondary">No subscriptions yet</p>
+          <div class="empty-icon">
+            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+              <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
+              <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+            </svg>
+          </div>
+          <p class="empty-text">No subscriptions yet</p>
+          <p class="empty-hint">Add feeds from the Sources tab to get started</p>
         </div>
       {/if}
     {/if}
@@ -629,7 +636,28 @@
   }
 
   .empty-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
     padding: var(--spacing-lg);
+    text-align: center;
+  }
+
+  .empty-icon {
+    color: #484f58;
+    margin-bottom: var(--spacing-sm);
+  }
+
+  .empty-text {
+    font-size: var(--font-size-md, 14px);
+    color: var(--text-secondary);
+    margin: 0 0 var(--spacing-xs) 0;
+  }
+
+  .empty-hint {
+    font-size: var(--font-size-sm, 12px);
+    color: var(--text-muted);
+    margin: 0;
   }
 
   /* Topics styling */
