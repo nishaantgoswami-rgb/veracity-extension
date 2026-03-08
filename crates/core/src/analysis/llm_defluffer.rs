@@ -65,16 +65,19 @@ Respond ONLY with valid JSON in this exact format (no markdown, no explanation o
     }}
   ],
   "cleaned_text": "The neutralized version of the text",
-  "emotional_score": 0.5
+  "emotional_score": 0.5,
+  "provenance_score": 75
 }}
 
 IMPORTANT RULES:
 - emotional_score must be a number between 0.0 (completely neutral) and 1.0 (highly emotional)
+- provenance_score must be a number between 0 (no source attribution) and 100 (excellent source attribution)
 - confidence must be a number between 0.0 and 1.0
 - position should be the approximate character offset in the original text
 - Only include fallacies you are reasonably confident about (>0.5 confidence)
 - The cleaned_text should preserve all factual information while removing emotional language
 - If the text is already neutral, return empty arrays and emotional_score of 0.0
+- provenance_score is based on: named sources, direct quotes, official documents, verifiable citations
 
 FALLACY DEFINITIONS:
 - AdHominem: Attacking the person rather than their argument
@@ -145,6 +148,7 @@ Consider: loaded adjectives, sensationalist language, appeal to emotions, bias i
             removed_phrases,
             fallacies,
             emotional_score: parsed.emotional_score.clamp(0.0, 1.0),
+            provenance_score: parsed.provenance_score.clamp(0, 100),
         })
     }
 
@@ -203,6 +207,7 @@ impl DeFluffer for LlmDeFluffer {
                 removed_phrases: vec![],
                 fallacies: vec![],
                 emotional_score: 0.0,
+                provenance_score: 0,
             });
         }
 
@@ -268,6 +273,8 @@ struct LlmResponse {
     fallacies: Vec<RawFallacy>,
     cleaned_text: String,
     emotional_score: f32,
+    #[serde(default)]
+    provenance_score: u8,
 }
 
 #[derive(Deserialize)]

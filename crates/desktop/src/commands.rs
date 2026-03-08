@@ -20,6 +20,7 @@ use veracity_core::{
     storage::Subscription as CoreSubscription,
     storage::SubscriptionType,
     storage::Topic as CoreTopic,
+    storage::{MediaRepository, TopicRepository},
     CatalogEntry, Category, ContentScraper, FeedFetcher, FeedItem, ScrapedContent,
 };
 
@@ -776,7 +777,7 @@ pub async fn follow_topic(
     // Check if already following
     if let Some(existing) = state
         .topics
-        .get_by_name(&name)
+        .find_by_name(&name)
         .await
         .map_err(|e| CommandError::Storage(e.to_string()))?
     {
@@ -2647,7 +2648,7 @@ pub async fn get_article_media(
 
     let artifacts = state
         .media
-        .get_by_article(uuid)
+        .find_by_article(uuid)
         .await
         .map_err(|e| CommandError::Storage(format!("Failed to fetch article media: {}", e)))?;
 
@@ -2677,7 +2678,7 @@ pub async fn get_article_mismatches(
 
     let mismatches = state
         .media
-        .get_mismatches_by_article(uuid)
+        .find_mismatches_by_article(uuid)
         .await
         .map_err(|e| CommandError::Storage(format!("Failed to fetch mismatches: {}", e)))?;
 

@@ -15,6 +15,8 @@ pub struct DefluffedContent {
     pub fallacies: Vec<DetectedFallacy>,
     /// Overall emotional intensity score (0.0 = neutral, 1.0 = highly emotional)
     pub emotional_score: f32,
+    /// Provenance score (0-100) based on source attribution quality
+    pub provenance_score: u8,
 }
 
 /// A phrase that was removed or flagged during de-fluffing.
@@ -118,6 +120,8 @@ pub struct ExtractedFact {
     pub hearsay_indicators: Vec<HearsayIndicator>,
     /// Whether this fact is considered hearsay (unverified)
     pub is_hearsay: bool,
+    /// URL of the primary source if available
+    pub primary_source_url: Option<String>,
 }
 
 impl ExtractedFact {
@@ -136,6 +140,7 @@ impl ExtractedFact {
             confidence: FactConfidence::Medium,
             hearsay_indicators: Vec::new(),
             is_hearsay: false,
+            primary_source_url: None,
         }
     }
 
@@ -166,6 +171,17 @@ impl FactConfidence {
             Self::High => 80,
             Self::Medium => 50,
             Self::Low => 10,
+        }
+    }
+}
+
+impl From<u8> for FactConfidence {
+    fn from(score: u8) -> Self {
+        match score {
+            90..=100 => Self::VeryHigh,
+            70..=89 => Self::High,
+            40..=69 => Self::Medium,
+            _ => Self::Low,
         }
     }
 }
@@ -225,5 +241,17 @@ mod tests {
     fn test_fallacy_descriptions() {
         assert!(!FallacyType::AdHominem.description().is_empty());
         assert!(!FallacyType::StrawMan.description().is_empty());
+    }
+
+    #[test]
+    fn test_fact_confidence_from_u8() {
+        assert_eq!(FactConfidence::from(100), FactConfidence::VeryHigh);
+        assert_eq!(FactConfidence::from(90), FactConfidence::VeryHigh);
+        assert_eq!(FactConfidence::from(85), FactConfidence::High);
+        assert_eq!(FactConfidence::from(70), FactConfidence::High);
+        assert_eq!(FactConfidence::from(65), FactConfidence::Medium);
+        assert_eq!(FactConfidence::from(40), FactConfidence::Medium);
+        assert_eq!(FactConfidence::from(39), FactConfidence::Low);
+        assert_eq!(FactConfidence::from(10), FactConfidence::Low);
     }
 }

@@ -126,6 +126,7 @@ mod tests {
                 removed_phrases: vec![],
                 fallacies: vec![],
                 emotional_score: 0.0,
+                provenance_score: 50,
             })
         }
     }

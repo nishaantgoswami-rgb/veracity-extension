@@ -14,7 +14,7 @@ use crate::ingestion::{ContentScraper, WebContentScraper};
 use crate::CoreResult;
 
 use super::canonical_url::CanonicalUrl;
-use super::source_classifier::{SourceClassification, SourceClassifier};
+use super::source_classifier::{DomainClassifier, SourceTier};
 use super::weak_signals::{WeakSignal, WeakSignalDetector};
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -25,7 +25,7 @@ pub struct ExtractedArticle {
     pub byline: Option<String>,
     pub publish_date: Option<DateTime<Utc>>,
     pub cleaned_text: String,
-    pub source_classification: SourceClassification,
+    pub source_tier: SourceTier,
     pub source_confidence: f32,
     pub weak_signals: Vec<WeakSignal>,
     pub weak_signals_score: f32,
@@ -68,11 +68,11 @@ impl ArticlePipeline {
 
             let scraped = self.scraper.scrape(&resolved_url).await?;
 
-            let source_classification = SourceClassifier::classify(&resolved_url);
+            let source_tier = DomainClassifier::classify(&resolved_url);
             let source_confidence =
-                SourceClassifier::classification_confidence(&resolved_url, scraped.word_count);
+                DomainClassifier::classification_confidence(&resolved_url, scraped.word_count);
 
-            let is_aggregator = SourceClassifier::is_aggregator(&resolved_url);
+            let is_aggregator = DomainClassifier::is_aggregator(&resolved_url);
 
             let weak_signals = WeakSignalDetector::detect(&scraped.text);
             let weak_signals_score = WeakSignalDetector::overall_weakness_score(&weak_signals);
@@ -88,7 +88,7 @@ impl ArticlePipeline {
                 byline: scraped.byline,
                 publish_date: scraped.published,
                 cleaned_text: scraped.text,
-                source_classification,
+                source_tier,
                 source_confidence,
                 weak_signals,
                 weak_signals_score,
@@ -110,11 +110,11 @@ impl ArticlePipeline {
             .cloned()
             .unwrap_or_else(|| Url::parse("https://unknown.com").unwrap());
 
-        let source_classification = SourceClassifier::classify(&url);
+        let source_tier = DomainClassifier::classify(&url);
         let source_confidence =
-            SourceClassifier::classification_confidence(&url, text.split_whitespace().count());
+            DomainClassifier::classification_confidence(&url, text.split_whitespace().count());
 
-        let is_aggregator = SourceClassifier::is_aggregator(&url);
+        let is_aggregator = DomainClassifier::is_aggregator(&url);
 
         let weak_signals = WeakSignalDetector::detect(text);
         let weak_signals_score = WeakSignalDetector::overall_weakness_score(&weak_signals);
@@ -130,7 +130,7 @@ impl ArticlePipeline {
             byline: None,
             publish_date: None,
             cleaned_text: text.to_string(),
-            source_classification,
+            source_tier,
             source_confidence,
             weak_signals,
             weak_signals_score,
@@ -175,10 +175,7 @@ mod tests {
         let text = "According to anonymous sources, some say the economy is improving.";
         let result = pipeline.extract_from_text(text, Some(&url));
 
-        assert_eq!(
-            result.source_classification,
-            SourceClassification::Secondary
-        );
+        assert_eq!(result.source_tier, SourceTier::Secondary);
         assert!(!result.weak_signals.is_empty());
         assert!(result.weak_signals_score > 0.0);
     }

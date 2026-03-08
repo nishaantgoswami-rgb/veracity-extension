@@ -1,5 +1,6 @@
 //! SQLite repository for media artifact storage.
 
+use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use sqlx::Row;
 use uuid::Uuid;
@@ -8,6 +9,7 @@ use super::SqlitePool;
 use crate::media::{
     MediaArtifact, MediaMetadata, MediaPlatform, MediaType, MismatchSeverity, TimelineMismatch,
 };
+use crate::storage::traits::MediaRepository;
 use crate::CoreResult;
 
 /// SQLite-backed media artifact repository.
@@ -23,7 +25,7 @@ impl SqliteMediaRepository {
     }
 
     /// Save a media artifact.
-    pub async fn save(&self, artifact: &MediaArtifact) -> CoreResult<()> {
+    pub async fn insert(&self, artifact: &MediaArtifact) -> CoreResult<()> {
         let tags_json =
             serde_json::to_string(&artifact.metadata.tags).unwrap_or_else(|_| "[]".to_string());
 
@@ -183,7 +185,7 @@ impl SqliteMediaRepository {
     }
 
     /// Save a timeline mismatch.
-    pub async fn save_mismatch(&self, mismatch: &TimelineMismatch) -> CoreResult<()> {
+    pub async fn insert_mismatch(&self, mismatch: &TimelineMismatch) -> CoreResult<()> {
         let id = Uuid::new_v4();
 
         sqlx::query(
@@ -382,6 +384,36 @@ impl SqliteMediaRepository {
     }
 }
 
+#[async_trait]
+impl MediaRepository for SqliteMediaRepository {
+    async fn save(&self, artifact: &MediaArtifact) -> CoreResult<()> {
+        self.insert(artifact).await
+    }
+
+    async fn find_by_id(&self, id: Uuid) -> CoreResult<Option<MediaArtifact>> {
+        self.find_by_id(id).await
+    }
+
+    async fn find_by_url(&self, url: &str) -> CoreResult<Option<MediaArtifact>> {
+        self.find_by_url(url).await
+    }
+
+    async fn find_by_article(&self, article_id: Uuid) -> CoreResult<Vec<MediaArtifact>> {
+        self.find_by_article(article_id).await
+    }
+
+    async fn save_mismatch(&self, mismatch: &TimelineMismatch) -> CoreResult<()> {
+        self.insert_mismatch(mismatch).await
+    }
+
+    async fn find_mismatches_by_article(
+        &self,
+        article_id: Uuid,
+    ) -> CoreResult<Vec<TimelineMismatch>> {
+        self.find_mismatches_by_article(article_id).await
+    }
+}
+
 /// Parse platform string to enum.
 fn parse_platform(s: &str) -> MediaPlatform {
     match s.to_lowercase().as_str() {
@@ -436,17 +468,17 @@ mod tests {
         artifact.metadata.duration_secs = Some(120.5);
         artifact.upload_date = Some(Utc::now() - Duration::days(30));
 
-        repo.save(&artifact).await.unwrap();
+        repo.insert(&artifact).await.unwrap();
 
         // Read by ID
-        let fetched = repo.get_by_id(artifact.id).await.unwrap();
+        let fetched = repo.find_by_id(artifact.id).await.unwrap();
         assert!(fetched.is_some());
         let fetched = fetched.unwrap();
         assert_eq!(fetched.metadata.title, Some("Test Video".to_string()));
         assert_eq!(fetched.platform, MediaPlatform::YouTube);
 
         // Read by URL
-        let by_url = repo.get_by_url(url.as_str()).await.unwrap();
+        let by_url = repo.find_by_url(url.as_str()).await.unwrap();
         assert!(by_url.is_some());
 
         // Count
@@ -476,16 +508,16 @@ mod tests {
         artifact.upload_date = Some(old_date);
         artifact.article_id = Some(article.id);
 
-        repo.save(&artifact).await.unwrap();
+        repo.insert(&artifact).await.unwrap();
 
         // Create a mismatch
         let mismatch =
             TimelineMismatch::detect(artifact.id, article.id, old_date, Utc::now()).unwrap();
 
-        repo.save_mismatch(&mismatch).await.unwrap();
+        repo.insert_mismatch(&mismatch).await.unwrap();
 
         // Read mismatches
-        let mismatches = repo.get_mismatches_by_article(article.id).await.unwrap();
+        let mismatches = repo.find_mismatches_by_article(article.id).await.unwrap();
         assert_eq!(mismatches.len(), 1);
         assert_eq!(mismatches[0].severity, MismatchSeverity::Major);
 

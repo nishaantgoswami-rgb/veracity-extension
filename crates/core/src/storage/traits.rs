@@ -7,7 +7,8 @@ use async_trait::async_trait;
 use url::Url;
 use uuid::Uuid;
 
-use super::types::{Article, Claim, StoredEvidenceChain, Subscription};
+use super::types::{Article, Claim, StoredEvidenceChain, Subscription, Topic};
+use crate::media::{MediaArtifact, TimelineMismatch};
 use crate::CoreResult;
 
 /// Repository for article storage and retrieval.
@@ -125,6 +126,56 @@ pub trait SubscriptionRepository: Send + Sync {
     async fn mark_fetched(&self, id: Uuid) -> CoreResult<()>;
 }
 
+/// Repository for topic management.
+#[async_trait]
+pub trait TopicRepository: Send + Sync {
+    /// Save a new topic.
+    async fn save(&self, topic: &Topic) -> CoreResult<()>;
+
+    /// Find a topic by ID.
+    async fn find_by_id(&self, id: Uuid) -> CoreResult<Option<Topic>>;
+
+    /// Find a topic by name (case-insensitive).
+    async fn find_by_name(&self, name: &str) -> CoreResult<Option<Topic>>;
+
+    /// Get all active topics.
+    async fn find_active(&self) -> CoreResult<Vec<Topic>>;
+
+    /// Delete a topic (soft delete).
+    async fn delete(&self, id: Uuid) -> CoreResult<bool>;
+
+    /// Update the last_refreshed timestamp.
+    async fn mark_refreshed(&self, id: Uuid) -> CoreResult<()>;
+
+    /// Count active topics.
+    async fn count(&self) -> CoreResult<usize>;
+}
+
+/// Repository for media artifact storage.
+#[async_trait]
+pub trait MediaRepository: Send + Sync {
+    /// Save a media artifact.
+    async fn save(&self, artifact: &MediaArtifact) -> CoreResult<()>;
+
+    /// Find a media artifact by ID.
+    async fn find_by_id(&self, id: Uuid) -> CoreResult<Option<MediaArtifact>>;
+
+    /// Find a media artifact by URL.
+    async fn find_by_url(&self, url: &str) -> CoreResult<Option<MediaArtifact>>;
+
+    /// Find all media artifacts for an article.
+    async fn find_by_article(&self, article_id: Uuid) -> CoreResult<Vec<MediaArtifact>>;
+
+    /// Save a timeline mismatch.
+    async fn save_mismatch(&self, mismatch: &TimelineMismatch) -> CoreResult<()>;
+
+    /// Find timeline mismatches for an article.
+    async fn find_mismatches_by_article(
+        &self,
+        article_id: Uuid,
+    ) -> CoreResult<Vec<TimelineMismatch>>;
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -135,6 +186,8 @@ mod tests {
         _claim: &dyn ClaimRepository,
         _chain: &dyn EvidenceChainRepository,
         _sub: &dyn SubscriptionRepository,
+        _topic: &dyn TopicRepository,
+        _media: &dyn MediaRepository,
     ) {
     }
 }

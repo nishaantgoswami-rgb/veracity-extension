@@ -1,10 +1,12 @@
 //! SQLite repository for topic storage.
 
+use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use sqlx::Row;
 use uuid::Uuid;
 
 use super::SqlitePool;
+use crate::storage::traits::TopicRepository;
 use crate::storage::types::Topic;
 use crate::CoreResult;
 
@@ -86,7 +88,7 @@ impl SqliteTopicRepository {
     }
 
     /// Get a topic by name (case-insensitive).
-    pub async fn get_by_name(&self, name: &str) -> CoreResult<Option<Topic>> {
+    pub async fn find_by_name_internal(&self, name: &str) -> CoreResult<Option<Topic>> {
         let row = sqlx::query(
             r#"
             SELECT id, name, query, description, icon, is_active, last_refreshed, created_at
@@ -106,7 +108,7 @@ impl SqliteTopicRepository {
     }
 
     /// Delete a topic by ID (soft delete - sets is_active to false).
-    pub async fn delete(&self, id: Uuid) -> CoreResult<bool> {
+    pub async fn delete_topic(&self, id: Uuid) -> CoreResult<bool> {
         let result = sqlx::query(
             r#"
             UPDATE topics SET is_active = 0 WHERE id = ?
@@ -137,7 +139,7 @@ impl SqliteTopicRepository {
     }
 
     /// Count active topics.
-    pub async fn count(&self) -> CoreResult<i64> {
+    pub async fn count_topics(&self) -> CoreResult<i64> {
         let row = sqlx::query("SELECT COUNT(*) as count FROM topics WHERE is_active = 1")
             .fetch_one(self.pool.pool())
             .await
@@ -175,6 +177,38 @@ impl SqliteTopicRepository {
     }
 }
 
+#[async_trait]
+impl TopicRepository for SqliteTopicRepository {
+    async fn save(&self, topic: &Topic) -> CoreResult<()> {
+        self.create(topic).await
+    }
+
+    async fn find_by_id(&self, id: Uuid) -> CoreResult<Option<Topic>> {
+        self.find_by_id(id).await
+    }
+
+    async fn find_by_name(&self, name: &str) -> CoreResult<Option<Topic>> {
+        self.find_by_name_internal(name).await
+    }
+
+    async fn find_active(&self) -> CoreResult<Vec<Topic>> {
+        self.get_all().await
+    }
+
+    async fn delete(&self, id: Uuid) -> CoreResult<bool> {
+        self.delete_topic(id).await
+    }
+
+    async fn mark_refreshed(&self, id: Uuid) -> CoreResult<()> {
+        self.update_last_refreshed(id).await
+    }
+
+    async fn count(&self) -> CoreResult<usize> {
+        let count = self.count_topics().await?;
+        Ok(count as usize)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -189,26 +223,26 @@ mod tests {
         repo.create(&topic).await.unwrap();
 
         // Read
-        let fetched = repo.get_by_id(topic.id).await.unwrap();
+        let fetched = repo.find_by_id(topic.id).await.unwrap();
         assert!(fetched.is_some());
         let fetched = fetched.unwrap();
         assert_eq!(fetched.name, "Climate Change");
         assert_eq!(fetched.query, "climate change global warming");
 
         // Get by name
-        let by_name = repo.get_by_name("climate change").await.unwrap();
+        let by_name = repo.find_by_name_internal("climate change").await.unwrap();
         assert!(by_name.is_some());
 
         // Count
-        let count = repo.count().await.unwrap();
+        let count = repo.count_topics().await.unwrap();
         assert_eq!(count, 1);
 
         // Delete
-        let deleted = repo.delete(topic.id).await.unwrap();
+        let deleted = repo.delete_topic(topic.id).await.unwrap();
         assert!(deleted);
 
         // Verify deleted (soft delete)
-        let count = repo.count().await.unwrap();
+        let count = repo.count_topics().await.unwrap();
         assert_eq!(count, 0);
     }
 }

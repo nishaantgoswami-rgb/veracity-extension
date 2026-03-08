@@ -132,6 +132,7 @@ impl DeFluffer for MockDeFluffer {
             removed_phrases,
             fallacies,
             emotional_score,
+            provenance_score: 50,
         })
     }
 

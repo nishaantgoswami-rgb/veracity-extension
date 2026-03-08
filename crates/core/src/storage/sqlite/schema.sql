@@ -168,3 +168,10 @@ CREATE TABLE IF NOT EXISTS read_articles (
 );
 
 CREATE INDEX IF NOT EXISTS idx_read_articles_read_at ON read_articles(read_at);
+
+-- Schema migrations tracking table
+CREATE TABLE IF NOT EXISTS schema_migrations (
+    version INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    applied_at TEXT NOT NULL DEFAULT (datetime('now'))
+);

@@ -79,15 +79,60 @@ impl SqlitePool {
 
     /// Run database migrations for schema updates.
     async fn run_migrations(&self) -> CoreResult<()> {
-        // Migration: Add subscription_type column if it doesn't exist
-        // This handles databases created before this column was added
-        let migration = r#"
-            ALTER TABLE subscriptions ADD COLUMN subscription_type TEXT NOT NULL DEFAULT 'rss';
-        "#;
+        self.ensure_migrations_table().await?;
 
-        // SQLite will error if column already exists, which is fine
-        let _ = sqlx::raw_sql(migration).execute(&self.pool).await;
+        let migrations = vec![(
+            1,
+            "add_subscription_type",
+            "ALTER TABLE subscriptions ADD COLUMN subscription_type TEXT NOT NULL DEFAULT 'rss'",
+        )];
 
+        for (version, name, sql) in migrations {
+            let applied: bool =
+                sqlx::query_scalar("SELECT COUNT(*) > 0 FROM schema_migrations WHERE version = ?")
+                    .bind(version)
+                    .fetch_one(&self.pool)
+                    .await
+                    .unwrap_or(false);
+
+            if !applied {
+                sqlx::raw_sql(sql).execute(&self.pool).await.map_err(|e| {
+                    crate::CoreError::Storage(format!("Migration {} failed: {}", name, e))
+                })?;
+
+                sqlx::query("INSERT INTO schema_migrations (version, name) VALUES (?, ?)")
+                    .bind(version)
+                    .bind(name)
+                    .execute(&self.pool)
+                    .await
+                    .map_err(|e| {
+                        crate::CoreError::Storage(format!("Failed to record migration: {}", e))
+                    })?;
+
+                tracing::info!(
+                    version = version,
+                    name = name,
+                    "Migration applied successfully"
+                );
+            }
+        }
+        Ok(())
+    }
+
+    /// Ensure the migrations tracking table exists.
+    async fn ensure_migrations_table(&self) -> CoreResult<()> {
+        sqlx::raw_sql(
+            "CREATE TABLE IF NOT EXISTS schema_migrations (
+                version INTEGER PRIMARY KEY,
+                name TEXT NOT NULL,
+                applied_at TEXT NOT NULL DEFAULT (datetime('now'))
+            )",
+        )
+        .execute(&self.pool)
+        .await
+        .map_err(|e| {
+            crate::CoreError::Storage(format!("Failed to create migrations table: {}", e))
+        })?;
         Ok(())
     }
 

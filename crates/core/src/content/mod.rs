@@ -16,5 +16,5 @@ mod weak_signals;
 
 pub use article_pipeline::{ArticlePipeline, ExtractedArticle};
 pub use canonical_url::CanonicalUrl;
-pub use source_classifier::{SourceClassification, SourceClassifier};
+pub use source_classifier::{DomainClassifier, SourceTier};
 pub use weak_signals::{WeakSignal, WeakSignalDetector};

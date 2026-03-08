@@ -50,9 +50,7 @@ pub use analysis::{DeFluffer, ExtractedFact, FactExtractor};
 pub use community::{
     normalize_url, CommunityNote, MatchResult, NoteMatcher, NoteParser, NoteStatus,
 };
-pub use content::{
-    ArticlePipeline, ExtractedArticle, SourceClassification, WeakSignal, WeakSignalDetector,
-};
+pub use content::{ArticlePipeline, ExtractedArticle, SourceTier, WeakSignal, WeakSignalDetector};
 pub use discovery::{CatalogEntry, Category, FeedCatalog, FeedFinder};
 pub use ingestion::{ContentScraper, FeedFetcher, FeedItem, ScrapedContent, WebScrapeFetcher};
 pub use media::{
@@ -63,14 +61,14 @@ pub use narrative::{
     ArticleEmbedding, ClusterConfig, ClusterResult, NarrativeCluster, NarrativeClusterer,
 };
 pub use provenance::{ChainSummary, EvidenceChain, PrimarySourceHunter, SourceRank};
-pub use storage::{ArticleRepository, ClaimRepository};
+pub use storage::{ArticleRepository, ClaimRepository, MediaRepository, TopicRepository};
 
 /// Prelude module for convenient imports
 pub mod prelude {
     pub use crate::analysis::{DeFluffer, ExtractedFact, FactExtractor};
     pub use crate::community::{CommunityNote, MatchResult, NoteMatcher, NoteStatus};
     pub use crate::content::{
-        ArticlePipeline, ExtractedArticle, SourceClassification, WeakSignal, WeakSignalDetector,
+        ArticlePipeline, ExtractedArticle, SourceTier, WeakSignal, WeakSignalDetector,
     };
     pub use crate::discovery::{CatalogEntry, Category, FeedCatalog, FeedFinder};
     pub use crate::ingestion::{ContentScraper, FeedFetcher, FeedItem, ScrapedContent};
@@ -82,7 +80,9 @@ pub mod prelude {
         ClusterConfig, ClusterResult, NarrativeCluster, NarrativeClusterer,
     };
     pub use crate::provenance::{ChainSummary, EvidenceChain, PrimarySourceHunter, SourceRank};
-    pub use crate::storage::{ArticleRepository, ClaimRepository};
+    pub use crate::storage::{
+        ArticleRepository, ClaimRepository, MediaRepository, TopicRepository,
+    };
     pub use crate::{CoreError, CoreResult};
 }
 

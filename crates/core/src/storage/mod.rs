@@ -28,6 +28,7 @@ mod types;
 pub mod sqlite;
 
 pub use traits::{
-    ArticleRepository, ClaimRepository, EvidenceChainRepository, SubscriptionRepository,
+    ArticleRepository, ClaimRepository, EvidenceChainRepository, MediaRepository,
+    SubscriptionRepository, TopicRepository,
 };
 pub use types::{Article, Claim, StoredEvidenceChain, Subscription, SubscriptionType, Topic};

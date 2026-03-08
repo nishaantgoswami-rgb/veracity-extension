@@ -20,25 +20,27 @@
 use url::Url;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub enum SourceClassification {
+pub enum SourceTier {
     Primary,
     Secondary,
     Tertiary,
+    Hearsay,
 }
 
-impl SourceClassification {
+impl SourceTier {
     pub fn as_str(&self) -> &'static str {
         match self {
             Self::Primary => "primary",
             Self::Secondary => "secondary",
             Self::Tertiary => "tertiary",
+            Self::Hearsay => "hearsay",
         }
     }
 }
 
-pub struct SourceClassifier;
+pub struct DomainClassifier;
 
-impl SourceClassifier {
+impl DomainClassifier {
     const PRIMARY_DOMAINS: &'static [&'static str] = &[
         ".gov",
         ".mil",
@@ -116,32 +118,32 @@ impl SourceClassifier {
         }
     }
 
-    pub fn classify(url: &Url) -> SourceClassification {
+    pub fn classify(url: &Url) -> SourceTier {
         let host = url.host_str().unwrap_or("").to_lowercase();
 
         if Self::PRIMARY_DOMAINS
             .iter()
             .any(|d| Self::matches_domain(&host, d))
         {
-            return SourceClassification::Primary;
+            return SourceTier::Primary;
         }
 
         if Self::SECONDARY_DOMAINS
             .iter()
             .any(|d| Self::matches_domain(&host, d))
         {
-            return SourceClassification::Secondary;
+            return SourceTier::Secondary;
         }
 
         if Self::TERTIARY_DOMAINS.iter().any(|d| host.contains(d)) {
-            return SourceClassification::Tertiary;
+            return SourceTier::Tertiary;
         }
 
         if host.contains("blog") || host.contains("opinion") || host.contains("commentary") {
-            return SourceClassification::Secondary;
+            return SourceTier::Secondary;
         }
 
-        SourceClassification::Secondary
+        SourceTier::Secondary
     }
 
     pub fn is_aggregator(url: &Url) -> bool {
@@ -195,70 +197,70 @@ mod tests {
     #[test]
     fn test_primary_sources() {
         assert_eq!(
-            SourceClassifier::classify(&Url::parse("https://www.whitehouse.gov/").unwrap()),
-            SourceClassification::Primary
+            DomainClassifier::classify(&Url::parse("https://www.whitehouse.gov/").unwrap()),
+            SourceTier::Primary
         );
         assert_eq!(
-            SourceClassifier::classify(&Url::parse("https://www.congress.gov/").unwrap()),
-            SourceClassification::Primary
+            DomainClassifier::classify(&Url::parse("https://www.congress.gov/").unwrap()),
+            SourceTier::Primary
         );
         assert_eq!(
-            SourceClassifier::classify(&Url::parse("https://www.harvard.edu/").unwrap()),
-            SourceClassification::Primary
+            DomainClassifier::classify(&Url::parse("https://www.harvard.edu/").unwrap()),
+            SourceTier::Primary
         );
         assert_eq!(
-            SourceClassifier::classify(&Url::parse("https://www.prnewswire.com/").unwrap()),
-            SourceClassification::Primary
+            DomainClassifier::classify(&Url::parse("https://www.prnewswire.com/").unwrap()),
+            SourceTier::Primary
         );
         assert_eq!(
-            SourceClassifier::classify(&Url::parse("https://www.businesswire.com/").unwrap()),
-            SourceClassification::Primary
+            DomainClassifier::classify(&Url::parse("https://www.businesswire.com/").unwrap()),
+            SourceTier::Primary
         );
     }
 
     #[test]
     fn test_mainstream_not_primary() {
         assert_eq!(
-            SourceClassifier::classify(&Url::parse("https://www.reuters.com/world/us/").unwrap()),
-            SourceClassification::Secondary
+            DomainClassifier::classify(&Url::parse("https://www.reuters.com/world/us/").unwrap()),
+            SourceTier::Secondary
         );
         assert_eq!(
-            SourceClassifier::classify(&Url::parse("https://apnews.com/article").unwrap()),
-            SourceClassification::Secondary
+            DomainClassifier::classify(&Url::parse("https://apnews.com/article").unwrap()),
+            SourceTier::Secondary
         );
         assert_eq!(
-            SourceClassifier::classify(&Url::parse("https://www.nytimes.com/2024/01/01/").unwrap()),
-            SourceClassification::Secondary
+            DomainClassifier::classify(&Url::parse("https://www.nytimes.com/2024/01/01/").unwrap()),
+            SourceTier::Secondary
         );
         assert_eq!(
-            SourceClassifier::classify(&Url::parse("https://www.bbc.com/news").unwrap()),
-            SourceClassification::Secondary
+            DomainClassifier::classify(&Url::parse("https://www.bbc.com/news").unwrap()),
+            SourceTier::Secondary
         );
         assert_eq!(
-            SourceClassifier::classify(&Url::parse("https://www.cnn.com/2024/01/01/").unwrap()),
-            SourceClassification::Secondary
+            DomainClassifier::classify(&Url::parse("https://www.cnn.com/2024/01/01/").unwrap()),
+            SourceTier::Secondary
         );
     }
 
     #[test]
     fn test_tertiary_sources() {
         assert_eq!(
-            SourceClassifier::classify(
+            DomainClassifier::classify(
                 &Url::parse("https://news.google.com/rss/articles/").unwrap()
             ),
-            SourceClassification::Tertiary
+            SourceTier::Tertiary
         );
     }
 
     #[test]
     fn test_aggregator_detection() {
-        assert!(SourceClassifier::is_aggregator(
+        assert!(DomainClassifier::is_aggregator(
             &Url::parse("https://news.google.com/articles/").unwrap()
         ));
-        assert!(SourceClassifier::is_aggregator(
+        assert!(DomainClassifier::is_aggregator(
             &Url::parse("https://news.ycombinator.com/").unwrap()
         ));
-        assert!(!SourceClassifier::is_aggregator(
+        assert!(!DomainClassifier::is_aggregator(
             &Url::parse("https://reuters.com/").unwrap()
         ));
     }
@@ -266,68 +268,68 @@ mod tests {
     #[test]
     fn test_host_matching_exact() {
         assert_eq!(
-            SourceClassifier::classify(&Url::parse("https://reuters.com/").unwrap()),
-            SourceClassification::Secondary
+            DomainClassifier::classify(&Url::parse("https://reuters.com/").unwrap()),
+            SourceTier::Secondary
         );
         assert_eq!(
-            SourceClassifier::classify(&Url::parse("https://www.reuters.com/").unwrap()),
-            SourceClassification::Secondary
+            DomainClassifier::classify(&Url::parse("https://www.reuters.com/").unwrap()),
+            SourceTier::Secondary
         );
     }
 
     #[test]
     fn test_host_matching_subdomain() {
         assert_eq!(
-            SourceClassifier::classify(&Url::parse("https://www.nytimes.com/").unwrap()),
-            SourceClassification::Secondary
+            DomainClassifier::classify(&Url::parse("https://www.nytimes.com/").unwrap()),
+            SourceTier::Secondary
         );
         assert_eq!(
-            SourceClassifier::classify(&Url::parse("https://news.ycombinator.com/").unwrap()),
-            SourceClassification::Tertiary
+            DomainClassifier::classify(&Url::parse("https://news.ycombinator.com/").unwrap()),
+            SourceTier::Tertiary
         );
     }
 
     #[test]
     fn test_host_matching_false_positive_prevention() {
         assert_eq!(
-            SourceClassifier::classify(&Url::parse("https://myreuters.com/").unwrap()),
-            SourceClassification::Secondary
+            DomainClassifier::classify(&Url::parse("https://myreuters.com/").unwrap()),
+            SourceTier::Secondary
         );
         assert_eq!(
-            SourceClassifier::classify(&Url::parse("https://fakereuters.news/").unwrap()),
-            SourceClassification::Secondary
+            DomainClassifier::classify(&Url::parse("https://fakereuters.news/").unwrap()),
+            SourceTier::Secondary
         );
         assert_eq!(
-            SourceClassifier::classify(&Url::parse("https://notthebbc.com/").unwrap()),
-            SourceClassification::Secondary
+            DomainClassifier::classify(&Url::parse("https://notthebbc.com/").unwrap()),
+            SourceTier::Secondary
         );
     }
 
     #[test]
     fn test_government_domain_suffix_matching() {
         assert_eq!(
-            SourceClassifier::classify(&Url::parse("https://state.gov/").unwrap()),
-            SourceClassification::Primary
+            DomainClassifier::classify(&Url::parse("https://state.gov/").unwrap()),
+            SourceTier::Primary
         );
         assert_eq!(
-            SourceClassifier::classify(&Url::parse("https://www.nasa.gov/").unwrap()),
-            SourceClassification::Primary
+            DomainClassifier::classify(&Url::parse("https://www.nasa.gov/").unwrap()),
+            SourceTier::Primary
         );
         assert_eq!(
-            SourceClassifier::classify(&Url::parse("https://army.mil/").unwrap()),
-            SourceClassification::Primary
+            DomainClassifier::classify(&Url::parse("https://army.mil/").unwrap()),
+            SourceTier::Primary
         );
     }
 
     #[test]
     fn test_press_release_domains() {
         assert_eq!(
-            SourceClassifier::classify(&Url::parse("https://www.globenewswire.com/").unwrap()),
-            SourceClassification::Primary
+            DomainClassifier::classify(&Url::parse("https://www.globenewswire.com/").unwrap()),
+            SourceTier::Primary
         );
         assert_eq!(
-            SourceClassifier::classify(&Url::parse("https://www.newswire.com/").unwrap()),
-            SourceClassification::Primary
+            DomainClassifier::classify(&Url::parse("https://www.newswire.com/").unwrap()),
+            SourceTier::Primary
         );
     }
 }
