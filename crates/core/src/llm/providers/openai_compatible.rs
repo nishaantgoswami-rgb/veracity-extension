@@ -252,7 +252,9 @@ impl OpenAiCompatibleProvider {
             }
         };
 
-        let model_id = model.unwrap_or_else(|| "gpt-4o".to_string());
+        let model_id = model.ok_or_else(|| {
+            ProviderError::ProviderError("No model specified. Please select a model.".to_string())
+        })?;
 
         let request = ChatRequest {
             model: model_id,

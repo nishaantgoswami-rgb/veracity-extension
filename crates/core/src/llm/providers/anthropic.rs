@@ -220,7 +220,9 @@ impl AnthropicProvider {
             }
         };
 
-        let model_id = model.unwrap_or_else(|| "claude-3-5-sonnet-20241022".to_string());
+        let model_id = model.ok_or_else(|| {
+            ProviderError::ProviderError("No model specified. Please select a model.".to_string())
+        })?;
 
         let request = AnthropicRequest {
             model: model_id,

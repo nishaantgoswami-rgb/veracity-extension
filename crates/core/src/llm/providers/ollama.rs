@@ -231,7 +231,9 @@ impl OllamaProvider {
             }
         };
 
-        let model_id = model.unwrap_or_else(|| "llama2".to_string());
+        let model_id = model.ok_or_else(|| {
+            ProviderError::ProviderError("No model specified. Please select a model.".to_string())
+        })?;
 
         let request = GenerateRequest {
             model: model_id,

@@ -318,7 +318,9 @@ impl GeminiProvider {
             generation_config,
         };
 
-        let model_id = model.unwrap_or_else(|| "gemini-2.0-flash".to_string());
+        let model_id = model.ok_or_else(|| {
+            ProviderError::ProviderError("No model specified. Please select a model.".to_string())
+        })?;
         let url = self.build_url(&format!("/models/{}:generateContent", model_id));
 
         let response = self
