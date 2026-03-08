@@ -185,85 +185,61 @@
 </div>
 
 <style>
-  .modal-backdrop {
-    position: fixed;
-    inset: 0;
-    background: rgba(0, 0, 0, 0.6);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    z-index: 1000;
-    backdrop-filter: blur(4px);
-  }
-
+  /* Override shared .modal for login-specific sizing */
   .modal {
-    background: var(--bg-secondary);
-    border-radius: 12px;
-    padding: 32px;
     max-width: 400px;
-    width: 90%;
-    position: relative;
-    box-shadow: 0 20px 40px rgba(0, 0, 0, 0.4);
+    padding: var(--spacing-xl);
   }
 
+  /* Positioning for close button (base styles from shared .close-btn) */
   .close-btn {
     position: absolute;
-    top: 16px;
-    right: 16px;
-    background: none;
-    border: none;
-    color: var(--text-muted);
-    cursor: pointer;
-    padding: 4px;
-    border-radius: 4px;
+    top: var(--spacing-md);
+    right: var(--spacing-md);
   }
 
-  .close-btn:hover {
-    color: var(--text-primary);
-    background: var(--bg-hover);
-  }
-
+  /* LoginModal specific styles */
   .modal-header {
     text-align: center;
-    margin-bottom: 24px;
+    margin-bottom: var(--spacing-lg);
   }
 
   .modal-header h2 {
-    margin: 0 0 8px 0;
-    font-size: 1.5rem;
+    margin: 0 0 var(--spacing-sm) 0;
+    font-size: var(--font-size-xl);
     color: var(--text-primary);
   }
 
   .subtitle {
     color: var(--text-muted);
-    font-size: 0.9rem;
+    font-size: var(--font-size-sm);
     margin: 0;
   }
 
   .error-message {
     background: rgba(248, 81, 73, 0.1);
     border: 1px solid rgba(248, 81, 73, 0.3);
-    color: #f85149;
-    padding: 12px;
-    border-radius: 8px;
-    margin-bottom: 16px;
-    font-size: 0.9rem;
+    color: var(--accent-danger);
+    padding: var(--spacing-md);
+    border-radius: var(--border-radius);
+    margin-bottom: var(--spacing-md);
+    font-size: var(--font-size-sm);
   }
 
   .login-options {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: var(--spacing-md);
   }
 
   .oauth-btn {
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 12px;
-    padding: 12px 16px;
-    border-radius: 8px;
-    font-size: 1rem;
+    gap: var(--spacing-md);
+    padding: var(--spacing-md) var(--spacing-lg);
+    border-radius: var(--border-radius);
+    font-size: var(--font-size-md);
     font-weight: 500;
     cursor: pointer;
     transition: all 0.2s;
@@ -276,19 +252,19 @@
   }
 
   .oauth-btn.google {
-    background: white;
-    color: #333;
+    background: var(--text-primary);
+    color: var(--bg-primary);
   }
 
   .oauth-btn.google:hover:not(:disabled) {
-    background: #f5f5f5;
+    background: var(--text-secondary);
   }
 
   .divider {
     display: flex;
     align-items: center;
-    gap: 16px;
-    margin: 8px 0;
+    gap: var(--spacing-lg);
+    margin: var(--spacing-sm) 0;
   }
 
   .divider::before,
@@ -301,20 +277,20 @@
 
   .divider span {
     color: var(--text-muted);
-    font-size: 0.85rem;
+    font-size: var(--font-size-xs);
   }
 
   .email-btn {
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 12px;
-    padding: 12px 16px;
+    gap: var(--spacing-md);
+    padding: var(--spacing-md) var(--spacing-lg);
     background: var(--accent-primary);
-    color: white;
+    color: var(--bg-primary);
     border: none;
-    border-radius: 8px;
-    font-size: 1rem;
+    border-radius: var(--border-radius);
+    font-size: var(--font-size-md);
     font-weight: 500;
     cursor: pointer;
     transition: background 0.2s;
@@ -330,9 +306,9 @@
   }
 
   .terms {
-    margin-top: 20px;
+    margin-top: var(--spacing-xl);
     text-align: center;
-    font-size: 0.8rem;
+    font-size: var(--font-size-xs);
     color: var(--text-muted);
   }
 
