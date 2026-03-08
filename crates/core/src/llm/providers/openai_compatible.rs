@@ -65,6 +65,43 @@ impl OpenAiCompatibleProvider {
     }
 
     async fn list_models(&self) -> ProviderResult<Vec<ModelDescriptor>> {
+        // MiniMax doesn't support /v1/models endpoint - return popular models
+        if self.provider_id == ModelProviderId::MiniMax {
+            use std::collections::HashMap;
+            return Ok(vec![
+                ModelDescriptor {
+                    id: "abab6.5s-chat".to_string(),
+                    name: "ABAB 6.5S Chat".to_string(),
+                    provider: ModelProviderId::MiniMax,
+                    capabilities: vec![ModelCapability::ChatCompletion],
+                    context_window: 245760,
+                    supports_streaming: true,
+                    supports_json_mode: true,
+                    metadata: HashMap::new(),
+                },
+                ModelDescriptor {
+                    id: "abab6.5g-chat".to_string(),
+                    name: "ABAB 6.5G Chat".to_string(),
+                    provider: ModelProviderId::MiniMax,
+                    capabilities: vec![ModelCapability::ChatCompletion],
+                    context_window: 245760,
+                    supports_streaming: true,
+                    supports_json_mode: true,
+                    metadata: HashMap::new(),
+                },
+                ModelDescriptor {
+                    id: "abab6-chat".to_string(),
+                    name: "ABAB 6 Chat".to_string(),
+                    provider: ModelProviderId::MiniMax,
+                    capabilities: vec![ModelCapability::ChatCompletion],
+                    context_window: 8192,
+                    supports_streaming: true,
+                    supports_json_mode: false,
+                    metadata: HashMap::new(),
+                },
+            ]);
+        }
+
         let url = format!("{}/v1/models", self.endpoint.trim_end_matches('/'));
 
         let response = self
