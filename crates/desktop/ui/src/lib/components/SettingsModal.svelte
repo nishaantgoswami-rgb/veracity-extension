@@ -31,6 +31,7 @@
   let llmHasApiKey = $state(false);
   let savedLlmApiKey: string | null = $state(null); // Store the saved API key
   let selectedModel = $state('');
+  let customModelName = $state('');
   let availableModels: string[] = $state([]);
   let llmStatus: LlmConnectionStatus | null = $state(null);
   let isTestingLlm = $state(false);
@@ -117,12 +118,8 @@
       const providerConfig = getProviderConfig(llmProvider);
       availableModels = providerConfig.popularModels;
       
-      // Use saved model if valid, otherwise first popular
-      if (settings.model && availableModels.includes(settings.model)) {
-        selectedModel = settings.model;
-      } else if (availableModels.length > 0) {
-        selectedModel = availableModels[0];
-      }
+      // Load the saved model into customModelName
+      customModelName = settings.model || '';
       
       // Test connection using saved API key
       await testLlmConnectionNow(settings.api_key);
@@ -159,7 +156,7 @@
     try {
       // Only send API key if user entered a new one
       const apiKeyToSend = llmApiKey.trim() ? llmApiKey : null;
-      await setLlmSettings(llmProvider, llmEndpoint, apiKeyToSend, selectedModel);
+      await setLlmSettings(llmProvider, llmEndpoint, apiKeyToSend, customModelName);
       llmSaveStatus = 'saved';
       
       // Update saved key if user entered a new one
@@ -191,13 +188,6 @@
       // Always use popular models - API model lists are often stale
       const providerConfig = getProviderConfig(llmProvider);
       availableModels = providerConfig.popularModels;
-      
-      // Try to use saved model first if it's valid, otherwise use first popular
-      if (selectedModel && availableModels.includes(selectedModel)) {
-        // keep saved model
-      } else if (availableModels.length > 0) {
-        selectedModel = availableModels[0];
-      }
     } catch (err) {
       // Fall back to popular models on error
       const providerConfig = getProviderConfig(llmProvider);
@@ -207,9 +197,6 @@
         models: availableModels,
         message: err instanceof Error ? err.message : 'Using popular models',
       };
-      if (!selectedModel && availableModels.length > 0) {
-        selectedModel = availableModels[0];
-      }
     } finally {
       isTestingLlm = false;
     }
@@ -223,6 +210,7 @@
     // Use popular models as default when switching providers
     availableModels = config.popularModels;
     selectedModel = config.popularModels[0] || '';
+    customModelName = '';
   }
 
   async function onSearxngChange() {
@@ -473,13 +461,26 @@
               </div>
             </div>
 
+            <div class="setting-group">
+              <label class="setting-label">
+                <span class="setting-name">Model</span>
+                <span class="setting-description">Enter model name manually</span>
+              </label>
+              <input 
+                type="text" 
+                class="setting-input" 
+                placeholder="e.g., MiniMax-M2.5, gpt-4o, claude-3-opus"
+                bind:value={customModelName}
+              />
+            </div>
+
             {#if availableModels.length > 0}
               <div class="setting-group">
                 <label class="setting-label">
-                  <span class="setting-name">Model</span>
-                  <span class="setting-description">Select model for article analysis</span>
+                  <span class="setting-name">Or select from list</span>
                 </label>
-                <select class="setting-select" bind:value={selectedModel}>
+                <select class="setting-select" onchange={(e) => customModelName = e.currentTarget.value}>
+                  <option value="">-- Select a model --</option>
                   {#each availableModels as model}
                     <option value={model}>{model}</option>
                   {/each}
