@@ -31,7 +31,7 @@ export function createHttpTransport(config?: TransportConfig): Transport {
   const baseUrl = config?.baseUrl ?? DEFAULT_API_URL;
   const apiKey = config?.apiKey;
 
-  async function request<T>(endpoint: string, options?: RequestInit): Promise<T> {
+  async function request<T>(endpoint: string, options?: RequestInit & { signal?: AbortSignal }): Promise<T> {
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
     };
@@ -46,6 +46,7 @@ export function createHttpTransport(config?: TransportConfig): Transport {
         ...headers,
         ...options?.headers,
       },
+      signal: options?.signal,
     });
 
     if (!response.ok) {
@@ -78,10 +79,11 @@ export function createHttpTransport(config?: TransportConfig): Transport {
       });
     },
 
-    async scrapeArticle(url: string): Promise<ScrapedContent> {
+    async scrapeArticle(url: string, signal?: AbortSignal): Promise<ScrapedContent> {
       return request<ScrapedContent>('/api/articles/scrape', {
         method: 'POST',
         body: JSON.stringify({ url }),
+        signal,
       });
     },
 
@@ -167,10 +169,11 @@ export function createHttpTransport(config?: TransportConfig): Transport {
       return request<boolean>(`/api/topics/${id}`, { method: 'DELETE' });
     },
 
-    async defluffArticle(text: string): Promise<ArticleAnalysisResult> {
+    async defluffArticle(text: string, signal?: AbortSignal): Promise<ArticleAnalysisResult> {
       return request<ArticleAnalysisResult>('/api/analysis/defluff', {
         method: 'POST',
         body: JSON.stringify({ text }),
+        signal,
       });
     },
 
@@ -185,10 +188,11 @@ export function createHttpTransport(config?: TransportConfig): Transport {
       return request<OllamaStatus>('/api/llm/status');
     },
 
-    async extractFacts(text: string): Promise<ExtractedFact[]> {
+    async extractFacts(text: string, signal?: AbortSignal): Promise<ExtractedFact[]> {
       return request<ExtractedFact[]>('/api/analysis/facts', {
         method: 'POST',
         body: JSON.stringify({ text }),
+        signal,
       });
     },
 
@@ -196,11 +200,13 @@ export function createHttpTransport(config?: TransportConfig): Transport {
       articleUrl: string,
       articleTitle: string,
       links: string[],
-      claim?: string
+      claim?: string,
+      signal?: AbortSignal
     ): Promise<EvidenceChainInfo> {
       return request<EvidenceChainInfo>('/api/provenance/trace', {
         method: 'POST',
         body: JSON.stringify({ article_url: articleUrl, article_title: articleTitle, links, claim }),
+        signal,
       });
     },
 
@@ -211,10 +217,11 @@ export function createHttpTransport(config?: TransportConfig): Transport {
       });
     },
 
-    async findCommunityNotes(url: string): Promise<CommunityNoteMatchInfo> {
+    async findCommunityNotes(url: string, signal?: AbortSignal): Promise<CommunityNoteMatchInfo> {
       return request<CommunityNoteMatchInfo>('/api/community-notes/find', {
         method: 'POST',
         body: JSON.stringify({ url }),
+        signal,
       });
     },
 

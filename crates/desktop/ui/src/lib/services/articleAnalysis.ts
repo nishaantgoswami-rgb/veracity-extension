@@ -61,6 +61,8 @@ export interface AnalyzeArticleOptions {
   runFactExtraction?: boolean;
   /** Whether to save the article to database */
   saveToDatabase?: boolean;
+  /** Signal to abort the analysis */
+  signal?: AbortSignal;
 }
 
 /**
@@ -86,6 +88,7 @@ export async function analyzeArticle(
   options: AnalyzeArticleOptions = DEFAULT_OPTIONS
 ): Promise<FullArticleAnalysis> {
   const opts = { ...DEFAULT_OPTIONS, ...options };
+  const signal = opts.signal;
   const result: FullArticleAnalysis = {
     scrapedContent: null,
     provenance: null,
@@ -95,9 +98,14 @@ export async function analyzeArticle(
     scrapeFailed: false,
   };
 
+  // Check if already aborted before starting
+  if (signal?.aborted) {
+    throw new DOMException('Analysis aborted', 'AbortError');
+  }
+
   // Scrape the article
   try {
-    const scraped = await scrapeArticle(item.link);
+    const scraped = await scrapeArticle(item.link, signal);
     result.scrapedContent = {
       title: scraped.title,
       text: scraped.text || '',
@@ -111,8 +119,17 @@ export async function analyzeArticle(
       result.scrapeFailed = true;
     }
   } catch (err) {
+    // Check if this was an abort
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw err;
+    }
     console.error('Scraping failed:', err);
     result.scrapeFailed = true;
+  }
+
+  // Check if aborted after scraping
+  if (signal?.aborted) {
+    throw new DOMException('Analysis aborted', 'AbortError');
   }
 
   // Run provenance tracing
@@ -121,38 +138,72 @@ export async function analyzeArticle(
       result.provenance = await traceProvenance(
         item.link,
         result.scrapedContent.title,
-        result.scrapedContent.links
+        result.scrapedContent.links,
+        undefined,
+        signal
       );
     } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        throw err;
+      }
       console.error('Provenance tracing failed:', err);
     }
+  }
+
+  // Check if aborted after provenance
+  if (signal?.aborted) {
+    throw new DOMException('Analysis aborted', 'AbortError');
   }
 
   // Check community notes (URL-based, works even if scrape failed)
   if (opts.runCommunityNotes) {
     try {
-      result.communityNotes = await findCommunityNotes(item.link);
+      result.communityNotes = await findCommunityNotes(item.link, signal);
     } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        throw err;
+      }
       console.error('Community notes lookup failed:', err);
     }
+  }
+
+  // Check if aborted after community notes
+  if (signal?.aborted) {
+    throw new DOMException('Analysis aborted', 'AbortError');
   }
 
   // Run LLM analysis
   if (opts.runLlmAnalysis && result.scrapedContent && !result.scrapeFailed) {
     try {
-      result.llmAnalysis = await defluffArticle(result.scrapedContent.text);
+      result.llmAnalysis = await defluffArticle(result.scrapedContent.text, signal);
     } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        throw err;
+      }
       console.error('LLM analysis failed:', err);
     }
+  }
+
+  // Check if aborted after LLM analysis
+  if (signal?.aborted) {
+    throw new DOMException('Analysis aborted', 'AbortError');
   }
 
   // Extract facts
   if (opts.runFactExtraction && result.scrapedContent && !result.scrapeFailed) {
     try {
-      result.facts = await extractFacts(result.scrapedContent.text);
+      result.facts = await extractFacts(result.scrapedContent.text, signal);
     } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        throw err;
+      }
       console.error('Fact extraction failed:', err);
     }
+  }
+
+  // Check if aborted after fact extraction
+  if (signal?.aborted) {
+    throw new DOMException('Analysis aborted', 'AbortError');
   }
 
   // Save to database
@@ -168,8 +219,11 @@ export async function analyzeArticle(
         emotionalScore: result.llmAnalysis?.llm_analysis?.emotional_score || 0,
         provenanceScore: result.provenance?.credibility_score || 50,
         sourceFeed: item.source_feed || null,
-      });
+      }, signal);
     } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        throw err;
+      }
       console.warn('Failed to save article:', err);
     }
   }

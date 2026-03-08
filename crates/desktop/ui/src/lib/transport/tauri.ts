@@ -28,35 +28,35 @@ import type {
 
 export function createTauriTransport(_config?: TransportConfig): Transport {
   return {
-    async fetchFeed(url: string): Promise<FeedItem[]> {
+    async fetchFeed(url: string, _signal?: AbortSignal): Promise<FeedItem[]> {
       return invoke<FeedItem[]>('fetch_feed', { url });
     },
 
-    async getFeedMetadata(url: string): Promise<FeedMetadata> {
+    async getFeedMetadata(url: string, _signal?: AbortSignal): Promise<FeedMetadata> {
       return invoke<FeedMetadata>('get_feed_metadata', { url });
     },
 
-    async fetchSubscriptionArticles(url: string, subscriptionType: string): Promise<FeedItem[]> {
+    async fetchSubscriptionArticles(url: string, subscriptionType: string, _signal?: AbortSignal): Promise<FeedItem[]> {
       return invoke<FeedItem[]>('fetch_subscription_articles', { url, subscriptionType });
     },
 
-    async scrapeArticle(url: string): Promise<ScrapedContent> {
+    async scrapeArticle(url: string, _signal?: AbortSignal): Promise<ScrapedContent> {
       return invoke<ScrapedContent>('scrape_article', { url });
     },
 
-    async saveArticle(input: SaveArticleInput): Promise<Article> {
+    async saveArticle(input: SaveArticleInput, _signal?: AbortSignal): Promise<Article> {
       return invoke<Article>('save_article', { input });
     },
 
-    async getArticle(id: string): Promise<Article | null> {
+    async getArticle(id: string, _signal?: AbortSignal): Promise<Article | null> {
       return invoke<Article | null>('get_article', { id });
     },
 
-    async getArticleByUrl(url: string): Promise<Article | null> {
+    async getArticleByUrl(url: string, _signal?: AbortSignal): Promise<Article | null> {
       return invoke<Article | null>('get_article_by_url', { url });
     },
 
-    async getArticles(sourceFeed?: string, limit?: number, offset?: number): Promise<Article[]> {
+    async getArticles(sourceFeed?: string, limit?: number, offset?: number, _signal?: AbortSignal): Promise<Article[]> {
       return invoke<Article[]>('get_articles', {
         sourceFeed: sourceFeed ?? null,
         limit: limit ?? null,
@@ -64,27 +64,27 @@ export function createTauriTransport(_config?: TransportConfig): Transport {
       });
     },
 
-    async getRecentArticles(limit?: number): Promise<Article[]> {
+    async getRecentArticles(limit?: number, _signal?: AbortSignal): Promise<Article[]> {
       return invoke<Article[]>('get_recent_articles', { limit: limit ?? null });
     },
 
-    async searchArticles(query: string, limit?: number): Promise<Article[]> {
+    async searchArticles(query: string, limit?: number, _signal?: AbortSignal): Promise<Article[]> {
       return invoke<Article[]>('search_articles', { query, limit: limit ?? null });
     },
 
-    async deleteArticle(id: string): Promise<boolean> {
+    async deleteArticle(id: string, _signal?: AbortSignal): Promise<boolean> {
       return invoke<boolean>('delete_article', { id });
     },
 
-    async getArticleCount(): Promise<number> {
+    async getArticleCount(_signal?: AbortSignal): Promise<number> {
       return invoke<number>('get_article_count');
     },
 
-    async getSubscriptions(): Promise<Subscription[]> {
+    async getSubscriptions(_signal?: AbortSignal): Promise<Subscription[]> {
       return invoke<Subscription[]>('get_subscriptions');
     },
 
-    async addSubscription(url: string, name: string, sourceType?: string, tags?: string[]): Promise<Subscription> {
+    async addSubscription(url: string, name: string, sourceType?: string, tags?: string[], _signal?: AbortSignal): Promise<Subscription> {
       return invoke<Subscription>('add_subscription', {
         url,
         name,
@@ -93,19 +93,19 @@ export function createTauriTransport(_config?: TransportConfig): Transport {
       });
     },
 
-    async removeSubscription(id: string): Promise<void> {
+    async removeSubscription(id: string, _signal?: AbortSignal): Promise<void> {
       return invoke<void>('remove_subscription', { id });
     },
 
-    async toggleSubscription(id: string, isActive: boolean): Promise<void> {
+    async toggleSubscription(id: string, isActive: boolean, _signal?: AbortSignal): Promise<void> {
       return invoke<void>('toggle_subscription', { id, isActive });
     },
 
-    async getTopics(): Promise<Topic[]> {
+    async getTopics(_signal?: AbortSignal): Promise<Topic[]> {
       return invoke<Topic[]>('get_topics');
     },
 
-    async followTopic(name: string, query?: string, description?: string): Promise<Topic> {
+    async followTopic(name: string, query?: string, description?: string, _signal?: AbortSignal): Promise<Topic> {
       return invoke<Topic>('follow_topic', {
         name,
         query: query ?? null,
@@ -113,23 +113,23 @@ export function createTauriTransport(_config?: TransportConfig): Transport {
       });
     },
 
-    async unfollowTopic(id: string): Promise<boolean> {
+    async unfollowTopic(id: string, _signal?: AbortSignal): Promise<boolean> {
       return invoke<boolean>('unfollow_topic', { id });
     },
 
-    async defluffArticle(text: string): Promise<ArticleAnalysisResult> {
+    async defluffArticle(text: string, _signal?: AbortSignal): Promise<ArticleAnalysisResult> {
       return invoke<ArticleAnalysisResult>('defluff_article', { text });
     },
 
-    async quickEmotionalScore(text: string): Promise<number> {
+    async quickEmotionalScore(text: string, _signal?: AbortSignal): Promise<number> {
       return invoke<number>('quick_emotional_score', { text });
     },
 
-    async checkOllamaStatus(): Promise<OllamaStatus> {
+    async checkOllamaStatus(_signal?: AbortSignal): Promise<OllamaStatus> {
       return invoke<OllamaStatus>('check_ollama_status');
     },
 
-    async extractFacts(text: string): Promise<ExtractedFact[]> {
+    async extractFacts(text: string, _signal?: AbortSignal): Promise<ExtractedFact[]> {
       return invoke<ExtractedFact[]>('extract_facts', { text });
     },
 
@@ -137,7 +137,8 @@ export function createTauriTransport(_config?: TransportConfig): Transport {
       articleUrl: string,
       articleTitle: string,
       links: string[],
-      claim?: string
+      claim?: string,
+      _signal?: AbortSignal
     ): Promise<EvidenceChainInfo> {
       return invoke<EvidenceChainInfo>('trace_provenance', {
         articleUrl,
@@ -147,78 +148,78 @@ export function createTauriTransport(_config?: TransportConfig): Transport {
       });
     },
 
-    async quickProvenanceScore(articleUrl: string, links: string[]): Promise<number> {
+    async quickProvenanceScore(articleUrl: string, links: string[], _signal?: AbortSignal): Promise<number> {
       return invoke<number>('quick_provenance_score', { articleUrl, links });
     },
 
-    async findCommunityNotes(url: string): Promise<CommunityNoteMatchInfo> {
+    async findCommunityNotes(url: string, _signal?: AbortSignal): Promise<CommunityNoteMatchInfo> {
       return invoke<CommunityNoteMatchInfo>('find_community_notes', { url });
     },
 
-    async getCommunityNotesCount(): Promise<number> {
+    async getCommunityNotesCount(_signal?: AbortSignal): Promise<number> {
       return invoke<number>('get_community_notes_count');
     },
 
-    async refreshAllFeeds(): Promise<number> {
+    async refreshAllFeeds(_signal?: AbortSignal): Promise<number> {
       return invoke<number>('refresh_all_feeds');
     },
 
-    async generateHeuristicLabel(titles: string[]): Promise<string> {
+    async generateHeuristicLabel(titles: string[], _signal?: AbortSignal): Promise<string> {
       return invoke<string>('generate_heuristic_label', { titles });
     },
 
-    async searchFeeds(query: string): Promise<CatalogEntry[]> {
+    async searchFeeds(query: string, _signal?: AbortSignal): Promise<CatalogEntry[]> {
       return invoke<CatalogEntry[]>('search_feeds', { query });
     },
 
-    async getFeedsByCategory(category: string): Promise<CatalogEntry[]> {
+    async getFeedsByCategory(category: string, _signal?: AbortSignal): Promise<CatalogEntry[]> {
       return invoke<CatalogEntry[]>('get_feeds_by_category', { category });
     },
 
-    async getFeaturedFeeds(): Promise<CatalogEntry[]> {
+    async getFeaturedFeeds(_signal?: AbortSignal): Promise<CatalogEntry[]> {
       return invoke<CatalogEntry[]>('get_featured_feeds');
     },
 
-    async getCategories(): Promise<CategoryInfo[]> {
+    async getCategories(_signal?: AbortSignal): Promise<CategoryInfo[]> {
       return invoke<CategoryInfo[]>('get_categories');
     },
 
-    async discoverFeeds(url: string): Promise<DiscoveredFeed[]> {
+    async discoverFeeds(url: string, _signal?: AbortSignal): Promise<DiscoveredFeed[]> {
       return invoke<DiscoveredFeed[]>('discover_feeds', { url });
     },
 
-    async searchWeb(query: string): Promise<WebSearchResult[]> {
+    async searchWeb(query: string, _signal?: AbortSignal): Promise<WebSearchResult[]> {
       return invoke<WebSearchResult[]>('search_web', { query });
     },
 
-    async searchAndDiscover(query: string, includeWebSearch?: boolean): Promise<SourceDiscoveryResult> {
+    async searchAndDiscover(query: string, includeWebSearch?: boolean, _signal?: AbortSignal): Promise<SourceDiscoveryResult> {
       return invoke<SourceDiscoveryResult>('search_and_discover', {
         query,
         includeWebSearch,
       });
     },
 
-    async getSearxngUrl(): Promise<string | null> {
+    async getSearxngUrl(_signal?: AbortSignal): Promise<string | null> {
       return invoke<string | null>('get_searxng_url');
     },
 
-    async setSearxngUrl(url: string): Promise<boolean> {
+    async setSearxngUrl(url: string, _signal?: AbortSignal): Promise<boolean> {
       return invoke<boolean>('set_searxng_url', { url });
     },
 
-    async testSearxngConnection(url: string): Promise<SearxngStatus> {
+    async testSearxngConnection(url: string, _signal?: AbortSignal): Promise<SearxngStatus> {
       return invoke<SearxngStatus>('test_searxng_connection', { url });
     },
 
-    async getLlmModel(): Promise<string> {
+    async getLlmModel(_signal?: AbortSignal): Promise<string> {
       return invoke<string>('get_llm_model');
     },
 
-    async setLlmModel(model: string): Promise<boolean> {
+    async setLlmModel(model: string, _signal?: AbortSignal): Promise<boolean> {
       return invoke<boolean>('set_llm_model', { model });
     },
 
-    async getLlmSettings(): Promise<LlmSettings> {
+    async getLlmSettings(_signal?: AbortSignal): Promise<LlmSettings> {
       return invoke<LlmSettings>('get_llm_settings');
     },
 
@@ -226,7 +227,8 @@ export function createTauriTransport(_config?: TransportConfig): Transport {
       provider: string,
       endpoint: string,
       apiKey: string | null,
-      model: string
+      model: string,
+      _signal?: AbortSignal
     ): Promise<boolean> {
       return invoke<boolean>('set_llm_settings', { provider, endpoint, apiKey, model });
     },
@@ -234,58 +236,59 @@ export function createTauriTransport(_config?: TransportConfig): Transport {
     async testLlmConnection(
       provider: string,
       endpoint: string,
-      apiKey?: string
+      apiKey?: string,
+      _signal?: AbortSignal
     ): Promise<LlmConnectionStatus> {
       return invoke<LlmConnectionStatus>('test_llm_connection', { provider, endpoint, apiKey });
     },
 
-    async markArticleRead(articleId: string): Promise<boolean> {
+    async markArticleRead(articleId: string, _signal?: AbortSignal): Promise<boolean> {
       return invoke<boolean>('mark_article_read', { articleId });
     },
 
-    async markArticleUnread(articleId: string): Promise<boolean> {
+    async markArticleUnread(articleId: string, _signal?: AbortSignal): Promise<boolean> {
       return invoke<boolean>('mark_article_unread', { articleId });
     },
 
-    async getReadArticleIds(): Promise<string[]> {
+    async getReadArticleIds(_signal?: AbortSignal): Promise<string[]> {
       return invoke<string[]>('get_read_article_ids');
     },
 
-    async clearReadHistory(): Promise<number> {
+    async clearReadHistory(_signal?: AbortSignal): Promise<number> {
       return invoke<number>('clear_read_history');
     },
 
-    async startOAuthServer(): Promise<number> {
+    async startOAuthServer(_signal?: AbortSignal): Promise<number> {
       return invoke<number>('start_oauth_server');
     },
 
-    async researchQuery(input: ResearchQueryInput): Promise<ResearchResult> {
+    async researchQuery(input: ResearchQueryInput, _signal?: AbortSignal): Promise<ResearchResult> {
       return invoke<ResearchResult>('research_query', { input });
     },
 
-    async deepResearch(query: string, maxDepth?: number): Promise<ResearchResult> {
+    async deepResearch(query: string, maxDepth?: number, _signal?: AbortSignal): Promise<ResearchResult> {
       return invoke<ResearchResult>('deep_research', {
         query,
         maxDepth: maxDepth ?? null,
       });
     },
 
-    async createWorkspace(name: string, description?: string | null): Promise<Workspace> {
+    async createWorkspace(name: string, description?: string | null, _signal?: AbortSignal): Promise<Workspace> {
       return invoke<Workspace>('create_workspace', {
         name,
         description: description ?? null,
       });
     },
 
-    async getWorkspaces(): Promise<Workspace[]> {
+    async getWorkspaces(_signal?: AbortSignal): Promise<Workspace[]> {
       return invoke<Workspace[]>('get_workspaces');
     },
 
-    async deleteWorkspace(id: string): Promise<boolean> {
+    async deleteWorkspace(id: string, _signal?: AbortSignal): Promise<boolean> {
       return invoke<boolean>('delete_workspace', { id });
     },
 
-    async updateWorkspace(id: string, name: string, description?: string | null): Promise<Workspace> {
+    async updateWorkspace(id: string, name: string, description?: string | null, _signal?: AbortSignal): Promise<Workspace> {
       return invoke<Workspace>('update_workspace', {
         id,
         name,
@@ -293,7 +296,7 @@ export function createTauriTransport(_config?: TransportConfig): Transport {
       });
     },
 
-    async getModels(): Promise<string[]> {
+    async getModels(_signal?: AbortSignal): Promise<string[]> {
       return invoke<string[]>('get_models');
     },
   };

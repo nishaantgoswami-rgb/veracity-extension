@@ -85,12 +85,12 @@ export async function fetchSubscriptionArticles(
   return getTransport().fetchSubscriptionArticles(url, subscriptionType);
 }
 
-export async function scrapeArticle(url: string): Promise<ScrapedContent> {
-  return getTransport().scrapeArticle(url);
+export async function scrapeArticle(url: string, signal?: AbortSignal): Promise<ScrapedContent> {
+  return getTransport().scrapeArticle(url, signal);
 }
 
-export async function saveArticle(input: SaveArticleInput): Promise<Article> {
-  return getTransport().saveArticle(input);
+export async function saveArticle(input: SaveArticleInput, signal?: AbortSignal): Promise<Article> {
+  return getTransport().saveArticle(input, signal);
 }
 
 export async function getArticle(id: string): Promise<Article | null> {
@@ -158,8 +158,8 @@ export async function unfollowTopic(id: string): Promise<boolean> {
   return getTransport().unfollowTopic(id);
 }
 
-export async function defluffArticle(text: string): Promise<ArticleAnalysisResult> {
-  return getTransport().defluffArticle(text);
+export async function defluffArticle(text: string, signal?: AbortSignal): Promise<ArticleAnalysisResult> {
+  return getTransport().defluffArticle(text, signal);
 }
 
 export async function quickEmotionalScore(text: string): Promise<number> {
@@ -170,17 +170,18 @@ export async function checkOllamaStatus(): Promise<OllamaStatus> {
   return getTransport().checkOllamaStatus();
 }
 
-export async function extractFacts(text: string): Promise<ExtractedFact[]> {
-  return getTransport().extractFacts(text);
+export async function extractFacts(text: string, signal?: AbortSignal): Promise<ExtractedFact[]> {
+  return getTransport().extractFacts(text, signal);
 }
 
 export async function traceProvenance(
   articleUrl: string,
   articleTitle: string,
   links: string[],
-  claim?: string
+  claim?: string,
+  signal?: AbortSignal
 ): Promise<EvidenceChainInfo> {
-  return getTransport().traceProvenance(articleUrl, articleTitle, links, claim);
+  return getTransport().traceProvenance(articleUrl, articleTitle, links, claim, signal);
 }
 
 export async function quickProvenanceScore(
@@ -190,8 +191,8 @@ export async function quickProvenanceScore(
   return getTransport().quickProvenanceScore(articleUrl, links);
 }
 
-export async function findCommunityNotes(url: string): Promise<CommunityNoteMatchInfo> {
-  return getTransport().findCommunityNotes(url);
+export async function findCommunityNotes(url: string, signal?: AbortSignal): Promise<CommunityNoteMatchInfo> {
+  return getTransport().findCommunityNotes(url, signal);
 }
 
 export async function getCommunityNotesCount(): Promise<number> {
