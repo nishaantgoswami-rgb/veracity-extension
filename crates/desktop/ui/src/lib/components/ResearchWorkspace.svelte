@@ -20,13 +20,15 @@
     sources: ResearchSource[];
     created_at: string;
     isStreaming?: boolean;
+    isComplete?: boolean;
   }
-  
+
   let messages: ResearchMessage[] = $state([]);
   let inputValue = $state('');
   let isLoading = $state(false);
   let streamingContent = $state('');
   let cancelled = $state(false);
+  let currentController: AbortController | null = $state(null);
 
   // Cleanup on unmount to prevent memory leaks during streaming
   $effect(() => {
@@ -64,6 +66,7 @@
     if (!inputValue.trim() || isLoading) return;
 
     cancelled = false;
+    currentController = new AbortController();
 
     const userMessage: ResearchMessage = {
       id: crypto.randomUUID(),
@@ -92,7 +95,7 @@
 
     try {
       let result: ResearchResult;
-      
+
       // Use appropriate API based on mode
       if (mode === 'deep') {
         result = await deepResearch(userMessage.content);
@@ -109,33 +112,66 @@
         if (cancelled) break;
         await new Promise(r => setTimeout(r, 15));
         streamingContent = response.slice(0, i + 1);
-        messages = messages.map((m, idx) => 
-          idx === messages.length - 1 
+        messages = messages.map((m, idx) =>
+          idx === messages.length - 1
             ? { ...m, content: streamingContent }
             : m
         );
       }
 
       // Update with full result including sources
-      messages = messages.map((m, idx) => 
-        idx === messages.length - 1 
-          ? { ...m, sources: result.sources, isStreaming: false }
+      messages = messages.map((m, idx) =>
+        idx === messages.length - 1
+          ? { ...m, sources: result.sources, isStreaming: false, isComplete: true }
           : m
       );
     } catch (error) {
       console.error('Research failed:', error);
-      messages = messages.map((m, idx) => 
-        idx === messages.length - 1 
-          ? { 
-              ...m, 
+      messages = messages.map((m, idx) =>
+        idx === messages.length - 1
+          ? {
+              ...m,
               content: `Sorry, I encountered an error while researching: ${error instanceof Error ? error.message : 'Unknown error'}. Make sure Ollama is running for full functionality.`,
-              isStreaming: false 
+              isStreaming: false,
+              isComplete: true,
             }
           : m
       );
     }
 
     isLoading = false;
+    currentController = null;
+  }
+
+  function cancelGeneration() {
+    cancelled = true;
+    currentController?.abort();
+    currentController = null;
+    messages = messages.map((m, idx) =>
+      idx === messages.length - 1
+        ? { ...m, isStreaming: false, isComplete: true }
+        : m
+    );
+    isLoading = false;
+  }
+
+  async function regenerateResponse() {
+    // Find the last user message
+    const lastUserIdx = [...messages].reverse().findIndex(m => m.role === 'user');
+    if (lastUserIdx === -1) return;
+
+    const userMessage = [...messages].reverse()[lastUserIdx];
+    if (!userMessage) return;
+
+    // Remove the last assistant message
+    const lastAssistantIdx = messages.findIndex(m => m.role === 'assistant' && m.isComplete);
+    if (lastAssistantIdx !== -1) {
+      messages = messages.filter((_, idx) => idx !== lastAssistantIdx);
+    }
+
+    // Re-submit
+    inputValue = userMessage.content;
+    await handleSubmit();
   }
 
   function handleKeydown(e: KeyboardEvent) {
@@ -291,7 +327,25 @@
                   </div>
                 {/if}
                 {#if message.isStreaming}
-                  <span class="streaming-indicator">Thinking...</span>
+                  <div class="message-actions">
+                    <button class="action-btn cancel-btn" onclick={cancelGeneration}>
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+                        <rect x="6" y="6" width="12" height="12" rx="2"/>
+                      </svg>
+                      Stop
+                    </button>
+                    <span class="streaming-indicator">Thinking...</span>
+                  </div>
+                {:else if message.role === 'assistant' && message.isComplete}
+                  <div class="message-actions">
+                    <button class="action-btn regenerate-btn" onclick={regenerateResponse}>
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M1 4v6h6M23 20v-6h-6"/>
+                        <path d="M20.49 9A9 9 0 0 0 5.64 5.64L1 10m22 4l-4.64 4.36A9 9 0 0 1 3.51 15"/>
+                      </svg>
+                      Regenerate
+                    </button>
+                  </div>
                 {/if}
               </div>
             </div>
@@ -528,6 +582,8 @@
     display: flex;
     flex-direction: column;
     min-width: 0;
+    min-height: 0;
+    overflow: hidden;
   }
 
   .chat-container {
@@ -696,6 +752,40 @@
     font-style: italic;
     margin-top: 8px;
     display: block;
+  }
+
+  .message-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 8px;
+  }
+
+  .action-btn {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 8px;
+    border: none;
+    border-radius: 4px;
+    background: var(--bg-tertiary);
+    color: var(--text-secondary);
+    font-size: 0.75rem;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+
+  .action-btn:hover {
+    background: var(--accent-primary);
+    color: white;
+  }
+
+  .cancel-btn:hover {
+    background: var(--accent-danger, #dc2626);
+  }
+
+  .regenerate-btn:hover {
+    background: var(--accent-primary);
   }
 
   /* Input Area */
