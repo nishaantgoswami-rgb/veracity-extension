@@ -1,5 +1,4 @@
-// Svelte 5 runes store — must live in a .ts file, not .svelte
-// $state in .ts files requires the svelte compiler — this is valid in SvelteKit/Vite+Svelte projects
+import { writable, get } from 'svelte/store';
 
 export type NotificationType = "error" | "warning" | "info" | "success";
 
@@ -10,41 +9,46 @@ export interface Notification {
   action?: { label: string; handler: () => void };
 }
 
-// Module-level reactive state using Svelte 5 runes
-// In a plain .ts file used by Svelte components, use a class pattern for $state:
-class NotificationStore {
-  notifications = $state<Notification[]>([]);
+const pendingTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
-  show(
-    type: NotificationType,
-    message: string,
-    action?: { label: string; handler: () => void }
-  ): void {
-    const id = crypto.randomUUID();
-    const notification: Notification = { id, type, message, action };
-    this.notifications = [...this.notifications, notification];
-    // Auto-dismiss non-errors after 5 seconds
-    if (type !== "error") {
-      const timer = setTimeout(() => this.dismiss(id), 5000);
-      // Store timer so dismiss can cancel it
-      pendingTimers.set(id, timer);
-    }
-  }
+// Use Svelte store for reactivity
+function createNotificationStore() {
+  const { subscribe, update } = writable<Notification[]>([]);
 
-  dismiss(id: string): void {
-    const timer = pendingTimers.get(id);
-    if (timer !== undefined) {
-      clearTimeout(timer);
-      pendingTimers.delete(id);
+  return {
+    subscribe,
+    show(
+      type: NotificationType,
+      message: string,
+      action?: { label: string; handler: () => void }
+    ): void {
+      const id = crypto.randomUUID();
+      const notification: Notification = { id, type, message, action };
+      update(notifications => [...notifications, notification]);
+
+      // Auto-dismiss non-errors after 5 seconds
+      if (type !== "error") {
+        const timer = setTimeout(() => {
+          update(notifications => notifications.filter(n => n.id !== id));
+          pendingTimers.delete(id);
+        }, 5000);
+        pendingTimers.set(id, timer);
+      }
+    },
+    dismiss(id: string): void {
+      const timer = pendingTimers.get(id);
+      if (timer !== undefined) {
+        clearTimeout(timer);
+        pendingTimers.delete(id);
+      }
+      update(notifications => notifications.filter(n => n.id !== id));
     }
-    this.notifications = this.notifications.filter((n) => n.id !== id);
-  }
+  };
 }
 
-const pendingTimers = new Map<string, ReturnType<typeof setTimeout>>();
-export const notificationStore = new NotificationStore();
+export const notificationStore = createNotificationStore();
 
-// Convenience exports matching the required interface
+// Convenience exports
 export function showNotification(
   type: NotificationType,
   message: string,
@@ -57,7 +61,6 @@ export function dismissNotification(id: string): void {
   notificationStore.dismiss(id);
 }
 
-// Named convenience wrappers (keep for backward compat with components that already use them)
 export const showError = (msg: string, action?: { label: string; handler: () => void }) =>
   showNotification("error", msg, action);
 export const showSuccess = (msg: string) => showNotification("success", msg);

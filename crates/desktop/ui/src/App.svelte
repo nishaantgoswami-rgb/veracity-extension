@@ -8,8 +8,8 @@
     showSuccess,
     dismissNotification,
   } from './lib/stores/notifications';
-  import { subscriptionsStore } from './lib/stores/subscriptions';
-  import { windowStore } from './lib/stores/window';
+  import { subscriptions, subscriptionsStore } from './lib/stores/subscriptions';
+  import { windowStore, isMaximized } from './lib/stores/window';
   import {
     analyzeArticle,
   } from './lib/services/articleAnalysis';
@@ -126,7 +126,7 @@
   });
 
   // Derived: set of subscribed feed URLs for quick lookup
-  const subscribedFeedUrls = $derived(new Set(subscriptionsStore.subscriptionsStore.subscriptionsStore.subscriptions.map(s => s.feed_url)));
+  const subscribedFeedUrls = $derived(new Set($subscriptions.map(s => s.feed_url)));
 
   // ============================================================================
   // Persistence (SQLite via Tauri)
@@ -168,12 +168,12 @@
     // Load read state from database
     await loadReadState();
 
-    // Load subscriptionsStore.subscriptions using store
-    await subscriptionsStore.subscriptionsStore.load();
+    // Load subscriptions using store
+    await subscriptionsStore.load();
     await loadTopics();
     await checkLlm();
 
-    // Load Today view after subscriptionsStore.subscriptions are available
+    // Load Today view after $subscriptions are available
     await loadTodayView();
 
     // Load font size preference
@@ -230,7 +230,7 @@
   }
 
   /**
-   * Load the "Today" view with recent articles from all subscriptionsStore.subscriptions.
+   * Load the "Today" view with recent articles from all $subscriptions.
    * Fetches both stored articles from DB and fresh items from feeds.
    */
   async function loadTodayView() {
@@ -248,8 +248,8 @@
       todayArticles = storedArticles;
       console.log('Loaded stored articles for Today:', storedArticles.length);
 
-      // Also fetch fresh items from all active subscriptionsStore.subscriptions (in parallel)
-      const activeSubscriptions = subscriptionsStore.subscriptions.filter(s => s.is_active);
+      // Also fetch fresh items from all active $subscriptions (in parallel)
+      const activeSubscriptions = $subscriptions.filter(s => s.is_active);
       const freshItemsPromises = activeSubscriptions.map(async (sub) => {
         try {
           const items = await fetchSubscriptionArticles(sub.feed_url, sub.subscription_type || 'rss');
@@ -347,7 +347,7 @@
     narrativeClusters = [];
     selectedClusterId = null;
 
-    const sub = subscriptionsStore.subscriptions.find(s => s.id === id);
+    const sub = $subscriptions.find(s => s.id === id);
     if (!sub) return;
 
     // Automatically fetch feed items when subscription is selected
@@ -475,7 +475,7 @@
 
   async function handleSubscribeFromCatalog(entry: any) {
     // Check if already subscribed
-    if (subscriptionsStore.subscriptions.some(s => s.feed_url === entry.feed_url)) {
+    if ($subscriptions.some(s => s.feed_url === entry.feed_url)) {
       showInfo(`Already subscribed to ${entry.name}`);
       return;
     }
@@ -486,7 +486,7 @@
       showSuccess(`Subscribed to ${entry.name}`);
 
       // Auto-select the new subscription - find it in store
-      const newSub = subscriptionsStore.subscriptions.find(s => s.feed_url === entry.feed_url);
+      const newSub = $subscriptions.find(s => s.feed_url === entry.feed_url);
       if (newSub) {
         handleSubscriptionSelect(newSub.id);
       }
@@ -500,7 +500,7 @@
     const url = feedUrl || websiteUrl;
 
     // Check if already subscribed
-    if (subscriptionsStore.subscriptions.some(s => s.feed_url === url)) {
+    if ($subscriptions.some(s => s.feed_url === url)) {
       showInfo(`Already subscribed to ${name}`);
       return;
     }
@@ -510,7 +510,7 @@
       showFeedDiscovery = false;
       showSuccess(`Subscribed to ${name}`);
       // Auto-select the new subscription
-      const newSub = subscriptionsStore.subscriptions.find(s => s.feed_url === url);
+      const newSub = $subscriptions.find(s => s.feed_url === url);
       if (newSub) {
         handleSubscriptionSelect(newSub.id);
       }
@@ -545,7 +545,7 @@
   }
 
   async function handleUnsubscribe(id: string) {
-    const sub = subscriptionsStore.subscriptions.find(s => s.id === id);
+    const sub = $subscriptions.find(s => s.id === id);
     try {
       await subscriptionsStore.remove(id);
 
@@ -577,8 +577,8 @@
         <rect y="5" width="12" height="2" fill="currentColor"/>
       </svg>
     </button>
-    <button class="titlebar-btn maximize" onclick={() => windowStore.maximize()} aria-label={windowStore.isMaximized ? "Restore" : "Maximize"}>
-      {#if windowStore.isMaximized}
+    <button class="titlebar-btn maximize" onclick={() => windowStore.maximize()} aria-label={$isMaximized ? "Restore" : "Maximize"}>
+      {#if $isMaximized}
         <svg width="12" height="12" viewBox="0 0 12 12">
           <path d="M2 4h6v6H2zM4 2h6v6" stroke="currentColor" stroke-width="1.5" fill="none"/>
         </svg>
@@ -598,7 +598,7 @@
 
 <div class="app">
   <Sidebar
-    subscriptions={subscriptionsStore.subscriptions}
+    subscriptions={$subscriptions}
     {topics}
     selectedId={selectedSubscriptionId}
     collapsed={sidebarCollapsed}
@@ -627,12 +627,12 @@
       <header class="content-header">
         <div class="header-left">
           <h1 class="content-title">Sources</h1>
-          <span class="article-count">{subscriptionsStore.subscriptions.length} subscriptionsStore.subscriptions</span>
+          <span class="article-count">{$subscriptions.length} $subscriptions</span>
         </div>
       </header>
       <div class="article-area sources-area">
         <div class="sources-list">
-          {#each subscriptionsStore.subscriptions as sub (sub.id)}
+          {#each $subscriptions as sub (sub.id)}
             <button class="source-item" onclick={() => handleSubscriptionSelect(sub.id)}>
               <div class="source-info">
                 <span class="source-name">{sub.name}</span>
@@ -643,9 +643,9 @@
               </span>
             </button>
           {/each}
-          {#if subscriptionsStore.subscriptions.length === 0}
+          {#if $subscriptions.length === 0}
             <div class="empty-state">
-              <p>No subscriptionsStore.subscriptions yet</p>
+              <p>No $subscriptions yet</p>
               <button class="add-source-btn" onclick={() => currentView = 'discover'}>
                 Discover sources
               </button>
@@ -691,7 +691,7 @@
         <header class="content-header">
           <div class="header-left">
             {#if selectedSubscriptionId}
-              {@const selectedSub = subscriptionsStore.subscriptions.find(s => s.id === selectedSubscriptionId)}
+              {@const selectedSub = $subscriptions.find(s => s.id === selectedSubscriptionId)}
               <h1 class="content-title">{selectedSub?.name || 'Articles'}</h1>
             {:else}
               <h1 class="content-title">Today</h1>
@@ -726,7 +726,7 @@
             articles={selectedSubscriptionId ? articles : todayArticles}
             feedItems={selectedSubscriptionId ? filteredFeedItems : todayFeedItems}
             selectedId={null}
-            subscriptions={subscriptionsStore.subscriptions}
+            subscriptions={$subscriptions}
             onSelect={handleArticleSelect}
             onFeedItemSelect={handleFeedItemSelect}
             isLoading={selectedSubscriptionId ? isLoadingArticles : isLoadingToday}
@@ -784,10 +784,10 @@
           Add Feed
         </button>
         
-        {#if subscriptionsStore.subscriptions.length > 0}
+        {#if $subscriptions.length > 0}
           <div class="mobile-menu-divider"></div>
           <p class="mobile-menu-label">Feeds</p>
-          {#each subscriptionsStore.subscriptions as sub}
+          {#each $subscriptions as sub}
             <button 
               class="mobile-nav-item"
               class:active={selectedSubscriptionId === sub.id}
@@ -805,9 +805,9 @@
 {/if}
 
 <!-- Notifications -->
-{#if notificationStore.notifications.length > 0}
+{#if $notificationStore.length > 0}
   <div class="notification-container" aria-live="polite" aria-label="Notifications" role="status">
-    {#each notificationStore.notifications as notification (notification.id)}
+    {#each $notificationStore as notification (notification.id)}
       <div class="notification notification-{notification.type}" role="alert">
         <div class="notification-icon">
           {#if notification.type === 'error'}
