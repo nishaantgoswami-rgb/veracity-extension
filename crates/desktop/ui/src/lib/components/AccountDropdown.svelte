@@ -36,9 +36,9 @@
   // Get plan badge color
   function getPlanColor(plan: string): string {
     switch (plan) {
-      case 'premium': return '#a855f7';
-      case 'standard': return '#3b82f6';
-      default: return '#6b7280';
+      case 'premium': return 'var(--source-independent)';
+      case 'standard': return 'var(--accent-primary)';
+      default: return 'var(--text-muted)';
     }
   }
 
@@ -144,19 +144,19 @@
   .account-btn {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--spacing-sm);
     background: transparent;
     border: none;
     cursor: pointer;
-    padding: 6px 8px;
-    border-radius: 6px;
+    padding: 6px var(--spacing-sm);
+    border-radius: var(--border-radius);
     transition: all 0.2s ease;
-    color: var(--text-secondary, #8b949e);
+    color: var(--text-secondary);
   }
 
   .account-btn:hover {
-    background: var(--bg-hover, rgba(255, 255, 255, 0.05));
-    color: var(--text-primary, #e6edf3);
+    background: var(--bg-hover);
+    color: var(--text-primary);
   }
 
   .avatar {
@@ -164,25 +164,25 @@
     height: 28px;
     border-radius: 50%;
     object-fit: cover;
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    border: 1px solid var(--glass-border-light);
   }
 
   .avatar-placeholder {
     width: 28px;
     height: 28px;
     border-radius: 50%;
-    background: linear-gradient(135deg, rgba(88, 166, 255, 0.3) 0%, rgba(88, 166, 255, 0.15) 100%);
-    border: 1px solid rgba(88, 166, 255, 0.3);
-    color: var(--accent-primary, #58a6ff);
+    background: var(--glass-bg-light);
+    border: 1px solid var(--glass-border-glow);
+    color: var(--accent-primary);
     display: flex;
     align-items: center;
     justify-content: center;
     font-weight: 600;
-    font-size: 0.8rem;
+    font-size: var(--font-size-xs);
   }
 
   .plan-badge {
-    font-size: 0.6rem;
+    font-size: var(--font-size-xs);
     text-transform: uppercase;
     padding: 2px 6px;
     border-radius: 4px;
@@ -195,21 +195,21 @@
   .sign-in-btn {
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 6px 10px;
+    gap: var(--spacing-sm);
+    padding: 6px var(--spacing-md);
     background: transparent;
-    color: var(--text-secondary, #8b949e);
+    color: var(--text-secondary);
     border: none;
-    border-radius: 6px;
-    font-size: 0.875rem;
+    border-radius: var(--border-radius);
+    font-size: var(--font-size-sm);
     font-weight: 500;
     cursor: pointer;
     transition: all 0.2s ease;
   }
 
   .sign-in-btn:hover {
-    background: rgba(255, 255, 255, 0.05);
-    color: var(--text-primary, #e6edf3);
+    background: var(--glass-bg-light);
+    color: var(--text-primary);
   }
 
   .dropdown-arrow {
@@ -227,46 +227,46 @@
 
   .dropdown-menu {
     position: absolute;
-    top: calc(100% + 8px);
+    top: calc(100% + var(--spacing-sm));
     left: 0;
-    background: #161b22;
-    border: 1px solid rgba(48, 54, 61, 0.8);
-    border-radius: 8px;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(255, 255, 255, 0.03);
+    background: var(--bg-primary);
+    border: 1px solid var(--border-color);
+    border-radius: var(--border-radius);
+    box-shadow: var(--shadow-md);
     min-width: 220px;
     z-index: 100;
     overflow: hidden;
   }
 
   .user-info {
-    padding: 12px 16px;
+    padding: var(--spacing-md);
   }
 
   .user-name {
     font-weight: 600;
-    color: var(--text-primary, #e6edf3);
-    font-size: 0.9rem;
+    color: var(--text-primary);
+    font-size: var(--font-size-sm);
   }
 
   .user-email {
-    font-size: 0.8rem;
-    color: var(--text-secondary, #8b949e);
+    font-size: var(--font-size-xs);
+    color: var(--text-secondary);
     margin-top: 2px;
   }
 
   .menu-divider {
     height: 1px;
-    background: rgba(48, 54, 61, 0.8);
+    background: var(--border-color);
   }
 
   .menu-item {
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 10px 16px;
-    color: var(--text-secondary, #8b949e);
+    padding: 10px var(--spacing-md);
+    color: var(--text-secondary);
     text-decoration: none;
-    font-size: 0.875rem;
+    font-size: var(--font-size-sm);
     cursor: pointer;
     transition: all 0.15s ease;
     border: none;
@@ -276,8 +276,8 @@
   }
 
   .menu-item:hover {
-    background: rgba(255, 255, 255, 0.05);
-    color: var(--text-primary, #e6edf3);
+    background: var(--glass-bg-light);
+    color: var(--text-primary);
   }
 
   .menu-item svg {
@@ -296,6 +296,6 @@
   }
 
   .account-dropdown.collapsed .account-btn {
-    padding: 4px;
+    padding: var(--spacing-xs);
   }
 </style>
