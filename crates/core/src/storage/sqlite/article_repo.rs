@@ -47,7 +47,7 @@ impl ArticleRepository for SqliteArticleRepository {
         .bind(article.emotional_score)
         .bind(article.provenance_score as i32)
         .bind(article.source_feed.as_ref().map(|u| u.as_str()))
-        .bind(Utc::now().to_rfc3339())
+        .bind(article.created_at.to_rfc3339())
         .execute(self.pool.pool())
         .await
         .map_err(|e| crate::CoreError::Storage(format!("Failed to save article: {e}")))?;
@@ -60,7 +60,8 @@ impl ArticleRepository for SqliteArticleRepository {
             UPDATE articles SET
                 url = ?, title = ?, text = ?, raw_text = ?,
                 author = ?, published_at = ?, fetched_at = ?,
-                emotional_score = ?, provenance_score = ?, source_feed = ?
+                emotional_score = ?, provenance_score = ?, source_feed = ?,
+                created_at = ?
             WHERE id = ?
             "#,
         )
@@ -74,6 +75,7 @@ impl ArticleRepository for SqliteArticleRepository {
         .bind(article.emotional_score)
         .bind(article.provenance_score as i32)
         .bind(article.source_feed.as_ref().map(|u| u.as_str()))
+        .bind(article.created_at.to_rfc3339())
         .bind(article.id.to_string())
         .execute(self.pool.pool())
         .await
@@ -184,6 +186,7 @@ fn row_to_article(row: &sqlx::sqlite::SqliteRow) -> CoreResult<Article> {
     let published_at_str: Option<String> = row.get("published_at");
     let fetched_at_str: String = row.get("fetched_at");
     let source_feed_str: Option<String> = row.get("source_feed");
+    let created_at_str: String = row.get("created_at");
     let provenance_score: i32 = row.get("provenance_score");
 
     Ok(Article {
@@ -209,6 +212,9 @@ fn row_to_article(row: &sqlx::sqlite::SqliteRow) -> CoreResult<Article> {
             .map(|s| Url::parse(&s))
             .transpose()
             .map_err(|e| crate::CoreError::Storage(format!("Invalid source_feed URL: {e}")))?,
+        created_at: DateTime::parse_from_rfc3339(&created_at_str)
+            .map_err(|e| crate::CoreError::Storage(format!("Invalid created_at date: {e}")))?
+            .with_timezone(&Utc),
     })
 }
 

@@ -391,15 +391,15 @@ impl MediaRepository for SqliteMediaRepository {
     }
 
     async fn find_by_id(&self, id: Uuid) -> CoreResult<Option<MediaArtifact>> {
-        self.find_by_id(id).await
+        self.get_by_id(id).await
     }
 
     async fn find_by_url(&self, url: &str) -> CoreResult<Option<MediaArtifact>> {
-        self.find_by_url(url).await
+        self.get_by_url(url).await
     }
 
     async fn find_by_article(&self, article_id: Uuid) -> CoreResult<Vec<MediaArtifact>> {
-        self.find_by_article(article_id).await
+        self.get_by_article(article_id).await
     }
 
     async fn save_mismatch(&self, mismatch: &TimelineMismatch) -> CoreResult<()> {
@@ -410,7 +410,7 @@ impl MediaRepository for SqliteMediaRepository {
         &self,
         article_id: Uuid,
     ) -> CoreResult<Vec<TimelineMismatch>> {
-        self.find_mismatches_by_article(article_id).await
+        self.get_mismatches_by_article(article_id).await
     }
 }
 

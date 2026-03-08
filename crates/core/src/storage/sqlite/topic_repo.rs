@@ -184,7 +184,7 @@ impl TopicRepository for SqliteTopicRepository {
     }
 
     async fn find_by_id(&self, id: Uuid) -> CoreResult<Option<Topic>> {
-        self.find_by_id(id).await
+        self.get_by_id(id).await
     }
 
     async fn find_by_name(&self, name: &str) -> CoreResult<Option<Topic>> {

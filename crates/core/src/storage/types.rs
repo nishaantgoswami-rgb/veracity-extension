@@ -32,6 +32,8 @@ pub struct Article {
     pub provenance_score: u8,
     /// Source feed URL (if from RSS)
     pub source_feed: Option<Url>,
+    /// When this article was created in the database
+    pub created_at: DateTime<Utc>,
 }
 
 impl Article {
@@ -49,6 +51,7 @@ impl Article {
             emotional_score: 0.0,
             provenance_score: 0,
             source_feed: None,
+            created_at: Utc::now(),
         }
     }
 }

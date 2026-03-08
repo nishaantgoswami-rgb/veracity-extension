@@ -88,6 +88,7 @@ impl SqlitePool {
         )];
 
         for (version, name, sql) in migrations {
+            // Check if already applied
             let applied: bool =
                 sqlx::query_scalar("SELECT COUNT(*) > 0 FROM schema_migrations WHERE version = ?")
                     .bind(version)
@@ -96,10 +97,34 @@ impl SqlitePool {
                     .unwrap_or(false);
 
             if !applied {
-                sqlx::raw_sql(sql).execute(&self.pool).await.map_err(|e| {
-                    crate::CoreError::Storage(format!("Migration {} failed: {}", name, e))
-                })?;
+                // Try to apply migration, but handle "duplicate column name" gracefully
+                let result = sqlx::raw_sql(sql).execute(&self.pool).await;
 
+                match result {
+                    Ok(_) => {
+                        // Migration succeeded, record it
+                    }
+                    Err(e) => {
+                        // Check if it's a "duplicate column name" error
+                        let error_msg = e.to_string();
+                        if error_msg.contains("duplicate column name") {
+                            // Column already exists, this is fine - just record the migration
+                            tracing::info!(
+                                version = version,
+                                name = name,
+                                "Column already exists, migration considered successful"
+                            );
+                        } else {
+                            // Some other error, fail the migration
+                            return Err(crate::CoreError::Storage(format!(
+                                "Migration {} failed: {}",
+                                name, e
+                            )));
+                        }
+                    }
+                }
+
+                // Record migration even if column already existed
                 sqlx::query("INSERT INTO schema_migrations (version, name) VALUES (?, ?)")
                     .bind(version)
                     .bind(name)
@@ -109,11 +134,7 @@ impl SqlitePool {
                         crate::CoreError::Storage(format!("Failed to record migration: {}", e))
                     })?;
 
-                tracing::info!(
-                    version = version,
-                    name = name,
-                    "Migration applied successfully"
-                );
+                tracing::info!(version = version, name = name, "Migration recorded");
             }
         }
         Ok(())

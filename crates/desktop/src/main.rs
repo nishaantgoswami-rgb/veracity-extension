@@ -146,6 +146,7 @@ fn main() {
             tauri::async_runtime::spawn(async move {
                 match AppState::init(db_path).await {
                     Ok(state) => {
+                        state.mark_ready(); // Signal ready
                         handle.manage(state);
                         tracing::info!("Database initialized and managed by Tauri");
                     }

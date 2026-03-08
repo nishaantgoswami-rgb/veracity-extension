@@ -21,7 +21,7 @@ use veracity_core::{
     storage::SubscriptionType,
     storage::Topic as CoreTopic,
     storage::{MediaRepository, TopicRepository},
-    CatalogEntry, Category, ContentScraper, FeedFetcher, FeedItem, ScrapedContent,
+    CatalogEntry, Category, ContentScraper, CoreError, FeedFetcher, FeedItem, ScrapedContent,
 };
 
 use crate::state::AppState;
@@ -69,6 +69,25 @@ impl Serialize for CommandError {
         S: serde::Serializer,
     {
         serializer.serialize_str(&self.to_string())
+    }
+}
+
+impl From<CoreError> for CommandError {
+    fn from(err: CoreError) -> Self {
+        match err {
+            CoreError::FeedFetch(msg) => CommandError::FeedFetch(msg),
+            CoreError::FeedParse(msg) => CommandError::FeedFetch(msg),
+            CoreError::ContentScrape(msg) => CommandError::ContentScrape(msg),
+            CoreError::Storage(msg) => CommandError::Storage(msg),
+            CoreError::InvalidUrl(msg) => CommandError::InvalidUrl(msg),
+            CoreError::Analysis(msg) => CommandError::Internal(msg),
+            CoreError::LlmInference(msg) => CommandError::Internal(msg),
+            CoreError::MediaExtraction(msg) => CommandError::Internal(msg),
+            CoreError::ReadabilityExtraction(msg) => CommandError::ContentScrape(msg),
+            CoreError::Network(e) => CommandError::ApiRequest(e.to_string()),
+            CoreError::Serialization(e) => CommandError::Internal(e.to_string()),
+            CoreError::Io(e) => CommandError::Internal(e.to_string()),
+        }
     }
 }
 
@@ -244,6 +263,12 @@ pub async fn scrape_article(url: String) -> CommandResult<ScrapedContent> {
 /// A vector of active subscription entries from the database.
 #[tauri::command]
 pub async fn get_subscriptions(state: State<'_, AppState>) -> CommandResult<Vec<Subscription>> {
+    if !state.is_ready() {
+        return Err(CommandError::StateNotInitialized(
+            "Database initializing".into(),
+        ));
+    }
+
     tracing::debug!("Fetching subscriptions from database");
 
     let subscriptions = state
@@ -275,6 +300,12 @@ pub async fn add_subscription(
     source_type: Option<String>,
     tags: Option<Vec<String>>,
 ) -> CommandResult<Subscription> {
+    if !state.is_ready() {
+        return Err(CommandError::StateNotInitialized(
+            "Database initializing".into(),
+        ));
+    }
+
     // Validate URL
     let parsed_url =
         Url::parse(&url).map_err(|e| CommandError::InvalidUrl(format!("{}: {}", url, e)))?;
@@ -330,6 +361,12 @@ pub async fn add_subscription(
 /// `true` if removed successfully.
 #[tauri::command]
 pub async fn remove_subscription(state: State<'_, AppState>, id: String) -> CommandResult<bool> {
+    if !state.is_ready() {
+        return Err(CommandError::StateNotInitialized(
+            "Database initializing".into(),
+        ));
+    }
+
     let uuid = Uuid::parse_str(&id)
         .map_err(|e| CommandError::InvalidUrl(format!("Invalid subscription ID: {}", e)))?;
 
@@ -438,6 +475,12 @@ pub async fn save_article(
     state: State<'_, AppState>,
     input: SaveArticleInput,
 ) -> CommandResult<Article> {
+    if !state.is_ready() {
+        return Err(CommandError::StateNotInitialized(
+            "Database initializing".into(),
+        ));
+    }
+
     tracing::debug!(url = %input.url, title = %input.title, "Saving article to database");
 
     let parsed_url = Url::parse(&input.url)
@@ -516,6 +559,12 @@ pub async fn save_article(
 /// The article if found, or None if not found
 #[tauri::command]
 pub async fn get_article(state: State<'_, AppState>, id: String) -> CommandResult<Option<Article>> {
+    if !state.is_ready() {
+        return Err(CommandError::StateNotInitialized(
+            "Database initializing".into(),
+        ));
+    }
+
     tracing::debug!(id = %id, "Looking up article by ID");
 
     let uuid = Uuid::parse_str(&id)
@@ -542,6 +591,12 @@ pub async fn get_article_by_url(
     state: State<'_, AppState>,
     url: String,
 ) -> CommandResult<Option<Article>> {
+    if !state.is_ready() {
+        return Err(CommandError::StateNotInitialized(
+            "Database initializing".into(),
+        ));
+    }
+
     tracing::debug!(url = %url, "Looking up article by URL");
 
     let parsed_url = Url::parse(&url)
@@ -572,6 +627,12 @@ pub async fn get_articles(
     limit: Option<usize>,
     offset: Option<usize>,
 ) -> CommandResult<Vec<Article>> {
+    if !state.is_ready() {
+        return Err(CommandError::StateNotInitialized(
+            "Database initializing".into(),
+        ));
+    }
+
     let limit = limit.unwrap_or(50);
     let offset = offset.unwrap_or(0);
 
@@ -611,6 +672,12 @@ pub async fn get_recent_articles(
     state: State<'_, AppState>,
     limit: Option<usize>,
 ) -> CommandResult<Vec<Article>> {
+    if !state.is_ready() {
+        return Err(CommandError::StateNotInitialized(
+            "Database initializing".into(),
+        ));
+    }
+
     let limit = limit.unwrap_or(100);
 
     tracing::debug!(limit = limit, "Fetching recent articles for Today view");
@@ -640,6 +707,12 @@ pub async fn search_articles(
     query: String,
     limit: Option<usize>,
 ) -> CommandResult<Vec<Article>> {
+    if !state.is_ready() {
+        return Err(CommandError::StateNotInitialized(
+            "Database initializing".into(),
+        ));
+    }
+
     let limit = limit.unwrap_or(20);
 
     tracing::debug!(query = %query, limit = limit, "Searching articles");
@@ -664,6 +737,12 @@ pub async fn search_articles(
 /// true if deleted, false if not found
 #[tauri::command]
 pub async fn delete_article(state: State<'_, AppState>, id: String) -> CommandResult<bool> {
+    if !state.is_ready() {
+        return Err(CommandError::StateNotInitialized(
+            "Database initializing".into(),
+        ));
+    }
+
     tracing::debug!(id = %id, "Deleting article");
 
     let uuid = Uuid::parse_str(&id)
@@ -687,6 +766,12 @@ pub async fn delete_article(state: State<'_, AppState>, id: String) -> CommandRe
 /// Get total count of stored articles.
 #[tauri::command]
 pub async fn get_article_count(state: State<'_, AppState>) -> CommandResult<usize> {
+    if !state.is_ready() {
+        return Err(CommandError::StateNotInitialized(
+            "Database initializing".into(),
+        ));
+    }
+
     let count = state
         .articles
         .count()
@@ -742,6 +827,12 @@ impl From<CoreTopic> for Topic {
 /// A vector of active topic entries from the database.
 #[tauri::command]
 pub async fn get_topics(state: State<'_, AppState>) -> CommandResult<Vec<Topic>> {
+    if !state.is_ready() {
+        return Err(CommandError::StateNotInitialized(
+            "Database initializing".into(),
+        ));
+    }
+
     tracing::debug!("Fetching topics from database");
 
     let topics = state
@@ -771,6 +862,12 @@ pub async fn follow_topic(
     query: Option<String>,
     description: Option<String>,
 ) -> CommandResult<Topic> {
+    if !state.is_ready() {
+        return Err(CommandError::StateNotInitialized(
+            "Database initializing".into(),
+        ));
+    }
+
     // Use the name as the query if not provided
     let query = query.unwrap_or_else(|| name.clone());
 
@@ -816,6 +913,12 @@ pub async fn follow_topic(
 /// `true` if unfollowed successfully.
 #[tauri::command]
 pub async fn unfollow_topic(state: State<'_, AppState>, id: String) -> CommandResult<bool> {
+    if !state.is_ready() {
+        return Err(CommandError::StateNotInitialized(
+            "Database initializing".into(),
+        ));
+    }
+
     let uuid = Uuid::parse_str(&id)
         .map_err(|e| CommandError::InvalidUrl(format!("Invalid topic ID: {}", e)))?;
 
@@ -2643,6 +2746,12 @@ pub async fn get_article_media(
     state: State<'_, AppState>,
     article_id: String,
 ) -> CommandResult<Vec<MediaArtifactInfo>> {
+    if !state.is_ready() {
+        return Err(CommandError::StateNotInitialized(
+            "Database initializing".into(),
+        ));
+    }
+
     let uuid = Uuid::parse_str(&article_id)
         .map_err(|e| CommandError::InvalidUrl(format!("Invalid article ID: {}", e)))?;
 
@@ -2673,6 +2782,12 @@ pub async fn get_article_mismatches(
     state: State<'_, AppState>,
     article_id: String,
 ) -> CommandResult<Vec<TimelineMismatchInfo>> {
+    if !state.is_ready() {
+        return Err(CommandError::StateNotInitialized(
+            "Database initializing".into(),
+        ));
+    }
+
     let uuid = Uuid::parse_str(&article_id)
         .map_err(|e| CommandError::InvalidUrl(format!("Invalid article ID: {}", e)))?;
 
@@ -2737,6 +2852,12 @@ pub async fn mark_article_read(
     state: State<'_, AppState>,
     article_id: String,
 ) -> CommandResult<bool> {
+    if !state.is_ready() {
+        return Err(CommandError::StateNotInitialized(
+            "Database initializing".into(),
+        ));
+    }
+
     sqlx::query(
         r#"
         INSERT OR REPLACE INTO read_articles (article_id, read_at)
@@ -2764,6 +2885,12 @@ pub async fn mark_article_unread(
     state: State<'_, AppState>,
     article_id: String,
 ) -> CommandResult<bool> {
+    if !state.is_ready() {
+        return Err(CommandError::StateNotInitialized(
+            "Database initializing".into(),
+        ));
+    }
+
     let result = sqlx::query("DELETE FROM read_articles WHERE article_id = ?")
         .bind(&article_id)
         .execute(state.pool.pool())
@@ -2782,6 +2909,12 @@ pub async fn mark_article_unread(
 /// A vector of article IDs that have been marked as read
 #[tauri::command]
 pub async fn get_read_article_ids(state: State<'_, AppState>) -> CommandResult<Vec<String>> {
+    if !state.is_ready() {
+        return Err(CommandError::StateNotInitialized(
+            "Database initializing".into(),
+        ));
+    }
+
     let rows: Vec<(String,)> = sqlx::query_as(
         r#"
         SELECT article_id FROM read_articles
@@ -2804,6 +2937,12 @@ pub async fn get_read_article_ids(state: State<'_, AppState>) -> CommandResult<V
 /// The number of records cleared
 #[tauri::command]
 pub async fn clear_read_history(state: State<'_, AppState>) -> CommandResult<usize> {
+    if !state.is_ready() {
+        return Err(CommandError::StateNotInitialized(
+            "Database initializing".into(),
+        ));
+    }
+
     let result = sqlx::query("DELETE FROM read_articles")
         .execute(state.pool.pool())
         .await
@@ -3729,6 +3868,12 @@ pub async fn research_query(
     state: State<'_, AppState>,
     input: ResearchQueryInput,
 ) -> CommandResult<ResearchResult> {
+    if !state.is_ready() {
+        return Err(CommandError::StateNotInitialized(
+            "Database initializing".into(),
+        ));
+    }
+
     use std::time::Instant;
 
     let start = Instant::now();

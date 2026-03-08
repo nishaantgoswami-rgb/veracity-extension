@@ -4,6 +4,7 @@
 //! including the SQLite database connection pool and repositories.
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -98,7 +99,7 @@ fn default_search_provider() -> String {
 }
 
 fn default_llm_endpoint() -> String {
-    LlmProvider::default_endpoint(&LlmProvider::OpenAI)
+    LlmProvider::default_endpoint(&LlmProvider::Ollama)
 }
 
 impl LlmProvider {
@@ -252,8 +253,8 @@ impl Default for AppSettings {
         Self {
             search_provider: default_search_provider(),
             searxng_url: None,
-            llm_provider: LlmProvider::OpenAI,
-            llm_endpoint: LlmProvider::default_endpoint(&LlmProvider::OpenAI),
+            llm_provider: LlmProvider::Ollama,
+            llm_endpoint: LlmProvider::default_endpoint(&LlmProvider::Ollama),
             llm_api_key: None,
             llm_model: String::new(), // Will be set from available models
         }
@@ -369,9 +370,21 @@ pub struct AppState {
     pub cn_api_url: String,
     /// Runtime settings (SearXNG URL, etc.)
     pub settings: RwLock<AppSettings>,
+    /// Ready flag for startup race condition protection
+    pub ready: Arc<AtomicBool>,
 }
 
 impl AppState {
+    /// Check if the state is ready (database initialized)
+    pub fn is_ready(&self) -> bool {
+        self.ready.load(Ordering::SeqCst)
+    }
+
+    /// Mark the state as ready
+    pub fn mark_ready(&self) {
+        self.ready.store(true, Ordering::SeqCst);
+    }
+
     /// Initialize application state with the given database path.
     ///
     /// Creates the database file if it doesn't exist and runs migrations.
@@ -418,6 +431,9 @@ impl AppState {
         // Load settings from disk
         let settings = AppSettings::load();
 
+        // Initialize ready flag (false initially, set to true after manage)
+        let ready = Arc::new(AtomicBool::new(false));
+
         Ok(Self {
             pool,
             subscriptions,
@@ -428,6 +444,7 @@ impl AppState {
             http_client,
             cn_api_url,
             settings: RwLock::new(settings),
+            ready,
         })
     }
 
