@@ -676,6 +676,9 @@
     gap: 12px;
     padding: 12px;
     border-radius: 12px;
+    max-height: 70vh;
+    overflow-y: auto;
+    flex-shrink: 0;
   }
 
   .message.user {
@@ -733,6 +736,9 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
+    max-height: 150px;
+    overflow-y: auto;
+    flex-shrink: 0;
   }
 
   .sources-label {
