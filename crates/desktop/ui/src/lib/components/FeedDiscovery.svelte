@@ -305,7 +305,7 @@
     <div class="discovery-content">
       <!-- Catalog Search Results -->
       {#if searchQuery && searchResults.length > 0}
-        <section class="results-section">
+        <section class="results-section" aria-live="polite" aria-label="Search results" aria-atomic="false">
           <h3>From Catalog</h3>
           <div class="feed-grid">
             {#each searchResults as entry}
@@ -364,7 +364,7 @@
 
       <!-- Searching Web Indicator -->
       {#if isSearchingWeb}
-        <div class="searching-web">
+        <div class="searching-web" role="status" aria-live="polite">
           <span class="spinner"></span>
           <span>Searching the web for "{searchQuery}"...</span>
         </div>

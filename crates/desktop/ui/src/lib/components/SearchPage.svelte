@@ -223,7 +223,7 @@
 
       <!-- Sources -->
       {#if sources.length > 0}
-        <section class="results-section">
+        <section class="results-section" aria-live="polite" aria-label="Search results" aria-atomic="false">
           <h3>Sources covering "{searchQuery}"</h3>
           <div class="sources-list">
             {#each sources as source (source.url)}

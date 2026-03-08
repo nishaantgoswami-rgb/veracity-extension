@@ -83,12 +83,12 @@
 
 <section class="article-list">
   {#if isLoading}
-    <div class="loading-state">
+    <div class="loading-state" role="status" aria-live="polite" aria-label="Loading articles">
       <div class="spinner"></div>
       <p>Loading...</p>
     </div>
   {:else if displayItems.length === 0}
-    <div class="empty-state">
+    <div class="empty-state" role="status">
       <p>No articles yet</p>
     </div>
   {:else}

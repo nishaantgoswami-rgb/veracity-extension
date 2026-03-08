@@ -173,7 +173,7 @@
     <div class="sessions-section">
       <div class="section-header">
         <h3 class="sidebar-title">Recent Sessions</h3>
-        <button class="icon-btn" title="New Session" onclick={clearConversation}>
+        <button class="icon-btn" aria-label="New Session" title="New Session" onclick={clearConversation}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M12 5v14M5 12h14"/>
           </svg>
@@ -215,7 +215,7 @@
         </div>
       {:else}
         <!-- Messages -->
-        <div class="messages">
+        <div class="messages" role="log" aria-live="polite" aria-label="Research conversation" aria-relevant="additions">
           {#each messages as message (message.id)}
             <div class="message" class:user={message.role === 'user'} class:assistant={message.role === 'assistant'}>
               <div class="message-avatar">
@@ -301,7 +301,7 @@
     <aside class="research-panel">
       <div class="panel-header">
         <h3>Sources & Evidence</h3>
-        <button class="icon-btn" onclick={() => showSourcePanel = false}>
+        <button class="icon-btn" aria-label="Close source panel" onclick={() => showSourcePanel = false}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M18 6L6 18M6 6l12 12"/>
           </svg>
@@ -312,7 +312,7 @@
         {#if messages.length > 0}
           {@const lastAssistantMsg = [...messages].reverse().find(m => m.role === 'assistant')}
           {#if lastAssistantMsg && lastAssistantMsg.sources.length > 0}
-            <div class="sources-list">
+            <div class="sources-list" aria-live="polite" aria-label="Sources">
               {#each lastAssistantMsg.sources as source}
                 <div class="source-card" class:primary={source.is_primary}>
                   <div class="source-header">

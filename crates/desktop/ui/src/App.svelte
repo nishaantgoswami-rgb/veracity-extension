@@ -52,11 +52,11 @@
       document.documentElement.setAttribute('data-font-size', savedFontSize);
     }
   });
-  import { 
-    scrapeArticle, 
+  import {
+    scrapeArticle,
     fetchSubscriptionArticles,
-    getSubscriptions, 
-    addSubscription, 
+    getSubscriptions,
+    addSubscription,
     removeSubscription,
     getTopics,
     unfollowTopic,
@@ -72,6 +72,7 @@
     markArticleRead,
     getLlmSettings,
   } from './lib/api';
+  import { clusterFeedItems as performClustering } from './lib/services/clustering';
   import type {
     Article,
     Subscription,
@@ -423,128 +424,7 @@
    * Groups articles by topic similarity based on title keywords.
    */
   async function clusterFeedItems(items: FeedItem[]) {
-    if (items.length < 3) {
-      narrativeClusters = [];
-      return;
-    }
-
-    try {
-      // Simple keyword-based grouping using title analysis
-      // Group by dominant topic words
-      const clusters = await groupByTopics(items);
-      narrativeClusters = clusters;
-      console.log('Narrative clustering complete:', clusters.length, 'clusters');
-    } catch (err) {
-      console.error('Clustering failed:', err);
-      narrativeClusters = [];
-    }
-  }
-
-  /**
-   * Simple topic-based grouping using common words in titles.
-   */
-  async function groupByTopics(items: FeedItem[]): Promise<NarrativeClusterInfo[]> {
-    // Extract keywords from titles
-    const stopWords = new Set([
-      'the', 'a', 'an', 'is', 'are', 'was', 'were', 'be', 'been', 'being',
-      'have', 'has', 'had', 'do', 'does', 'did', 'will', 'would', 'could',
-      'should', 'may', 'might', 'must', 'can', 'to', 'of', 'in', 'for',
-      'on', 'with', 'at', 'by', 'from', 'as', 'into', 'through', 'during',
-      'before', 'after', 'above', 'below', 'between', 'under', 'again',
-      'further', 'then', 'once', 'here', 'there', 'when', 'where', 'why',
-      'how', 'all', 'each', 'few', 'more', 'most', 'other', 'some', 'such',
-      'no', 'nor', 'not', 'only', 'own', 'same', 'so', 'than', 'too', 'very',
-      's', 't', 'just', 'don', 'now', 'and', 'but', 'or', 'if', 'because',
-      'while', 'about', 'against', 'this', 'that', 'these', 'those', 'new',
-      'says', 'said', 'report', 'reports', 'news', 'latest', 'us', 'uk',
-    ]);
-
-    // Count word frequency across all titles
-    const wordCounts: Map<string, number> = new Map();
-    const wordToArticles: Map<string, number[]> = new Map();
-
-    items.forEach((item, idx) => {
-      const words = item.title
-        .toLowerCase()
-        .replace(/[^a-z0-9\s]/g, '')
-        .split(/\s+/)
-        .filter(w => w.length > 2 && !stopWords.has(w));
-
-      const uniqueWords = new Set(words);
-      uniqueWords.forEach(word => {
-        wordCounts.set(word, (wordCounts.get(word) || 0) + 1);
-        const articles = wordToArticles.get(word) || [];
-        articles.push(idx);
-        wordToArticles.set(word, articles);
-      });
-    });
-
-    // Find topic keywords (appear in 2+ articles but not too common)
-    const topicWords = [...wordCounts.entries()]
-      .filter(([_, count]) => count >= 2 && count <= items.length * 0.6)
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 10)
-      .map(([word]) => word);
-
-    if (topicWords.length === 0) {
-      // No clear topics - return single "General News" cluster
-      return [{
-        id: 0,
-        label: 'General News',
-        description: null,
-        article_count: items.length,
-        article_ids: items.map((_, i) => String(i)),
-        representative_titles: items.slice(0, 3).map(i => i.title),
-        percentage: 100,
-      }];
-    }
-
-    // Assign articles to clusters based on dominant topic word
-    const assigned = new Set<number>();
-    const clusters: NarrativeClusterInfo[] = [];
-
-    for (const topic of topicWords) {
-      const articleIndices = (wordToArticles.get(topic) || [])
-        .filter(idx => !assigned.has(idx));
-      
-      if (articleIndices.length >= 2) {
-        articleIndices.forEach(idx => assigned.add(idx));
-        
-        const titles = articleIndices.map(idx => items[idx].title);
-        const label = await generateHeuristicLabel(titles);
-
-        clusters.push({
-          id: clusters.length,
-          label,
-          description: null,
-          article_count: articleIndices.length,
-          article_ids: articleIndices.map(String),
-          representative_titles: titles.slice(0, 3),
-          percentage: (articleIndices.length / items.length) * 100,
-        });
-      }
-
-      if (clusters.length >= 5) break; // Max 5 clusters
-    }
-
-    // Add "Other" cluster for unassigned articles
-    const unassigned = items
-      .map((_, idx) => idx)
-      .filter(idx => !assigned.has(idx));
-
-    if (unassigned.length > 0) {
-      clusters.push({
-        id: clusters.length,
-        label: 'Other Topics',
-        description: null,
-        article_count: unassigned.length,
-        article_ids: unassigned.map(String),
-        representative_titles: unassigned.slice(0, 3).map(idx => items[idx].title),
-        percentage: (unassigned.length / items.length) * 100,
-      });
-    }
-
-    return clusters;
+    narrativeClusters = await performClustering(items);
   }
 
   function handleClusterSelect(clusterId: number) {
@@ -1179,7 +1059,7 @@
             {/if}
           </div>
           <div class="header-right">
-            <button class="icon-button" onclick={handleRefresh} disabled={isLoadingArticles || isLoadingToday} title="Refresh">
+            <button class="icon-button" onclick={handleRefresh} disabled={isLoadingArticles || isLoadingToday} aria-label="Refresh">
               <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor" class:spinning={isLoadingArticles || isLoadingToday}>
                 <path d="M8 3a5 5 0 1 0 4.546 2.914.5.5 0 0 1 .908-.417A6 6 0 1 1 8 2v1z" />
                 <path d="M8 4.466V.534a.25.25 0 0 1 .41-.192l2.36 1.966c.12.1.12.284 0 .384L8.41 4.658A.25.25 0 0 1 8 4.466z" />
@@ -1284,7 +1164,7 @@
 
 <!-- Notifications -->
 {#if notifications.length > 0}
-  <div class="notification-container">
+  <div class="notification-container" aria-live="polite" aria-label="Notifications" role="status">
     {#each notifications as notification (notification.id)}
       <div class="notification notification-{notification.type}" role="alert">
         <div class="notification-icon">
