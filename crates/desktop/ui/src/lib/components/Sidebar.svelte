@@ -274,6 +274,7 @@
                 </button>
                 <button
                   class="unsubscribe-btn"
+                  aria-label="Unfollow topic"
                   title="Unfollow topic"
                   onclick={() => onUnfollowTopic(topic.id)}
                 >
@@ -310,6 +311,7 @@
                   </button>
                   <button
                     class="unsubscribe-btn"
+                    aria-label="Unsubscribe"
                     title="Unsubscribe"
                     onclick={() => onUnsubscribe(sub.id)}
                   >
@@ -333,7 +335,7 @@
     </nav>
 
     <footer class="sidebar-footer">
-      <button class="collapse-toggle" class:expanded={!isEffectivelyCollapsed} onclick={onToggleCollapse} title={isEffectivelyCollapsed ? "Expand sidebar (Ctrl+B)" : "Collapse sidebar (Ctrl+B)"}>
+      <button class="collapse-toggle" class:expanded={!isEffectivelyCollapsed} aria-label={isEffectivelyCollapsed ? "Expand sidebar" : "Collapse sidebar"} onclick={onToggleCollapse} title={isEffectivelyCollapsed ? "Expand sidebar (Ctrl+B)" : "Collapse sidebar (Ctrl+B)"}>
         {#if isEffectivelyCollapsed}
           <!-- Expand icon (chevron right with bar) -->
           <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">

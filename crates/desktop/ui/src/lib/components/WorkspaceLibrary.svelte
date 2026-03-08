@@ -140,7 +140,7 @@
         <div class="workspace-card">
           <div class="card-header">
             <h3>{workspace.name}</h3>
-            <button class="icon-btn" onclick={() => deleteWorkspace(workspace.id)} title="Delete">
+            <button class="icon-btn" aria-label="Delete workspace" onclick={() => deleteWorkspace(workspace.id)} title="Delete">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
               </svg>
@@ -175,7 +175,7 @@
     <div class="modal" onclick={(e) => e.stopPropagation()}>
       <div class="modal-header">
         <h2>Create New Workspace</h2>
-        <button class="icon-btn" onclick={() => showNewWorkspaceModal = false}>
+        <button class="icon-btn" aria-label="Close modal" onclick={() => showNewWorkspaceModal = false}>
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M18 6L6 18M6 6l12 12"/>
           </svg>

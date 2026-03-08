@@ -340,15 +340,11 @@
 
 /* Reduced motion */
 @media (prefers-reduced-motion: reduce) {
-  #veracity-badge,
-  .veracity-badge-inner,
-  .veracity-badge-details,
-  .veracity-badge-expand,
-  .veracity-badge-close {
-    transition: none;
-  }
-
-  #veracity-badge:not(.veracity-badge-ready) .veracity-badge-icon svg {
-    animation: none;
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }
