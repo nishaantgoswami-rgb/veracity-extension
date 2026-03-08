@@ -186,6 +186,17 @@
     streamingContent = '';
   }
 
+  // Helper to extract answer from content that may contain thinking/reasoning
+  function extractAnswer(content: string): string {
+    // Check if content contains thinking section (MiniMax and some other models)
+    // Format: "Thinking: ... --- Answer: ..." or "Thinking: ... ---"
+    const thinkingMatch = content.match(/Thinking:[\s\S]*?---\s*(.*)/i);
+    if (thinkingMatch && thinkingMatch[1]) {
+      return thinkingMatch[1].trim();
+    }
+    return content;
+  }
+
   // Helper to group message lines by type (unordered list, ordered list, or text)
   interface LineGroup {
     type: 'unordered' | 'ordered' | 'text';
@@ -302,7 +313,7 @@
               </div>
               <div class="message-content">
                 <div class="message-text">
-                  {#each groupMessageLines(message.content) as group}
+                  {#each groupMessageLines(extractAnswer(message.content)) as group}
                     {#if group.type === 'unordered'}
                       <ul>
                         {#each group.items as item}<li>{item}</li>{/each}
