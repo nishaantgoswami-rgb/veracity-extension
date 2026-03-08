@@ -11,12 +11,6 @@
     dismissAllNotifications,
   } from './lib/stores/notifications';
   import {
-    subscriptions,
-    subscriptionsList,
-    selectedSubscriptionId,
-    selectedSubscription,
-  } from './lib/stores/subscriptions';
-  import {
     startWindowResizeListener,
     stopWindowResizeListener,
     windowWidth,
@@ -832,13 +826,13 @@
 
       subscriptions = [...subscriptions, newSub];
       showFeedDiscovery = false;
-      showNotification('success', `Subscribed to ${entry.name}`);
+      showSuccess(`Subscribed to ${entry.name}`);
       
       // Auto-select the new subscription
       handleSubscriptionSelect(newSub.id);
     } catch (err) {
       console.error('Failed to add subscription:', err);
-      showNotification('error', `Failed to subscribe: ${err instanceof Error ? err.message : String(err)}`);
+      showError(`Failed to subscribe: ${err instanceof Error ? err.message : String(err)}`);
     }
   }
 
@@ -847,7 +841,7 @@
     
     // Check if already subscribed
     if (subscriptions.some(s => s.feed_url === url)) {
-      showNotification('info', `Already subscribed to ${name}`);
+      showInfo(`Already subscribed to ${name}`);
       return;
     }
 
@@ -861,18 +855,18 @@
 
       subscriptions = [...subscriptions, newSub];
       showFeedDiscovery = false;
-      showNotification('success', `Subscribed to ${name}`);
+      showSuccess(`Subscribed to ${name}`);
       handleSubscriptionSelect(newSub.id);
     } catch (err) {
       console.error('Failed to add subscription:', err);
-      showNotification('error', `Failed to subscribe: ${err instanceof Error ? err.message : String(err)}`);
+      showError(`Failed to subscribe: ${err instanceof Error ? err.message : String(err)}`);
     }
   }
 
   function handleFollowTopic(topic: Topic) {
     // Add to topics list (already saved in DB by SearchPage)
     topics = [...topics, topic];
-    showNotification('success', `Following topic: ${topic.name}`);
+    showSuccess(`Following topic: ${topic.name}`);
   }
 
   async function handleUnfollowTopic(id: string) {
@@ -881,7 +875,7 @@
       topics = topics.filter(t => t.id !== id);
     } catch (err) {
       console.error('Failed to unfollow topic:', err);
-      showNotification('error', `Failed to unfollow: ${err instanceof Error ? err.message : String(err)}`);
+      showError(`Failed to unfollow: ${err instanceof Error ? err.message : String(err)}`);
     }
   }
 
@@ -907,11 +901,11 @@
       }
       
       if (sub) {
-        showNotification('success', `Unsubscribed from ${sub.name}`);
+        showSuccess(`Unsubscribed from ${sub.name}`);
       }
     } catch (err) {
       console.error('Failed to remove subscription:', err);
-      showNotification('error', `Failed to unsubscribe: ${err instanceof Error ? err.message : String(err)}`);
+      showError(`Failed to unsubscribe: ${err instanceof Error ? err.message : String(err)}`);
     }
   }
 </script>
@@ -1154,9 +1148,9 @@
 {/if}
 
 <!-- Notifications -->
-{#if notifications.length > 0}
+{#if $notifications.length > 0}
   <div class="notification-container" aria-live="polite" aria-label="Notifications" role="status">
-    {#each notifications as notification (notification.id)}
+    {#each $notifications as notification (notification.id)}
       <div class="notification notification-{notification.type}" role="alert">
         <div class="notification-icon">
           {#if notification.type === 'error'}

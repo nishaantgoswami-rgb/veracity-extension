@@ -53,9 +53,38 @@
 
   // Check if content was blocked by bot protection
   const isContentBlocked = $derived(
-    article?.text?.startsWith('[Content blocked') || 
+    article?.text?.startsWith('[Content blocked') ||
     article?.text?.startsWith('[Content unavailable')
   );
+
+  // Determine current analysis stage based on available data
+  type AnalysisStage = 'scraping' | 'claims' | 'llm' | 'provenance' | 'community' | 'complete';
+
+  const currentStage: AnalysisStage = $derived.by(() => {
+    if (!article) return 'scraping';
+    // If we have community notes, analysis is complete
+    if (communityNotes !== null) return 'complete';
+    // If we have evidence chain, we're checking community notes
+    if (evidenceChain !== null) return 'community';
+    // If we have LLM analysis, we're analyzing provenance
+    if (defluffedContent !== null) return 'provenance';
+    // If we have facts, we're running LLM analysis
+    if (facts.length > 0) return 'llm';
+    // Otherwise we're scraping/extracting claims
+    return 'scraping';
+  });
+
+  const stages: { key: AnalysisStage; label: string; description: string }[] = [
+    { key: 'scraping', label: 'Loading article', description: 'Fetching and parsing content' },
+    { key: 'claims', label: 'Extracting claims', description: 'Identifying factual statements' },
+    { key: 'llm', label: 'Analyzing content', description: 'Running LLM analysis' },
+    { key: 'provenance', label: 'Checking sources', description: 'Analyzing source credibility' },
+    { key: 'community', label: 'Community notes', description: 'Checking for community feedback' },
+    { key: 'complete', label: 'Complete', description: 'Analysis finished' },
+  ];
+
+  const currentStageIndex = $derived(stages.findIndex(s => s.key === currentStage));
+  const progressPercent = $derived(((currentStageIndex + 1) / stages.length) * 100);
 </script>
 
 <article class="article-detail">
@@ -66,8 +95,36 @@
     </div>
   {:else if isLoading}
     <div class="loading-state">
-      <span class="spinner"></span>
-      <p class="text-secondary">Analyzing article...</p>
+      <div class="progress-container">
+        <div class="progress-header">
+          <span class="progress-stage">{stages[currentStageIndex]?.label || 'Loading...'}</span>
+          <span class="progress-percent">{Math.round(progressPercent)}%</span>
+        </div>
+        <div class="progress-bar-container">
+          <div class="progress-bar" style="width: {progressPercent}%"></div>
+        </div>
+        <div class="progress-stages">
+          {#each stages as stage, idx}
+            <div
+              class="stage"
+              class:active={idx === currentStageIndex}
+              class:completed={idx < currentStageIndex}
+            >
+              <div class="stage-dot">
+                {#if idx < currentStageIndex}
+                  <svg width="10" height="10" viewBox="0 0 16 16" fill="currentColor">
+                    <path d="M13.78 4.22a.75.75 0 0 1 0 1.06l-7.25 7.25a.75.75 0 0 1-1.06 0L2.22 9.28a.75.75 0 1 1 1.06-1.06L6 10.94l6.72-6.72a.75.75 0 0 1 1.06 0z"/>
+                  </svg>
+                {:else if idx === currentStageIndex}
+                  <span class="stage-spinner"></span>
+                {/if}
+              </div>
+              <span class="stage-label">{stage.label}</span>
+            </div>
+          {/each}
+        </div>
+        <p class="progress-description">{stages[currentStageIndex]?.description || 'Analyzing...'}</p>
+      </div>
     </div>
   {:else}
   <div class="scrollable-content">
@@ -917,5 +974,118 @@
     line-height: 1.5;
     color: var(--text-secondary);
     margin: 0;
+  }
+
+  /* Multi-stage Progress UI */
+  .progress-container {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--spacing-lg);
+    padding: var(--spacing-xl);
+    max-width: 400px;
+  }
+
+  .progress-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    width: 100%;
+  }
+
+  .progress-stage {
+    font-size: var(--font-size-lg);
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+
+  .progress-percent {
+    font-size: var(--font-size-md);
+    color: var(--text-secondary);
+  }
+
+  .progress-bar-container {
+    width: 100%;
+    height: 6px;
+    background-color: var(--bg-tertiary);
+    border-radius: 3px;
+    overflow: hidden;
+  }
+
+  .progress-bar {
+    height: 100%;
+    background: linear-gradient(90deg, var(--accent-primary), #a855f7);
+    border-radius: 3px;
+    transition: width 0.3s ease;
+  }
+
+  .progress-stages {
+    display: flex;
+    justify-content: space-between;
+    width: 100%;
+  }
+
+  .stage {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--spacing-xs);
+    flex: 1;
+  }
+
+  .stage-dot {
+    width: 20px;
+    height: 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background-color: var(--bg-tertiary);
+    color: var(--text-muted);
+    transition: all 0.3s ease;
+  }
+
+  .stage.completed .stage-dot {
+    background-color: var(--accent-success);
+    color: white;
+  }
+
+  .stage.active .stage-dot {
+    background-color: var(--accent-primary);
+    color: white;
+    box-shadow: 0 0 0 3px rgba(88, 166, 255, 0.3);
+  }
+
+  .stage-spinner {
+    width: 10px;
+    height: 10px;
+    border: 2px solid rgba(255, 255, 255, 0.3);
+    border-top-color: white;
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  .stage-label {
+    font-size: var(--font-size-xs);
+    color: var(--text-muted);
+    text-align: center;
+    transition: color 0.3s ease;
+  }
+
+  .stage.active .stage-label,
+  .stage.completed .stage-label {
+    color: var(--text-primary);
+  }
+
+  .progress-description {
+    font-size: var(--font-size-sm);
+    color: var(--text-secondary);
+    text-align: center;
   }
 </style>
