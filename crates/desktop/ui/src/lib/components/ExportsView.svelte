@@ -92,19 +92,19 @@
 
 <style>
   .exports-view {
-    padding: 24px;
+    padding: var(--spacing-lg);
     max-width: 800px;
   }
 
   .exports-header {
-    margin-bottom: 32px;
+    margin-bottom: var(--spacing-xl);
   }
 
   .content-title {
-    font-size: 1.5rem;
+    font-size: var(--font-size-xl);
     font-weight: 600;
     color: var(--text-primary);
-    margin: 0 0 8px 0;
+    margin: 0 0 var(--spacing-sm) 0;
   }
 
   .exports-description {
@@ -115,14 +115,14 @@
   .export-options {
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: var(--spacing-md);
   }
 
   .export-card {
     display: flex;
     align-items: center;
-    gap: 16px;
-    padding: 20px;
+    gap: var(--spacing-md);
+    padding: var(--spacing-lg);
     background: var(--bg-secondary);
     border: 1px solid var(--glass-border);
     border-radius: var(--border-radius);
@@ -135,7 +135,7 @@
     width: 48px;
     height: 48px;
     background: rgba(88, 166, 255, 0.1);
-    border-radius: 12px;
+    border-radius: var(--border-radius-lg);
     color: var(--accent-primary);
     flex-shrink: 0;
   }
@@ -145,37 +145,37 @@
   }
 
   .export-info h3 {
-    font-size: 1rem;
+    font-size: var(--font-size-md);
     font-weight: 600;
     color: var(--text-primary);
-    margin: 0 0 4px 0;
+    margin: 0 0 var(--spacing-xs) 0;
   }
 
   .export-info p {
-    font-size: 0.875rem;
+    font-size: var(--font-size-sm);
     color: var(--text-secondary);
     margin: 0;
   }
 
   .export-actions {
     display: flex;
-    gap: 8px;
+    gap: var(--spacing-sm);
   }
 
   .export-btn {
-    padding: 8px 16px;
+    padding: var(--spacing-sm) var(--spacing-md);
     background: var(--bg-tertiary);
     border: 1px solid var(--glass-border);
-    border-radius: 6px;
+    border-radius: var(--border-radius);
     color: var(--text-secondary);
-    font-size: 0.875rem;
+    font-size: var(--font-size-sm);
     cursor: not-allowed;
     transition: all 0.15s ease;
   }
 
   .export-btn:not(:disabled):hover {
     background: var(--accent-primary);
-    color: white;
+    color: var(--text-primary);
     border-color: var(--accent-primary);
     cursor: pointer;
   }
@@ -183,13 +183,13 @@
   .exports-note {
     display: flex;
     align-items: center;
-    gap: 8px;
-    margin-top: 32px;
-    padding: 12px 16px;
+    gap: var(--spacing-sm);
+    margin-top: var(--spacing-xl);
+    padding: var(--spacing-sm) var(--spacing-md);
     background: rgba(88, 166, 255, 0.1);
-    border-radius: 8px;
+    border-radius: var(--border-radius);
     color: var(--text-secondary);
-    font-size: 0.875rem;
+    font-size: var(--font-size-sm);
   }
 
   .exports-note svg {
