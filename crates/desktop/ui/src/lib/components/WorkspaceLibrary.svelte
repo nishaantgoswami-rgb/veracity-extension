@@ -1,5 +1,6 @@
 <script lang="ts">
   import { getWorkspaces, createWorkspace as apiCreateWorkspace, deleteWorkspace as apiDeleteWorkspace } from '../api';
+  import { showError, showSuccess } from '../stores/notifications';
 
   interface Props {
     onSelect?: (workspace: { id: string }) => void;
@@ -30,6 +31,7 @@
       workspaces = await getWorkspaces();
     } catch (e) {
       console.error('Failed to load workspaces:', e);
+      showError('Failed to load workspaces. Please refresh the page.');
       workspaces = [];
     } finally {
       loading = false;
@@ -42,7 +44,7 @@
 
   let filteredWorkspaces = $derived(
     searchQuery.trim()
-      ? workspaces.filter(w => 
+      ? workspaces.filter(w =>
           w.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
           w.description?.toLowerCase().includes(searchQuery.toLowerCase()) ||
           w.topics.some(t => t.toLowerCase().includes(searchQuery.toLowerCase()))
@@ -52,10 +54,10 @@
 
   function formatDate(dateStr: string): string {
     const date = new Date(dateStr);
-    return date.toLocaleDateString('en-US', { 
-      month: 'short', 
-      day: 'numeric', 
-      year: 'numeric' 
+    return date.toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric'
     });
   }
 
@@ -68,17 +70,24 @@
       newWorkspaceName = '';
       newWorkspaceDescription = '';
       showNewWorkspaceModal = false;
+      showSuccess(`Created workspace "${newWorkspace.name}"`);
     } catch (e) {
       console.error('Failed to create workspace:', e);
+      showError('Failed to create workspace. Please try again.');
     }
   }
 
   async function deleteWorkspace(id: string) {
+    const workspaceToDelete = workspaces.find(w => w.id === id);
     try {
       await apiDeleteWorkspace(id);
       workspaces = workspaces.filter(w => w.id !== id);
+      if (workspaceToDelete) {
+        showSuccess(`Deleted workspace "${workspaceToDelete.name}"`);
+      }
     } catch (e) {
       console.error('Failed to delete workspace:', e);
+      showError('Failed to delete workspace. Please try again.');
     }
   }
 
@@ -278,7 +287,7 @@
     align-items: center;
     gap: 8px;
     padding: 10px 16px;
-    background: var(--accent-color);
+    background: var(--accent-primary);
     color: white;
     border: none;
     border-radius: 8px;
@@ -432,7 +441,7 @@
   .open-btn {
     width: 100%;
     padding: 10px;
-    background: var(--accent-color);
+    background: var(--accent-primary);
     color: white;
     border: none;
     border-radius: 8px;
@@ -519,7 +528,7 @@
 
   .form-group input:focus,
   .form-group textarea:focus {
-    border-color: var(--accent-color);
+    border-color: var(--accent-primary);
   }
 
   .form-group input::placeholder,

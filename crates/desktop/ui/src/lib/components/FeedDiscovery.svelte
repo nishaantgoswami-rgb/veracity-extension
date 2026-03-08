@@ -1,6 +1,7 @@
 <script lang="ts">
   import { searchFeeds, getFeaturedFeeds, getFeedsByCategory, getCategories, searchAndDiscover } from '../api';
   import { onMount } from 'svelte';
+  import { showError, showSuccess } from '../stores/notifications';
   import type { CatalogEntry, CategoryInfo, DiscoveredSource, DiscoveredFeed } from '../types';
 
   interface Props {
@@ -117,6 +118,7 @@
       searchResults = await searchFeeds(query);
     } catch (err) {
       console.error('Catalog search failed:', err);
+      showError('Search failed. Please try again.');
     } finally {
       isSearching = false;
     }
@@ -151,6 +153,7 @@
       }
     } catch (err) {
       console.error('Web search failed:', err);
+      showError('Web search failed. Please try again.');
     } finally {
       // Only clear loading if this is still the current search
       if (thisSearchId === currentSearchId) {
@@ -158,7 +161,7 @@
       }
     }
   }
-  
+
   // Wrapper for button click (no searchId parameter)
   function handleWebSearchClick() {
     handleWebSearch();
@@ -177,6 +180,7 @@
       categoryFeeds = await getFeedsByCategory(categoryId);
     } catch (err) {
       console.error('Failed to load category:', err);
+      showError('Failed to load category feeds. Please try again.');
     } finally {
       isLoading = false;
     }
@@ -185,10 +189,14 @@
   async function handleSubscribe(entry: CatalogEntry, event: MouseEvent) {
     event.stopPropagation();
     if (isSubscribed(entry)) return;
-    
+
     addingFeedId = entry.id;
     try {
       await onSubscribe(entry);
+      showSuccess(`Added "${entry.name}" to your feeds`);
+    } catch (err) {
+      console.error('Failed to subscribe:', err);
+      showError(`Failed to add "${entry.name}"`);
     } finally {
       addingFeedId = null;
     }
@@ -196,13 +204,17 @@
 
   async function handleSubscribeWebSource(source: DiscoveredSource, feed?: DiscoveredFeed, event?: MouseEvent) {
     event?.stopPropagation();
-    
+
     const feedUrl = feed?.url || source.feeds?.[0]?.url;
     if (feedUrl && subscribedFeedUrls.has(feedUrl)) return;
-    
+
     addingUrl = source.url;
     try {
       await onSubscribeUrl(source.url, source.title, feedUrl);
+      showSuccess(`Added "${source.title}" to your feeds`);
+    } catch (err) {
+      console.error('Failed to subscribe:', err);
+      showError(`Failed to add "${source.title}"`);
     } finally {
       addingUrl = null;
     }
@@ -531,7 +543,7 @@
   }
 
   .search-box:focus-within {
-    border-color: var(--accent-color);
+    border-color: var(--accent-primary);
     box-shadow: 0 0 0 2px rgba(88, 166, 255, 0.15);
   }
 
@@ -557,7 +569,7 @@
     width: 16px;
     height: 16px;
     border: 2px solid var(--border-color);
-    border-top-color: var(--accent-color);
+    border-top-color: var(--accent-primary);
     border-radius: 50%;
     animation: spin 0.8s linear infinite;
   }
@@ -607,13 +619,13 @@
   }
 
   .category-chip:hover {
-    border-color: var(--accent-color);
+    border-color: var(--accent-primary);
     color: var(--text-primary);
   }
 
   .category-chip.active {
-    background-color: var(--accent-color);
-    border-color: var(--accent-color);
+    background-color: var(--accent-primary);
+    border-color: var(--accent-primary);
     color: white;
   }
 
@@ -641,7 +653,7 @@
   }
 
   .feed-card.subscribed {
-    border-color: var(--success-color, #22c55e);
+    border-color: var(--accent-success, #22c55e);
     background-color: rgba(34, 197, 94, 0.05);
   }
 
@@ -683,7 +695,7 @@
   .featured-badge {
     font-size: var(--font-size-xs);
     padding: 2px 6px;
-    background-color: var(--accent-color);
+    background-color: var(--accent-primary);
     color: white;
     border-radius: 4px;
     white-space: nowrap;
@@ -720,7 +732,7 @@
     align-items: center;
     gap: var(--spacing-xs);
     padding: var(--spacing-sm) var(--spacing-md);
-    background-color: var(--accent-color);
+    background-color: var(--accent-primary);
     color: white;
     border: none;
     border-radius: var(--border-radius);
@@ -732,7 +744,7 @@
   }
 
   .add-btn:hover:not(:disabled) {
-    background-color: var(--accent-color-hover, #3b82f6);
+    background-color: var(--accent-primary-hover, #3b82f6);
     transform: scale(1.02);
   }
 
@@ -755,7 +767,7 @@
     align-items: center;
     gap: var(--spacing-xs);
     padding: var(--spacing-sm) var(--spacing-md);
-    color: var(--success-color, #22c55e);
+    color: var(--accent-success, #22c55e);
     font-size: var(--font-size-sm);
     font-weight: 500;
     white-space: nowrap;
@@ -769,8 +781,8 @@
     margin-top: var(--spacing-sm);
     padding: var(--spacing-sm) var(--spacing-md);
     background-color: transparent;
-    border: 1px solid var(--accent-color);
-    color: var(--accent-color);
+    border: 1px solid var(--accent-primary);
+    color: var(--accent-primary);
     border-radius: var(--border-radius);
     font-size: var(--font-size-sm);
     cursor: pointer;
@@ -779,12 +791,12 @@
   }
 
   .search-web-btn:hover {
-    background-color: var(--accent-color);
+    background-color: var(--accent-primary);
     color: white;
   }
 
   .search-web-btn.primary {
-    background-color: var(--accent-color);
+    background-color: var(--accent-primary);
     color: white;
     padding: var(--spacing-md) var(--spacing-lg);
     font-size: var(--font-size-md);
@@ -792,7 +804,7 @@
   }
 
   .search-web-btn.primary:hover {
-    background-color: var(--accent-color-hover, #2563eb);
+    background-color: var(--accent-primary-hover, #2563eb);
     transform: scale(1.02);
   }
 

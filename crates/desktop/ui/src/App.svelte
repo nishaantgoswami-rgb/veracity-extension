@@ -2,20 +2,17 @@
   import { onMount } from 'svelte';
   import { isTauri } from './lib/stores/auth';
   import {
-    notifications,
+    notifications as notificationsStore,
     showError,
-    showWarning,
     showInfo,
     showSuccess,
     dismissNotification,
-    dismissAllNotifications,
   } from './lib/stores/notifications';
   import {
-    startWindowResizeListener,
-    stopWindowResizeListener,
-    windowWidth,
-    windowHeight,
-  } from './lib/stores/window';
+    subscriptions as subscriptionsStore,
+    subscriptionsList,
+    selectedSubscriptionId as selectedSubId,
+  } from './lib/stores/subscriptions';
   import {
     analyzeArticle,
     analysisToArticle,
@@ -1148,9 +1145,9 @@
 {/if}
 
 <!-- Notifications -->
-{#if $notifications.length > 0}
+{#if $notificationsStore.length > 0}
   <div class="notification-container" aria-live="polite" aria-label="Notifications" role="status">
-    {#each $notifications as notification (notification.id)}
+    {#each $notificationsStore as notification (notification.id)}
       <div class="notification notification-{notification.type}" role="alert">
         <div class="notification-icon">
           {#if notification.type === 'error'}
@@ -1882,7 +1879,7 @@
   }
 
   .add-source-btn:hover {
-    background: var(--accent-color-hover);
+    background: var(--accent-primary-hover);
   }
 
 </style>

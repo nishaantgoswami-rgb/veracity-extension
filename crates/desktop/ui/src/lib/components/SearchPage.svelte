@@ -2,6 +2,7 @@
   import { searchAndDiscover, followTopic } from '../api';
   import { onMount } from 'svelte';
   import type { DiscoveredSource, DiscoveredFeed, Topic } from '../types';
+  import { showError, showSuccess } from '../stores/notifications';
 
   interface Props {
     onSubscribeSource: (url: string, name: string, feedUrl?: string) => Promise<void>;
@@ -87,6 +88,7 @@
       // Results stream in via events
     } catch (err) {
       console.error('Search failed:', err);
+      showError('Search failed. Please try again.');
     } finally {
       if (thisSearchId === currentSearchId) {
         isSearching = false;
@@ -104,9 +106,13 @@
   async function handleSubscribe(source: DiscoveredSource, feed?: DiscoveredFeed) {
     const feedUrl = feed?.url || source.feeds?.[0]?.url;
     addingUrl = source.url;
-    
+
     try {
       await onSubscribeSource(source.url, source.title, feedUrl);
+      showSuccess(`Added "${source.title}" to your feeds`);
+    } catch (err) {
+      console.error('Failed to subscribe:', err);
+      showError(`Failed to add "${source.title}"`);
     } finally {
       addingUrl = null;
     }
@@ -118,13 +124,15 @@
 
   async function handleFollowTopic() {
     if (!searchQuery.trim() || isTopicFollowed()) return;
-    
+
     followingTopic = true;
     try {
       const topic = await followTopic(searchQuery.trim());
       onFollowTopic(topic);
+      showSuccess(`Now following "${searchQuery.trim()}"`);
     } catch (err) {
       console.error('Failed to follow topic:', err);
+      showError('Failed to follow topic. Please try again.');
     } finally {
       followingTopic = false;
     }
