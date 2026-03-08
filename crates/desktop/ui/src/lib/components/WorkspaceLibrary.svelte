@@ -1,6 +1,7 @@
 <script lang="ts">
   import { getWorkspaces, createWorkspace as apiCreateWorkspace, deleteWorkspace as apiDeleteWorkspace } from '../api';
   import { showError, showSuccess } from '../stores/notifications';
+  import { trapFocus } from '../utils/focusTrap';
 
   interface Props {
     onSelect?: (workspace: { id: string }) => void;
@@ -21,6 +22,8 @@
   let workspaces: Workspace[] = $state([]);
 
   let showNewWorkspaceModal = $state(false);
+  let workspaceModalEl: HTMLElement;
+  let previouslyFocused: HTMLElement | null = null;
   let newWorkspaceName = $state('');
   let newWorkspaceDescription = $state('');
   let searchQuery = $state('');
@@ -41,6 +44,21 @@
   $effect(() => {
     loadWorkspaces();
   });
+
+  $effect(() => {
+    if (showNewWorkspaceModal && workspaceModalEl) {
+      previouslyFocused = document.activeElement as HTMLElement;
+      const cleanup = trapFocus(workspaceModalEl);
+      return () => {
+        cleanup();
+        previouslyFocused?.focus();
+      };
+    }
+  });
+
+  function handleModalKeydown(e: KeyboardEvent) {
+    if (e.key === 'Escape') showNewWorkspaceModal = false;
+  }
 
   let filteredWorkspaces = $derived(
     searchQuery.trim()
@@ -179,11 +197,10 @@
 </div>
 
 {#if showNewWorkspaceModal}
-  <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
-  <div class="modal-overlay" role="button" tabindex="-1" onclick={() => showNewWorkspaceModal = false}>
-    <div class="modal" onclick={(e) => e.stopPropagation()}>
+  <div class="modal-overlay" aria-hidden="true" onclick={() => showNewWorkspaceModal = false}>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="new-workspace-title" tabindex="-1" bind:this={workspaceModalEl} onkeydown={handleModalKeydown} onclick={(e) => e.stopPropagation()}>
       <div class="modal-header">
-        <h2>Create New Workspace</h2>
+        <h2 id="new-workspace-title">Create New Workspace</h2>
         <button class="icon-btn" aria-label="Close modal" onclick={() => showNewWorkspaceModal = false}>
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M18 6L6 18M6 6l12 12"/>
