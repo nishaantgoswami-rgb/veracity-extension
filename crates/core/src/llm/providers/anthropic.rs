@@ -220,7 +220,7 @@ impl AnthropicProvider {
             }
         };
 
-        let model_id = model.unwrap_or_else(|| "claude-4-6-sonnet".to_string());
+        let model_id = model.unwrap_or_else(|| "claude-3-5-sonnet-20241022".to_string());
 
         let request = AnthropicRequest {
             model: model_id,

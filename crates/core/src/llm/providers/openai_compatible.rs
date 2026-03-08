@@ -15,34 +15,6 @@ use super::super::types::{
     ModelProviderId, ProviderAuth, Usage,
 };
 
-const MINIMAX_FALLBACK_MODELS: &[(&str, &str, u32)] = &[
-    ("MiniMax-M2.5", "MiniMax-M2.5", 1_000_000),
-    (
-        "MiniMax-M2.5-highspeed",
-        "MiniMax-M2.5-highspeed",
-        1_000_000,
-    ),
-];
-
-fn create_minimax_fallback_models(provider_id: ModelProviderId) -> Vec<ModelDescriptor> {
-    MINIMAX_FALLBACK_MODELS
-        .iter()
-        .map(|(id, name, context_window)| ModelDescriptor {
-            id: id.to_string(),
-            name: name.to_string(),
-            provider: provider_id,
-            capabilities: vec![
-                ModelCapability::ChatCompletion,
-                ModelCapability::FunctionCalling,
-            ],
-            context_window: *context_window,
-            supports_streaming: true,
-            supports_json_mode: true,
-            metadata: std::collections::HashMap::new(),
-        })
-        .collect()
-}
-
 /// OpenAI-compatible provider.
 #[derive(Debug)]
 pub struct OpenAiCompatibleProvider {
@@ -133,7 +105,7 @@ impl OpenAiCompatibleProvider {
             .await
             .map_err(|e| ProviderError::ParseError(format!("Failed to parse models: {}", e)))?;
 
-        let models: Vec<ModelDescriptor> = response
+        let models = response
             .data
             .into_iter()
             .map(|m| {
@@ -150,21 +122,6 @@ impl OpenAiCompatibleProvider {
                 }
             })
             .collect();
-
-        let models = if self.provider_id == ModelProviderId::MiniMax {
-            let fallback_models = create_minimax_fallback_models(self.provider_id);
-            let existing_ids: std::collections::HashSet<_> =
-                models.iter().map(|m| m.id.clone()).collect();
-            let mut combined = models;
-            for fallback in fallback_models {
-                if !existing_ids.contains(&fallback.id) {
-                    combined.push(fallback);
-                }
-            }
-            combined
-        } else {
-            models
-        };
 
         Ok(models)
     }
@@ -295,7 +252,7 @@ impl OpenAiCompatibleProvider {
             }
         };
 
-        let model_id = model.unwrap_or_else(|| "gpt-5.4".to_string());
+        let model_id = model.unwrap_or_else(|| "gpt-4o".to_string());
 
         let request = ChatRequest {
             model: model_id,
