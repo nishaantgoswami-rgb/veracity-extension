@@ -715,6 +715,8 @@
     font-size: 0.9rem;
     line-height: 1.6;
     color: var(--text-primary);
+    max-height: 60vh;
+    overflow-y: auto;
   }
 
   .message-text :global(strong) {
