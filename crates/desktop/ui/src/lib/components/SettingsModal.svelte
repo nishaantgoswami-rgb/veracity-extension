@@ -844,27 +844,6 @@
     white-space: nowrap;
   }
 
-  .close-btn {
-    background: none;
-    border: none;
-    color: var(--text-secondary);
-    cursor: pointer;
-    padding: var(--spacing-sm);
-    border-radius: 6px;
-    min-width: 36px;
-    min-height: 36px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-    z-index: 10;
-  }
-
-  .close-btn:hover {
-    color: var(--text-primary);
-    background: var(--bg-hover);
-  }
-
   .modal-content {
     display: flex;
     flex: 1;
@@ -1101,10 +1080,12 @@
 
   .btn-primary {
     background: var(--accent-primary);
-    color: white;
+    color: #ffffff;
     border: none;
     padding: var(--spacing-sm) var(--spacing-lg);
-    font-weight: 500;
+    font-weight: var(--font-weight-medium, 500);
+    border-radius: var(--border-radius);
+    cursor: pointer;
   }
 
   .btn-primary:hover:not(:disabled) {
@@ -1112,7 +1093,7 @@
   }
 
   .btn-primary:disabled {
-    opacity: 0.6;
+    opacity: var(--opacity-disabled, 0.5);
     cursor: not-allowed;
   }
 
@@ -1158,8 +1139,8 @@
 
   .logo-text {
     font-size: 32px;
-    font-weight: 700;
-    color: white;
+    font-weight: var(--font-weight-bold);
+    color: #ffffff;
   }
 
   .about-info h4 {
@@ -1251,21 +1232,6 @@
 
   .setting-input::placeholder {
     color: var(--text-muted);
-  }
-
-  .btn-primary {
-    background: var(--accent-primary);
-    color: white;
-    border: none;
-  }
-
-  .btn-primary:hover:not(:disabled) {
-    background: var(--accent-primary-hover, #2563eb);
-  }
-
-  .btn-primary:disabled {
-    opacity: 0.6;
-    cursor: not-allowed;
   }
 
   .searxng-status {
