@@ -338,7 +338,7 @@
 
     <div class="modal-content">
       <!-- Sidebar navigation -->
-      <nav class="settings-nav">
+      <nav class="settings-nav" aria-label="Settings sections">
         <button
           class="nav-item"
           class:active={activeSection === 'general'}
