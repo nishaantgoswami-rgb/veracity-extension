@@ -27,7 +27,7 @@ pub async fn get_searxng_url(state: &ServiceState) -> ServiceResult<Option<Strin
 pub async fn set_searxng_url(
     state: &ServiceState,
     url: &str,
-    persist_fn: Option<&dyn Fn(&crate::state::AppSettings) -> Result<(), String>>,
+    persist_fn: Option<&(dyn Fn(&crate::state::AppSettings) -> Result<(), String> + Send + Sync)>,
 ) -> ServiceResult<bool> {
     let mut settings = state.settings.write().await;
     let trimmed = url.trim();
@@ -115,7 +115,7 @@ pub async fn get_llm_model(state: &ServiceState) -> ServiceResult<String> {
 pub async fn set_llm_model(
     state: &ServiceState,
     model: &str,
-    persist_fn: Option<&dyn Fn(&crate::state::AppSettings) -> Result<(), String>>,
+    persist_fn: Option<&(dyn Fn(&crate::state::AppSettings) -> Result<(), String> + Send + Sync)>,
 ) -> ServiceResult<bool> {
     let mut settings = state.settings.write().await;
     settings.llm_model = model.to_string();
@@ -148,7 +148,7 @@ pub async fn set_llm_settings(
     endpoint: &str,
     api_key: Option<&str>,
     model: &str,
-    persist_fn: Option<&dyn Fn(&crate::state::AppSettings) -> Result<(), String>>,
+    persist_fn: Option<&(dyn Fn(&crate::state::AppSettings) -> Result<(), String> + Send + Sync)>,
 ) -> ServiceResult<bool> {
     let mut settings = state.settings.write().await;
 

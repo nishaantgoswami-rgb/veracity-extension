@@ -6597,6 +6597,7 @@ dependencies = [
  "urlencoding",
  "uuid",
  "veracity-core",
+ "veracity-service",
  "zip",
 ]
 
@@ -6632,6 +6633,7 @@ name = "veracity-desktop"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "async-trait",
  "chrono",
  "dirs",
  "futures",

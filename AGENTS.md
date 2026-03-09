@@ -4,12 +4,13 @@ Guidelines for AI coding agents working in this repository.
 
 ## Project Overview
 
-**Veracity** is an AI-powered forensic news analysis platform.
+**Veracity** is an AI-native investigative workspace for evidence-based knowledge work.
 
 - **Stack:** Tauri v2 + Rust + SQLite + Svelte + Local LLMs (Ollama)
 - **Target:** Linux Desktop first, then Windows/macOS, Web, Mobile
-- **Source of Truth:** `docs/VeracityBRD.md` - READ THIS FIRST
+- **Source of Truth:** `docs/ProductNorthStar.md`, `docs/ProductConceptModel.md`, and `docs/ProductUserJourney.md` - READ THESE FIRST
 - **Architecture Decisions:** `docs/000X-*.md` (ADRs)
+- **Legacy product docs:** Existing older product/BRD docs are historical only unless explicitly refreshed to align with the new source-of-truth set above
 
 ---
 
