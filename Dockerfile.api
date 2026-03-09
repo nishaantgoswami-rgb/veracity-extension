@@ -1,0 +1,62 @@
+# Multi-stage build for veracity-api
+# Stage 1: Build
+FROM rust:1.83-slim AS builder
+
+# Install build dependencies
+RUN apt-get update && apt-get install -y \
+    pkg-config \
+    libssl-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+# Copy workspace manifests first for layer caching
+COPY Cargo.toml Cargo.lock ./
+COPY crates/core/Cargo.toml crates/core/
+COPY crates/service/Cargo.toml crates/service/
+COPY crates/api/Cargo.toml crates/api/
+COPY crates/desktop/Cargo.toml crates/desktop/
+COPY crates/server/Cargo.toml crates/server/
+
+# Create stub lib.rs/main.rs files so cargo can resolve the dependency graph
+# without building the actual source code yet
+RUN mkdir -p crates/core/src crates/service/src crates/api/src crates/desktop/src crates/server/src && \
+    echo "fn main() {}" > crates/api/src/main.rs && \
+    echo "" > crates/core/src/lib.rs && \
+    echo "" > crates/service/src/lib.rs && \
+    echo "fn main() {}" > crates/desktop/src/main.rs && \
+    echo "fn main() {}" > crates/server/src/main.rs
+
+# Pre-fetch dependencies
+RUN cargo fetch
+
+# Copy actual source
+COPY crates/core/src crates/core/src
+COPY crates/service/src crates/service/src
+COPY crates/api/src crates/api/src
+
+# Build release binary
+RUN cargo build --release -p veracity-api
+
+# Stage 2: Runtime
+FROM debian:bookworm-slim AS runtime
+
+RUN apt-get update && apt-get install -y \
+    ca-certificates \
+    libssl3 \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+# Copy binary
+COPY --from=builder /app/target/release/veracity-api /app/veracity-api
+
+# Create data directory for SQLite
+RUN mkdir -p /app/data
+
+EXPOSE 3000
+
+ENV HOST=0.0.0.0
+ENV PORT=3000
+
+ENTRYPOINT ["/app/veracity-api"]

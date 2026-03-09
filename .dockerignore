@@ -1,0 +1,12 @@
+target/
+crates/desktop/ui/node_modules/
+crates/desktop/ui/dist/
+.git/
+.beads/
+docs/
+*.md
+!README.md
+.env
+.env.*
+!.env.example
+data/
