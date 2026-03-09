@@ -23,6 +23,7 @@ tracing.workspace = true
 
 # Internal crates
 veracity-core = { path = "../core", features = ["sqlite"] }
+veracity-service = { path = "../service" }
 
 # Web framework
 axum = { version = "0.8", features = ["macros"] }

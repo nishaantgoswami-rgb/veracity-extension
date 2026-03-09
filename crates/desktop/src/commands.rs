@@ -12,16 +12,14 @@ use veracity_core::{
         DeFluffer, DefluffedContent, DetectedFallacy, ExtractedFact, PhraseCategory, RemovedPhrase,
     },
     content::{ArticlePipeline, ExtractedArticle},
-    discovery::{FeedCatalog, FeedFinder},
-    ingestion::{RssFeedFetcher, WebContentScraper, WebScrapeFetcher},
+    ingestion::WebContentScraper,
     llm::types::ModelProviderId,
     llm::{ProviderAuth, ProviderConfig, ProviderRegistry},
     provenance::{ChainSummary, EvidenceChain, PrimarySourceHunter},
-    storage::Subscription as CoreSubscription,
-    storage::SubscriptionType,
-    storage::Topic as CoreTopic,
-    CatalogEntry, Category, ContentScraper, CoreError, FeedFetcher, FeedItem, ScrapedContent,
+    CatalogEntry, ContentScraper, CoreError, FeedItem, ScrapedContent,
 };
+
+use veracity_service::ServiceError;
 
 use crate::state::{AppState, DesktopSettings};
 
@@ -90,131 +88,38 @@ impl From<CoreError> for CommandError {
     }
 }
 
-/// Result type alias for Tauri commands
-pub type CommandResult<T> = Result<T, CommandError>;
-
-/// Subscription entry for a feed source (frontend format)
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct Subscription {
-    /// Unique identifier
-    pub id: String,
-    /// Feed URL (or website URL for web scraping)
-    pub feed_url: String,
-    /// Human-readable name
-    pub name: String,
-    /// Subscription type: "rss" or "web_scrape"
-    pub subscription_type: String,
-    /// Source type (independent, msm, substack, etc.)
-    pub source_type: String,
-    /// Journalist name (if applicable)
-    pub journalist_name: Option<String>,
-    /// Topic tags
-    pub tags: Vec<String>,
-    /// Whether the subscription is active
-    pub is_active: bool,
-    /// Last time feed was fetched
-    pub last_fetched: Option<String>,
-    /// When subscription was created
-    pub created_at: String,
-}
-
-impl From<CoreSubscription> for Subscription {
-    fn from(sub: CoreSubscription) -> Self {
-        let subscription_type = match sub.subscription_type {
-            SubscriptionType::Rss => "rss".to_string(),
-            SubscriptionType::WebScrape => "web_scrape".to_string(),
-        };
-        Self {
-            id: sub.id.to_string(),
-            feed_url: sub.feed_url.to_string(),
-            name: sub.name,
-            subscription_type,
-            source_type: sub.source_type,
-            journalist_name: sub.journalist_name,
-            tags: sub.tags,
-            is_active: sub.is_active,
-            last_fetched: sub.last_fetched.map(|dt| dt.to_rfc3339()),
-            created_at: sub.created_at.to_rfc3339(),
+impl From<ServiceError> for CommandError {
+    fn from(err: ServiceError) -> Self {
+        match err {
+            ServiceError::InvalidUrl(msg) => CommandError::InvalidUrl(msg),
+            ServiceError::InvalidInput(msg) => CommandError::InvalidInput(msg),
+            ServiceError::FeedFetch(msg) => CommandError::FeedFetch(msg),
+            ServiceError::ContentScrape(msg) => CommandError::ContentScrape(msg),
+            ServiceError::Storage(msg) => CommandError::Storage(msg),
+            ServiceError::ApiRequest(msg) => CommandError::ApiRequest(msg),
+            ServiceError::Internal(msg) => CommandError::Internal(msg),
+            ServiceError::NotFound(msg) => CommandError::Storage(msg),
         }
     }
 }
 
-/// Fetch and parse an RSS/Atom feed.
-///
-/// # Arguments
-/// * `url` - The feed URL to fetch
-///
-/// # Returns
-/// A vector of feed items on success, or an error message on failure.
+/// Result type alias for Tauri commands
+pub type CommandResult<T> = Result<T, CommandError>;
+
+// Re-export service DTOs used by Tauri commands
+use veracity_service::types::Subscription;
+
 #[tauri::command]
 pub async fn fetch_feed(url: String) -> CommandResult<Vec<FeedItem>> {
-    // Parse and validate the URL
-    let parsed_url =
-        Url::parse(&url).map_err(|e| CommandError::InvalidUrl(format!("{}: {}", url, e)))?;
-
-    // Create fetcher and fetch the feed
-    let fetcher = RssFeedFetcher::new();
-    let items = fetcher
-        .fetch_feed(&parsed_url)
-        .await
-        .map_err(|e| CommandError::FeedFetch(e.to_string()))?;
-
-    tracing::info!(
-        url = %parsed_url,
-        item_count = items.len(),
-        "Successfully fetched feed"
-    );
-
-    Ok(items)
+    Ok(veracity_service::feed::fetch_feed(&url).await?)
 }
 
-/// Fetch articles from a subscription using the appropriate method.
-///
-/// For RSS subscriptions, fetches the feed. For web scrape subscriptions,
-/// scrapes the website to discover article links.
-///
-/// # Arguments
-/// * `url` - The feed/website URL
-/// * `subscription_type` - Either "rss" or "web_scrape"
-///
-/// # Returns
-/// A vector of feed items (articles) on success.
 #[tauri::command]
 pub async fn fetch_subscription_articles(
     url: String,
     subscription_type: String,
 ) -> CommandResult<Vec<FeedItem>> {
-    let parsed_url =
-        Url::parse(&url).map_err(|e| CommandError::InvalidUrl(format!("{}: {}", url, e)))?;
-
-    let items = match subscription_type.as_str() {
-        "web_scrape" | "WebScrape" => {
-            tracing::info!(url = %parsed_url, "Fetching via web scraping");
-            let fetcher = WebScrapeFetcher::new();
-            fetcher
-                .fetch_feed(&parsed_url)
-                .await
-                .map_err(|e| CommandError::FeedFetch(e.to_string()))?
-        }
-        _ => {
-            // Default to RSS
-            tracing::info!(url = %parsed_url, "Fetching via RSS");
-            let fetcher = RssFeedFetcher::new();
-            fetcher
-                .fetch_feed(&parsed_url)
-                .await
-                .map_err(|e| CommandError::FeedFetch(e.to_string()))?
-        }
-    };
-
-    tracing::info!(
-        url = %parsed_url,
-        subscription_type = %subscription_type,
-        item_count = items.len(),
-        "Successfully fetched subscription articles"
-    );
-
-    Ok(items)
+    Ok(veracity_service::feed::fetch_subscription_articles(&url, &subscription_type).await?)
 }
 
 /// Scrape and extract readable content from a web page.
@@ -256,41 +161,14 @@ pub async fn scrape_article(url: String) -> CommandResult<ScrapedContent> {
     Ok(content)
 }
 
-/// Get all feed subscriptions.
-///
-/// # Returns
-/// A vector of active subscription entries from the database.
 #[tauri::command]
 pub async fn get_subscriptions(state: State<'_, AppState>) -> CommandResult<Vec<Subscription>> {
     if !state.is_ready() {
-        return Err(CommandError::StateNotInitialized(
-            "Database initializing".into(),
-        ));
+        return Err(CommandError::StateNotInitialized("Database initializing".into()));
     }
-
-    tracing::debug!("Fetching subscriptions from database");
-
-    let subscriptions = state
-        .subscriptions
-        .find_active()
-        .await
-        .map_err(|e| CommandError::Storage(e.to_string()))?;
-
-    tracing::info!(count = subscriptions.len(), "Loaded subscriptions");
-
-    Ok(subscriptions.into_iter().map(Subscription::from).collect())
+    Ok(veracity_service::feed::get_subscriptions(&state).await?)
 }
 
-/// Add a new feed subscription.
-///
-/// # Arguments
-/// * `url` - The feed URL to subscribe to
-/// * `name` - Display name for the subscription
-/// * `source_type` - Type of source (independent, msm, substack, etc.)
-/// * `tags` - Optional topic tags
-///
-/// # Returns
-/// The created subscription entry on success.
 #[tauri::command]
 pub async fn add_subscription(
     state: State<'_, AppState>,
@@ -300,325 +178,64 @@ pub async fn add_subscription(
     tags: Option<Vec<String>>,
 ) -> CommandResult<Subscription> {
     if !state.is_ready() {
-        return Err(CommandError::StateNotInitialized(
-            "Database initializing".into(),
-        ));
+        return Err(CommandError::StateNotInitialized("Database initializing".into()));
     }
-
-    // Validate URL
-    let parsed_url =
-        Url::parse(&url).map_err(|e| CommandError::InvalidUrl(format!("{}: {}", url, e)))?;
-
-    // Check if already subscribed
-    if let Some(existing) = state
-        .subscriptions
-        .find_by_url(&parsed_url)
-        .await
-        .map_err(|e| CommandError::Storage(e.to_string()))?
-    {
-        tracing::info!(url = %url, "Already subscribed to this feed");
-        return Ok(Subscription::from(existing));
-    }
-
-    // Fetch feed to validate it works
-    let fetcher = RssFeedFetcher::new();
-    let _items = fetcher
-        .fetch_feed(&parsed_url)
-        .await
-        .map_err(|e| CommandError::FeedFetch(e.to_string()))?;
-
-    // Create and save subscription
-    let mut core_sub = CoreSubscription::new(
-        parsed_url.clone(),
+    Ok(veracity_service::feed::add_subscription(
+        &state,
+        &url,
         &name,
-        source_type.as_deref().unwrap_or("independent"),
-    );
-    core_sub.tags = tags.unwrap_or_default();
-
-    state
-        .subscriptions
-        .save(&core_sub)
-        .await
-        .map_err(|e| CommandError::Storage(e.to_string()))?;
-
-    tracing::info!(
-        url = %parsed_url,
-        name = %name,
-        id = %core_sub.id,
-        "Added subscription to database"
-    );
-
-    Ok(Subscription::from(core_sub))
+        source_type.as_deref(),
+        tags,
+    ).await?)
 }
 
-/// Remove a feed subscription.
-///
-/// # Arguments
-/// * `id` - The subscription ID to remove
-///
-/// # Returns
-/// `true` if removed successfully.
 #[tauri::command]
 pub async fn remove_subscription(state: State<'_, AppState>, id: String) -> CommandResult<bool> {
     if !state.is_ready() {
-        return Err(CommandError::StateNotInitialized(
-            "Database initializing".into(),
-        ));
+        return Err(CommandError::StateNotInitialized("Database initializing".into()));
     }
-
-    let uuid = Uuid::parse_str(&id)
-        .map_err(|e| CommandError::InvalidUrl(format!("Invalid subscription ID: {}", e)))?;
-
-    let deleted = state
-        .subscriptions
-        .delete(uuid)
-        .await
-        .map_err(|e| CommandError::Storage(e.to_string()))?;
-
-    if deleted {
-        tracing::info!(subscription_id = %id, "Removed subscription from database");
-    } else {
-        tracing::warn!(subscription_id = %id, "Subscription not found for deletion");
-    }
-
-    Ok(deleted)
+    Ok(veracity_service::feed::remove_subscription(&state, &id).await?)
 }
 
 // ============================================================================
 // Article Commands
 // ============================================================================
 
-use veracity_core::storage::Article as CoreArticle;
+use veracity_service::types::{
+    Article, SaveArticleInput, Topic, CategoryInfo, DiscoveredFeedInfo,
+    WebSearchResultInfo, SourceDiscoveryResult,
+};
 
-/// Stored article entry (frontend format)
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct Article {
-    /// Unique identifier (UUID)
-    pub id: String,
-    /// Original URL
-    pub url: String,
-    /// Article title
-    pub title: String,
-    /// Cleaned article text (after de-fluffing)
-    pub text: String,
-    /// Original raw text
-    pub raw_text: Option<String>,
-    /// Author/byline
-    pub author: Option<String>,
-    /// Publication date (ISO 8601)
-    pub published_at: Option<String>,
-    /// When this article was fetched (ISO 8601)
-    pub fetched_at: String,
-    /// Emotional score from de-fluffing (0.0 to 1.0)
-    pub emotional_score: f32,
-    /// Overall provenance score (0-100)
-    pub provenance_score: u8,
-    /// Source feed URL (if from RSS)
-    pub source_feed: Option<String>,
-}
-
-impl From<CoreArticle> for Article {
-    fn from(article: CoreArticle) -> Self {
-        Self {
-            id: article.id.to_string(),
-            url: article.url.to_string(),
-            title: article.title,
-            text: article.text,
-            raw_text: article.raw_text,
-            author: article.author,
-            published_at: article.published_at.map(|dt| dt.to_rfc3339()),
-            fetched_at: article.fetched_at.to_rfc3339(),
-            emotional_score: article.emotional_score,
-            provenance_score: article.provenance_score,
-            source_feed: article.source_feed.map(|u| u.to_string()),
-        }
-    }
-}
-
-/// Input for saving an article
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SaveArticleInput {
-    /// Article URL
-    pub url: String,
-    /// Article title
-    pub title: String,
-    /// Cleaned/de-fluffed text
-    pub text: String,
-    /// Original text before de-fluffing
-    pub raw_text: Option<String>,
-    /// Author/byline
-    pub author: Option<String>,
-    /// Publication date (ISO 8601)
-    pub published_at: Option<String>,
-    /// Emotional intensity score (0.0-1.0)
-    pub emotional_score: f32,
-    /// Provenance credibility score (0-100)
-    pub provenance_score: u8,
-    /// Source feed URL
-    pub source_feed: Option<String>,
-}
-
-/// Save an article to the database.
-///
-/// Creates a new article record with analysis results (de-fluffed text, scores, etc.)
-/// If an article with the same URL already exists, it will be updated.
-///
-/// # Arguments
-/// * `input` - Article data to save
-///
-/// # Returns
-/// The saved article with its generated ID
 #[tauri::command]
 pub async fn save_article(
     state: State<'_, AppState>,
     input: SaveArticleInput,
 ) -> CommandResult<Article> {
     if !state.is_ready() {
-        return Err(CommandError::StateNotInitialized(
-            "Database initializing".into(),
-        ));
+        return Err(CommandError::StateNotInitialized("Database initializing".into()));
     }
-
-    tracing::debug!(url = %input.url, title = %input.title, "Saving article to database");
-
-    let parsed_url = Url::parse(&input.url)
-        .map_err(|e| CommandError::InvalidUrl(format!("Invalid article URL: {}", e)))?;
-
-    let source_feed_url = input
-        .source_feed
-        .as_ref()
-        .map(|s| Url::parse(s))
-        .transpose()
-        .map_err(|e| CommandError::InvalidUrl(format!("Invalid source feed URL: {}", e)))?;
-
-    let published = input
-        .published_at
-        .as_ref()
-        .map(|s| chrono::DateTime::parse_from_rfc3339(s))
-        .transpose()
-        .map_err(|e| CommandError::InvalidUrl(format!("Invalid published_at date: {}", e)))?
-        .map(|dt| dt.with_timezone(&chrono::Utc));
-
-    // Check if article already exists
-    let existing = state
-        .articles
-        .find_by_url(&parsed_url)
-        .await
-        .map_err(|e| CommandError::Storage(e.to_string()))?;
-
-    let article = if let Some(mut existing) = existing {
-        // Update existing article
-        existing.title = input.title;
-        existing.text = input.text;
-        existing.raw_text = input.raw_text;
-        existing.author = input.author;
-        existing.published_at = published;
-        existing.emotional_score = input.emotional_score;
-        existing.provenance_score = input.provenance_score;
-        existing.source_feed = source_feed_url;
-
-        state
-            .articles
-            .update(&existing)
-            .await
-            .map_err(|e| CommandError::Storage(e.to_string()))?;
-
-        tracing::info!(id = %existing.id, url = %input.url, "Updated existing article");
-        existing
-    } else {
-        // Create new article
-        let mut article = CoreArticle::new(parsed_url, input.title, input.text);
-        article.raw_text = input.raw_text;
-        article.author = input.author;
-        article.published_at = published;
-        article.emotional_score = input.emotional_score;
-        article.provenance_score = input.provenance_score;
-        article.source_feed = source_feed_url;
-
-        state
-            .articles
-            .save(&article)
-            .await
-            .map_err(|e| CommandError::Storage(e.to_string()))?;
-
-        tracing::info!(id = %article.id, url = %input.url, "Saved new article");
-        article
-    };
-
-    Ok(Article::from(article))
+    Ok(veracity_service::article::save_article(&state, input).await?)
 }
 
-/// Get a stored article by its ID.
-///
-/// # Arguments
-/// * `id` - Article UUID
-///
-/// # Returns
-/// The article if found, or None if not found
 #[tauri::command]
 pub async fn get_article(state: State<'_, AppState>, id: String) -> CommandResult<Option<Article>> {
     if !state.is_ready() {
-        return Err(CommandError::StateNotInitialized(
-            "Database initializing".into(),
-        ));
+        return Err(CommandError::StateNotInitialized("Database initializing".into()));
     }
-
-    tracing::debug!(id = %id, "Looking up article by ID");
-
-    let uuid = Uuid::parse_str(&id)
-        .map_err(|e| CommandError::InvalidUrl(format!("Invalid article ID: {}", e)))?;
-
-    let article = state
-        .articles
-        .find_by_id(uuid)
-        .await
-        .map_err(|e| CommandError::Storage(e.to_string()))?;
-
-    Ok(article.map(Article::from))
+    Ok(veracity_service::article::get_article(&state, &id).await?)
 }
 
-/// Get a stored article by its URL.
-///
-/// # Arguments
-/// * `url` - Article URL
-///
-/// # Returns
-/// The article if found, or None if not found
 #[tauri::command]
 pub async fn get_article_by_url(
     state: State<'_, AppState>,
     url: String,
 ) -> CommandResult<Option<Article>> {
     if !state.is_ready() {
-        return Err(CommandError::StateNotInitialized(
-            "Database initializing".into(),
-        ));
+        return Err(CommandError::StateNotInitialized("Database initializing".into()));
     }
-
-    tracing::debug!(url = %url, "Looking up article by URL");
-
-    let parsed_url = Url::parse(&url)
-        .map_err(|e| CommandError::InvalidUrl(format!("Invalid article URL: {}", e)))?;
-
-    let article = state
-        .articles
-        .find_by_url(&parsed_url)
-        .await
-        .map_err(|e| CommandError::Storage(e.to_string()))?;
-
-    Ok(article.map(Article::from))
+    Ok(veracity_service::article::get_article_by_url(&state, &url).await?)
 }
 
-/// Get all stored articles, optionally filtered by source feed.
-///
-/// # Arguments
-/// * `source_feed` - Optional source feed URL to filter by
-/// * `limit` - Maximum number of articles to return (default: 50)
-/// * `offset` - Number of articles to skip for pagination (default: 0)
-///
-/// # Returns
-/// A list of articles ordered by fetch date (newest first)
 #[tauri::command]
 pub async fn get_articles(
     state: State<'_, AppState>,
@@ -627,79 +244,22 @@ pub async fn get_articles(
     offset: Option<usize>,
 ) -> CommandResult<Vec<Article>> {
     if !state.is_ready() {
-        return Err(CommandError::StateNotInitialized(
-            "Database initializing".into(),
-        ));
+        return Err(CommandError::StateNotInitialized("Database initializing".into()));
     }
-
-    let limit = limit.unwrap_or(50);
-    let offset = offset.unwrap_or(0);
-
-    tracing::debug!(
-        source_feed = ?source_feed,
-        limit = limit,
-        offset = offset,
-        "Fetching articles from database"
-    );
-
-    let source_feed_url = source_feed
-        .as_ref()
-        .map(|s| Url::parse(s))
-        .transpose()
-        .map_err(|e| CommandError::InvalidUrl(format!("Invalid source feed URL: {}", e)))?;
-
-    let articles = state
-        .articles
-        .find_all(source_feed_url.as_ref(), limit, offset)
-        .await
-        .map_err(|e| CommandError::Storage(e.to_string()))?;
-
-    tracing::info!(count = articles.len(), "Loaded articles");
-
-    Ok(articles.into_iter().map(Article::from).collect())
+    Ok(veracity_service::article::get_articles(&state, source_feed.as_deref(), limit, offset).await?)
 }
 
-/// Get recent articles from all active subscriptions (for "Today" view).
-///
-/// # Arguments
-/// * `limit` - Maximum number of articles to return (default: 100)
-///
-/// # Returns
-/// A list of recent articles from all subscriptions, ordered by fetch date
 #[tauri::command]
 pub async fn get_recent_articles(
     state: State<'_, AppState>,
     limit: Option<usize>,
 ) -> CommandResult<Vec<Article>> {
     if !state.is_ready() {
-        return Err(CommandError::StateNotInitialized(
-            "Database initializing".into(),
-        ));
+        return Err(CommandError::StateNotInitialized("Database initializing".into()));
     }
-
-    let limit = limit.unwrap_or(100);
-
-    tracing::debug!(limit = limit, "Fetching recent articles for Today view");
-
-    let articles = state
-        .articles
-        .find_all(None, limit, 0)
-        .await
-        .map_err(|e| CommandError::Storage(e.to_string()))?;
-
-    tracing::info!(count = articles.len(), "Loaded recent articles");
-
-    Ok(articles.into_iter().map(Article::from).collect())
+    Ok(veracity_service::article::get_recent_articles(&state, limit).await?)
 }
 
-/// Search articles by text content.
-///
-/// # Arguments
-/// * `query` - Search query
-/// * `limit` - Maximum number of results (default: 20)
-///
-/// # Returns
-/// Matching articles ordered by relevance
 #[tauri::command]
 pub async fn search_articles(
     state: State<'_, AppState>,
@@ -707,153 +267,39 @@ pub async fn search_articles(
     limit: Option<usize>,
 ) -> CommandResult<Vec<Article>> {
     if !state.is_ready() {
-        return Err(CommandError::StateNotInitialized(
-            "Database initializing".into(),
-        ));
+        return Err(CommandError::StateNotInitialized("Database initializing".into()));
     }
-
-    let limit = limit.unwrap_or(20);
-
-    tracing::debug!(query = %query, limit = limit, "Searching articles");
-
-    let articles = state
-        .articles
-        .search(&query, limit)
-        .await
-        .map_err(|e| CommandError::Storage(e.to_string()))?;
-
-    tracing::info!(count = articles.len(), query = %query, "Search returned articles");
-
-    Ok(articles.into_iter().map(Article::from).collect())
+    Ok(veracity_service::article::search_articles(&state, &query, limit).await?)
 }
 
-/// Delete an article by ID.
-///
-/// # Arguments
-/// * `id` - Article UUID
-///
-/// # Returns
-/// true if deleted, false if not found
 #[tauri::command]
 pub async fn delete_article(state: State<'_, AppState>, id: String) -> CommandResult<bool> {
     if !state.is_ready() {
-        return Err(CommandError::StateNotInitialized(
-            "Database initializing".into(),
-        ));
+        return Err(CommandError::StateNotInitialized("Database initializing".into()));
     }
-
-    tracing::debug!(id = %id, "Deleting article");
-
-    let uuid = Uuid::parse_str(&id)
-        .map_err(|e| CommandError::InvalidUrl(format!("Invalid article ID: {}", e)))?;
-
-    let deleted = state
-        .articles
-        .delete(uuid)
-        .await
-        .map_err(|e| CommandError::Storage(e.to_string()))?;
-
-    if deleted {
-        tracing::info!(article_id = %id, "Deleted article");
-    } else {
-        tracing::warn!(article_id = %id, "Article not found for deletion");
-    }
-
-    Ok(deleted)
+    Ok(veracity_service::article::delete_article(&state, &id).await?)
 }
 
-/// Get total count of stored articles.
 #[tauri::command]
 pub async fn get_article_count(state: State<'_, AppState>) -> CommandResult<usize> {
     if !state.is_ready() {
-        return Err(CommandError::StateNotInitialized(
-            "Database initializing".into(),
-        ));
+        return Err(CommandError::StateNotInitialized("Database initializing".into()));
     }
-
-    let count = state
-        .articles
-        .count()
-        .await
-        .map_err(|e| CommandError::Storage(e.to_string()))?;
-
-    Ok(count)
+    Ok(veracity_service::article::get_article_count(&state).await?)
 }
 
 // ============================================================================
 // Topic Commands
 // ============================================================================
 
-/// Topic entry for a followed topic (frontend format)
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct Topic {
-    /// Unique identifier
-    pub id: String,
-    /// Display name
-    pub name: String,
-    /// Search query
-    pub query: String,
-    /// Optional description
-    pub description: Option<String>,
-    /// Optional icon/emoji
-    pub icon: Option<String>,
-    /// Whether the topic is active
-    pub is_active: bool,
-    /// Last time topic was refreshed
-    pub last_refreshed: Option<String>,
-    /// When topic was created
-    pub created_at: String,
-}
-
-impl From<CoreTopic> for Topic {
-    fn from(topic: CoreTopic) -> Self {
-        Self {
-            id: topic.id.to_string(),
-            name: topic.name,
-            query: topic.query,
-            description: topic.description,
-            icon: topic.icon,
-            is_active: topic.is_active,
-            last_refreshed: topic.last_refreshed.map(|dt| dt.to_rfc3339()),
-            created_at: topic.created_at.to_rfc3339(),
-        }
-    }
-}
-
-/// Get all followed topics.
-///
-/// # Returns
-/// A vector of active topic entries from the database.
 #[tauri::command]
 pub async fn get_topics(state: State<'_, AppState>) -> CommandResult<Vec<Topic>> {
     if !state.is_ready() {
-        return Err(CommandError::StateNotInitialized(
-            "Database initializing".into(),
-        ));
+        return Err(CommandError::StateNotInitialized("Database initializing".into()));
     }
-
-    tracing::debug!("Fetching topics from database");
-
-    let topics = state
-        .topics
-        .find_active()
-        .await
-        .map_err(|e| CommandError::Storage(e.to_string()))?;
-
-    tracing::info!(count = topics.len(), "Loaded topics");
-
-    Ok(topics.into_iter().map(Topic::from).collect())
+    Ok(veracity_service::topic::get_topics(&state).await?)
 }
 
-/// Follow a new topic.
-///
-/// # Arguments
-/// * `name` - Display name for the topic
-/// * `query` - Search query to find articles about this topic
-/// * `description` - Optional description
-///
-/// # Returns
-/// The created topic entry on success.
 #[tauri::command]
 pub async fn follow_topic(
     state: State<'_, AppState>,
@@ -862,292 +308,62 @@ pub async fn follow_topic(
     description: Option<String>,
 ) -> CommandResult<Topic> {
     if !state.is_ready() {
-        return Err(CommandError::StateNotInitialized(
-            "Database initializing".into(),
-        ));
+        return Err(CommandError::StateNotInitialized("Database initializing".into()));
     }
-
-    // Use the name as the query if not provided
-    let query = query.unwrap_or_else(|| name.clone());
-
-    // Check if already following
-    if let Some(existing) = state
-        .topics
-        .find_by_name(&name)
-        .await
-        .map_err(|e| CommandError::Storage(e.to_string()))?
-    {
-        tracing::info!(name = %name, "Already following this topic");
-        return Ok(Topic::from(existing));
-    }
-
-    // Create and save topic
-    let mut core_topic = CoreTopic::new(&name, &query);
-    if let Some(desc) = description {
-        core_topic = core_topic.with_description(desc);
-    }
-
-    state
-        .topics
-        .save(&core_topic)
-        .await
-        .map_err(|e| CommandError::Storage(e.to_string()))?;
-
-    tracing::info!(
-        name = %name,
-        query = %query,
-        id = %core_topic.id,
-        "Added topic to database"
-    );
-
-    Ok(Topic::from(core_topic))
+    Ok(veracity_service::topic::follow_topic(&state, &name, query.as_deref(), description.as_deref()).await?)
 }
 
-/// Unfollow a topic.
-///
-/// # Arguments
-/// * `id` - The topic ID to unfollow
-///
-/// # Returns
-/// `true` if unfollowed successfully.
 #[tauri::command]
 pub async fn unfollow_topic(state: State<'_, AppState>, id: String) -> CommandResult<bool> {
     if !state.is_ready() {
-        return Err(CommandError::StateNotInitialized(
-            "Database initializing".into(),
-        ));
+        return Err(CommandError::StateNotInitialized("Database initializing".into()));
     }
-
-    let uuid = Uuid::parse_str(&id)
-        .map_err(|e| CommandError::InvalidUrl(format!("Invalid topic ID: {}", e)))?;
-
-    let deleted = state
-        .topics
-        .delete(uuid)
-        .await
-        .map_err(|e| CommandError::Storage(e.to_string()))?;
-
-    if deleted {
-        tracing::info!(topic_id = %id, "Unfollowed topic");
-    } else {
-        tracing::warn!(topic_id = %id, "Topic not found for deletion");
-    }
-
-    Ok(deleted)
+    Ok(veracity_service::topic::unfollow_topic(&state, &id).await?)
 }
 
 // ============================================================================
 // Feed Discovery Commands
 // ============================================================================
 
-/// Search the curated feed catalog by name or keyword.
-///
-/// # Arguments
-/// * `query` - Search query (source name, tag, description)
-///
-/// # Returns
-/// Matching catalog entries
 #[tauri::command]
 pub async fn search_feeds(query: String) -> CommandResult<Vec<CatalogEntry>> {
-    let catalog = FeedCatalog::new();
-    let results = catalog.search(&query);
-
-    tracing::debug!(query = %query, results = results.len(), "Feed catalog search");
-
-    Ok(results.into_iter().cloned().collect())
+    Ok(veracity_service::discovery::search_feeds(&query).await?)
 }
 
-/// Get all feeds in a category.
-///
-/// # Arguments
-/// * `category` - Category name (wire_service, mainstream, independent, etc.)
-///
-/// # Returns
-/// Catalog entries in that category
 #[tauri::command]
 pub async fn get_feeds_by_category(category: String) -> CommandResult<Vec<CatalogEntry>> {
-    let catalog = FeedCatalog::new();
-
-    let cat = match category.as_str() {
-        "wire_service" => Category::WireService,
-        "mainstream" => Category::Mainstream,
-        "independent" => Category::Independent,
-        "technology" => Category::Technology,
-        "business" => Category::Business,
-        "science" => Category::Science,
-        "politics" => Category::Politics,
-        "world" => Category::World,
-        "newsletter" => Category::Newsletter,
-        "government" => Category::Government,
-        "fact_check" => Category::FactCheck,
-        _ => return Ok(vec![]),
-    };
-
-    let results = catalog.by_category(cat);
-    Ok(results.into_iter().cloned().collect())
+    Ok(veracity_service::discovery::get_feeds_by_category(&category).await?)
 }
 
-/// Get featured/popular feeds.
-///
-/// # Returns
-/// Featured catalog entries for discovery
 #[tauri::command]
 pub async fn get_featured_feeds() -> CommandResult<Vec<CatalogEntry>> {
-    let catalog = FeedCatalog::new();
-    let featured = catalog.featured();
-
-    tracing::debug!(count = featured.len(), "Returning featured feeds");
-
-    Ok(featured.into_iter().cloned().collect())
+    Ok(veracity_service::discovery::get_featured_feeds().await?)
 }
 
-/// Get all available categories.
-///
-/// # Returns
-/// List of category names and display names
 #[tauri::command]
 pub async fn get_categories() -> CommandResult<Vec<CategoryInfo>> {
-    let categories: Vec<CategoryInfo> = Category::all()
-        .iter()
-        .map(|c| CategoryInfo {
-            id: format!("{:?}", c).to_lowercase(),
-            name: c.display_name().to_string(),
-        })
-        .collect();
-
-    Ok(categories)
+    Ok(veracity_service::discovery::get_categories().await?)
 }
 
-/// Category info for the frontend
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct CategoryInfo {
-    pub id: String,
-    pub name: String,
-}
-
-/// Auto-discover RSS feeds from a website URL.
-///
-/// # Arguments
-/// * `url` - Website URL to discover feeds from
-///
-/// # Returns
-/// List of discovered feed URLs
 #[tauri::command]
 pub async fn discover_feeds(url: String) -> CommandResult<Vec<DiscoveredFeedInfo>> {
-    let parsed_url =
-        Url::parse(&url).map_err(|e| CommandError::InvalidUrl(format!("{}: {}", url, e)))?;
-
-    let finder = FeedFinder::new();
-    let feeds = finder
-        .discover(parsed_url.as_str())
-        .await
-        .map_err(|e| CommandError::FeedFetch(format!("Feed discovery failed: {}", e)))?;
-
-    tracing::info!(url = %url, count = feeds.len(), "Discovered feeds");
-
-    Ok(feeds
-        .into_iter()
-        .map(|f| DiscoveredFeedInfo {
-            url: f.url,
-            title: f.title,
-            feed_type: f.feed_type,
-        })
-        .collect())
+    Ok(veracity_service::discovery::discover_feeds(&url).await?)
 }
 
-/// Discovered feed info for frontend
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct DiscoveredFeedInfo {
-    pub url: String,
-    pub title: Option<String>,
-    pub feed_type: String,
-}
-
-/// Search the web for news sources.
-///
-/// Uses configured search provider (SearXNG or Veracity cloud API).
-///
-/// # Arguments
-/// * `query` - Search query (e.g., "Opindia", "tech news blog")
-///
-/// # Returns
-/// List of web search results with URLs and descriptions
 #[tauri::command]
 pub async fn search_web(
     state: State<'_, AppState>,
     query: String,
 ) -> CommandResult<Vec<WebSearchResultInfo>> {
-    if query.trim().is_empty() {
-        return Ok(vec![]);
-    }
-
-    let search = create_web_search(&state).await;
-    let results = search
-        .search_source(&query)
-        .await
-        .map_err(|e| CommandError::ApiRequest(format!("Web search failed: {}", e)))?;
-
-    tracing::info!(query = %query, count = results.len(), "Web search completed");
-
-    Ok(results
-        .into_iter()
-        .map(|r| WebSearchResultInfo {
-            title: r.title,
-            url: r.url,
-            description: r.description,
-        })
-        .collect())
+    Ok(veracity_service::discovery::search_web(&state, &query).await?)
 }
 
-/// Create a WebSearch instance using the configured provider.
+/// Create a WebSearch instance using configured settings (used by research commands).
 async fn create_web_search(state: &AppState) -> veracity_core::discovery::WebSearch {
-    use veracity_core::discovery::WebSearch;
-
     let settings = state.settings.read().await;
-    let provider = &settings.search_provider;
-
-    if provider == "duckduckgo" {
-        tracing::debug!("Using DuckDuckGo search");
-        return WebSearch::with_duckduckgo();
-    }
-
-    // Check for custom SearXNG URL (could be in either field for backwards compatibility)
-    let searxng_url = settings.searxng_url.as_deref().unwrap_or("");
-    if !searxng_url.is_empty() {
-        tracing::debug!(url = %searxng_url, "Using custom SearXNG instance");
-        return WebSearch::with_searxng(searxng_url);
-    }
-
-    if provider == "veracity_cloud" {
-        tracing::debug!("Using Veracity cloud search");
-        return WebSearch::new();
-    }
-
-    // Default to DuckDuckGo for backwards compatibility
-    tracing::debug!("Using default DuckDuckGo search");
-    WebSearch::with_duckduckgo()
+    veracity_service::discovery::create_web_search_from_settings(&settings)
 }
 
-/// Web search result info for frontend
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct WebSearchResultInfo {
-    pub title: String,
-    pub url: String,
-    pub description: String,
-}
-
-/// Search and discover: combined search of catalog + web + feed discovery
-///
-/// 1. First searches local catalog
-/// 2. If enabled, also searches the web
-/// 3. For web results, attempts to discover RSS feeds
-///
-/// # Arguments
-/// * `query` - Search query
-/// * `include_web_search` - Whether to also search the web (slower but more comprehensive)
-///
-/// # Returns
-/// Combined search results from catalog and web, categorized by source type
 #[tauri::command]
 pub async fn search_and_discover(
     app: AppHandle,
@@ -1155,243 +371,21 @@ pub async fn search_and_discover(
     query: String,
     include_web_search: bool,
 ) -> CommandResult<SourceDiscoveryResult> {
-    tracing::info!(query = %query, include_web_search, "Starting search_and_discover");
+    // Wrap app.emit as a callback for the service layer's streaming discovery
+    let app_clone = app.clone();
+    let callback: veracity_service::discovery::DiscoveryCallback = Box::new(move |info| {
+        let _ = app_clone.emit("discovered-source", info);
+    });
 
-    let catalog = FeedCatalog::new();
-    let catalog_results: Vec<CatalogEntry> = catalog.search(&query).into_iter().cloned().collect();
+    let result = veracity_service::discovery::search_and_discover(
+        &state,
+        &query,
+        include_web_search,
+        Some(callback),
+    ).await?;
 
-    tracing::debug!(
-        catalog_count = catalog_results.len(),
-        "Catalog search complete"
-    );
-
-    let mut categorized_results = CategorizedWebResults::default();
-
-    if include_web_search && !query.trim().is_empty() {
-        let search = create_web_search(&state).await;
-
-        tracing::info!("Starting categorized web search");
-
-        // Use categorized search to get results grouped by type
-        match search.search_categorized(&query).await {
-            Ok(categorized) => {
-                tracing::info!(
-                    official = categorized.official.len(),
-                    news = categorized.news.len(),
-                    blogs = categorized.blogs.len(),
-                    community = categorized.community.len(),
-                    other = categorized.other.len(),
-                    "Categorized search complete, discovering feeds..."
-                );
-
-                // Collect all results with their categories for parallel processing
-                let mut all_results: Vec<(veracity_core::discovery::WebSearchResult, String)> =
-                    vec![];
-
-                for r in categorized.official.into_iter().take(3) {
-                    all_results.push((r, "official".to_string()));
-                }
-                for r in categorized.news.into_iter().take(3) {
-                    all_results.push((r, "news".to_string()));
-                }
-                for r in categorized.blogs.into_iter().take(3) {
-                    all_results.push((r, "blog".to_string()));
-                }
-                for r in categorized.community.into_iter().take(3) {
-                    all_results.push((r, "community".to_string()));
-                }
-                for r in categorized.other.into_iter().take(2) {
-                    all_results.push((r, "other".to_string()));
-                }
-
-                // Process feed discoveries and emit results as they come in
-                let (tx, mut rx) = tokio::sync::mpsc::channel::<(DiscoveredSourceInfo, String)>(16);
-
-                // Spawn all discovery tasks
-                for (result, cat) in all_results {
-                    let tx = tx.clone();
-                    let finder = FeedFinder::new();
-                    tokio::spawn(async move {
-                        if let Some(info) = discover_feeds_for_result(&finder, result).await {
-                            let _ = tx.send((info, cat)).await;
-                        }
-                    });
-                }
-                drop(tx); // Close sender so rx knows when all tasks are done
-
-                // Receive results as they come in and emit events
-                while let Some((info, cat)) = rx.recv().await {
-                    // Emit event to frontend immediately
-                    let _ = app.emit("discovered-source", &info);
-
-                    // Also collect for final result
-                    match cat.as_str() {
-                        "official" => categorized_results.official.push(info),
-                        "news" => categorized_results.news.push(info),
-                        "blog" => categorized_results.blogs.push(info),
-                        "community" => categorized_results.community.push(info),
-                        _ => categorized_results.other.push(info),
-                    }
-                }
-            }
-            Err(e) => {
-                tracing::warn!(error = %e, "Categorized search failed, trying fallback");
-
-                // Fallback to uncategorized search
-                let search_results = match search.search_news_sources(&query).await {
-                    Ok(results) => results,
-                    Err(_) => search.search_source(&query).await.unwrap_or_default(),
-                };
-
-                // Process with streaming
-                let (tx, mut rx) = tokio::sync::mpsc::channel::<DiscoveredSourceInfo>(16);
-
-                for result in search_results.into_iter().take(8) {
-                    let tx = tx.clone();
-                    let finder = FeedFinder::new();
-                    tokio::spawn(async move {
-                        if let Some(info) = discover_feeds_for_result(&finder, result).await {
-                            let _ = tx.send(info).await;
-                        }
-                    });
-                }
-                drop(tx);
-
-                while let Some(info) = rx.recv().await {
-                    let _ = app.emit("discovered-source", &info);
-
-                    match info.category.as_str() {
-                        "official" => categorized_results.official.push(info),
-                        "news" => categorized_results.news.push(info),
-                        "blog" => categorized_results.blogs.push(info),
-                        "community" => categorized_results.community.push(info),
-                        _ => categorized_results.other.push(info),
-                    }
-                }
-            }
-        }
-    }
-
-    // Emit completion event
     let _ = app.emit("discovery-complete", ());
-
-    let total_web = categorized_results.official.len()
-        + categorized_results.news.len()
-        + categorized_results.blogs.len()
-        + categorized_results.community.len()
-        + categorized_results.other.len();
-
-    tracing::info!(
-        query = %query,
-        catalog_count = catalog_results.len(),
-        web_count = total_web,
-        "Search and discover completed"
-    );
-
-    Ok(SourceDiscoveryResult {
-        catalog_results,
-        web_results: categorized_results,
-    })
-}
-
-/// Helper to discover feeds for a search result
-/// Always returns a result - with feeds if found, without if not (for web scraping fallback)
-async fn discover_feeds_for_result(
-    finder: &FeedFinder,
-    result: veracity_core::discovery::WebSearchResult,
-) -> Option<DiscoveredSourceInfo> {
-    // Wrap feed discovery in a timeout to prevent slow sites from blocking
-    // 8 seconds is enough for most sites (HTML fetch + parallel pattern checks)
-    let feeds = match tokio::time::timeout(
-        std::time::Duration::from_secs(8),
-        finder.discover(&result.url),
-    )
-    .await
-    {
-        Ok(Ok(feeds)) if !feeds.is_empty() => Some(feeds),
-        Ok(Ok(_)) => {
-            tracing::debug!(url = %result.url, "No RSS feeds found, will offer web scraping");
-            None
-        }
-        Ok(Err(e)) => {
-            tracing::debug!(url = %result.url, error = %e, "Feed discovery failed, will offer web scraping");
-            None
-        }
-        Err(_) => {
-            tracing::debug!(url = %result.url, "Feed discovery timed out, will offer web scraping");
-            None
-        }
-    };
-
-    let category = match result.category {
-        veracity_core::discovery::SourceCategory::Official => "official",
-        veracity_core::discovery::SourceCategory::News => "news",
-        veracity_core::discovery::SourceCategory::Blog => "blog",
-        veracity_core::discovery::SourceCategory::Community => "community",
-        veracity_core::discovery::SourceCategory::Documentation => "documentation",
-        veracity_core::discovery::SourceCategory::Social => "social",
-        veracity_core::discovery::SourceCategory::Other => "other",
-    };
-
-    Some(DiscoveredSourceInfo {
-        title: result.title,
-        url: result.url,
-        description: result.description,
-        category: category.to_string(),
-        feeds: feeds.map(|f| {
-            f.into_iter()
-                .map(|feed| DiscoveredFeedInfo {
-                    url: feed.url,
-                    title: feed.title,
-                    feed_type: feed.feed_type,
-                })
-                .collect()
-        }),
-        supports_web_scrape: true, // All sources can be scraped as fallback
-    })
-}
-
-/// Combined source discovery result
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct SourceDiscoveryResult {
-    /// Results from the curated catalog
-    pub catalog_results: Vec<CatalogEntry>,
-    /// Results from web search, categorized by source type
-    pub web_results: CategorizedWebResults,
-}
-
-/// Categorized web search results
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
-pub struct CategorizedWebResults {
-    /// Official sources (company sites, documentation)
-    pub official: Vec<DiscoveredSourceInfo>,
-    /// News publications
-    pub news: Vec<DiscoveredSourceInfo>,
-    /// Blogs and personal sites
-    pub blogs: Vec<DiscoveredSourceInfo>,
-    /// Community sites (forums, Reddit, etc.)
-    pub community: Vec<DiscoveredSourceInfo>,
-    /// Other/uncategorized
-    pub other: Vec<DiscoveredSourceInfo>,
-}
-
-/// A discovered source from web search
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct DiscoveredSourceInfo {
-    pub title: String,
-    pub url: String,
-    pub description: String,
-    /// Category of the source (official, news, blog, community, other)
-    pub category: String,
-    /// RSS/Atom feeds found on this site (None = no feeds, use web scraping)
-    pub feeds: Option<Vec<DiscoveredFeedInfo>>,
-    /// Whether this source can be subscribed via web scraping (always true for now)
-    #[serde(default = "default_true")]
-    pub supports_web_scrape: bool,
-}
-
-fn default_true() -> bool {
-    true
+    Ok(result)
 }
 
 // ============================================================================
