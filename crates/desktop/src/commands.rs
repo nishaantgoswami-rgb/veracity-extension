@@ -20,11 +20,10 @@ use veracity_core::{
     storage::Subscription as CoreSubscription,
     storage::SubscriptionType,
     storage::Topic as CoreTopic,
-    storage::{MediaRepository, TopicRepository},
     CatalogEntry, Category, ContentScraper, CoreError, FeedFetcher, FeedItem, ScrapedContent,
 };
 
-use crate::state::AppState;
+use crate::state::{AppState, DesktopSettings};
 
 #[allow(unused_imports)]
 use lazy_static::lazy_static;
@@ -837,7 +836,7 @@ pub async fn get_topics(state: State<'_, AppState>) -> CommandResult<Vec<Topic>>
 
     let topics = state
         .topics
-        .get_all()
+        .find_active()
         .await
         .map_err(|e| CommandError::Storage(e.to_string()))?;
 
@@ -890,7 +889,7 @@ pub async fn follow_topic(
 
     state
         .topics
-        .create(&core_topic)
+        .save(&core_topic)
         .await
         .map_err(|e| CommandError::Storage(e.to_string()))?;
 
@@ -2263,7 +2262,7 @@ pub async fn set_searxng_url(state: State<'_, AppState>, url: String) -> Command
 
     // Save to disk
     settings
-        .save()
+        .save_to_disk()
         .map_err(|e| CommandError::Storage(format!("Failed to save settings: {}", e)))?;
 
     Ok(true)
@@ -2359,7 +2358,7 @@ pub async fn set_llm_model(state: State<'_, AppState>, model: String) -> Command
 
     // Save to disk
     settings
-        .save()
+        .save_to_disk()
         .map_err(|e| CommandError::Storage(format!("Failed to save settings: {}", e)))?;
 
     Ok(true)
@@ -2443,7 +2442,7 @@ pub async fn set_llm_settings(
 
     // Save to disk
     settings
-        .save()
+        .save_to_disk()
         .map_err(|e| CommandError::Storage(format!("Failed to save settings: {}", e)))?;
 
     Ok(true)
@@ -4145,7 +4144,7 @@ pub async fn research_query(
 
             let all_topics = state
                 .topics
-                .get_all()
+                .find_active()
                 .await
                 .map_err(|e| CommandError::Storage(format!("Failed to fetch topics: {}", e)))?;
 

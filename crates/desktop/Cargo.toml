@@ -17,6 +17,9 @@ tauri-plugin-shell = "2"
 # Core library (with SQLite storage)
 veracity-core = { path = "../core", features = ["sqlite"] }
 
+# Service layer (shared business logic)
+veracity-service = { path = "../service" }
+
 # Date/time handling
 chrono = { version = "0.4", features = ["serde"] }
 

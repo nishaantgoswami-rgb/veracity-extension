@@ -6654,6 +6654,7 @@ dependencies = [
  "url",
  "uuid",
  "veracity-core",
+ "veracity-service",
 ]
 
 [[package]]
@@ -6682,6 +6683,25 @@ dependencies = [
  "uuid",
  "veracity-core",
  "zip",
+]
+
+[[package]]
+name = "veracity-service"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "chrono",
+ "reqwest 0.12.28",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.17",
+ "tokio",
+ "tokio-test",
+ "tracing",
+ "url",
+ "uuid",
+ "veracity-core",
 ]
 
 [[package]]
