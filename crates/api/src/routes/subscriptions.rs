@@ -63,7 +63,7 @@ async fn get_subscription(
 ) -> ApiResult<Json<SubscriptionResponse>> {
     let subscription = state
         .db
-        .get_subscription(&user.id)
+        .get_subscription(&user.id.to_string())
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?;
 
@@ -166,7 +166,7 @@ async fn create_subscription(
     // Get user details for Razorpay customer
     let db_user = state
         .db
-        .find_user_by_id(&user.id)
+        .find_user_by_id(&user.id.to_string())
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?
         .ok_or_else(|| ApiError::NotFound("User not found".into()))?;
@@ -191,7 +191,7 @@ async fn create_subscription(
 
     // Create Razorpay subscription
     let rz_sub = razorpay
-        .create_subscription(&plan_id, Some(&customer_id), &user.id)
+        .create_subscription(&plan_id, Some(&customer_id), &user.id.to_string())
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?;
 
@@ -212,7 +212,7 @@ async fn create_subscription(
         "#,
     )
     .bind(&sub_id)
-    .bind(&user.id)
+    .bind(user.id.to_string())
     .bind(&req.plan)
     .bind(&rz_sub.id)
     .bind(&now)
@@ -240,7 +240,7 @@ async fn cancel_subscription(
     // Get current subscription
     let subscription = state
         .db
-        .get_subscription(&user.id)
+        .get_subscription(&user.id.to_string())
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?
         .ok_or_else(|| ApiError::NotFound("No active subscription".into()))?;
@@ -273,7 +273,7 @@ async fn cancel_subscription(
     let now = chrono::Utc::now().to_rfc3339();
     sqlx::query("UPDATE subscriptions SET status = 'cancelled', updated_at = ? WHERE user_id = ?")
         .bind(&now)
-        .bind(&user.id)
+        .bind(user.id.to_string())
         .execute(&state.db.pool)
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?;

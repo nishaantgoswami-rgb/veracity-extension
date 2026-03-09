@@ -9,6 +9,7 @@
 //! - /v1/search - Web search via SearXNG
 //! - /v1/notes - Community Notes lookup
 //! - /v1/stats - Community Notes statistics
+//! - /api/* - Platform API (articles, feeds, analysis, etc.)
 
 mod admin_auth;
 mod auth;
@@ -43,6 +44,17 @@ use crate::db::Database;
 use crate::search::SearchService;
 use crate::sync_worker::SyncWorker;
 
+use veracity_core::storage::sqlite::{
+    SqliteArticleRepository, SqliteClaimRepository, SqliteEvidenceChainRepository,
+    SqliteMediaRepository, SqlitePool, SqliteReadStateRepository, SqliteSubscriptionRepository,
+    SqliteTopicRepository, SqliteWorkspaceRepository,
+};
+use veracity_core::storage::{
+    ArticleRepository, ClaimRepository, EvidenceChainRepository, MediaRepository,
+    ReadStateRepository, SubscriptionRepository, TopicRepository, WorkspaceRepository,
+};
+use veracity_service::{AppSettings, ServiceState};
+
 /// CLI arguments.
 #[derive(Parser, Debug)]
 #[command(name = "veracity-api")]
@@ -64,6 +76,7 @@ pub struct AppState {
     pub search: Arc<SearchService>,
     pub rate_limiter: Arc<RateLimiterState>,
     pub sync_worker: Arc<SyncWorker>,
+    pub service: Arc<ServiceState>,
 }
 
 #[tokio::main]
@@ -117,6 +130,33 @@ async fn main() -> anyhow::Result<()> {
         .timeout(std::time::Duration::from_secs(30))
         .build()?;
 
+    // Initialize service-layer SQLite pool and ServiceState
+    let service_db_path = {
+        let raw = config.database_url.as_str();
+        // Strip "sqlite:" prefix and any query string suffix (e.g. "?mode=rwc")
+        let without_scheme = raw.strip_prefix("sqlite:").unwrap_or(raw);
+        let path_str = without_scheme.split('?').next().unwrap_or(without_scheme);
+        path_str.to_string()
+    };
+    let service_pool = SqlitePool::connect(std::path::Path::new(&service_db_path)).await
+        .map_err(|e| anyhow::anyhow!("Failed to open service SQLite pool: {}", e))?;
+
+    let service = Arc::new(ServiceState {
+        articles: Arc::new(SqliteArticleRepository::new(service_pool.clone())) as Arc<dyn ArticleRepository>,
+        subscriptions: Arc::new(SqliteSubscriptionRepository::new(service_pool.clone())) as Arc<dyn SubscriptionRepository>,
+        topics: Arc::new(SqliteTopicRepository::new(service_pool.clone())) as Arc<dyn TopicRepository>,
+        media: Arc::new(SqliteMediaRepository::new(service_pool.clone())) as Arc<dyn MediaRepository>,
+        claims: Arc::new(SqliteClaimRepository::new(service_pool.clone())) as Arc<dyn ClaimRepository>,
+        evidence_chains: Arc::new(SqliteEvidenceChainRepository::new(service_pool.clone())) as Arc<dyn EvidenceChainRepository>,
+        workspaces: Arc::new(SqliteWorkspaceRepository::new(service_pool.clone())) as Arc<dyn WorkspaceRepository>,
+        read_state: Arc::new(SqliteReadStateRepository::new(service_pool.clone())) as Arc<dyn ReadStateRepository>,
+        note_matcher: tokio::sync::RwLock::new(veracity_core::NoteMatcher::new()),
+        http_client: http_client.clone(),
+        cn_api_url: config.vcn_api_url.clone(),
+        settings: tokio::sync::RwLock::new(AppSettings::default()),
+    });
+    tracing::info!(db_path = %service_db_path, "Service state initialized");
+
     // Create search service
     let search = Arc::new(SearchService::new(config.searxng_url.clone()));
     tracing::info!(searxng_url = %config.searxng_url, "Search service initialized");
@@ -143,6 +183,7 @@ async fn main() -> anyhow::Result<()> {
         search,
         rate_limiter,
         sync_worker,
+        service,
     };
 
     // Build router

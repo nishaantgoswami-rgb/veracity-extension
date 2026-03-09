@@ -8,7 +8,7 @@ use tokio::sync::RwLock;
 
 use veracity_core::storage::{
     ArticleRepository, ClaimRepository, EvidenceChainRepository, MediaRepository,
-    SubscriptionRepository, TopicRepository,
+    ReadStateRepository, SubscriptionRepository, TopicRepository, WorkspaceRepository,
 };
 use veracity_core::NoteMatcher;
 use veracity_core::llm::types::ModelProviderId;
@@ -230,6 +230,8 @@ pub struct ServiceState {
     pub media: Arc<dyn MediaRepository>,
     pub claims: Arc<dyn ClaimRepository>,
     pub evidence_chains: Arc<dyn EvidenceChainRepository>,
+    pub workspaces: Arc<dyn WorkspaceRepository>,
+    pub read_state: Arc<dyn ReadStateRepository>,
     pub note_matcher: RwLock<NoteMatcher>,
     pub http_client: reqwest::Client,
     pub cn_api_url: String,

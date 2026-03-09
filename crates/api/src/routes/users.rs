@@ -29,7 +29,7 @@ async fn get_me(State(state): State<AppState>, user: AuthUser) -> ApiResult<Json
     // Fetch user from database
     let db_user = state
         .db
-        .find_user_by_id(&user.id)
+        .find_user_by_id(&user.id.to_string())
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?
         .ok_or_else(|| ApiError::NotFound("User not found".into()))?;
@@ -37,7 +37,7 @@ async fn get_me(State(state): State<AppState>, user: AuthUser) -> ApiResult<Json
     // Get subscription
     let subscription = state
         .db
-        .get_subscription(&user.id)
+        .get_subscription(&user.id.to_string())
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?;
     let plan = subscription
@@ -63,7 +63,7 @@ async fn update_me(
     // Update user in database
     state
         .db
-        .update_user(&user.id, update.name.as_deref(), None)
+        .update_user(&user.id.to_string(), update.name.as_deref(), None)
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?;
 
@@ -79,13 +79,13 @@ async fn delete_me(
     // Delete all sessions first
     state
         .db
-        .delete_user_sessions(&user.id)
+        .delete_user_sessions(&user.id.to_string())
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?;
 
     // Delete user (cascades to subscriptions, sources, etc.)
     sqlx::query("DELETE FROM users WHERE id = ?")
-        .bind(&user.id)
+        .bind(user.id.to_string())
         .execute(&state.db.pool)
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?;

@@ -834,29 +834,31 @@ use veracity_service::types::Workspace;
 
 #[tauri::command]
 pub async fn create_workspace(
+    state: State<'_, AppState>,
     name: String,
     description: Option<String>,
 ) -> CommandResult<Workspace> {
-    Ok(veracity_service::workspace::create_workspace(name, description).await?)
+    Ok(veracity_service::workspace::create_workspace(&state.service, name, description, None).await?)
 }
 
 #[tauri::command]
-pub async fn get_workspaces() -> CommandResult<Vec<Workspace>> {
-    Ok(veracity_service::workspace::get_workspaces().await?)
+pub async fn get_workspaces(state: State<'_, AppState>) -> CommandResult<Vec<Workspace>> {
+    Ok(veracity_service::workspace::get_workspaces(&state.service, None).await?)
 }
 
 #[tauri::command]
-pub async fn delete_workspace(id: String) -> CommandResult<bool> {
-    Ok(veracity_service::workspace::delete_workspace(&id).await?)
+pub async fn delete_workspace(state: State<'_, AppState>, id: String) -> CommandResult<bool> {
+    Ok(veracity_service::workspace::delete_workspace(&state.service, &id).await?)
 }
 
 #[tauri::command]
 pub async fn update_workspace(
+    state: State<'_, AppState>,
     id: String,
     name: String,
     description: Option<String>,
 ) -> CommandResult<Workspace> {
-    Ok(veracity_service::workspace::update_workspace(&id, name, description).await?)
+    Ok(veracity_service::workspace::update_workspace(&state.service, &id, name, description).await?)
 }
 
 #[cfg(test)]

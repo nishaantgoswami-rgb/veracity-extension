@@ -18,7 +18,11 @@ pub struct Config {
     /// JWT token expiry in seconds (default: 7 days)
     pub jwt_expiry_secs: u64,
 
-    // OAuth - Google
+    // GoTrue (self-hosted Supabase Auth)
+    /// URL of the self-hosted GoTrue instance (e.g. http://gotrue:9999)
+    pub gotrue_url: String,
+
+    // OAuth - Google (passed through to GoTrue config, not used by this server directly)
     pub google_client_id: Option<String>,
     pub google_client_secret: Option<String>,
 
@@ -91,6 +95,10 @@ impl Config {
                 .ok()
                 .and_then(|s| s.parse().ok())
                 .unwrap_or(7 * 24 * 60 * 60), // 7 days
+
+            // GoTrue
+            gotrue_url: std::env::var("GOTRUE_URL")
+                .unwrap_or_else(|_| "http://localhost:9999".to_string()),
 
             // OAuth - Google
             google_client_id: std::env::var("GOOGLE_CLIENT_ID").ok(),

@@ -1,81 +1,100 @@
-//! Workspace service operations.
-//!
-//! Currently in-memory storage. Will be backed by WorkspaceRepository
-//! in Phase 2 for persistence.
+//! Workspace service operations backed by WorkspaceRepository.
 
-use chrono::{DateTime, Utc};
-use std::collections::HashMap;
-use tokio::sync::RwLock;
+use chrono::Utc;
 use uuid::Uuid;
 
+use veracity_core::storage::Workspace as CoreWorkspace;
+
 use crate::error::{ServiceError, ServiceResult};
+use crate::state::ServiceState;
 use crate::types::Workspace;
 
-/// In-memory workspace storage (will be replaced by WorkspaceRepository).
-static WORKSPACES: std::sync::LazyLock<RwLock<HashMap<String, Workspace>>> =
-    std::sync::LazyLock::new(|| RwLock::new(HashMap::new()));
+/// Convert a core Workspace to the service DTO.
+fn to_dto(ws: CoreWorkspace) -> Workspace {
+    Workspace {
+        id: ws.id.to_string(),
+        name: ws.name,
+        description: ws.description,
+        topics: ws.topics,
+        session_count: ws.session_count,
+        created_at: ws.created_at.to_rfc3339(),
+        updated_at: ws.updated_at.to_rfc3339(),
+    }
+}
 
 /// Create a new research workspace.
 pub async fn create_workspace(
+    state: &ServiceState,
     name: String,
     description: Option<String>,
+    user_id: Option<Uuid>,
 ) -> ServiceResult<Workspace> {
-    let id = Uuid::new_v4().to_string();
-    let now: DateTime<Utc> = Utc::now();
-    let now_str = now.to_rfc3339();
+    let mut ws = CoreWorkspace::new(name, description);
+    ws.user_id = user_id;
 
-    let workspace = Workspace {
-        id: id.clone(),
-        name: name.clone(),
-        description,
-        topics: vec![],
-        session_count: 0,
-        created_at: now_str.clone(),
-        updated_at: now_str,
-    };
+    state
+        .workspaces
+        .save(&ws)
+        .await
+        .map_err(|e| ServiceError::Storage(e.to_string()))?;
 
-    let mut workspaces = WORKSPACES.write().await;
-    workspaces.insert(id, workspace.clone());
-
-    tracing::info!(name = %name, id = %workspace.id, "Created workspace");
-    Ok(workspace)
+    tracing::info!(id = %ws.id, name = %ws.name, "Created workspace");
+    Ok(to_dto(ws))
 }
 
-/// Get all workspaces, sorted by most recently updated.
-pub async fn get_workspaces() -> ServiceResult<Vec<Workspace>> {
-    let workspaces = WORKSPACES.read().await;
-    let mut result: Vec<Workspace> = workspaces.values().cloned().collect();
-    result.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
-    tracing::debug!(count = result.len(), "Fetched workspaces");
-    Ok(result)
+/// Get all workspaces for a user.
+pub async fn get_workspaces(
+    state: &ServiceState,
+    user_id: Option<Uuid>,
+) -> ServiceResult<Vec<Workspace>> {
+    let workspaces = state
+        .workspaces
+        .find_all(user_id)
+        .await
+        .map_err(|e| ServiceError::Storage(e.to_string()))?;
+
+    Ok(workspaces.into_iter().map(to_dto).collect())
 }
 
 /// Delete a workspace by ID.
-pub async fn delete_workspace(id: &str) -> ServiceResult<bool> {
-    let mut workspaces = WORKSPACES.write().await;
-    let removed = workspaces.remove(id).is_some();
-    if removed {
-        tracing::info!(id = %id, "Deleted workspace");
-    }
-    Ok(removed)
+pub async fn delete_workspace(state: &ServiceState, id: &str) -> ServiceResult<bool> {
+    let uuid = Uuid::parse_str(id)
+        .map_err(|_| ServiceError::NotFound(format!("Invalid workspace ID: {id}")))?;
+
+    state
+        .workspaces
+        .delete(uuid)
+        .await
+        .map_err(|e| ServiceError::Storage(e.to_string()))
 }
 
-/// Update a workspace.
+/// Update a workspace name and description.
 pub async fn update_workspace(
+    state: &ServiceState,
     id: &str,
     name: String,
     description: Option<String>,
 ) -> ServiceResult<Workspace> {
-    let mut workspaces = WORKSPACES.write().await;
+    let uuid = Uuid::parse_str(id)
+        .map_err(|_| ServiceError::NotFound(format!("Invalid workspace ID: {id}")))?;
 
-    let workspace = workspaces
-        .get_mut(id)
-        .ok_or_else(|| ServiceError::NotFound(format!("Workspace not found: {}", id)))?;
+    let mut ws = state
+        .workspaces
+        .find_by_id(uuid)
+        .await
+        .map_err(|e| ServiceError::Storage(e.to_string()))?
+        .ok_or_else(|| ServiceError::NotFound(format!("Workspace not found: {id}")))?;
 
-    workspace.name = name;
-    workspace.description = description;
-    workspace.updated_at = Utc::now().to_rfc3339();
+    ws.name = name;
+    ws.description = description;
+    ws.updated_at = Utc::now();
+
+    state
+        .workspaces
+        .update(&ws)
+        .await
+        .map_err(|e| ServiceError::Storage(e.to_string()))?;
 
     tracing::info!(id = %id, "Updated workspace");
-    Ok(workspace.clone())
+    Ok(to_dto(ws))
 }

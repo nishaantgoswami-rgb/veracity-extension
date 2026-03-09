@@ -36,7 +36,7 @@ async fn get_sync_data(State(state): State<AppState>, user: AuthUser) -> ApiResu
     let settings = sqlx::query_scalar::<_, Option<String>>(
         "SELECT settings FROM user_profiles WHERE user_id = ?",
     )
-    .bind(&user.id)
+    .bind(user.id.to_string())
     .fetch_optional(&state.db.pool)
     .await
     .map_err(|e| ApiError::Internal(e.to_string()))?
@@ -46,7 +46,7 @@ async fn get_sync_data(State(state): State<AppState>, user: AuthUser) -> ApiResu
     let sources: Vec<(String, Option<String>, Option<String>)> = sqlx::query_as(
         "SELECT feed_url, source_name, source_type FROM user_sources WHERE user_id = ?",
     )
-    .bind(&user.id)
+    .bind(user.id.to_string())
     .fetch_all(&state.db.pool)
     .await
     .map_err(|e| ApiError::Internal(e.to_string()))?;
@@ -85,7 +85,7 @@ async fn post_sync_data(
             ON CONFLICT(user_id) DO UPDATE SET settings = excluded.settings, updated_at = excluded.updated_at
             "#,
         )
-        .bind(&user.id)
+        .bind(user.id.to_string())
         .bind(&settings_json)
         .execute(&state.db.pool)
         .await
@@ -96,7 +96,7 @@ async fn post_sync_data(
     if let Some(sources) = &data.sources {
         // Delete existing sources
         sqlx::query("DELETE FROM user_sources WHERE user_id = ?")
-            .bind(&user.id)
+            .bind(user.id.to_string())
             .execute(&state.db.pool)
             .await
             .map_err(|e| ApiError::Internal(e.to_string()))?;
@@ -111,7 +111,7 @@ async fn post_sync_data(
                 "#,
             )
             .bind(&id)
-            .bind(&user.id)
+            .bind(user.id.to_string())
             .bind(&source.feed_url)
             .bind(&source.source_name)
             .bind(&source.source_type)
@@ -133,7 +133,7 @@ async fn sync_sources(
 ) -> ApiResult<Json<Vec<SourceSync>>> {
     // Replace all sources
     sqlx::query("DELETE FROM user_sources WHERE user_id = ?")
-        .bind(&user.id)
+        .bind(user.id.to_string())
         .execute(&state.db.pool)
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?;
@@ -147,7 +147,7 @@ async fn sync_sources(
             "#,
         )
         .bind(&id)
-        .bind(&user.id)
+        .bind(user.id.to_string())
         .bind(&source.feed_url)
         .bind(&source.source_name)
         .bind(&source.source_type)
@@ -175,7 +175,7 @@ async fn sync_settings(
         ON CONFLICT(user_id) DO UPDATE SET settings = excluded.settings, updated_at = excluded.updated_at
         "#,
     )
-    .bind(&user.id)
+    .bind(user.id.to_string())
     .bind(&settings_json)
     .execute(&state.db.pool)
     .await

@@ -12,9 +12,13 @@ use std::time::Duration;
 use tokio::sync::RwLock;
 use veracity_core::storage::sqlite::{
     SqliteArticleRepository, SqliteClaimRepository, SqliteEvidenceChainRepository,
-    SqliteMediaRepository, SqlitePool, SqliteSubscriptionRepository, SqliteTopicRepository,
+    SqliteMediaRepository, SqlitePool, SqliteReadStateRepository, SqliteSubscriptionRepository,
+    SqliteTopicRepository, SqliteWorkspaceRepository,
 };
-use veracity_core::storage::{ArticleRepository, ClaimRepository, EvidenceChainRepository, MediaRepository, SubscriptionRepository, TopicRepository};
+use veracity_core::storage::{
+    ArticleRepository, ClaimRepository, EvidenceChainRepository, MediaRepository,
+    ReadStateRepository, SubscriptionRepository, TopicRepository, WorkspaceRepository,
+};
 use veracity_core::{CoreResult, NoteMatcher};
 
 // Re-export service types so existing `crate::state::LlmProvider` paths still work
@@ -85,7 +89,7 @@ impl DesktopSettings for AppSettings {
 /// etc. still work throughout `commands.rs` without changes.
 #[allow(dead_code)]
 pub struct AppState {
-    /// SQLite connection pool (desktop-specific, for raw SQL queries like read_state)
+    /// SQLite connection pool (desktop-specific)
     pub pool: SqlitePool,
     /// Platform-agnostic service state (repositories, settings, http_client)
     pub service: ServiceState,
@@ -145,6 +149,10 @@ impl AppState {
             Arc::new(SqliteClaimRepository::new(pool.clone()));
         let evidence_chains: Arc<dyn EvidenceChainRepository> =
             Arc::new(SqliteEvidenceChainRepository::new(pool.clone()));
+        let workspaces: Arc<dyn WorkspaceRepository> =
+            Arc::new(SqliteWorkspaceRepository::new(pool.clone()));
+        let read_state: Arc<dyn ReadStateRepository> =
+            Arc::new(SqliteReadStateRepository::new(pool.clone()));
 
         tracing::info!("Database initialized successfully");
 
@@ -165,6 +173,8 @@ impl AppState {
             media,
             claims,
             evidence_chains,
+            workspaces,
+            read_state,
             note_matcher: RwLock::new(NoteMatcher::new()),
             http_client,
             cn_api_url,
