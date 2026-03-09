@@ -138,5 +138,8 @@ export interface Transport {
 
 export interface TransportConfig {
   baseUrl?: string;
+  /** Static API key (legacy / server-to-server).  Takes lower priority than getToken. */
   apiKey?: string;
+  /** Dynamic JWT supplier — called on every request so token refreshes are picked up. */
+  getToken?: () => string | null;
 }

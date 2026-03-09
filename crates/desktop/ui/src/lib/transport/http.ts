@@ -25,19 +25,24 @@ import type {
   SearxngStatus,
 } from '../types';
 
-const DEFAULT_API_URL = 'https://api.veracity.life';
+const DEFAULT_API_URL = typeof import.meta !== 'undefined'
+  ? ((import.meta as { env?: Record<string, unknown> }).env?.VITE_API_URL as string | undefined) ?? 'http://localhost:3000'
+  : 'http://localhost:3000';
 
 export function createHttpTransport(config?: TransportConfig): Transport {
   const baseUrl = config?.baseUrl ?? DEFAULT_API_URL;
   const apiKey = config?.apiKey;
+  const getToken = config?.getToken;
 
   async function request<T>(endpoint: string, options?: RequestInit & { signal?: AbortSignal }): Promise<T> {
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
     };
 
-    if (apiKey) {
-      headers['Authorization'] = `Bearer ${apiKey}`;
+    // Dynamic token takes priority over static apiKey
+    const token = getToken?.() ?? apiKey;
+    if (token) {
+      headers['Authorization'] = `Bearer ${token}`;
     }
 
     const response = await fetch(`${baseUrl}${endpoint}`, {

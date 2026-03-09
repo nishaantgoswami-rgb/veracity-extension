@@ -2,6 +2,7 @@ import { createTauriTransport } from './transport/tauri';
 import { createHttpTransport } from './transport/http';
 import { detectTransportType } from './transport/mod';
 import type { Transport, TransportConfig, TransportType } from './transport/mod';
+import { getAccessToken } from './stores/auth';
 import type {
   FeedItem,
   FeedMetadata,
@@ -38,7 +39,7 @@ export function getTransport(): Transport {
     if (type === 'tauri') {
       transport = createTauriTransport();
     } else {
-      transport = createHttpTransport();
+      transport = createHttpTransport({ getToken: getAccessToken });
     }
   }
   return transport;
@@ -61,7 +62,8 @@ export function initializeTransport(config?: TransportConfig): Transport {
   if (type === 'tauri') {
     transport = createTauriTransport(config);
   } else {
-    transport = createHttpTransport(config);
+    // Merge in dynamic token supplier unless caller supplied their own getToken
+    transport = createHttpTransport({ getToken: getAccessToken, ...config });
   }
   return transport;
 }
