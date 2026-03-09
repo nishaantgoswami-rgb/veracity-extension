@@ -31,7 +31,6 @@
     getTopics,
     unfollowTopic,
     checkOllamaStatus,
-    generateHeuristicLabel,
     getRecentArticles,
     getReadArticleIds,
     markArticleRead,
@@ -127,13 +126,47 @@
 
   // Derived: set of subscribed feed URLs for quick lookup
   const subscribedFeedUrls = $derived(new Set($subscriptions.map(s => s.feed_url)));
+  const selectedSubscription = $derived($subscriptions.find((sub) => sub.id === selectedSubscriptionId) ?? null);
+  const activeSubscriptionCount = $derived($subscriptions.filter((sub) => sub.is_active).length);
+  const inactiveSubscriptionCount = $derived($subscriptions.filter((sub) => !sub.is_active).length);
+  const currentDeskItemCount = $derived(
+    selectedSubscriptionId
+      ? Math.max(articles.length, filteredFeedItems.length)
+      : Math.max(todayArticles.length, todayFeedItems.length)
+  );
+  const currentDeskTitle = $derived.by(() => {
+    if (selectedSubscription) {
+      return selectedSubscription.name;
+    }
+
+    return 'Live Research Desk';
+  });
+  const currentDeskDescription = $derived.by(() => {
+    if (selectedSubscription) {
+      return `Fresh material and saved analysis from ${selectedSubscription.name}.`;
+    }
+
+    return 'A unified stream of incoming material across your monitored sources.';
+  });
+  const sourceTypeBreakdown = $derived.by(() => {
+    const counts = new Map<string, number>();
+
+    for (const sub of $subscriptions) {
+      const key = sub.source_type || 'other';
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+
+    return Array.from(counts.entries()).sort((a, b) => b[1] - a[1]);
+  });
 
   // ============================================================================
   // Persistence (SQLite via Tauri)
   // ============================================================================
 
   // Consolidated onMount - keyboard shortcuts, window init, and initialization
-  onMount(async () => {
+  onMount(() => {
+    let cleanupWindow: (() => void) | undefined;
+
     // Keyboard shortcut for sidebar toggle (Ctrl+B / Cmd+B)
     function handleKeydown(e: KeyboardEvent) {
       if ((e.ctrlKey || e.metaKey) && e.code === 'KeyB') {
@@ -144,45 +177,34 @@
     }
     window.addEventListener('keydown', handleKeydown, true);
 
-    // Initialize window store for maximize state tracking
-    const cleanupWindow = await windowStore.init();
+    void (async () => {
+      cleanupWindow = await windowStore.init();
 
-    // Set up deep-link listener for desktop OAuth callbacks (production mode)
-    if (isTauri()) {
-      await setupDeepLinkListener();
-    }
-
-    // Check for OIDC callback (dev mode uses WebView redirect)
-    if (window.location.pathname === '/auth/callback') {
-      const success = await handleOAuthCallback();
-      // Redirect to home after callback
-      window.history.replaceState({}, '', '/');
-      if (success) {
-        showSuccess('Successfully signed in!');
+      if (isTauri()) {
+        await setupDeepLinkListener();
       }
-    }
 
-    // Initialize auth state
-    await auth.init();
+      if (window.location.pathname === '/auth/callback') {
+        const success = await handleOAuthCallback();
+        window.history.replaceState({}, '', '/');
+        if (success) {
+          showSuccess('Successfully signed in!');
+        }
+      }
 
-    // Load read state from database
-    await loadReadState();
+      await auth.init();
+      await loadReadState();
+      await subscriptionsStore.load();
+      await loadTopics();
+      await checkLlm();
+      await loadTodayView();
 
-    // Load subscriptions using store
-    await subscriptionsStore.load();
-    await loadTopics();
-    await checkLlm();
+      const savedFontSize = localStorage.getItem('veracity_font_size');
+      if (savedFontSize === 'small' || savedFontSize === 'medium' || savedFontSize === 'large') {
+        document.documentElement.setAttribute('data-font-size', savedFontSize);
+      }
+    })();
 
-    // Load Today view after $subscriptions are available
-    await loadTodayView();
-
-    // Load font size preference
-    const savedFontSize = localStorage.getItem('veracity_font_size');
-    if (savedFontSize === 'small' || savedFontSize === 'medium' || savedFontSize === 'large') {
-      document.documentElement.setAttribute('data-font-size', savedFontSize);
-    }
-
-    // Return cleanup function
     return () => {
       window.removeEventListener('keydown', handleKeydown, true);
       cleanupWindow?.();
@@ -281,10 +303,8 @@
     } catch (err) {
       console.error('Failed to load Today view:', err);
       showError('Failed to load Today view. Check your connection.', {
-        action: {
-          label: 'Retry',
-          handler: () => { todayLastLoaded = null; loadTodayView(); },
-        },
+        label: 'Retry',
+        handler: () => { todayLastLoaded = null; loadTodayView(); },
       });
     } finally {
       isLoadingToday = false;
@@ -315,25 +335,13 @@
   }
 
   // ============================================================================
-  // Narrative Clustering
-  // ============================================================================
-
-  function handleClusterSelect(clusterId: number) {
-    selectedClusterId = clusterId;
-    selectedArticle = null; // Clear article detail when filtering
-  }
-
-  function handleClearClusterFilter() {
-    selectedClusterId = null;
-  }
-
-  // ============================================================================
   // Handlers
   // ============================================================================
 
   async function handleSubscriptionSelect(id: string) {
     // Close feed discovery if open
     showFeedDiscovery = false;
+    currentView = 'feed';
     
     selectedSubscriptionId = id;
     selectedArticle = null;
@@ -348,7 +356,12 @@
     selectedClusterId = null;
 
     const sub = $subscriptions.find(s => s.id === id);
-    if (!sub) return;
+    if (!sub) {
+      if (!id) {
+        await loadTodayView();
+      }
+      return;
+    }
 
     // Automatically fetch feed items when subscription is selected
     isLoadingArticles = true;
@@ -371,10 +384,8 @@
           ? `Network error loading "${sub.name}". Check your connection.`
           : `Failed to load "${sub.name}": ${errorMsg}`,
         {
-          action: {
-            label: 'Retry',
-            handler: () => handleSubscriptionSelect(id),
-          },
+          label: 'Retry',
+          handler: () => handleSubscriptionSelect(id),
         }
       );
     } finally {
@@ -471,6 +482,7 @@
 
   function handleAddFeed() {
     showFeedDiscovery = true;
+    currentView = 'discover';
   }
 
   async function handleSubscribeFromCatalog(entry: any) {
@@ -520,12 +532,6 @@
     }
   }
 
-  function handleFollowTopic(topic: Topic) {
-    // Add to topics list (already saved in DB by SearchPage)
-    topics = [...topics, topic];
-    showSuccess(`Following topic: ${topic.name}`);
-  }
-
   async function handleUnfollowTopic(id: string) {
     try {
       await unfollowTopic(id);
@@ -569,7 +575,14 @@
 <!-- Custom Title Bar -->
 <header class="titlebar" data-tauri-drag-region>
   <div class="titlebar-left" data-tauri-drag-region>
-    <span class="titlebar-title" data-tauri-drag-region>VERACITY</span>
+    <div class="titlebar-brand" data-tauri-drag-region>
+      <span class="titlebar-title" data-tauri-drag-region>VERACITY</span>
+      <span class="titlebar-subtitle" data-tauri-drag-region>Evidence-first research engine</span>
+    </div>
+    <div class="titlebar-status" data-tauri-drag-region>
+      <span class="titlebar-pill" data-tauri-drag-region>{activeSubscriptionCount} active sources</span>
+      <span class="titlebar-pill muted" data-tauri-drag-region>{topics.length} tracked topics</span>
+    </div>
   </div>
   <div class="titlebar-controls">
     <button class="titlebar-btn minimize" onclick={() => windowStore.minimize()} aria-label="Minimize">
@@ -602,10 +615,8 @@
     {topics}
     selectedId={selectedSubscriptionId}
     collapsed={sidebarCollapsed}
-    isAddingFeed={showFeedDiscovery}
     currentView={currentView}
     onSelect={handleSubscriptionSelect}
-    onAddFeed={handleAddFeed}
     onUnsubscribe={handleUnsubscribe}
     onUnfollowTopic={handleUnfollowTopic}
     onShowLogin={() => (showLoginModal = true)}
@@ -621,43 +632,81 @@
         onModeChange={handleResearchModeChange}
       />
     {:else if currentView === 'library'}
-      <WorkspaceLibrary onSelect={(workspace) => { currentView = 'research'; }} />
+      <WorkspaceLibrary onSelect={() => { currentView = 'research'; }} />
     {:else if currentView === 'sources'}
-      <!-- Sources List View -->
       <header class="content-header">
         <div class="header-left">
-          <h1 class="content-title">Sources</h1>
-          <span class="article-count">{$subscriptions.length} $subscriptions</span>
+          <div class="header-copy">
+            <p class="header-kicker">Sourcebook</p>
+            <h1 class="content-title">Source Registry</h1>
+            <p class="content-subtitle">Manage the source network behind the monitor: inspect what is active, what is stale, and which source types dominate your intake.</p>
+          </div>
+        </div>
+        <div class="header-right">
+          <span class="article-count">{$subscriptions.length} sources</span>
+          <button class="add-source-btn secondary" onclick={() => currentView = 'discover'}>
+            Scout sources
+          </button>
         </div>
       </header>
       <div class="article-area sources-area">
+        <section class="sourcebook-overview">
+          <div class="sourcebook-metric">
+            <span class="sourcebook-value">{activeSubscriptionCount}</span>
+            <span class="sourcebook-label">active</span>
+          </div>
+          <div class="sourcebook-metric">
+            <span class="sourcebook-value">{inactiveSubscriptionCount}</span>
+            <span class="sourcebook-label">inactive</span>
+          </div>
+          <div class="sourcebook-breakdown">
+            <span class="sourcebook-label">mix</span>
+            <div class="sourcebook-tags">
+              {#each sourceTypeBreakdown.slice(0, 4) as [type, count]}
+                <span class="sourcebook-tag">{type} {count}</span>
+              {/each}
+            </div>
+          </div>
+        </section>
+
         <div class="sources-list">
           {#each $subscriptions as sub (sub.id)}
-            <button class="source-item" onclick={() => handleSubscriptionSelect(sub.id)}>
+            <article class="source-item">
               <div class="source-info">
+                <div class="source-meta-row">
+                  <span class="source-badge">{sub.source_type || 'other'}</span>
+                  <span class="source-type" class:inactive={!sub.is_active}>
+                    {sub.is_active ? 'Active' : 'Inactive'}
+                  </span>
+                </div>
                 <span class="source-name">{sub.name}</span>
                 <span class="source-url">{sub.feed_url}</span>
               </div>
-              <span class="source-type" class:inactive={!sub.is_active}>
-                {sub.is_active ? 'Active' : 'Inactive'}
-              </span>
-            </button>
+              <div class="source-actions">
+                <button class="source-action" onclick={() => handleSubscriptionSelect(sub.id)}>
+                  Open monitor
+                </button>
+              </div>
+            </article>
           {/each}
           {#if $subscriptions.length === 0}
             <div class="empty-state">
-              <p>No $subscriptions yet</p>
+              <p>No sources connected yet</p>
               <button class="add-source-btn" onclick={() => currentView = 'discover'}>
-                Discover sources
+                Scout sources
               </button>
             </div>
           {/if}
         </div>
       </div>
     {:else if currentView === 'discover'}
-      <!-- Discover New Sources -->
       <header class="content-header">
         <div class="header-left">
-          <h1 class="content-title">Discover</h1>
+          <div class="header-copy">
+            <p class="header-kicker">Scout</p>
+            <h1 class="content-title">Find New Research Inputs</h1>
+            <p class="content-subtitle">Bring in niche publications, independent analysts, official sources, and any site worth monitoring.</p>
+          </div>
         </div>
       </header>
       <div class="article-area">
@@ -668,13 +717,15 @@
         />
       </div>
     {:else if currentView === 'exports'}
-      <!-- Exports View -->
       <ExportsView />
     {:else if showFeedDiscovery}
-      <!-- Add Sources Page -->
       <header class="content-header">
         <div class="header-left">
-          <h1 class="content-title">Add Sources</h1>
+          <div class="header-copy">
+            <p class="header-kicker">Scout</p>
+            <h1 class="content-title">Add Sources</h1>
+            <p class="content-subtitle">Seed the engine with new publications, feeds, and websites to monitor.</p>
+          </div>
         </div>
       </header>
       <div class="article-area">
@@ -685,19 +736,20 @@
         />
       </div>
     {:else}
-      <!-- Today / Feed View -->
-      <!-- Content Header (hidden when viewing article - ArticleDetail has its own) -->
       {#if !selectedArticle}
         <header class="content-header">
           <div class="header-left">
-            {#if selectedSubscriptionId}
-              {@const selectedSub = $subscriptions.find(s => s.id === selectedSubscriptionId)}
-              <h1 class="content-title">{selectedSub?.name || 'Articles'}</h1>
-            {:else}
-              <h1 class="content-title">Today</h1>
-            {/if}
+            <div class="header-copy">
+              <p class="header-kicker">Monitor</p>
+              <h1 class="content-title">{currentDeskTitle}</h1>
+              <p class="content-subtitle">{currentDeskDescription}</p>
+            </div>
           </div>
           <div class="header-right">
+            <span class="article-count">{currentDeskItemCount} items</span>
+            {#if narrativeClusters.length > 0}
+              <span class="article-count muted">{narrativeClusters.length} narrative clusters</span>
+            {/if}
             <button class="icon-button" onclick={handleRefresh} disabled={isLoadingArticles || isLoadingToday} aria-label="Refresh">
               <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor" class:spinning={isLoadingArticles || isLoadingToday}>
                 <path d="M8 3a5 5 0 1 0 4.546 2.914.5.5 0 0 1 .908-.417A6 6 0 1 1 8 2v1z" />
@@ -726,6 +778,8 @@
             articles={selectedSubscriptionId ? articles : todayArticles}
             feedItems={selectedSubscriptionId ? filteredFeedItems : todayFeedItems}
             selectedId={null}
+            heading={currentDeskTitle}
+            description={currentDeskDescription}
             subscriptions={$subscriptions}
             onSelect={handleArticleSelect}
             onFeedItemSelect={handleFeedItemSelect}
@@ -869,7 +923,40 @@
   .titlebar-left {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 12px;
+    min-width: 0;
+  }
+
+  .titlebar-brand {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .titlebar-subtitle {
+    font-size: 10px;
+    letter-spacing: 0.04em;
+    color: var(--text-tertiary);
+  }
+
+  .titlebar-status {
+    display: flex;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .titlebar-pill {
+    padding: 4px 8px;
+    border-radius: 999px;
+    background: rgba(122, 184, 230, 0.12);
+    color: #a9d1ef;
+    font-size: 11px;
+    white-space: nowrap;
+  }
+
+  .titlebar-pill.muted {
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--text-secondary);
   }
 
   .titlebar-title {
@@ -924,19 +1011,21 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    background: #1a1a1a;
+    background:
+      radial-gradient(circle at top, rgba(122, 184, 230, 0.06), transparent 32%),
+      linear-gradient(180deg, #111b25 0%, #0f1822 100%);
     min-width: 0;
   }
 
   /* Content header with source name, search, and controls */
   .content-header {
     display: flex;
-    align-items: center;
+    align-items: flex-end;
     justify-content: space-between;
-    padding: 0 24px;
-    background: #1a1a1a;
-    border-bottom: 1px solid #2d2d2d;
-    height: 56px;
+    gap: 24px;
+    padding: 22px 24px 18px;
+    background: rgba(14, 22, 30, 0.88);
+    border-bottom: 1px solid rgba(133, 165, 194, 0.14);
     flex-shrink: 0;
   }
 
@@ -950,7 +1039,8 @@
   }
 
   .content-title {
-    font-size: 1.25rem;
+    font-size: 1.55rem;
+    font-family: var(--font-serif, Georgia, serif);
     font-weight: 600;
     color: var(--text-primary);
     margin: 0;
@@ -960,12 +1050,19 @@
   }
 
   .article-count {
-    font-size: 0.8rem;
-    color: var(--text-tertiary);
-    background: var(--bg-tertiary);
-    padding: 2px 8px;
-    border-radius: 12px;
+    font-size: 0.76rem;
+    color: #aad3ef;
+    background: rgba(122, 184, 230, 0.12);
+    padding: 8px 12px;
+    border-radius: 999px;
     flex-shrink: 0;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .article-count.muted {
+    color: var(--text-secondary);
+    background: rgba(255, 255, 255, 0.05);
   }
 
   .header-right {
@@ -973,6 +1070,29 @@
     align-items: center;
     gap: 8px;
     flex-shrink: 0;
+  }
+
+  .header-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .header-kicker {
+    margin: 0;
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.14em;
+    color: var(--text-tertiary);
+  }
+
+  .content-subtitle {
+    margin: 0;
+    font-size: 0.92rem;
+    line-height: 1.55;
+    color: var(--text-secondary);
+    max-width: 72ch;
   }
 
   /* Icon button in header */
@@ -1145,6 +1265,16 @@
   }
 
   @media (max-width: 900px) {
+    .titlebar-status {
+      display: none;
+    }
+
+    .content-header {
+      align-items: flex-start;
+      flex-direction: column;
+      padding: 18px 16px 16px;
+    }
+
     .menu-button {
       display: flex !important;
       visibility: visible;
@@ -1297,43 +1427,99 @@
     overflow-y: auto;
   }
 
-  .sources-list {
+  .sourcebook-overview {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    max-width: 980px;
+    margin-bottom: 18px;
+  }
+
+  .sourcebook-metric,
+  .sourcebook-breakdown {
     display: flex;
     flex-direction: column;
     gap: 8px;
-    max-width: 800px;
+    padding: 18px;
+    border-radius: 18px;
+    border: 1px solid rgba(133, 165, 194, 0.14);
+    background: rgba(18, 29, 40, 0.88);
+  }
+
+  .sourcebook-value {
+    font-size: 1.5rem;
+    font-weight: 700;
+    color: var(--text-primary);
+  }
+
+  .sourcebook-label {
+    font-size: 0.72rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--text-tertiary);
+  }
+
+  .sourcebook-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .sourcebook-tag,
+  .source-badge {
+    padding: 5px 9px;
+    border-radius: 999px;
+    background: rgba(122, 184, 230, 0.1);
+    color: #a9d1ef;
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+  }
+
+  .sources-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    max-width: 980px;
   }
 
   .source-item {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     justify-content: space-between;
-    padding: 16px;
-    background: var(--glass-bg);
-    border: 1px solid var(--glass-border);
-    border-radius: var(--border-radius);
-    cursor: pointer;
+    gap: 20px;
+    padding: 20px;
+    background: rgba(18, 29, 40, 0.88);
+    border: 1px solid rgba(133, 165, 194, 0.14);
+    border-radius: 18px;
     transition: all 0.15s ease;
     text-align: left;
     width: 100%;
   }
 
   .source-item:hover {
-    background: var(--bg-secondary);
+    background: rgba(22, 34, 47, 0.94);
     border-color: var(--glass-border-hover);
+  }
+
+  .source-meta-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
   }
 
   .source-info {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 10px;
     min-width: 0;
     flex: 1;
   }
 
   .source-name {
-    font-size: 1rem;
-    font-weight: 500;
+    font-size: 1.08rem;
+    font-weight: 600;
     color: var(--text-primary);
   }
 
@@ -1347,8 +1533,8 @@
 
   .source-type {
     font-size: 0.75rem;
-    padding: 4px 8px;
-    border-radius: 4px;
+    padding: 5px 9px;
+    border-radius: 999px;
     background: rgba(46, 160, 67, 0.15);
     color: #2ea043;
     flex-shrink: 0;
@@ -1365,8 +1551,23 @@
     color: var(--text-secondary);
   }
 
+  .source-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+  }
+
+  .source-action {
+    padding: 10px 14px;
+    border: 1px solid rgba(133, 165, 194, 0.18);
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.03);
+    color: var(--text-primary);
+    cursor: pointer;
+  }
+
   .add-source-btn {
-    margin-top: 16px;
     padding: 10px 20px;
     background: var(--accent-primary);
     border: none;
@@ -1379,6 +1580,28 @@
 
   .add-source-btn:hover {
     background: var(--accent-primary-hover);
+  }
+
+  .add-source-btn.secondary {
+    margin-top: 0;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(133, 165, 194, 0.16);
+    color: var(--text-primary);
+  }
+
+  @media (max-width: 900px) {
+    .sourcebook-overview {
+      grid-template-columns: 1fr;
+    }
+
+    .source-item {
+      flex-direction: column;
+      align-items: stretch;
+    }
+
+    .source-actions {
+      justify-content: flex-start;
+    }
   }
 
 </style>

@@ -7,7 +7,7 @@ use async_trait::async_trait;
 use url::Url;
 use uuid::Uuid;
 
-use super::types::{Article, Claim, StoredEvidenceChain, Subscription, Topic};
+use super::types::{Article, Claim, StoredEvidenceChain, Subscription, Topic, Workspace};
 use crate::media::{MediaArtifact, TimelineMismatch};
 use crate::CoreResult;
 
@@ -176,6 +176,41 @@ pub trait MediaRepository: Send + Sync {
     ) -> CoreResult<Vec<TimelineMismatch>>;
 }
 
+/// Repository for workspace management.
+#[async_trait]
+pub trait WorkspaceRepository: Send + Sync {
+    /// Save a new workspace.
+    async fn save(&self, workspace: &Workspace) -> CoreResult<()>;
+
+    /// Update an existing workspace.
+    async fn update(&self, workspace: &Workspace) -> CoreResult<()>;
+
+    /// Find a workspace by ID.
+    async fn find_by_id(&self, id: Uuid) -> CoreResult<Option<Workspace>>;
+
+    /// Get all workspaces for a user (or all for single-user desktop).
+    async fn find_all(&self, user_id: Option<Uuid>) -> CoreResult<Vec<Workspace>>;
+
+    /// Delete a workspace by ID.
+    async fn delete(&self, id: Uuid) -> CoreResult<bool>;
+}
+
+/// Repository for tracking read/unread article state.
+#[async_trait]
+pub trait ReadStateRepository: Send + Sync {
+    /// Mark an article as read. Returns true if newly marked (false if already read).
+    async fn mark_read(&self, article_id: Uuid, user_id: Option<Uuid>) -> CoreResult<bool>;
+
+    /// Mark an article as unread. Returns true if it was previously marked read.
+    async fn mark_unread(&self, article_id: Uuid, user_id: Option<Uuid>) -> CoreResult<bool>;
+
+    /// Get recently-read article IDs, newest first.
+    async fn get_read_ids(&self, user_id: Option<Uuid>, limit: usize) -> CoreResult<Vec<Uuid>>;
+
+    /// Clear all read history for a user.
+    async fn clear_history(&self, user_id: Option<Uuid>) -> CoreResult<usize>;
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -188,6 +223,8 @@ mod tests {
         _sub: &dyn SubscriptionRepository,
         _topic: &dyn TopicRepository,
         _media: &dyn MediaRepository,
+        _workspace: &dyn WorkspaceRepository,
+        _read_state: &dyn ReadStateRepository,
     ) {
     }
 }

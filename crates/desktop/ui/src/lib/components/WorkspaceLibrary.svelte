@@ -119,8 +119,8 @@
 <div class="workspace-library">
   <header class="library-header">
     <div class="header-left">
-      <h1>Workspace Library</h1>
-      <p class="subtitle">Your saved research investigations</p>
+      <h1>Case Library</h1>
+      <p class="subtitle">Saved investigations, working dossiers, and reusable research contexts</p>
     </div>
     <div class="header-right">
       <div class="search-box">
@@ -138,7 +138,7 @@
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M12 5v14M5 12h14"/>
         </svg>
-        New Workspace
+        New Casefile
       </button>
     </div>
   </header>
@@ -156,11 +156,11 @@
         <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
           <path d="M3 7v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-6l-2-2H5a2 2 0 0 0-2 2z"/>
         </svg>
-        <h3>No workspaces found</h3>
-        <p>Create a new workspace to start organizing your research.</p>
-        <button class="primary-btn" onclick={() => showNewWorkspaceModal = true}>
-          Create Workspace
-        </button>
+         <h3>No casefiles found</h3>
+         <p>Create a new casefile to start organizing your research.</p>
+         <button class="primary-btn" onclick={() => showNewWorkspaceModal = true}>
+           Create Casefile
+         </button>
       </div>
     {:else}
       {#each filteredWorkspaces as workspace (workspace.id)}
@@ -185,11 +185,11 @@
           </div>
           
           <div class="card-footer">
-            <span class="session-count">{workspace.session_count} sessions</span>
-            <span class="date">Updated {formatDate(workspace.updated_at)}</span>
-          </div>
-          
-          <button class="open-btn" onclick={() => openWorkspace(workspace.id)}>Open Workspace</button>
+             <span class="session-count">{workspace.session_count} sessions</span>
+             <span class="date">Updated {formatDate(workspace.updated_at)}</span>
+           </div>
+           
+           <button class="open-btn" onclick={() => openWorkspace(workspace.id)}>Open Casefile</button>
         </div>
       {/each}
     {/if}
@@ -200,7 +200,7 @@
   <div class="modal-overlay" aria-hidden="true" onclick={() => showNewWorkspaceModal = false}>
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="new-workspace-title" tabindex="-1" bind:this={workspaceModalEl} onkeydown={handleModalKeydown} onclick={(e) => e.stopPropagation()}>
       <div class="modal-header">
-        <h2 id="new-workspace-title">Create New Workspace</h2>
+        <h2 id="new-workspace-title">Create New Casefile</h2>
         <button class="icon-btn" aria-label="Close modal" onclick={() => showNewWorkspaceModal = false}>
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M18 6L6 18M6 6l12 12"/>
@@ -210,12 +210,12 @@
       
       <div class="modal-body">
         <div class="form-group">
-          <label for="workspace-name">Workspace Name</label>
+          <label for="workspace-name">Casefile Name</label>
           <input 
             id="workspace-name"
             type="text" 
             bind:value={newWorkspaceName}
-            placeholder="e.g., Climate Policy Research"
+            placeholder="e.g., Climate policy evidence trail"
           />
         </div>
         
@@ -224,7 +224,7 @@
           <textarea 
             id="workspace-description"
             bind:value={newWorkspaceDescription}
-            placeholder="What is this research about?"
+            placeholder="What question or investigation does this casefile cover?"
             rows="3"
           ></textarea>
         </div>
@@ -233,7 +233,7 @@
       <div class="modal-footer">
         <button class="secondary-btn" onclick={() => showNewWorkspaceModal = false}>Cancel</button>
         <button class="primary-btn" onclick={createWorkspace} disabled={!newWorkspaceName.trim()}>
-          Create Workspace
+          Create Casefile
         </button>
       </div>
     </div>

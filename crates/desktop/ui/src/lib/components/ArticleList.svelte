@@ -5,6 +5,8 @@
     articles: Article[];
     feedItems: FeedItem[];
     selectedId: string | null;
+    heading?: string;
+    description?: string;
     subscriptions?: Subscription[];
     onSelect: (article: Article) => void;
     onFeedItemSelect: (item: FeedItem) => void;
@@ -19,6 +21,8 @@
     articles,
     feedItems,
     selectedId,
+    heading = 'Live Desk',
+    description = 'Incoming material from your monitored sources.',
     subscriptions = [],
     onSelect,
     onFeedItemSelect,
@@ -117,6 +121,20 @@
     </div>
   {:else}
     <div class="list-scroll">
+      <section class="list-intro">
+        <div>
+          <p class="list-kicker">Research Monitor</p>
+          <h2>{heading}</h2>
+          <p class="list-description">{description}</p>
+        </div>
+        <div class="list-metrics">
+          <div class="metric-pill">
+            <span class="metric-value">{displayItems.length}</span>
+            <span class="metric-label">items</span>
+          </div>
+        </div>
+      </section>
+
       {#each displayItems as item (item.type === 'article' ? item.data.id : item.data.link)}
         {@const isArticle = item.type === 'article'}
         {@const data = item.data}
@@ -127,18 +145,24 @@
         
         <button
           class="article-card"
+          class:selected={selectedId === itemId}
           class:read={itemRead}
           class:has-image={feedItem?.image_url}
           onclick={() => isArticle ? onSelect(data as Article) : onFeedItemSelect(data as FeedItem)}
         >
           <div class="article-content">
+            <div class="card-kicker-row">
+              {#if feedItem && getSourceName(feedItem)}
+                <span class="kicker source">{getSourceName(feedItem)}</span>
+              {:else}
+                <span class="kicker source">Saved analysis</span>
+              {/if}
+              <span class="kicker kind">{isArticle ? 'Analyzed' : 'Incoming'}</span>
+            </div>
             <h3 class="title">{data.title}</h3>
             
             <div class="meta">
-              {#if feedItem && getSourceName(feedItem)}
-                <span class="source">{getSourceName(feedItem)}</span>
-              {/if}
-              <span class="time">{formatDate(isArticle ? article?.published_at : feedItem?.published)}</span>
+              <span class="time">{formatDate(isArticle ? article?.published_at ?? null : feedItem?.published ?? null)}</span>
               {#if feedItem?.authors?.length}
                 <span class="author">{feedItem.authors[0]}</span>
               {:else if article?.author}
@@ -227,25 +251,92 @@
   .list-scroll {
     height: 100%;
     overflow-y: auto;
-    padding: 16px 24px;
+    padding: 24px;
+  }
+
+  .list-intro {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 22px 24px;
+    margin-bottom: 18px;
+    border: 1px solid rgba(122, 184, 230, 0.18);
+    border-radius: 18px;
+    background:
+      linear-gradient(135deg, rgba(122, 184, 230, 0.12), rgba(227, 177, 91, 0.06)),
+      rgba(18, 28, 38, 0.95);
+  }
+
+  .list-kicker {
+    margin: 0 0 8px;
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.14em;
+    color: #9bb2c7;
+  }
+
+  .list-intro h2 {
+    margin: 0;
+    font-family: var(--font-serif, Georgia, serif);
+    font-size: 1.5rem;
+    color: #f1f5f9;
+  }
+
+  .list-description {
+    max-width: 56ch;
+    margin: 8px 0 0;
+    font-size: var(--font-size-sm, 14px);
+    line-height: 1.6;
+    color: #aab8c5;
+  }
+
+  .list-metrics {
+    display: flex;
+    gap: 10px;
+  }
+
+  .metric-pill {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    min-width: 88px;
+    padding: 12px 14px;
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.04);
+  }
+
+  .metric-value {
+    font-size: 1.2rem;
+    font-weight: 700;
+    color: #f1f5f9;
+  }
+
+  .metric-label {
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: #8fa2b5;
   }
 
   .article-card {
     display: flex;
     gap: 24px;
     width: 100%;
-    margin-bottom: 20px;
-    padding: 32px 28px;
-    background: rgba(255, 255, 255, 0.015);
-    border: none;
-    border-radius: 8px;
-    text-align: left;
-    cursor: pointer;
-    transition: background 0.15s;
+     margin-bottom: 16px;
+     padding: 24px;
+     background: linear-gradient(180deg, rgba(255, 255, 255, 0.025), rgba(255, 255, 255, 0.015));
+     border: 1px solid rgba(148, 176, 201, 0.12);
+     border-radius: 16px;
+     text-align: left;
+     cursor: pointer;
+     transition: background 0.15s, border-color 0.15s, transform 0.15s;
   }
 
   .article-card:hover {
-    background: rgba(255, 255, 255, 0.05);
+     background: rgba(255, 255, 255, 0.05);
+     border-color: rgba(158, 205, 240, 0.28);
+     transform: translateY(-1px);
   }
 
   .article-card.read {
@@ -259,6 +350,31 @@
   .article-content {
     flex: 1;
     min-width: 0;
+  }
+
+  .card-kicker-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+
+  .kicker {
+    padding: 4px 8px;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .kicker.source {
+    background: rgba(122, 184, 230, 0.12);
+    color: #9ecdf0;
+  }
+
+  .kicker.kind {
+    background: rgba(227, 177, 91, 0.12);
+    color: #e6c384;
   }
 
   .article-image {
@@ -277,12 +393,11 @@
   }
 
   .title {
-    font-size: var(--font-size-lg, 16px);
+    font-size: 1.15rem;
     font-weight: 600;
-    line-height: 1.9;
-    letter-spacing: 0.02em;
+    line-height: 1.45;
     color: #e6edf3;
-    margin: 0 0 20px 0;
+    margin: 0 0 14px 0;
   }
 
   .article-card.read .title {
@@ -296,26 +411,20 @@
     flex-wrap: wrap;
     gap: 20px;
     font-size: var(--font-size-sm, 13px);
-    line-height: 1.6;
-    letter-spacing: 0.01em;
-    color: #7d8590;
-    margin-bottom: 20px;
-  }
-
-  .source {
-    color: #58a6ff;
+    line-height: 1.5;
+    color: #8fa2b5;
+    margin-bottom: 14px;
   }
 
   .time, .author {
-    color: #7d8590;
+    color: #8fa2b5;
   }
 
   .summary {
     font-size: var(--font-size-md, 14px);
     font-weight: 400;
-    line-height: 2;
-    letter-spacing: 0.025em;
-    color: #9198a1;
+    line-height: 1.7;
+    color: #b5c2ce;
     margin: 0;
   }
 
@@ -323,6 +432,12 @@
   @media (max-width: 900px) {
     .list-scroll {
       padding: 12px 16px;
+    }
+
+    .list-intro {
+      flex-direction: column;
+      align-items: flex-start;
+      padding: 18px;
     }
 
     .article-card {

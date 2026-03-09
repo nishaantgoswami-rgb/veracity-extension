@@ -41,8 +41,8 @@ tracing = "0.1"
 async-trait = "0.1"
 futures = "0.3"
 
-# Database (optional)
-sqlx = { version = "0.8", features = ["runtime-tokio", "sqlite"], optional = true }
+# Database (optional — features added per-backend via feature flags)
+sqlx = { version = "0.8", optional = true }
 
 [dev-dependencies]
 tokio-test = "0.4"
@@ -52,4 +52,6 @@ tempfile = "3"
 [features]
 default = []
 # SQLite database support
-sqlite = ["dep:sqlx"]
+sqlite = ["dep:sqlx", "sqlx/runtime-tokio", "sqlx/sqlite"]
+# PostgreSQL database support (for web/API server)
+postgres = ["dep:sqlx", "sqlx/runtime-tokio", "sqlx/postgres", "sqlx/uuid", "sqlx/chrono", "sqlx/json"]

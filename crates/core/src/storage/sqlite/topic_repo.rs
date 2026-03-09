@@ -166,6 +166,7 @@ impl SqliteTopicRepository {
 
         Ok(Topic {
             id,
+            user_id: None,
             name: row.get("name"),
             query: row.get("query"),
             description: row.get("description"),

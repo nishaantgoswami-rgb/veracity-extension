@@ -580,7 +580,8 @@ pub async fn check_ytdlp_status() -> CommandResult<YtdlpStatus> {
 // Read State Commands
 // ============================================================================
 
-use crate::state::SqliteReadStateStore;
+use uuid::Uuid as CommandUuid;
+use veracity_core::storage::sqlite::SqliteReadStateRepository;
 
 #[tauri::command]
 pub async fn mark_article_read(
@@ -590,8 +591,10 @@ pub async fn mark_article_read(
     if !state.is_ready() {
         return Err(CommandError::StateNotInitialized("Database initializing".into()));
     }
-    let store = SqliteReadStateStore::new(state.pool.clone());
-    Ok(veracity_service::read_state::mark_article_read(&store, &article_id).await?)
+    let id = CommandUuid::parse_str(&article_id)
+        .map_err(|e| CommandError::InvalidInput(format!("Invalid article ID: {e}")))?;
+    let repo = SqliteReadStateRepository::new(state.pool.clone());
+    Ok(veracity_service::read_state::mark_article_read(&repo, id, None).await?)
 }
 
 #[tauri::command]
@@ -602,8 +605,10 @@ pub async fn mark_article_unread(
     if !state.is_ready() {
         return Err(CommandError::StateNotInitialized("Database initializing".into()));
     }
-    let store = SqliteReadStateStore::new(state.pool.clone());
-    Ok(veracity_service::read_state::mark_article_unread(&store, &article_id).await?)
+    let id = CommandUuid::parse_str(&article_id)
+        .map_err(|e| CommandError::InvalidInput(format!("Invalid article ID: {e}")))?;
+    let repo = SqliteReadStateRepository::new(state.pool.clone());
+    Ok(veracity_service::read_state::mark_article_unread(&repo, id, None).await?)
 }
 
 #[tauri::command]
@@ -611,8 +616,9 @@ pub async fn get_read_article_ids(state: State<'_, AppState>) -> CommandResult<V
     if !state.is_ready() {
         return Err(CommandError::StateNotInitialized("Database initializing".into()));
     }
-    let store = SqliteReadStateStore::new(state.pool.clone());
-    Ok(veracity_service::read_state::get_read_article_ids(&store).await?)
+    let repo = SqliteReadStateRepository::new(state.pool.clone());
+    let ids = veracity_service::read_state::get_read_article_ids(&repo, None).await?;
+    Ok(ids.into_iter().map(|id| id.to_string()).collect())
 }
 
 #[tauri::command]
@@ -620,8 +626,8 @@ pub async fn clear_read_history(state: State<'_, AppState>) -> CommandResult<usi
     if !state.is_ready() {
         return Err(CommandError::StateNotInitialized("Database initializing".into()));
     }
-    let store = SqliteReadStateStore::new(state.pool.clone());
-    Ok(veracity_service::read_state::clear_read_history(&store).await?)
+    let repo = SqliteReadStateRepository::new(state.pool.clone());
+    Ok(veracity_service::read_state::clear_read_history(&repo, None).await?)
 }
 
 // ============================================================================

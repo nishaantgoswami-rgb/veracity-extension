@@ -187,58 +187,6 @@ impl AppState {
     }
 }
 
-/// SQLite-backed implementation of `ReadStateStore` for the desktop app.
-pub struct SqliteReadStateStore {
-    pool: SqlitePool,
-}
-
-impl SqliteReadStateStore {
-    pub fn new(pool: SqlitePool) -> Self {
-        Self { pool }
-    }
-}
-
-#[async_trait::async_trait]
-impl veracity_service::read_state::ReadStateStore for SqliteReadStateStore {
-    async fn mark_read(&self, article_id: &str) -> Result<bool, String> {
-        sqlx::query(
-            "INSERT OR REPLACE INTO read_articles (article_id, read_at) VALUES (?, datetime('now'))",
-        )
-        .bind(article_id)
-        .execute(self.pool.pool())
-        .await
-        .map(|_| true)
-        .map_err(|e| e.to_string())
-    }
-
-    async fn mark_unread(&self, article_id: &str) -> Result<bool, String> {
-        sqlx::query("DELETE FROM read_articles WHERE article_id = ?")
-            .bind(article_id)
-            .execute(self.pool.pool())
-            .await
-            .map(|r| r.rows_affected() > 0)
-            .map_err(|e| e.to_string())
-    }
-
-    async fn get_read_ids(&self, limit: usize) -> Result<Vec<String>, String> {
-        let rows: Vec<(String,)> = sqlx::query_as(
-            "SELECT article_id FROM read_articles ORDER BY read_at DESC LIMIT ?",
-        )
-        .bind(limit as i64)
-        .fetch_all(self.pool.pool())
-        .await
-        .map_err(|e| e.to_string())?;
-        Ok(rows.into_iter().map(|(id,)| id).collect())
-    }
-
-    async fn clear_history(&self) -> Result<usize, String> {
-        sqlx::query("DELETE FROM read_articles")
-            .execute(self.pool.pool())
-            .await
-            .map(|r| r.rows_affected() as usize)
-            .map_err(|e| e.to_string())
-    }
-}
 
 #[cfg(test)]
 mod tests {

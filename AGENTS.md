@@ -6,11 +6,15 @@ Guidelines for AI coding agents working in this repository.
 
 **Veracity** is an AI-native investigative workspace for evidence-based knowledge work.
 
-- **Stack:** Tauri v2 + Rust + SQLite + Svelte + Local LLMs (Ollama)
-- **Target:** Linux Desktop first, then Windows/macOS, Web, Mobile
-- **Source of Truth:** `docs/ProductNorthStar.md`, `docs/ProductConceptModel.md`, and `docs/ProductUserJourney.md` - READ THESE FIRST
+- **Stack:** Tauri v2 + Rust + SQLite + Svelte + Local/Hosted LLMs → Web SaaS + Desktop
+- **Target:** Linux Desktop (current), then Web (`veracity.life`), Windows/macOS, Mobile
+- **Source of Truth:** Read these docs first (in order):
+  1. `docs/ProductNorthStar.md` — product vision and principles
+  2. `docs/RuntimeAndWebMigrationPlan.md` — technical migration plan (active)
+  3. `docs/ProductConceptModel.md` — concepts and data model
+  4. `docs/ProductUserJourney.md` — user flows
 - **Architecture Decisions:** `docs/000X-*.md` (ADRs)
-- **Legacy product docs:** Existing older product/BRD docs are historical only unless explicitly refreshed to align with the new source-of-truth set above
+- **Legacy docs:** Older BRD/product docs are historical only unless explicitly refreshed
 
 ---
 
@@ -103,25 +107,29 @@ pub enum IngestionError {
 veracity/
 ├── Cargo.toml              # Workspace manifest
 ├── docs/
-│   ├── VeracityBRD.md      # Requirements spec
-│   └── 000X-*.md           # ADRs
+│   ├── ProductNorthStar.md         # Product vision (source of truth)
+│   ├── RuntimeAndWebMigrationPlan.md  # Active technical migration plan
+│   ├── ProductConceptModel.md      # Concepts and data model
+│   └── 000X-*.md                   # ADRs
 ├── crates/
-│   ├── core/               # veracity-core (Truth Engine)
-│   │   └── src/            # ingestion, processor, hunter, storage, narrative
-│   ├── desktop/            # Tauri v2 app (run from here)
-│   │   ├── src/            # commands.rs, main.rs, state.rs
+│   ├── core/               # veracity-core (storage traits, LLM layer, ingestion)
+│   │   └── src/            # storage/, llm/, ingestion/, analysis/
+│   ├── service/            # veracity-service (shared business logic, platform-agnostic)
+│   │   └── src/            # feed.rs, article.rs, research.rs, settings.rs, etc.
+│   ├── desktop/            # Tauri v2 desktop app
+│   │   ├── src/            # commands.rs (thin wrappers), main.rs, state.rs
 │   │   ├── ui/             # Svelte frontend
 │   │   └── tauri.conf.json
-│   └── server/             # Future Axum API
-├── extension/              # Browser extension (public on GitHub)
-└── api/                   # Cloudflare Worker API
+│   └── api/                # Axum REST API server (for web platform)
+│       └── src/            # main.rs, auth.rs, routes/
+└── extension/              # Browser extension
 ```
 
 ---
 
 ## Key Dependencies
 
-**Rust:** `tokio`, `serde`, `sqlx`/`rusqlite`, `feed-rs`, `reqwest`, `scraper`, `ollama-rs`, `tauri` v2, `anyhow`/`thiserror`
+**Rust:** `tokio`, `serde`, `sqlx`, `feed-rs`, `reqwest`, `scraper`, `tauri` v2, `anyhow`/`thiserror`, `axum`
 
 **Frontend:** Svelte 5, TypeScript, Vite, Bun
 
@@ -132,21 +140,24 @@ veracity/
 **Use Beads (`bd`) for all task management. Do NOT use TodoWrite.**
 
 ```bash
-bd list                    # List all tasks
-bd add "Task description" # Create new task
-bd start <id>              # Start working on task
-bd done <id>               # Mark task complete
-bd show <id>               # View task details
+bd ready                              # Show work with no active blockers
+bd list --status=open                 # All open issues
+bd show <id>                          # View issue details
+bd create --title="..." --description="Why/what" --type=task --priority=2
+bd update <id> --status=in_progress   # Claim work
+bd close <id>                         # Mark complete
+bd close <id> --reason="explanation"  # Close with reason
+bd dep add <issue> <depends-on>       # Add dependency
 ```
 
 ---
 
 ## Critical Rules for Agents
 
-1. **Read BRD First:** `docs/VeracityBRD.md` before any implementation
+1. **Read Source of Truth First:** `docs/ProductNorthStar.md` and `docs/RuntimeAndWebMigrationPlan.md` before any implementation
 2. **Check ADRs:** Architecture decisions in `docs/000X-*.md`
 3. **Use `bd` for Tasks:** Never use TodoWrite; always use Beads CLI
-4. **Local-First:** All processing local. No cloud dependencies for core features
+4. **Service Layer:** Shared logic lives in `crates/service/`. Desktop `commands.rs` contains only thin wrappers.
 5. **Privacy Critical:** No telemetry/data collection without explicit user consent
 6. **Error Context:** Always use `.context()` with anyhow for meaningful errors
 7. **Async I/O:** Use async/await for all I/O operations
@@ -156,19 +167,20 @@ bd show <id>               # View task details
 
 ## Common Tasks
 
-**New Rust module:**
-1. Create `crates/core/src/module_name.rs`
-2. Add `pub mod module_name;` to `lib.rs`
-3. Write tests under `#[cfg(test)]`
+**New service function:**
+1. Add to the appropriate module in `crates/service/src/`
+2. Add a thin wrapper in `crates/desktop/src/commands.rs`
+3. Register in `main.rs` if it's a new Tauri command
 
-**New Tauri command:**
-1. Define in `crates/desktop/src/commands.rs`
-2. Register in `main.rs` with `.invoke_handler()`
-3. Call from frontend: `invoke('command_name', { args })`
+**New REST endpoint (API server):**
+1. Add route handler in `crates/api/src/routes/`
+2. Call the corresponding service function from `crates/service/`
+3. Register route in `crates/api/src/main.rs`
 
-**LLM Integration:**
-- Use `ollama-rs` crate with timeout handling
-- Default models: Qwen2.5-Coder-7B or Llama 3.2-3B
+**New core storage type:**
+1. Define in `crates/core/src/storage/types.rs`
+2. Add trait methods to `crates/core/src/storage/traits.rs`
+3. Implement in SQLite adapter under `crates/core/src/storage/sqlite/`
 
 ---
 
@@ -176,18 +188,17 @@ bd show <id>               # View task details
 
 **MANDATORY - Work is NOT complete until `git push` succeeds.**
 
-1. **File tasks for remaining work** - Use `bd add` with context
+1. **File issues for remaining work** - Use `bd create` with full context
 2. **Run quality gates:** `cargo fmt && cargo clippy && cargo test`
-3. **Update task status:** Close finished work with `bd done`
+3. **Update issue status:** Close finished work with `bd close`
 4. **Push to remote:**
    ```bash
    git pull --rebase
-   bd export -o .beads/issues.jsonl
    git add . && git commit -m "description"
    git push
    git status  # MUST show "up to date with origin"
    ```
-5. **Clean up** - Clear stashes, prune remote branches
+5. **Verify** - All changes committed AND pushed
 6. **Hand off** - Provide context for next session
 
 **NEVER stop before pushing - that leaves work stranded locally.**
@@ -209,27 +220,26 @@ bd show <id>               # View task details
 **Check for ready work:**
 
 ```bash
-bd ready --json
+bd ready
 ```
 
 **Create new issues:**
 
 ```bash
-bd create "Issue title" --description="Detailed context" -t bug|feature|task -p 0-4 --json
-bd create "Issue title" --description="What this issue is about" -p 1 --deps discovered-from:bd-123 --json
+bd create --title="Issue title" --description="Why/what/how" --type=task --priority=2
 ```
 
 **Claim and update:**
 
 ```bash
-bd update <id> --claim --json
-bd update bd-42 --priority 1 --json
+bd update <id> --status=in_progress
+bd update <id> --priority=1
 ```
 
 **Complete work:**
 
 ```bash
-bd close bd-42 --reason "Completed" --json
+bd close <id> --reason="Completed"
 ```
 
 ### Issue Types
@@ -251,11 +261,10 @@ bd close bd-42 --reason "Completed" --json
 ### Workflow for AI Agents
 
 1. **Check ready work**: `bd ready` shows unblocked issues
-2. **Claim your task atomically**: `bd update <id> --claim`
+2. **Claim your task**: `bd update <id> --status=in_progress`
 3. **Work on it**: Implement, test, document
-4. **Discover new work?** Create linked issue:
-   - `bd create "Found bug" --description="Details about what was found" -p 1 --deps discovered-from:<parent-id>`
-5. **Complete**: `bd close <id> --reason "Done"`
+4. **Discover new work?** Create linked issue immediately
+5. **Complete**: `bd close <id> --reason="Done"`
 
 ### Auto-Sync
 
@@ -263,44 +272,15 @@ bd automatically syncs via Dolt:
 
 - Each write auto-commits to Dolt history
 - Use `bd dolt push`/`bd dolt pull` for remote sync
-- No manual export/import needed!
+- No manual export/import needed
 
 ### Important Rules
 
 - ✅ Use bd for ALL task tracking
-- ✅ Always use `--json` flag for programmatic use
-- ✅ Link discovered work with `discovered-from` dependencies
+- ✅ Link discovered work with dependencies
 - ✅ Check `bd ready` before asking "what should I work on?"
 - ❌ Do NOT create markdown TODO lists
-- ❌ Do NOT use external issue trackers
+- ❌ Do NOT use TodoWrite
 - ❌ Do NOT duplicate tracking systems
-
-For more details, see README.md and docs/QUICKSTART.md.
-
-## Landing the Plane (Session Completion)
-
-**When ending a work session**, you MUST complete ALL steps below. Work is NOT complete until `git push` succeeds.
-
-**MANDATORY WORKFLOW:**
-
-1. **File issues for remaining work** - Create issues for anything that needs follow-up
-2. **Run quality gates** (if code changed) - Tests, linters, builds
-3. **Update issue status** - Close finished work, update in-progress items
-4. **PUSH TO REMOTE** - This is MANDATORY:
-   ```bash
-   git pull --rebase
-   bd sync
-   git push
-   git status  # MUST show "up to date with origin"
-   ```
-5. **Clean up** - Clear stashes, prune remote branches
-6. **Verify** - All changes committed AND pushed
-7. **Hand off** - Provide context for next session
-
-**CRITICAL RULES:**
-- Work is NOT complete until `git push` succeeds
-- NEVER stop before pushing - that leaves work stranded locally
-- NEVER say "ready to push when you are" - YOU must push
-- If push fails, resolve and retry until it succeeds
 
 <!-- END BEADS INTEGRATION -->

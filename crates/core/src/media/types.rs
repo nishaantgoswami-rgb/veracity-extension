@@ -98,6 +98,8 @@ pub struct MediaMetadata {
 pub struct MediaArtifact {
     /// Unique identifier
     pub id: Uuid,
+    /// Owner user ID (None for single-user desktop, Some for multi-tenant web)
+    pub user_id: Option<Uuid>,
     /// Original URL of the media
     pub url: Url,
     /// Platform where the media is hosted
@@ -121,6 +123,7 @@ impl MediaArtifact {
     pub fn new(url: Url, platform: MediaPlatform) -> Self {
         Self {
             id: Uuid::new_v4(),
+            user_id: None,
             url,
             platform,
             media_type: MediaType::Video,

@@ -190,6 +190,7 @@ fn row_to_subscription(row: &sqlx::sqlite::SqliteRow) -> CoreResult<Subscription
     Ok(Subscription {
         id: Uuid::parse_str(&id_str)
             .map_err(|e| crate::CoreError::Storage(format!("Invalid subscription UUID: {e}")))?,
+        user_id: None,
         feed_url: Url::parse(&feed_url_str)
             .map_err(|e| crate::CoreError::Storage(format!("Invalid feed URL: {e}")))?,
         name: row.get("name"),

@@ -192,6 +192,7 @@ fn row_to_article(row: &sqlx::sqlite::SqliteRow) -> CoreResult<Article> {
     Ok(Article {
         id: Uuid::parse_str(&id_str)
             .map_err(|e| crate::CoreError::Storage(format!("Invalid UUID: {e}")))?,
+        user_id: None,
         url: Url::parse(&url_str)
             .map_err(|e| crate::CoreError::Storage(format!("Invalid URL: {e}")))?,
         title: row.get("title"),

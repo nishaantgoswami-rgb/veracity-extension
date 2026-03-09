@@ -1,63 +1,48 @@
 //! Read state service operations.
-//!
-//! Currently uses raw SQL via SqlitePool. In Phase 2 this will use a
-//! ReadStateRepository trait for multi-backend support.
+
+use uuid::Uuid;
+use veracity_core::storage::ReadStateRepository;
 
 use crate::error::{ServiceError, ServiceResult};
 
-/// Trait for read state persistence.
-///
-/// This abstracts the read state storage so that both SQLite (desktop)
-/// and PostgreSQL (web) can be used.
-#[async_trait::async_trait]
-pub trait ReadStateStore: Send + Sync {
-    /// Mark an article as read.
-    async fn mark_read(&self, article_id: &str) -> Result<bool, String>;
-
-    /// Mark an article as unread.
-    async fn mark_unread(&self, article_id: &str) -> Result<bool, String>;
-
-    /// Get all read article IDs (limited to most recent).
-    async fn get_read_ids(&self, limit: usize) -> Result<Vec<String>, String>;
-
-    /// Clear all read history.
-    async fn clear_history(&self) -> Result<usize, String>;
-}
-
 /// Mark an article as read.
 pub async fn mark_article_read(
-    store: &dyn ReadStateStore,
-    article_id: &str,
+    repo: &dyn ReadStateRepository,
+    article_id: Uuid,
+    user_id: Option<Uuid>,
 ) -> ServiceResult<bool> {
-    store
-        .mark_read(article_id)
+    repo.mark_read(article_id, user_id)
         .await
-        .map_err(|e| ServiceError::Storage(format!("Failed to mark article read: {}", e)))
+        .map_err(|e| ServiceError::Storage(e.to_string()))
 }
 
 /// Mark an article as unread.
 pub async fn mark_article_unread(
-    store: &dyn ReadStateStore,
-    article_id: &str,
+    repo: &dyn ReadStateRepository,
+    article_id: Uuid,
+    user_id: Option<Uuid>,
 ) -> ServiceResult<bool> {
-    store
-        .mark_unread(article_id)
+    repo.mark_unread(article_id, user_id)
         .await
-        .map_err(|e| ServiceError::Storage(format!("Failed to mark article unread: {}", e)))
+        .map_err(|e| ServiceError::Storage(e.to_string()))
 }
 
-/// Get all read article IDs.
-pub async fn get_read_article_ids(store: &dyn ReadStateStore) -> ServiceResult<Vec<String>> {
-    store
-        .get_read_ids(1000)
+/// Get recently-read article IDs.
+pub async fn get_read_article_ids(
+    repo: &dyn ReadStateRepository,
+    user_id: Option<Uuid>,
+) -> ServiceResult<Vec<Uuid>> {
+    repo.get_read_ids(user_id, 1000)
         .await
-        .map_err(|e| ServiceError::Storage(format!("Failed to get read articles: {}", e)))
+        .map_err(|e| ServiceError::Storage(e.to_string()))
 }
 
 /// Clear all read history.
-pub async fn clear_read_history(store: &dyn ReadStateStore) -> ServiceResult<usize> {
-    store
-        .clear_history()
+pub async fn clear_read_history(
+    repo: &dyn ReadStateRepository,
+    user_id: Option<Uuid>,
+) -> ServiceResult<usize> {
+    repo.clear_history(user_id)
         .await
-        .map_err(|e| ServiceError::Storage(format!("Failed to clear read history: {}", e)))
+        .map_err(|e| ServiceError::Storage(e.to_string()))
 }

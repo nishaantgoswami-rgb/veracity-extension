@@ -12,6 +12,8 @@ use crate::analysis::FactConfidence;
 pub struct Article {
     /// Unique identifier
     pub id: Uuid,
+    /// Owner user ID (None for single-user desktop, Some for multi-tenant web)
+    pub user_id: Option<Uuid>,
     /// Original URL
     pub url: Url,
     /// Article title
@@ -41,6 +43,7 @@ impl Article {
     pub fn new(url: Url, title: impl Into<String>, text: impl Into<String>) -> Self {
         Self {
             id: Uuid::new_v4(),
+            user_id: None,
             url,
             title: title.into(),
             text: text.into(),
@@ -146,6 +149,8 @@ pub enum SubscriptionType {
 pub struct Subscription {
     /// Unique identifier
     pub id: Uuid,
+    /// Owner user ID (None for single-user desktop, Some for multi-tenant web)
+    pub user_id: Option<Uuid>,
     /// Feed URL (for RSS) or website URL (for web scraping)
     pub feed_url: Url,
     /// Display name
@@ -172,6 +177,8 @@ pub struct Subscription {
 pub struct Topic {
     /// Unique identifier
     pub id: Uuid,
+    /// Owner user ID (None for single-user desktop, Some for multi-tenant web)
+    pub user_id: Option<Uuid>,
     /// Display name (e.g., "India AI")
     pub name: String,
     /// Search query used to find articles
@@ -195,6 +202,7 @@ impl Topic {
         let query = query.into();
         Self {
             id: Uuid::new_v4(),
+            user_id: None,
             name,
             query,
             description: None,
@@ -217,6 +225,7 @@ impl Subscription {
     pub fn new(feed_url: Url, name: impl Into<String>, source_type: impl Into<String>) -> Self {
         Self {
             id: Uuid::new_v4(),
+            user_id: None,
             feed_url,
             name: name.into(),
             subscription_type: SubscriptionType::Rss,
@@ -237,6 +246,7 @@ impl Subscription {
     ) -> Self {
         Self {
             id: Uuid::new_v4(),
+            user_id: None,
             feed_url: website_url,
             name: name.into(),
             subscription_type: SubscriptionType::WebScrape,
@@ -248,6 +258,55 @@ impl Subscription {
             created_at: Utc::now(),
         }
     }
+}
+
+/// A research workspace (durable investigation container).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Workspace {
+    /// Unique identifier
+    pub id: Uuid,
+    /// Owner user ID (None for single-user desktop, Some for multi-tenant web)
+    pub user_id: Option<Uuid>,
+    /// Display name
+    pub name: String,
+    /// Optional description
+    pub description: Option<String>,
+    /// Topic tags associated with this workspace
+    pub topics: Vec<String>,
+    /// Number of research sessions in this workspace
+    pub session_count: i32,
+    /// When this workspace was created
+    pub created_at: DateTime<Utc>,
+    /// When this workspace was last updated
+    pub updated_at: DateTime<Utc>,
+}
+
+impl Workspace {
+    /// Create a new workspace.
+    pub fn new(name: impl Into<String>, description: Option<String>) -> Self {
+        let now = Utc::now();
+        Self {
+            id: Uuid::new_v4(),
+            user_id: None,
+            name: name.into(),
+            description,
+            topics: Vec::new(),
+            session_count: 0,
+            created_at: now,
+            updated_at: now,
+        }
+    }
+}
+
+/// A read-state record tracking which articles a user has read.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ReadState {
+    /// Article ID that was read
+    pub article_id: Uuid,
+    /// Owner user ID (None for single-user desktop)
+    pub user_id: Option<Uuid>,
+    /// When the article was marked read
+    pub read_at: DateTime<Utc>,
 }
 
 #[cfg(test)]

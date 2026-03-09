@@ -1,41 +1,43 @@
 /**
  * Veracity UI - Base Styles
- * Dark Glass Theme - Glassmorphism aesthetic
+ * Research desk theme
  */
 
-/* Import Source Sans Pro from Google Fonts */
-@import url('https://fonts.googleapis.com/css2?family=Source+Sans+3:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400;1,500&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Serif:wght@500;600&display=swap');
 
 /* CSS Variables for theming - Canonical naming (kebab-case) */
 :root {
-  /* Colors - Dark Theme (Feedly-inspired) */
-  --bg-primary: #1a1a1a;
-  --bg-secondary: #242424;
-  --bg-tertiary: #2d2d2d;
-  --bg-hover: #363636;
+  /* Colors - research desk */
+  --bg-primary: #0f1720;
+  --bg-secondary: #16212d;
+  --bg-tertiary: #1d2b39;
+  --bg-hover: #243748;
 
   /* Glass effect backgrounds */
-  --glass-bg: rgba(16, 20, 26, 0.75);
-  --glass-bg-light: rgba(24, 30, 38, 0.65);
-  --glass-bg-dark: rgba(10, 14, 18, 0.85);
-  --glass-border: rgba(99, 110, 123, 0.25);
-  --glass-border-light: rgba(139, 148, 158, 0.12);
-  --glass-border-glow: rgba(88, 166, 255, 0.3);
-  --glass-glow: rgba(88, 166, 255, 0.15);
+  --glass-bg: rgba(17, 26, 35, 0.78);
+  --glass-bg-light: rgba(28, 40, 53, 0.72);
+  --glass-bg-dark: rgba(10, 16, 24, 0.88);
+  --glass-border: rgba(133, 165, 194, 0.18);
+  --glass-border-light: rgba(182, 202, 221, 0.1);
+  --glass-border-hover: rgba(166, 197, 225, 0.34);
+  --glass-border-glow: rgba(116, 173, 224, 0.24);
+  --glass-glow: rgba(116, 173, 224, 0.12);
 
-  --text-primary: #f0f6fc;
-  --text-secondary: #b1bac4;
-  --text-muted: #8b949e;
+  --text-primary: #edf3f8;
+  --text-secondary: #b8c6d3;
+  --text-tertiary: #8fa2b5;
+  --text-muted: #72879a;
 
-  --border-color: rgba(48, 54, 61, 0.8);
-  --border-color-muted: rgba(33, 38, 45, 0.6);
+  --border-color: rgba(101, 126, 150, 0.35);
+  --border-color-muted: rgba(67, 89, 109, 0.35);
 
   /* Accent colors - canonical names */
-  --accent-primary: #58a6ff;
-  --accent-primary-hover: #79c0ff;
-  --accent-success: #3fb950;
-  --accent-warning: #d29922;
-  --accent-danger: #f85149;
+  --accent-primary: #7ab8e6;
+  --accent-primary-hover: #9ecdf0;
+  --accent-success: #5fbf8b;
+  --accent-warning: #e3b15b;
+  --accent-danger: #e06d5f;
+  --error: #e06d5f;
 
   /* Provenance colors */
   --provenance-high: #3fb950;
@@ -43,10 +45,10 @@
   --provenance-low: #f85149;
 
   /* Source type colors */
-  --source-independent: #a371f7;
-  --source-msm: #8b949e;
-  --source-substack: #f78166;
-  --source-government: #58a6ff;
+  --source-independent: #f0b271;
+  --source-msm: #96a6b6;
+  --source-substack: #de8f61;
+  --source-government: #8ebfe8;
 
   /* Spacing */
   --spacing-xs: 4px;
@@ -56,7 +58,8 @@
   --spacing-xl: 32px;
 
   /* Typography */
-  --font-sans: 'Source Sans 3', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-sans: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-serif: 'IBM Plex Serif', Georgia, serif;
   --font-mono: 'SF Mono', 'Fira Code', 'Consolas', monospace;
 
   --font-size-xs: 14px;
@@ -165,7 +168,10 @@ body {
   line-height: 1.6;
   color: var(--text-primary);
   /* Solid dark background - matches article panel */
-  background: #0d1117;
+  background:
+    radial-gradient(circle at top left, rgba(122, 184, 230, 0.08), transparent 28%),
+    radial-gradient(circle at top right, rgba(227, 177, 91, 0.08), transparent 24%),
+    linear-gradient(180deg, #0e151d 0%, #111b25 45%, #101923 100%);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   letter-spacing: 0.01em;

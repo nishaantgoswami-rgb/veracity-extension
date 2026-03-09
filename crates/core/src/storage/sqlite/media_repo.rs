@@ -338,6 +338,7 @@ impl SqliteMediaRepository {
 
         Ok(MediaArtifact {
             id,
+            user_id: None,
             url,
             platform,
             media_type,

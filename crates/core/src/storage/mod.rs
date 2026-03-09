@@ -27,8 +27,15 @@ mod types;
 #[cfg(feature = "sqlite")]
 pub mod sqlite;
 
+// PostgreSQL adapter (feature-gated)
+#[cfg(feature = "postgres")]
+pub mod postgres;
+
 pub use traits::{
     ArticleRepository, ClaimRepository, EvidenceChainRepository, MediaRepository,
-    SubscriptionRepository, TopicRepository,
+    ReadStateRepository, SubscriptionRepository, TopicRepository, WorkspaceRepository,
 };
-pub use types::{Article, Claim, StoredEvidenceChain, Subscription, SubscriptionType, Topic};
+pub use types::{
+    Article, Claim, ReadState, StoredEvidenceChain, Subscription, SubscriptionType, Topic,
+    Workspace,
+};

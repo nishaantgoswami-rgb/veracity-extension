@@ -9,19 +9,17 @@
     topics: Topic[];
     selectedId: string | null;
     collapsed?: boolean;
-    isAddingFeed?: boolean;
-    currentView?: 'feed' | 'research' | 'library' | 'sources' | 'discover' | 'exports';
+    currentView?: 'feed' | 'research' | 'library' | 'sources' | 'discover' | 'exports' | 'settings';
     onSelect: (id: string) => void;
-    onAddFeed: () => void;
     onUnsubscribe: (id: string) => void;
     onUnfollowTopic: (id: string) => void;
     onShowLogin: () => void;
     onShowSettings: () => void;
     onToggleCollapse?: () => void;
-    onSwitchView?: (view: 'feed' | 'research' | 'library' | 'sources' | 'discover' | 'exports') => void;
+    onSwitchView?: (view: 'feed' | 'research' | 'library' | 'sources' | 'discover' | 'exports' | 'settings') => void;
   }
 
-  let { subscriptions, topics, selectedId, collapsed = false, isAddingFeed = false, currentView = 'feed', onSelect, onAddFeed, onUnsubscribe, onUnfollowTopic, onShowLogin, onShowSettings, onToggleCollapse, onSwitchView }: Props = $props();
+  let { subscriptions, topics, selectedId, collapsed = false, currentView = 'feed', onSelect, onUnsubscribe, onUnfollowTopic, onShowLogin, onShowSettings, onToggleCollapse, onSwitchView }: Props = $props();
 
   // Track window width for responsive auto-collapse
   let windowWidth = $state(typeof window !== 'undefined' ? window.innerWidth : 1200);
@@ -84,74 +82,74 @@
         class="view-btn" 
         class:active={currentView === 'feed'}
         onclick={() => onSwitchView?.('feed')}
-        title="Feed View"
+        title="Live Monitor"
       >
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M4 11a9 9 0 0 1 9 9"/>
           <path d="M4 4a16 16 0 0 1 16 16"/>
           <circle cx="5" cy="19" r="1"/>
         </svg>
-        <span>Feed</span>
+        <span>Monitor</span>
       </button>
       <button 
         class="view-btn" 
         class:active={currentView === 'research'}
         onclick={() => onSwitchView?.('research')}
-        title="Research View"
+        title="Research Workbench"
       >
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <circle cx="11" cy="11" r="8"/>
           <path d="m21 21-4.3-4.3"/>
         </svg>
-        <span>Research</span>
+        <span>Workbench</span>
       </button>
       <button 
         class="view-btn" 
         class:active={currentView === 'library'}
         onclick={() => onSwitchView?.('library')}
-        title="Workspace Library"
+        title="Case Library"
       >
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M3 7v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-6l-2-2H5a2 2 0 0 0-2 2z"/>
         </svg>
-        <span>Library</span>
+        <span>Casefiles</span>
       </button>
       <button 
         class="view-btn" 
         class:active={currentView === 'sources'}
         onclick={() => onSwitchView?.('sources')}
-        title="Your Sources"
+        title="Sourcebook"
       >
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
           <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
         </svg>
-        <span>Sources</span>
+        <span>Sourcebook</span>
       </button>
       <button 
         class="view-btn" 
         class:active={currentView === 'discover'}
         onclick={() => onSwitchView?.('discover')}
-        title="Discover New Sources"
+        title="Scout New Sources"
       >
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <circle cx="12" cy="12" r="10"/>
           <path d="M12 16v-4M12 8h.01"/>
         </svg>
-        <span>Discover</span>
+        <span>Scout</span>
       </button>
       <button 
         class="view-btn" 
         class:active={currentView === 'exports'}
         onclick={() => onSwitchView?.('exports')}
-        title="Export Data"
+        title="Export Archive"
       >
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
           <polyline points="7 10 12 15 17 10"/>
           <line x1="12" y1="15" x2="12" y2="3"/>
         </svg>
-        <span>Exports</span>
+        <span>Archive</span>
       </button>
     </div>
   {:else}
@@ -160,7 +158,7 @@
         class="nav-item"
         class:active={currentView === 'feed'}
         onclick={() => onSwitchView?.('feed')}
-        aria-label="Feed"
+        aria-label="Monitor"
       >
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
           <path d="M4 11a9 9 0 0 1 9 9"/>
@@ -172,7 +170,7 @@
         class="nav-item"
         class:active={currentView === 'research'}
         onclick={() => onSwitchView?.('research')}
-        aria-label="Research"
+        aria-label="Workbench"
       >
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
           <circle cx="11" cy="11" r="8"/>
@@ -183,7 +181,7 @@
         class="nav-item"
         class:active={currentView === 'library'}
         onclick={() => onSwitchView?.('library')}
-        aria-label="Library"
+        aria-label="Casefiles"
       >
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
           <path d="M3 7v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-6l-2-2H5a2 2 0 0 0-2 2z"/>
@@ -193,7 +191,7 @@
         class="nav-item"
         class:active={currentView === 'sources'}
         onclick={() => onSwitchView?.('sources')}
-        aria-label="Sources"
+        aria-label="Sourcebook"
       >
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
           <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
@@ -204,7 +202,7 @@
         class="nav-item"
         class:active={currentView === 'discover'}
         onclick={() => onSwitchView?.('discover')}
-        aria-label="Discover"
+        aria-label="Scout"
       >
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
           <circle cx="12" cy="12" r="10"/>
@@ -215,7 +213,7 @@
         class="nav-item"
         class:active={currentView === 'exports'}
         onclick={() => onSwitchView?.('exports')}
-        aria-label="Exports"
+        aria-label="Archive"
       >
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
           <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
@@ -227,39 +225,15 @@
   {/if}
 
   <nav class="sidebar-nav">
-    <!-- Primary Navigation -->
-    <section class="nav-primary">
-      <button 
-        class="nav-item" 
-        class:active={!selectedId && !isAddingFeed}
-        onclick={() => onSelect('')}
-        title="Today"
-      >
-        <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
-          <path d="M4 .5a.5.5 0 0 0-1 0V1H2a2 2 0 0 0-2 2v1h16V3a2 2 0 0 0-2-2h-1V.5a.5.5 0 0 0-1 0V1H4V.5zM16 14V5H0v9a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2z"/>
-        </svg>
-        {#if !isEffectivelyCollapsed}<span>Today</span>{/if}
-      </button>
-      <button 
-        class="nav-item" 
-        class:active={isAddingFeed}
-        onclick={onAddFeed}
-        title="Add Feed"
-      >
-        <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
-          <path d="M8 2a.5.5 0 0 1 .5.5v5h5a.5.5 0 0 1 0 1h-5v5a.5.5 0 0 1-1 0v-5h-5a.5.5 0 0 1 0-1h5v-5A.5.5 0 0 1 8 2z"/>
-        </svg>
-        {#if !isEffectivelyCollapsed}<span>Add Feed</span>{/if}
-      </button>
-    </section>
-
     {#if !isEffectivelyCollapsed}
-      <div class="nav-divider"></div>
+      {#if topics.length > 0 || subscriptions.length > 0}
+        <div class="nav-divider"></div>
+      {/if}
 
       <!-- Topics Section -->
-      {#if topics.length > 0}
-        <section class="feed-group topics-group">
-          <h2 class="group-title">Topics</h2>
+        {#if topics.length > 0}
+          <section class="feed-group topics-group">
+          <h2 class="group-title">Tracked Questions</h2>
           <ul class="feed-list">
             {#each topics as topic (topic.id)}
               <li class="feed-item topic-item">
@@ -334,8 +308,8 @@
               <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
             </svg>
           </div>
-          <p class="empty-text">No subscriptions yet</p>
-          <p class="empty-hint">Add feeds from the Sources tab to get started</p>
+          <p class="empty-text">No sources in rotation</p>
+          <p class="empty-hint">Use Scout to add the first source to your research desk</p>
         </div>
       {/if}
     {/if}
@@ -381,7 +355,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 0 var(--spacing-sm);
+    padding: 0 10px;
     height: 56px;
     border-bottom: 1px solid #2d2d2d;
     gap: var(--spacing-xs);
@@ -393,10 +367,10 @@
   }
 
   .view-switcher {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    padding: 12px;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    padding: 10px;
     border-bottom: 1px solid var(--glass-border);
   }
 
@@ -404,12 +378,13 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    padding: 8px 12px;
+    min-width: 0;
+    padding: 8px 10px;
     border: none;
     border-radius: 6px;
-    background: var(--bg-tertiary);
+    background: rgba(255, 255, 255, 0.03);
     color: var(--text-secondary);
-    font-size: 0.8rem;
+    font-size: 0.76rem;
     cursor: pointer;
     transition: all 0.15s ease;
   }
@@ -422,10 +397,6 @@
   .view-btn.active {
     background: var(--accent-primary);
     color: white;
-  }
-
-  .view-toggle {
-    margin: 8px auto !important;
   }
 
   .collapsed-views {
@@ -467,8 +438,8 @@
   }
 
   .collapse-toggle.expanded {
-    width: auto;
-    padding: 0 var(--spacing-md);
+    width: 100%;
+    padding: 0 12px;
   }
 
   .collapse-toggle svg {
@@ -485,7 +456,7 @@
 
   .sidebar-footer {
     height: 52px;
-    padding: 0 var(--spacing-lg);
+    padding: 0 12px;
     border-top: 1px solid rgba(48, 54, 61, 0.6);
     display: flex;
     align-items: center;
@@ -501,17 +472,7 @@
   .sidebar-nav {
     flex: 1;
     overflow-y: auto;
-    padding: var(--spacing-sm) 0;
-  }
-
-  /* Primary Navigation (Today, Search) */
-  .nav-primary {
-    padding: 0 var(--spacing-sm);
-    margin-bottom: var(--spacing-sm);
-  }
-
-  .sidebar.collapsed .nav-primary {
-    padding: 0 4px;
+    padding: 8px 0;
   }
 
   .nav-item {
@@ -519,11 +480,11 @@
     align-items: center;
     gap: var(--spacing-sm);
     width: 100%;
-    padding: var(--spacing-sm) var(--spacing-md);
+    padding: 10px 12px;
     background: transparent;
     border-radius: var(--border-radius);
     color: var(--text-secondary);
-    font-size: var(--font-size-sm);
+    font-size: 0.92rem;
     text-align: left;
     transition: all 0.15s ease;
   }
@@ -555,7 +516,7 @@
   .nav-divider {
     height: 1px;
     background: rgba(48, 54, 61, 0.6);
-    margin: var(--spacing-sm) var(--spacing-md);
+    margin: 10px 12px;
   }
 
   .feed-group {
@@ -563,8 +524,8 @@
   }
 
   .group-title {
-    padding: var(--spacing-sm) var(--spacing-md);
-    font-size: var(--font-size-xs);
+    padding: 8px 12px;
+    font-size: 0.72rem;
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.05em;
@@ -603,7 +564,7 @@
     align-items: center;
     justify-content: space-between;
     flex: 1;
-    padding: var(--spacing-sm) var(--spacing-md);
+    padding: 9px 12px;
     background: transparent;
     border-radius: 0;
     text-align: left;
@@ -615,6 +576,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    font-size: 0.92rem;
   }
 
   .unsubscribe-btn {

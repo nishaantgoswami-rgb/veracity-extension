@@ -7,8 +7,6 @@
     setLlmSettings,
     testLlmConnection,
     clearReadHistory, 
-    type SearxngStatus,
-    type LlmConnectionStatus,
   } from '../api';
   import { onMount } from 'svelte';
   import { trapFocus } from "../utils/focusTrap";
@@ -32,10 +30,9 @@
   let llmApiKey = $state('');
   let llmHasApiKey = $state(false);
   let savedLlmApiKey: string | null = $state(null); // Store the saved API key
-  let selectedModel = $state('');
   let customModelName = $state('');
   let availableModels: string[] = $state([]);
-  let llmStatus: LlmConnectionStatus | null = $state(null);
+  let llmStatus = $state<any>(null);
   let isTestingLlm = $state(false);
   let llmSaveStatus: 'idle' | 'saving' | 'saved' | 'error' = $state('idle');
 
@@ -75,7 +72,7 @@
   // SearXNG section state
   let searxngUrl = $state('');
   let searchProvider: string = $state('duckduckgo');
-  let searxngStatus: SearxngStatus | null = $state(null);
+  let searxngStatus = $state<any>(null);
   let isTestingSearxng = $state(false);
 
   // Search provider options
@@ -211,7 +208,6 @@
     llmStatus = null;
     // Use popular models as default when switching providers
     availableModels = config.popularModels;
-    selectedModel = config.popularModels[0] || '';
     customModelName = '';
   }
 

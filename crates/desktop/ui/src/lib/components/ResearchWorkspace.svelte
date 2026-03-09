@@ -37,6 +37,8 @@
 
   // Source panel state
   let showSourcePanel = $state(true);
+  let latestAssistantSources = $derived((([ ...messages ].reverse().find((message) => message.role === 'assistant')?.sources) ?? []));
+  let primarySourceCount = $derived(latestAssistantSources.filter((source) => source.is_primary).length);
 
   function getModeLabel(m: ResearchMode): string {
     const labels: Record<ResearchMode, string> = {
@@ -237,7 +239,8 @@
   <!-- Left Sidebar: Mode Selector & Sessions -->
   <aside class="research-sidebar">
     <div class="mode-selector">
-      <h3 class="sidebar-title">Research Mode</h3>
+      <h3 class="sidebar-title">Investigation Modes</h3>
+      <p class="sidebar-copy">Choose how aggressively Veracity should retrieve, clean, and compare evidence.</p>
       <div class="mode-buttons">
         {#each modes as m}
           <button
@@ -254,7 +257,7 @@
 
     <div class="sessions-section">
       <div class="section-header">
-        <h3 class="sidebar-title">Recent Sessions</h3>
+        <h3 class="sidebar-title">Current Session</h3>
         <button class="icon-btn" aria-label="New Session" title="New Session" onclick={clearConversation}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M12 5v14M5 12h14"/>
@@ -263,10 +266,10 @@
       </div>
       <div class="sessions-list">
         {#if messages.length === 0}
-          <p class="empty-state">No active session. Start a new research conversation above.</p>
+          <p class="empty-state">No active session yet. Start with a research question, a claim, or a source to audit.</p>
         {:else}
           <div class="session-item active">
-            <span class="session-title">Current Conversation</span>
+            <span class="session-title">Active Investigation</span>
             <span class="session-mode">{getModeLabel(mode)}</span>
           </div>
         {/if}
@@ -280,10 +283,13 @@
       {#if messages.length === 0}
         <!-- Welcome state -->
         <div class="welcome-state">
-          <h2>Research Workspace</h2>
-          <p class="mode-desc">{getModeDescription(mode)}</p>
+          <div class="welcome-card">
+            <p class="welcome-kicker">{getModeLabel(mode)}</p>
+            <h2>Build an evidence trail, not just an answer</h2>
+            <p class="mode-desc">{getModeDescription(mode)}</p>
+          </div>
           <div class="suggestions">
-            <p>Try asking:</p>
+            <p>Start with one of these prompts:</p>
             <button onclick={() => { inputValue = 'What are the primary sources about the recent policy change?'; }}>
               "What are the primary sources about the recent policy change?"
             </button>
@@ -410,10 +416,19 @@
       
       <div class="panel-content">
         {#if messages.length > 0}
-          {@const lastAssistantMsg = [...messages].reverse().find(m => m.role === 'assistant')}
-          {#if lastAssistantMsg && lastAssistantMsg.sources.length > 0}
+          <section class="panel-metrics">
+            <div class="panel-metric">
+              <span class="panel-metric-value">{latestAssistantSources.length}</span>
+              <span class="panel-metric-label">sources cited</span>
+            </div>
+            <div class="panel-metric">
+              <span class="panel-metric-value">{primarySourceCount}</span>
+              <span class="panel-metric-label">primary sources</span>
+            </div>
+          </section>
+          {#if latestAssistantSources.length > 0}
             <div class="sources-list" aria-live="polite" aria-label="Sources">
-              {#each lastAssistantMsg.sources as source}
+              {#each latestAssistantSources as source}
                 <div class="source-card" class:primary={source.is_primary}>
                   <div class="source-header">
                     <span class="source-type">{source.source_type}</span>
@@ -459,13 +474,15 @@
   .research-workspace {
     display: flex;
     height: 100%;
-    background: var(--bg-primary);
+    background:
+      radial-gradient(circle at top, rgba(122, 184, 230, 0.08), transparent 28%),
+      linear-gradient(180deg, #101923 0%, #0f1720 100%);
   }
 
   /* Left Sidebar */
   .research-sidebar {
     width: 240px;
-    background: var(--bg-secondary);
+    background: rgba(18, 29, 40, 0.92);
     border-right: 1px solid var(--glass-border);
     display: flex;
     flex-direction: column;
@@ -483,6 +500,13 @@
     margin: 0 0 12px 0;
   }
 
+  .sidebar-copy {
+    margin: -6px 0 14px;
+    font-size: 0.82rem;
+    line-height: 1.5;
+    color: var(--text-secondary);
+  }
+
   .mode-buttons {
     display: flex;
     flex-direction: column;
@@ -490,10 +514,10 @@
   }
 
   .mode-btn {
-    padding: 8px 12px;
-    border: none;
-    border-radius: 6px;
-    background: transparent;
+    padding: 10px 12px;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.025);
     color: var(--text-secondary);
     font-size: 0.875rem;
     text-align: left;
@@ -502,12 +526,13 @@
   }
 
   .mode-btn:hover {
-    background: var(--bg-tertiary);
+    background: rgba(255, 255, 255, 0.05);
     color: var(--text-primary);
   }
 
   .mode-btn.active {
-    background: var(--accent-primary);
+    background: linear-gradient(135deg, rgba(122, 184, 230, 0.2), rgba(122, 184, 230, 0.08));
+    border-color: rgba(122, 184, 230, 0.26);
     color: white;
   }
 
@@ -601,7 +626,7 @@
     flex: 1;
     display: flex;
     flex-direction: column;
-    max-width: 800px;
+    max-width: 920px;
     width: 100%;
     margin: 0 auto;
     padding: 24px;
@@ -614,11 +639,31 @@
     align-items: center;
     justify-content: center;
     text-align: center;
-    gap: 16px;
+    gap: 20px;
+  }
+
+  .welcome-card {
+    max-width: 680px;
+    padding: 28px;
+    border: 1px solid rgba(122, 184, 230, 0.16);
+    border-radius: 24px;
+    background:
+      linear-gradient(135deg, rgba(122, 184, 230, 0.12), rgba(227, 177, 91, 0.05)),
+      rgba(18, 28, 39, 0.96);
+    box-shadow: 0 24px 80px rgba(0, 0, 0, 0.18);
+  }
+
+  .welcome-kicker {
+    margin: 0 0 10px;
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.14em;
+    color: var(--text-tertiary);
   }
 
   .welcome-state h2 {
-    font-size: 1.5rem;
+    font-size: 2rem;
+    font-family: var(--font-serif, Georgia, serif);
     font-weight: 600;
     color: var(--text-primary);
     margin: 0;
@@ -631,23 +676,26 @@
   }
 
   .suggestions {
-    margin-top: 24px;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
+    width: 100%;
+    max-width: 680px;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
   }
 
   .suggestions p {
+    grid-column: 1 / -1;
     font-size: 0.8rem;
     color: var(--text-tertiary);
     margin: 0 0 8px 0;
   }
 
   .suggestions button {
-    padding: 10px 16px;
-    border: 1px solid var(--glass-border);
-    border-radius: 8px;
-    background: var(--glass-bg);
+    min-height: 100%;
+    padding: 14px 16px;
+    border: 1px solid rgba(133, 165, 194, 0.16);
+    border-radius: 14px;
+    background: rgba(18, 28, 39, 0.92);
     color: var(--text-secondary);
     font-size: 0.875rem;
     cursor: pointer;
@@ -667,26 +715,27 @@
     overflow-y: auto;
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: 18px;
     padding-bottom: 16px;
   }
 
   .message {
     display: flex;
     gap: 12px;
-    padding: 12px;
-    border-radius: 12px;
+    padding: 18px;
+    border-radius: 18px;
     max-height: 70vh;
     overflow-y: auto;
     flex-shrink: 0;
+    border: 1px solid rgba(133, 165, 194, 0.1);
   }
 
   .message.user {
-    background: rgba(88, 166, 255, 0.1);
+    background: linear-gradient(135deg, rgba(122, 184, 230, 0.16), rgba(122, 184, 230, 0.06));
   }
 
   .message.assistant {
-    background: var(--bg-secondary);
+    background: rgba(18, 29, 40, 0.95);
   }
 
   .message-avatar {
@@ -810,17 +859,17 @@
 
   /* Input Area */
   .input-area {
-    border-top: 1px solid var(--glass-border);
-    padding-top: 16px;
+    border-top: 1px solid rgba(133, 165, 194, 0.12);
+    padding-top: 18px;
   }
 
   .input-container {
     display: flex;
     gap: 8px;
-    background: var(--bg-secondary);
-    border: 1px solid var(--glass-border);
-    border-radius: 12px;
-    padding: 8px;
+    background: rgba(18, 29, 40, 0.96);
+    border: 1px solid rgba(133, 165, 194, 0.18);
+    border-radius: 18px;
+    padding: 10px;
   }
 
   .input-container textarea {
@@ -881,7 +930,7 @@
   /* Right Panel */
   .research-panel {
     width: 280px;
-    background: var(--bg-secondary);
+    background: rgba(17, 28, 39, 0.94);
     border-left: 1px solid var(--glass-border);
     display: flex;
     flex-direction: column;
@@ -909,6 +958,35 @@
     padding: 16px;
   }
 
+  .panel-metrics {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+
+  .panel-metric {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 12px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.035);
+  }
+
+  .panel-metric-value {
+    font-size: 1.1rem;
+    font-weight: 700;
+    color: var(--text-primary);
+  }
+
+  .panel-metric-label {
+    font-size: 0.7rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text-tertiary);
+  }
+
   .empty-panel {
     font-size: 0.8rem;
     color: var(--text-tertiary);
@@ -924,8 +1002,8 @@
 
   .source-card {
     padding: 12px;
-    border-radius: 8px;
-    background: var(--bg-tertiary);
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.03);
     border: 1px solid var(--glass-border);
   }
 
@@ -1016,5 +1094,32 @@
 
   .context-value {
     color: var(--text-secondary);
+  }
+
+  @media (max-width: 1200px) {
+    .research-panel {
+      display: none;
+    }
+  }
+
+  @media (max-width: 900px) {
+    .research-workspace {
+      flex-direction: column;
+    }
+
+    .research-sidebar {
+      width: 100%;
+      padding: 14px;
+      border-right: none;
+      border-bottom: 1px solid var(--glass-border);
+    }
+
+    .suggestions {
+      grid-template-columns: 1fr;
+    }
+
+    .chat-container {
+      padding: 16px;
+    }
   }
 </style>

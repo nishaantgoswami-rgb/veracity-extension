@@ -7,8 +7,8 @@
 
 <div class="exports-view">
   <header class="exports-header">
-    <h1 class="content-title">Export Data</h1>
-    <p class="exports-description">Export your research data in various formats</p>
+    <h1 class="content-title">Archive Research Output</h1>
+    <p class="exports-description">Package your evidence trails, saved analyses, and source inventories for handoff or offline review.</p>
   </header>
 
   <div class="export-options">
@@ -23,8 +23,8 @@
         </svg>
       </div>
       <div class="export-info">
-        <h3>Export All Articles</h3>
-        <p>Download all saved articles as JSON or CSV</p>
+          <h3>Export Saved Analyses</h3>
+          <p>Download every saved article and analysis artifact as structured data.</p>
       </div>
       <div class="export-actions">
         <button class="export-btn" disabled title="Coming soon">
@@ -45,8 +45,8 @@
         </svg>
       </div>
       <div class="export-info">
-        <h3>Export Research Sessions</h3>
-        <p>Export all research workspaces and findings</p>
+          <h3>Export Investigations</h3>
+          <p>Package workspaces, conversations, and findings for case review.</p>
       </div>
       <div class="export-actions">
         <button class="export-btn" disabled title="Coming soon">
@@ -66,8 +66,8 @@
         </svg>
       </div>
       <div class="export-info">
-        <h3>Export Sources List</h3>
-        <p>Export your subscribed sources and feeds</p>
+          <h3>Export Sourcebook</h3>
+          <p>Capture the monitored source list behind your research desk.</p>
       </div>
       <div class="export-actions">
         <button class="export-btn" disabled title="Coming soon">
@@ -86,7 +86,7 @@
       <line x1="12" y1="16" x2="12" y2="12"/>
       <line x1="12" y1="8" x2="12.01" y2="8"/>
     </svg>
-    <span>Export functionality is coming soon. Stay tuned!</span>
+    <span>Archive export is not wired up yet, but the layout now reflects the research workflow.</span>
   </div>
 </div>
 

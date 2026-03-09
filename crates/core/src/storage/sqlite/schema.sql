@@ -169,6 +169,19 @@ CREATE TABLE IF NOT EXISTS read_articles (
 
 CREATE INDEX IF NOT EXISTS idx_read_articles_read_at ON read_articles(read_at);
 
+-- Workspaces table: durable investigation containers
+CREATE TABLE IF NOT EXISTS workspaces (
+    id TEXT PRIMARY KEY NOT NULL,
+    name TEXT NOT NULL,
+    description TEXT,
+    topics TEXT NOT NULL DEFAULT '[]',
+    session_count INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_workspaces_updated_at ON workspaces(updated_at);
+
 -- Schema migrations tracking table
 CREATE TABLE IF NOT EXISTS schema_migrations (
     version INTEGER PRIMARY KEY,

@@ -13,7 +13,7 @@
     onClose: () => void;
   }
 
-  let { article, facts, defluffedContent, evidenceChain, communityNotes, isLoading, analysisProgress, onClose }: Props = $props();
+  let { article, facts, defluffedContent, evidenceChain, communityNotes, isLoading, onClose }: Props = $props();
 
   let llm = $derived(defluffedContent?.llm_analysis ?? null);
 

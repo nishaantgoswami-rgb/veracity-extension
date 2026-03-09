@@ -28,13 +28,17 @@ mod claim_repo;
 mod connection;
 mod evidence_chain_repo;
 mod media_repo;
+mod read_state_repo;
 mod subscription_repo;
 mod topic_repo;
+mod workspace_repo;
 
 pub use article_repo::SqliteArticleRepository;
 pub use claim_repo::SqliteClaimRepository;
 pub use connection::SqlitePool;
 pub use evidence_chain_repo::SqliteEvidenceChainRepository;
 pub use media_repo::SqliteMediaRepository;
+pub use read_state_repo::SqliteReadStateRepository;
 pub use subscription_repo::SqliteSubscriptionRepository;
 pub use topic_repo::SqliteTopicRepository;
+pub use workspace_repo::SqliteWorkspaceRepository;
