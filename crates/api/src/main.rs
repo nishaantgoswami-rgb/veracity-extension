@@ -1,11 +1,9 @@
 //! Veracity API Server
 //!
-//! Main backend for authentication, subscriptions, and sync.
+//! Main backend for the Veracity platform.
 //! Endpoints:
-//! - /auth/* - OAuth and magic link authentication
-//! - /users/* - User profile and settings
+//! - /auth/* - GoTrue proxy and auth provider metadata
 //! - /subscriptions/* - Payment and subscription management
-//! - /sync/* - Cross-device data sync
 //! - /v1/search - Web search via SearXNG
 //! - /v1/notes - Community Notes lookup
 //! - /v1/stats - Community Notes statistics
@@ -15,8 +13,8 @@ mod admin_auth;
 mod auth;
 mod community_db;
 mod config;
-mod db;
 mod error;
+mod payment_db;
 mod rate_limiter;
 mod routes;
 mod search;
@@ -40,7 +38,7 @@ use tracing_subscriber::{fmt, prelude::*, EnvFilter};
 use crate::auth::JwtKeys;
 use crate::community_db::Database as NotesDatabase;
 use crate::config::Config;
-use crate::db::Database;
+use crate::payment_db::PaymentDb;
 use crate::search::SearchService;
 use crate::sync_worker::SyncWorker;
 
@@ -58,17 +56,33 @@ use veracity_service::{AppSettings, ServiceState};
 /// CLI arguments.
 #[derive(Parser, Debug)]
 #[command(name = "veracity-api")]
-#[command(about = "Veracity API server - auth, subscriptions, sync")]
+#[command(about = "Veracity API server")]
 struct Args {
     /// Run database migrations
     #[arg(long)]
     migrate: bool,
+
+    /// Run a Community Notes sync before starting the server
+    #[arg(long)]
+    sync: bool,
+
+    /// Only run Community Notes sync, don't start the server
+    #[arg(long)]
+    sync_only: bool,
+
+    /// Specific date to sync (format: YYYY/MM/DD)
+    #[arg(long)]
+    sync_date: Option<String>,
+
+    /// Enable background Community Notes sync every N hours (0 = disabled)
+    #[arg(long, default_value = "0")]
+    sync_interval_hours: u64,
 }
 
 /// Application state shared across handlers.
 #[derive(Clone)]
 pub struct AppState {
-    pub db: Arc<Database>,
+    pub payment_db: Arc<PaymentDb>,
     pub notes_db: Arc<NotesDatabase>,
     pub config: Arc<Config>,
     pub jwt_keys: Arc<JwtKeys>,
@@ -100,16 +114,16 @@ async fn main() -> anyhow::Result<()> {
         "Configuration loaded"
     );
 
-    // Initialize database
-    let db = Database::connect(&config.database_url).await?;
+    // Initialize payment database (subscriptions, pricing)
+    let payment_db = PaymentDb::connect(&config.database_url).await?;
 
     if args.migrate {
-        tracing::info!("Running database migrations...");
-        db.run_migrations().await?;
-        tracing::info!("Migrations complete");
+        tracing::info!("Running payment database migrations...");
+        payment_db.run_migrations().await?;
+        tracing::info!("Payment migrations complete");
     }
 
-    let db = Arc::new(db);
+    let payment_db = Arc::new(payment_db);
 
     // Initialize Community Notes database
     let notes_db_path = std::env::var("NOTES_DATABASE_PATH")
@@ -133,7 +147,6 @@ async fn main() -> anyhow::Result<()> {
     // Initialize service-layer SQLite pool and ServiceState
     let service_db_path = {
         let raw = config.database_url.as_str();
-        // Strip "sqlite:" prefix and any query string suffix (e.g. "?mode=rwc")
         let without_scheme = raw.strip_prefix("sqlite:").unwrap_or(raw);
         let path_str = without_scheme.split('?').next().unwrap_or(without_scheme);
         path_str.to_string()
@@ -173,9 +186,59 @@ async fn main() -> anyhow::Result<()> {
     let sync_worker = Arc::new(SyncWorker::new(notes_db.clone()));
     tracing::info!("Sync worker initialized");
 
+    // Run initial Community Notes sync if requested
+    if args.sync || args.sync_only {
+        tracing::info!("Running initial Community Notes sync...");
+
+        let date = match &args.sync_date {
+            Some(d) => Some(d.as_str()),
+            None => match sync_worker.find_latest_date().await {
+                Ok(d) => Some(Box::leak(d.into_boxed_str()) as &str),
+                Err(e) => {
+                    tracing::error!(error = %e, "Failed to find latest data date");
+                    None
+                }
+            },
+        };
+
+        if let Some(date) = date {
+            match sync_worker.sync(Some(date)).await {
+                Ok(stats) => {
+                    tracing::info!(
+                        processed = stats.notes_processed,
+                        inserted = stats.notes_inserted,
+                        errors = stats.errors,
+                        duration = format!("{:.2}s", stats.duration_secs),
+                        "Initial sync completed"
+                    );
+                }
+                Err(e) => {
+                    tracing::error!(error = %e, "Initial sync failed");
+                    if args.sync_only {
+                        return Err(e);
+                    }
+                }
+            }
+        }
+
+        if args.sync_only {
+            tracing::info!("Sync-only mode, exiting");
+            return Ok(());
+        }
+    }
+
+    // Start background Community Notes sync if enabled
+    if args.sync_interval_hours > 0 {
+        tracing::info!(
+            interval_hours = args.sync_interval_hours,
+            "Starting background sync worker"
+        );
+        sync_worker::spawn_scheduled_sync(sync_worker.clone(), args.sync_interval_hours);
+    }
+
     // Create application state
     let state = AppState {
-        db,
+        payment_db,
         notes_db,
         config: Arc::new(config.clone()),
         jwt_keys,

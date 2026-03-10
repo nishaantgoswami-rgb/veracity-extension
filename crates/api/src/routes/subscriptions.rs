@@ -61,8 +61,15 @@ async fn get_subscription(
     State(state): State<AppState>,
     user: AuthUser,
 ) -> ApiResult<Json<SubscriptionResponse>> {
+    // Ensure user has a subscription record
+    state
+        .payment_db
+        .ensure_subscription(&user.id.to_string())
+        .await
+        .map_err(|e| ApiError::Internal(e.to_string()))?;
+
     let subscription = state
-        .db
+        .payment_db
         .get_subscription(&user.id.to_string())
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?;
@@ -72,7 +79,7 @@ async fn get_subscription(
             plan: sub.plan,
             status: sub.status,
             current_period_end: sub.current_period_end,
-            cancel_at_period_end: false, // TODO: Track this in DB
+            cancel_at_period_end: false,
         })),
         None => Ok(Json(SubscriptionResponse {
             plan: "free".to_string(),
@@ -90,18 +97,17 @@ async fn get_pricing(
 ) -> ApiResult<Json<PricingResponse>> {
     let country = query.country.unwrap_or_else(|| "XX".to_string());
 
-    // Look up pricing from DB
     let pricing: Vec<(String, i32, String)> = sqlx::query_as(
         r#"
-        SELECT plan, amount, currency 
-        FROM pricing 
+        SELECT plan, amount, currency
+        FROM pricing
         WHERE country_code = ? OR country_code = 'XX'
         ORDER BY CASE WHEN country_code = ? THEN 0 ELSE 1 END, plan
         "#,
     )
     .bind(&country)
     .bind(&country)
-    .fetch_all(&state.db.pool)
+    .fetch_all(&state.payment_db.pool)
     .await
     .map_err(|e| ApiError::Internal(e.to_string()))?;
 
@@ -139,63 +145,49 @@ async fn create_subscription(
     user: AuthUser,
     Json(req): Json<CreateSubscriptionRequest>,
 ) -> ApiResult<Json<CreateSubscriptionResponse>> {
-    // Validate plan
     if req.plan != "standard" && req.plan != "premium" {
         return Err(ApiError::BadRequest(
             "Invalid plan. Must be 'standard' or 'premium'".into(),
         ));
     }
 
-    // Check Razorpay is configured
     if !state.config.has_razorpay() {
         return Err(ApiError::Internal("Payment provider not configured".into()));
     }
 
-    // Get Razorpay plan ID from environment
     let plan_id =
         std::env::var(format!("RAZORPAY_PLAN_{}", req.plan.to_uppercase())).map_err(|_| {
             ApiError::Internal(format!("Razorpay plan ID not configured for {}", req.plan))
         })?;
 
-    // Create Razorpay client
     let razorpay = RazorpayClient::new(
         state.config.razorpay_key_id.clone().unwrap(),
         state.config.razorpay_key_secret.clone().unwrap(),
     );
 
-    // Get user details for Razorpay customer
-    let db_user = state
-        .db
-        .find_user_by_id(&user.id.to_string())
-        .await
-        .map_err(|e| ApiError::Internal(e.to_string()))?
-        .ok_or_else(|| ApiError::NotFound("User not found".into()))?;
-
-    // Find or create Razorpay customer
+    // Use email from JWT claims (GoTrue provides this)
+    let user_email = user.email.clone().unwrap_or_else(|| "user@veracity.life".to_string());
     let customer = razorpay
-        .find_customer_by_email(&db_user.email)
+        .find_customer_by_email(&user_email)
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?;
 
     let customer_id = match customer {
         Some(c) => c.id,
         None => {
-            let name = db_user.name.unwrap_or_else(|| "Veracity User".to_string());
             let new_customer = razorpay
-                .create_customer(&name, &db_user.email)
+                .create_customer("Veracity User", &user_email)
                 .await
                 .map_err(|e| ApiError::Internal(e.to_string()))?;
             new_customer.id
         }
     };
 
-    // Create Razorpay subscription
     let rz_sub = razorpay
         .create_subscription(&plan_id, Some(&customer_id), &user.id.to_string())
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?;
 
-    // Store subscription in our DB (status: pending until webhook confirms)
     let sub_id = uuid::Uuid::new_v4().to_string();
     let now = chrono::Utc::now().to_rfc3339();
 
@@ -203,7 +195,7 @@ async fn create_subscription(
         r#"
         INSERT INTO subscriptions (id, user_id, plan, status, payment_provider, provider_subscription_id, created_at, updated_at)
         VALUES (?, ?, ?, 'pending', 'razorpay', ?, ?, ?)
-        ON CONFLICT(user_id) DO UPDATE SET 
+        ON CONFLICT(user_id) DO UPDATE SET
             plan = excluded.plan,
             status = excluded.status,
             payment_provider = excluded.payment_provider,
@@ -217,11 +209,10 @@ async fn create_subscription(
     .bind(&rz_sub.id)
     .bind(&now)
     .bind(&now)
-    .execute(&state.db.pool)
+    .execute(&state.payment_db.pool)
     .await
     .map_err(|e| ApiError::Internal(e.to_string()))?;
 
-    // Return checkout URL
     let checkout_url = rz_sub
         .short_url
         .unwrap_or_else(|| format!("https://rzp.io/i/{}", rz_sub.id));
@@ -237,9 +228,8 @@ async fn cancel_subscription(
     State(state): State<AppState>,
     user: AuthUser,
 ) -> ApiResult<Json<serde_json::Value>> {
-    // Get current subscription
     let subscription = state
-        .db
+        .payment_db
         .get_subscription(&user.id.to_string())
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?
@@ -253,28 +243,25 @@ async fn cancel_subscription(
         .provider_subscription_id
         .ok_or_else(|| ApiError::Internal("No provider subscription ID".into()))?;
 
-    // Check Razorpay is configured
     if !state.config.has_razorpay() {
         return Err(ApiError::Internal("Payment provider not configured".into()));
     }
 
-    // Cancel in Razorpay (at end of billing cycle)
     let razorpay = RazorpayClient::new(
         state.config.razorpay_key_id.clone().unwrap(),
         state.config.razorpay_key_secret.clone().unwrap(),
     );
 
     razorpay
-        .cancel_subscription(&provider_sub_id, true) // cancel at cycle end
+        .cancel_subscription(&provider_sub_id, true)
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?;
 
-    // Update our DB
     let now = chrono::Utc::now().to_rfc3339();
     sqlx::query("UPDATE subscriptions SET status = 'cancelled', updated_at = ? WHERE user_id = ?")
         .bind(&now)
         .bind(user.id.to_string())
-        .execute(&state.db.pool)
+        .execute(&state.payment_db.pool)
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?;
 
@@ -289,20 +276,17 @@ async fn razorpay_webhook(
     headers: HeaderMap,
     body: String,
 ) -> ApiResult<Json<serde_json::Value>> {
-    // Check Razorpay is configured
     let webhook_secret = state
         .config
         .razorpay_webhook_secret
         .as_ref()
         .ok_or_else(|| ApiError::Internal("Webhook secret not configured".into()))?;
 
-    // Get signature from header
     let signature = headers
         .get("x-razorpay-signature")
         .and_then(|h| h.to_str().ok())
         .ok_or_else(|| ApiError::BadRequest("Missing signature header".into()))?;
 
-    // Verify signature
     let razorpay = RazorpayClient::new(
         state.config.razorpay_key_id.clone().unwrap_or_default(),
         state.config.razorpay_key_secret.clone().unwrap_or_default(),
@@ -313,14 +297,12 @@ async fn razorpay_webhook(
         return Err(ApiError::Unauthorized("Invalid signature".into()));
     }
 
-    // Parse event
     let event = razorpay
         .parse_webhook_event(&body)
         .map_err(|e| ApiError::BadRequest(format!("Invalid webhook payload: {}", e)))?;
 
     tracing::info!(event = %event.event, "Received Razorpay webhook");
 
-    // Handle different events
     match event.event.as_str() {
         "subscription.authenticated" | "subscription.activated" => {
             if let Some(sub) = event.payload.subscription {
@@ -350,7 +332,6 @@ async fn razorpay_webhook(
     Ok(Json(serde_json::json!({ "received": true })))
 }
 
-/// Handle subscription activated webhook.
 async fn handle_subscription_activated(
     state: &AppState,
     sub: &crate::services::razorpay::RazorpaySubscription,
@@ -364,7 +345,7 @@ async fn handle_subscription_activated(
 
     sqlx::query(
         r#"
-        UPDATE subscriptions 
+        UPDATE subscriptions
         SET status = 'active', current_period_end = ?, updated_at = ?
         WHERE provider_subscription_id = ?
         "#,
@@ -372,7 +353,7 @@ async fn handle_subscription_activated(
     .bind(&current_end)
     .bind(&now)
     .bind(&sub.id)
-    .execute(&state.db.pool)
+    .execute(&state.payment_db.pool)
     .await
     .map_err(|e| ApiError::Internal(e.to_string()))?;
 
@@ -380,7 +361,6 @@ async fn handle_subscription_activated(
     Ok(())
 }
 
-/// Handle subscription charged webhook.
 async fn handle_subscription_charged(
     state: &AppState,
     sub: &crate::services::razorpay::RazorpaySubscription,
@@ -399,7 +379,7 @@ async fn handle_subscription_charged(
 
     sqlx::query(
         r#"
-        UPDATE subscriptions 
+        UPDATE subscriptions
         SET status = 'active', current_period_start = ?, current_period_end = ?, updated_at = ?
         WHERE provider_subscription_id = ?
         "#,
@@ -408,7 +388,7 @@ async fn handle_subscription_charged(
     .bind(&current_end)
     .bind(&now)
     .bind(&sub.id)
-    .execute(&state.db.pool)
+    .execute(&state.payment_db.pool)
     .await
     .map_err(|e| ApiError::Internal(e.to_string()))?;
 
@@ -416,26 +396,24 @@ async fn handle_subscription_charged(
     Ok(())
 }
 
-/// Handle subscription ended webhook.
 async fn handle_subscription_ended(
     state: &AppState,
     sub: &crate::services::razorpay::RazorpaySubscription,
 ) -> ApiResult<()> {
     let now = chrono::Utc::now().to_rfc3339();
 
-    // Downgrade to free
     sqlx::query(
         r#"
-        UPDATE subscriptions 
-        SET plan = 'free', status = 'active', payment_provider = NULL, 
-            provider_subscription_id = NULL, current_period_start = NULL, 
+        UPDATE subscriptions
+        SET plan = 'free', status = 'active', payment_provider = NULL,
+            provider_subscription_id = NULL, current_period_start = NULL,
             current_period_end = NULL, updated_at = ?
         WHERE provider_subscription_id = ?
         "#,
     )
     .bind(&now)
     .bind(&sub.id)
-    .execute(&state.db.pool)
+    .execute(&state.payment_db.pool)
     .await
     .map_err(|e| ApiError::Internal(e.to_string()))?;
 
@@ -443,7 +421,6 @@ async fn handle_subscription_ended(
     Ok(())
 }
 
-/// Handle subscription halted webhook (payment failed).
 async fn handle_subscription_halted(
     state: &AppState,
     sub: &crate::services::razorpay::RazorpaySubscription,
@@ -461,7 +438,7 @@ async fn handle_subscription_halted(
     .bind(status)
     .bind(&now)
     .bind(&sub.id)
-    .execute(&state.db.pool)
+    .execute(&state.payment_db.pool)
     .await
     .map_err(|e| ApiError::Internal(e.to_string()))?;
 
@@ -469,7 +446,6 @@ async fn handle_subscription_halted(
     Ok(())
 }
 
-/// Format price for display.
 fn format_price(amount: i32, currency: &str) -> String {
     match currency {
         "INR" => format!("₹{}/mo", amount / 100),

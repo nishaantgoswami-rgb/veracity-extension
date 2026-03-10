@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { ResearchMode } from '../api';
-  import { researchQuery, deepResearch, type ResearchSource, type ResearchResult } from '../api';
+  import { researchQuery, deepResearch, streamResearchQuerySSE, type ResearchSource, type ResearchResult } from '../api';
 
   interface Props {
     mode: ResearchMode;
@@ -29,6 +29,7 @@
   let streamingContent = $state('');
   let cancelled = $state(false);
   let currentController: AbortController | null = $state(null);
+  let currentStreamAbort: (() => void) | null = $state(null);
 
   // Cleanup on unmount to prevent memory leaks during streaming
   $effect(() => {
@@ -96,37 +97,87 @@
     messages = [...messages, assistantMessage];
 
     try {
-      let result: ResearchResult;
-
-      // Use appropriate API based on mode
       if (mode === 'deep') {
-        result = await deepResearch(userMessage.content);
-      } else {
-        result = await researchQuery({
-          query: userMessage.content,
-          mode: mode,
-        });
-      }
+        // Deep research uses the blocking endpoint (no SSE variant yet).
+        const result = await deepResearch(userMessage.content);
 
-      // Simulate streaming the answer
-      const response = result.answer;
-      for (let i = 0; i < response.length; i++) {
-        if (cancelled) break;
-        await new Promise(r => setTimeout(r, 15));
-        streamingContent = response.slice(0, i + 1);
+        // Simulate streaming the answer character-by-character.
+        const response = result.answer;
+        for (let i = 0; i < response.length; i++) {
+          if (cancelled) break;
+          await new Promise(r => setTimeout(r, 15));
+          streamingContent = response.slice(0, i + 1);
+          messages = messages.map((m, idx) =>
+            idx === messages.length - 1
+              ? { ...m, content: streamingContent }
+              : m
+          );
+        }
+
         messages = messages.map((m, idx) =>
           idx === messages.length - 1
-            ? { ...m, content: streamingContent }
+            ? { ...m, sources: result.sources, isStreaming: false, isComplete: true }
             : m
         );
-      }
+      } else {
+        // Use SSE streaming for all other research modes.
+        const { abort, done } = streamResearchQuerySSE(
+          { query: userMessage.content, mode },
+          {
+            onStatus(status) {
+              if (cancelled) return;
+              streamingContent = status === 'searching' ? 'Searching...' : status;
+              messages = messages.map((m, idx) =>
+                idx === messages.length - 1
+                  ? { ...m, content: streamingContent }
+                  : m
+              );
+            },
+            onSources(sources) {
+              if (cancelled) return;
+              messages = messages.map((m, idx) =>
+                idx === messages.length - 1
+                  ? { ...m, sources }
+                  : m
+              );
+            },
+            onAnswer(answer) {
+              if (cancelled) return;
+              streamingContent = answer;
+              messages = messages.map((m, idx) =>
+                idx === messages.length - 1
+                  ? { ...m, content: answer }
+                  : m
+              );
+            },
+            onDone(result) {
+              if (cancelled) return;
+              messages = messages.map((m, idx) =>
+                idx === messages.length - 1
+                  ? { ...m, content: result.answer, sources: result.sources, isStreaming: false, isComplete: true }
+                  : m
+              );
+            },
+            onError(error) {
+              console.error('Research stream error:', error);
+              messages = messages.map((m, idx) =>
+                idx === messages.length - 1
+                  ? {
+                      ...m,
+                      content: `Sorry, I encountered an error while researching: ${error}. Make sure Ollama is running for full functionality.`,
+                      isStreaming: false,
+                      isComplete: true,
+                    }
+                  : m
+              );
+            },
+          },
+        );
 
-      // Update with full result including sources
-      messages = messages.map((m, idx) =>
-        idx === messages.length - 1
-          ? { ...m, sources: result.sources, isStreaming: false, isComplete: true }
-          : m
-      );
+        currentStreamAbort = abort;
+        await done;
+        currentStreamAbort = null;
+      }
     } catch (error) {
       console.error('Research failed:', error);
       messages = messages.map((m, idx) =>
@@ -143,12 +194,15 @@
 
     isLoading = false;
     currentController = null;
+    currentStreamAbort = null;
   }
 
   function cancelGeneration() {
     cancelled = true;
     currentController?.abort();
     currentController = null;
+    currentStreamAbort?.();
+    currentStreamAbort = null;
     messages = messages.map((m, idx) =>
       idx === messages.length - 1
         ? { ...m, isStreaming: false, isComplete: true }

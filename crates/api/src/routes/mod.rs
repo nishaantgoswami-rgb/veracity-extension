@@ -5,8 +5,6 @@ mod auth;
 mod health;
 mod public;
 mod subscriptions;
-mod sync;
-mod users;
 pub mod api;
 
 use axum::{middleware, Router};
@@ -34,9 +32,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         )
         .merge(public::tiers_router(state.clone()))
         .nest("/auth", auth::router())
-        .nest("/users", users::router())
         .nest("/subscriptions", subscriptions::router())
-        .nest("/sync", sync::router())
         .nest("/api", api::router())
         .merge(admin::router(state))
 }

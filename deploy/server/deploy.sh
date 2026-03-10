@@ -14,7 +14,7 @@ REMOTE_HOST="${REMOTE_HOST:-mahakalp.dev}"
 INSTALL_DIR="/opt/veracity"
 DATA_DIR="/var/lib/veracity"
 CONFIG_DIR="/etc/veracity"
-BINARY_NAME="veracity-server"
+BINARY_NAME="veracity-api"
 
 # Colors
 RED='\033[0;31m'
@@ -35,7 +35,7 @@ fi
 # Build release binary
 log_info "Building release binary..."
 cd "$(dirname "$0")/../.."
-cargo build --release -p veracity-server
+cargo build --release -p veracity-api
 
 BINARY_PATH="target/release/${BINARY_NAME}"
 if [[ ! -f "$BINARY_PATH" ]]; then
@@ -79,7 +79,7 @@ scp "$BINARY_PATH" "${REMOTE_USER}@${REMOTE_HOST}:/tmp/${BINARY_NAME}"
 
 # Copy systemd service file
 log_info "Copying systemd service file..."
-scp "deploy/server/veracity-server.service" "${REMOTE_USER}@${REMOTE_HOST}:/tmp/veracity-server.service"
+scp "deploy/server/veracity-api.service" "${REMOTE_USER}@${REMOTE_HOST}:/tmp/veracity-api.service"
 
 # Deploy on remote
 log_info "Deploying on remote server..."
@@ -87,9 +87,9 @@ ssh "${REMOTE_USER}@${REMOTE_HOST}" bash << REMOTE_DEPLOY
 set -euo pipefail
 
 # Stop service if running
-if systemctl is-active --quiet veracity-server; then
-    echo "Stopping veracity-server..."
-    sudo systemctl stop veracity-server
+if systemctl is-active --quiet veracity-api; then
+    echo "Stopping veracity-api..."
+    sudo systemctl stop veracity-api
 fi
 
 # Install binary
@@ -98,25 +98,25 @@ sudo chown veracity:veracity ${INSTALL_DIR}/${BINARY_NAME}
 sudo chmod 755 ${INSTALL_DIR}/${BINARY_NAME}
 
 # Install service file
-sudo mv /tmp/veracity-server.service /etc/systemd/system/veracity-server.service
+sudo mv /tmp/veracity-api.service /etc/systemd/system/veracity-api.service
 sudo systemctl daemon-reload
 
 # Enable and start service
-sudo systemctl enable veracity-server
-sudo systemctl start veracity-server
+sudo systemctl enable veracity-api
+sudo systemctl start veracity-api
 
 # Check status
 sleep 2
-if systemctl is-active --quiet veracity-server; then
-    echo "veracity-server is running"
-    sudo systemctl status veracity-server --no-pager -l
+if systemctl is-active --quiet veracity-api; then
+    echo "veracity-api is running"
+    sudo systemctl status veracity-api --no-pager -l
 else
-    echo "ERROR: veracity-server failed to start"
-    sudo journalctl -u veracity-server -n 50 --no-pager
+    echo "ERROR: veracity-api failed to start"
+    sudo journalctl -u veracity-api -n 50 --no-pager
     exit 1
 fi
 REMOTE_DEPLOY
 
 log_info "Deployment complete!"
-log_info "Check status: ssh ${REMOTE_USER}@${REMOTE_HOST} 'sudo systemctl status veracity-server'"
-log_info "View logs: ssh ${REMOTE_USER}@${REMOTE_HOST} 'sudo journalctl -u veracity-server -f'"
+log_info "Check status: ssh ${REMOTE_USER}@${REMOTE_HOST} 'sudo systemctl status veracity-api'"
+log_info "View logs: ssh ${REMOTE_USER}@${REMOTE_HOST} 'sudo journalctl -u veracity-api -f'"

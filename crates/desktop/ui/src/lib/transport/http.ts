@@ -21,6 +21,7 @@ import type {
   LlmConnectionStatus,
   ResearchQueryInput,
   ResearchResult,
+  ResearchSource,
   Workspace,
   SearxngStatus,
 } from '../types';
@@ -395,4 +396,96 @@ export function createHttpTransport(config?: TransportConfig): Transport {
       return request<string[]>('/api/llm/models');
     },
   };
+}
+
+/**
+ * Stream a research query via SSE.
+ *
+ * This is a standalone function (not part of the Transport interface) because
+ * it uses a callback-based API rather than returning a single promise.  The
+ * Tauri transport doesn't need this — it can use IPC streaming natively.
+ */
+export function streamResearchQuery(
+  config: TransportConfig | undefined,
+  input: ResearchQueryInput,
+  callbacks: {
+    onStatus?: (status: string) => void;
+    onSources?: (sources: ResearchSource[]) => void;
+    onAnswer?: (answer: string) => void;
+    onDone?: (result: ResearchResult) => void;
+    onError?: (error: string) => void;
+  },
+): { abort: () => void; done: Promise<void> } {
+  const baseUrl = config?.baseUrl ?? DEFAULT_API_URL;
+  const controller = new AbortController();
+
+  const done = (async () => {
+    const token = config?.getToken?.() ?? config?.apiKey;
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+    };
+    if (token) {
+      headers['Authorization'] = `Bearer ${token}`;
+    }
+
+    const response = await fetch(`${baseUrl}/api/research/query/stream`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(input),
+      signal: controller.signal,
+    });
+
+    if (!response.ok) {
+      const text = await response.text();
+      callbacks.onError?.(text || response.statusText);
+      return;
+    }
+
+    const reader = response.body!.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+
+    // eslint-disable-next-line no-constant-condition
+    while (true) {
+      const { done: readerDone, value } = await reader.read();
+      if (readerDone) break;
+
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n');
+      buffer = lines.pop() || '';
+
+      let currentEvent = '';
+      for (const line of lines) {
+        if (line.startsWith('event: ')) {
+          currentEvent = line.slice(7);
+        } else if (line.startsWith('data: ')) {
+          const data = line.slice(6);
+          switch (currentEvent) {
+            case 'status':
+              callbacks.onStatus?.(data);
+              break;
+            case 'sources':
+              callbacks.onSources?.(JSON.parse(data) as ResearchSource[]);
+              break;
+            case 'answer':
+              callbacks.onAnswer?.(data);
+              break;
+            case 'done':
+              callbacks.onDone?.(JSON.parse(data) as ResearchResult);
+              break;
+            case 'error':
+              callbacks.onError?.(data);
+              break;
+          }
+          currentEvent = '';
+        }
+      }
+    }
+  })().catch((err: unknown) => {
+    if ((err as Error).name !== 'AbortError') {
+      callbacks.onError?.(err instanceof Error ? err.message : String(err));
+    }
+  });
+
+  return { abort: () => controller.abort(), done };
 }

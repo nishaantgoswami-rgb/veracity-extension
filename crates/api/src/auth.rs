@@ -196,7 +196,7 @@ mod tests {
     #[test]
     fn test_decode_expired_jwt() {
         let secret = "test-secret";
-        let token = make_token(secret, &Uuid::new_v4().to_string(), -10);
+        let token = make_token(secret, &Uuid::new_v4().to_string(), -120);
 
         let keys = JwtKeys::new(secret);
         assert!(keys.decode(&token).is_err());

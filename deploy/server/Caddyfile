@@ -32,7 +32,7 @@ vcn.mahakalp.dev {
     #     }
     # }
 
-    # Proxy to veracity-server
+    # Proxy to veracity-api
     reverse_proxy localhost:8080 {
         # Health check
         health_uri /health

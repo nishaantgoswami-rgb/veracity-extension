@@ -448,3 +448,69 @@ impl SyncWorker {
         anyhow::bail!("Could not find any available Community Notes data in the last 7 days")
     }
 }
+
+/// Spawn a background sync task that runs daily at a specific UTC hour.
+///
+/// Default sync time is 02:00 UTC, right after X typically publishes new data.
+pub fn spawn_scheduled_sync(
+    worker: Arc<SyncWorker>,
+    interval_hours: u64,
+) -> tokio::task::JoinHandle<()> {
+    const SYNC_HOUR_UTC: u32 = 2; // 02:00 UTC
+
+    tokio::spawn(async move {
+        let interval = std::time::Duration::from_secs(interval_hours * 3600);
+
+        let initial_delay = calculate_delay_until_hour(SYNC_HOUR_UTC);
+        info!(
+            delay_secs = initial_delay.as_secs(),
+            sync_hour_utc = SYNC_HOUR_UTC,
+            "Waiting until scheduled sync time"
+        );
+        tokio::time::sleep(initial_delay).await;
+
+        loop {
+            info!("Running scheduled Community Notes sync");
+
+            match worker.find_latest_date().await {
+                Ok(date) => {
+                    if let Err(e) = worker.sync(Some(&date)).await {
+                        error!(error = %e, "Scheduled sync failed");
+                    }
+                }
+                Err(e) => {
+                    error!(error = %e, "Failed to find latest data date");
+                }
+            }
+
+            tokio::time::sleep(interval).await;
+        }
+    })
+}
+
+fn calculate_delay_until_hour(target_hour: u32) -> std::time::Duration {
+    use chrono::{Timelike, Utc};
+
+    let now = Utc::now();
+    let current_hour = now.hour();
+    let current_minute = now.minute();
+    let current_second = now.second();
+
+    let hours_until = if current_hour < target_hour {
+        target_hour - current_hour
+    } else if current_hour == target_hour && current_minute == 0 && current_second == 0 {
+        0
+    } else {
+        24 - current_hour + target_hour
+    };
+
+    let seconds_until = if hours_until == 0 {
+        0
+    } else {
+        (hours_until as u64 * 3600)
+            .saturating_sub(current_minute as u64 * 60)
+            .saturating_sub(current_second as u64)
+    };
+
+    std::time::Duration::from_secs(seconds_until)
+}

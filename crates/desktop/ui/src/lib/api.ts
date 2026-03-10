@@ -1,5 +1,5 @@
 import { createTauriTransport } from './transport/tauri';
-import { createHttpTransport } from './transport/http';
+import { createHttpTransport, streamResearchQuery as _streamResearchQuery } from './transport/http';
 import { detectTransportType } from './transport/mod';
 import type { Transport, TransportConfig, TransportType } from './transport/mod';
 import { getAccessToken } from './stores/auth';
@@ -307,6 +307,47 @@ export async function researchQuery(input: ResearchQueryInput): Promise<Research
 
 export async function deepResearch(query: string, maxDepth?: number): Promise<ResearchResult> {
   return getTransport().deepResearch(query, maxDepth);
+}
+
+/**
+ * Stream a research query over SSE.  Falls back to the blocking
+ * `researchQuery` call when running inside Tauri (desktop).
+ */
+export function streamResearchQuerySSE(
+  input: ResearchQueryInput,
+  callbacks: {
+    onStatus?: (status: string) => void;
+    onSources?: (sources: ResearchSource[]) => void;
+    onAnswer?: (answer: string) => void;
+    onDone?: (result: ResearchResult) => void;
+    onError?: (error: string) => void;
+  },
+): { abort: () => void; done: Promise<void> } {
+  if (detectTransportType() === 'tauri') {
+    // In Tauri mode, fall back to blocking call and simulate callbacks.
+    const controller = new AbortController();
+    const done = (async () => {
+      callbacks.onStatus?.('searching');
+      try {
+        const result = await getTransport().researchQuery(input);
+        if (controller.signal.aborted) return;
+        callbacks.onSources?.(result.sources);
+        callbacks.onAnswer?.(result.answer);
+        callbacks.onDone?.(result);
+      } catch (e) {
+        if (!controller.signal.aborted) {
+          callbacks.onError?.(e instanceof Error ? e.message : String(e));
+        }
+      }
+    })();
+    return { abort: () => controller.abort(), done };
+  }
+
+  return _streamResearchQuery(
+    { getToken: getAccessToken },
+    input,
+    callbacks,
+  );
 }
 
 export async function createWorkspace(

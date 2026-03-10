@@ -1,5 +1,5 @@
 #!/bin/bash
-# Quick deploy veracity-server to VPS
+# Quick deploy veracity-api to VPS
 # Usage: ./deploy/server/quick-deploy.sh
 
 set -e
@@ -11,11 +11,11 @@ PROJECT_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$PROJECT_ROOT"
 
 echo "=== Building release ==="
-cargo build -p veracity-server --release
+cargo build -p veracity-api --release
 
 echo ""
 echo "=== Uploading to VPS ==="
-scp target/release/veracity-server ${VPS_HOST}:${VPS_DIR}/veracity-server-new
+scp target/release/veracity-api ${VPS_HOST}:${VPS_DIR}/veracity-api-new
 
 echo ""
 echo "=== Deploying on VPS (sudo password required) ==="
