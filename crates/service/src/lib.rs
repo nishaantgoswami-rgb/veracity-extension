@@ -23,6 +23,7 @@ pub mod community;
 pub mod discovery;
 pub mod feed;
 pub mod media;
+pub mod monitor;
 pub mod provenance;
 pub mod read_state;
 pub mod research;

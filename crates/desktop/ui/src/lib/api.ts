@@ -30,6 +30,7 @@ import type {
   WorkspaceDetail,
   WorkspaceSourceInfo,
   WorkspaceNoteInfo,
+  MonitorUpdate,
   ResearchMode,
   ResearchSource,
 } from './types';
@@ -403,6 +404,29 @@ export async function addWorkspaceNote(
 
 export async function getWorkspaceNotes(workspaceId: string): Promise<WorkspaceNoteInfo[]> {
   return getTransport().getWorkspaceNotes(workspaceId);
+}
+
+export async function getMonitorCount(): Promise<number> {
+  return getTransport().getMonitorCount();
+}
+
+export async function getMonitorUpdates(
+  workspaceId: string,
+  includeAcknowledged?: boolean,
+): Promise<MonitorUpdate[]> {
+  return getTransport().getMonitorUpdates(workspaceId, includeAcknowledged);
+}
+
+export async function acknowledgeUpdate(id: string): Promise<boolean> {
+  return getTransport().acknowledgeUpdate(id);
+}
+
+export async function acknowledgeAllUpdates(workspaceId: string): Promise<number> {
+  return getTransport().acknowledgeAllUpdates(workspaceId);
+}
+
+export async function toggleMonitoring(workspaceId: string, enabled: boolean): Promise<boolean> {
+  return getTransport().toggleMonitoring(workspaceId, enabled);
 }
 
 export async function getModels(): Promise<string[]> {

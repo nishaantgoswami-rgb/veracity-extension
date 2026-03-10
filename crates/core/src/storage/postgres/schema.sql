@@ -211,6 +211,21 @@ CREATE TABLE IF NOT EXISTS community_notes (
 
 CREATE INDEX IF NOT EXISTS idx_community_notes_article_url ON community_notes(article_url);
 
+-- Workspace updates table: changes detected in monitored workspace sources
+CREATE TABLE IF NOT EXISTS workspace_updates (
+    id            UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    workspace_id  UUID        NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    source_url    TEXT        NOT NULL,
+    title         TEXT,
+    summary       TEXT,
+    detected_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    acknowledged  BOOLEAN     NOT NULL DEFAULT FALSE
+);
+
+CREATE INDEX IF NOT EXISTS idx_workspace_updates_workspace_id  ON workspace_updates(workspace_id);
+CREATE INDEX IF NOT EXISTS idx_workspace_updates_acknowledged  ON workspace_updates(acknowledged);
+CREATE INDEX IF NOT EXISTS idx_workspace_updates_detected_at   ON workspace_updates(detected_at);
+
 -- Schema migrations tracking table
 CREATE TABLE IF NOT EXISTS schema_migrations (
     version    INTEGER     PRIMARY KEY,

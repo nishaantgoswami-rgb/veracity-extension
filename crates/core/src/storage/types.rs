@@ -318,6 +318,18 @@ pub struct WorkspaceSource {
     pub added_at: String,
 }
 
+/// An update detected for a monitored workspace source.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WorkspaceUpdate {
+    pub id: Uuid,
+    pub workspace_id: Uuid,
+    pub source_url: String,
+    pub title: Option<String>,
+    pub summary: Option<String>,
+    pub detected_at: DateTime<Utc>,
+    pub acknowledged: bool,
+}
+
 /// Note/annotation on a workspace.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WorkspaceNote {

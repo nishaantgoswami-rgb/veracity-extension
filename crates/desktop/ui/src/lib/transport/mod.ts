@@ -26,6 +26,7 @@ import type {
   WorkspaceDetail,
   WorkspaceSourceInfo,
   WorkspaceNoteInfo,
+  MonitorUpdate,
   ResearchMode,
 } from '../types';
 
@@ -57,6 +58,7 @@ export type {
   WorkspaceDetail,
   WorkspaceSourceInfo,
   WorkspaceNoteInfo,
+  MonitorUpdate,
   ResearchMode,
 };
 
@@ -144,6 +146,11 @@ export interface Transport {
   getWorkspaceSources(workspaceId: string, signal?: AbortSignal): Promise<WorkspaceSourceInfo[]>;
   addWorkspaceNote(workspaceId: string, content: string, noteType?: string | null, signal?: AbortSignal): Promise<WorkspaceNoteInfo>;
   getWorkspaceNotes(workspaceId: string, signal?: AbortSignal): Promise<WorkspaceNoteInfo[]>;
+  getMonitorCount(signal?: AbortSignal): Promise<number>;
+  getMonitorUpdates(workspaceId: string, includeAcknowledged?: boolean, signal?: AbortSignal): Promise<MonitorUpdate[]>;
+  acknowledgeUpdate(id: string, signal?: AbortSignal): Promise<boolean>;
+  acknowledgeAllUpdates(workspaceId: string, signal?: AbortSignal): Promise<number>;
+  toggleMonitoring(workspaceId: string, enabled: boolean, signal?: AbortSignal): Promise<boolean>;
   getModels(signal?: AbortSignal): Promise<string[]>;
 }
 

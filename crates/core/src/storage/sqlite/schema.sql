@@ -212,6 +212,22 @@ CREATE TABLE IF NOT EXISTS workspace_notes (
 
 CREATE INDEX IF NOT EXISTS idx_workspace_notes_workspace_id ON workspace_notes(workspace_id);
 
+-- Workspace updates table: changes detected in monitored workspace sources
+CREATE TABLE IF NOT EXISTS workspace_updates (
+    id TEXT PRIMARY KEY NOT NULL,
+    workspace_id TEXT NOT NULL,
+    source_url TEXT NOT NULL,
+    title TEXT,
+    summary TEXT,
+    detected_at TEXT NOT NULL DEFAULT (datetime('now')),
+    acknowledged INTEGER NOT NULL DEFAULT 0,
+    FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_workspace_updates_workspace_id ON workspace_updates(workspace_id);
+CREATE INDEX IF NOT EXISTS idx_workspace_updates_acknowledged ON workspace_updates(acknowledged);
+CREATE INDEX IF NOT EXISTS idx_workspace_updates_detected_at ON workspace_updates(detected_at);
+
 -- Schema migrations tracking table
 CREATE TABLE IF NOT EXISTS schema_migrations (
     version INTEGER PRIMARY KEY,

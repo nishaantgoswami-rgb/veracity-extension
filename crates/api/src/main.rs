@@ -44,7 +44,8 @@ use crate::sync_worker::SyncWorker;
 
 use veracity_core::storage::{
     ArticleRepository, ClaimRepository, EvidenceChainRepository, MediaRepository,
-    ReadStateRepository, SubscriptionRepository, TopicRepository, WorkspaceRepository,
+    MonitorRepository, ReadStateRepository, SubscriptionRepository, TopicRepository,
+    WorkspaceRepository,
 };
 use veracity_service::{AppSettings, ServiceState};
 
@@ -266,8 +267,8 @@ async fn build_postgres_service(
 ) -> anyhow::Result<ServiceState> {
     use veracity_core::storage::postgres::{
         PgArticleRepository, PgClaimRepository, PgEvidenceChainRepository,
-        PgMediaRepository, PgPool, PgReadStateRepository, PgSubscriptionRepository,
-        PgTopicRepository, PgWorkspaceRepository,
+        PgMediaRepository, PgMonitorRepository, PgPool, PgReadStateRepository,
+        PgSubscriptionRepository, PgTopicRepository, PgWorkspaceRepository,
     };
 
     tracing::info!("Using PostgreSQL backend");
@@ -292,6 +293,7 @@ async fn build_postgres_service(
         evidence_chains: Arc::new(PgEvidenceChainRepository::new(pool.clone())) as Arc<dyn EvidenceChainRepository>,
         workspaces: Arc::new(PgWorkspaceRepository::new(pool.clone())) as Arc<dyn WorkspaceRepository>,
         read_state: Arc::new(PgReadStateRepository::new(pool.clone())) as Arc<dyn ReadStateRepository>,
+        monitor: Arc::new(PgMonitorRepository::new(pool.clone())) as Arc<dyn MonitorRepository>,
         note_matcher: tokio::sync::RwLock::new(veracity_core::NoteMatcher::new()),
         http_client: http_client.clone(),
         cn_api_url: config.vcn_api_url.clone(),
@@ -305,8 +307,8 @@ async fn build_sqlite_service(
 ) -> anyhow::Result<ServiceState> {
     use veracity_core::storage::sqlite::{
         SqliteArticleRepository, SqliteClaimRepository, SqliteEvidenceChainRepository,
-        SqliteMediaRepository, SqlitePool, SqliteReadStateRepository, SqliteSubscriptionRepository,
-        SqliteTopicRepository, SqliteWorkspaceRepository,
+        SqliteMediaRepository, SqliteMonitorRepository, SqlitePool, SqliteReadStateRepository,
+        SqliteSubscriptionRepository, SqliteTopicRepository, SqliteWorkspaceRepository,
     };
 
     tracing::info!("Using SQLite backend");
@@ -329,6 +331,7 @@ async fn build_sqlite_service(
         evidence_chains: Arc::new(SqliteEvidenceChainRepository::new(pool.clone())) as Arc<dyn EvidenceChainRepository>,
         workspaces: Arc::new(SqliteWorkspaceRepository::new(pool.clone())) as Arc<dyn WorkspaceRepository>,
         read_state: Arc::new(SqliteReadStateRepository::new(pool.clone())) as Arc<dyn ReadStateRepository>,
+        monitor: Arc::new(SqliteMonitorRepository::new(pool.clone())) as Arc<dyn MonitorRepository>,
         note_matcher: tokio::sync::RwLock::new(veracity_core::NoteMatcher::new()),
         http_client: http_client.clone(),
         cn_api_url: config.vcn_api_url.clone(),

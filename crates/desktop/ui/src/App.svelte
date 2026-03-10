@@ -38,6 +38,7 @@
     getLlmSettings,
     createWorkspace,
     addWorkspaceSource,
+    getMonitorCount,
   } from './lib/api';
   import type {
     Article,
@@ -120,6 +121,9 @@
   
   // Sidebar collapse state
   let sidebarCollapsed = $state(false);
+
+  // Monitor update count for sidebar badge
+  let monitorUpdateCount = $state(0);
   
   function toggleSidebar() {
     sidebarCollapsed = !sidebarCollapsed;
@@ -222,11 +226,20 @@
       if (savedFontSize === 'small' || savedFontSize === 'medium' || savedFontSize === 'large') {
         document.documentElement.setAttribute('data-font-size', savedFontSize);
       }
+
+      // Initial monitor count fetch
+      try { monitorUpdateCount = await getMonitorCount(); } catch { /* silent */ }
     })();
+
+    // Poll monitor count every 60 seconds
+    const monitorPollId = setInterval(async () => {
+      try { monitorUpdateCount = await getMonitorCount(); } catch { /* silent */ }
+    }, 60_000);
 
     return () => {
       window.removeEventListener('keydown', handleKeydown, true);
       cleanupWindow?.();
+      clearInterval(monitorPollId);
     };
   });
   
@@ -635,6 +648,7 @@
     selectedId={selectedSubscriptionId}
     collapsed={sidebarCollapsed}
     currentView={currentView}
+    {monitorUpdateCount}
     onSelect={handleSubscriptionSelect}
     onUnsubscribe={handleUnsubscribe}
     onUnfollowTopic={handleUnfollowTopic}

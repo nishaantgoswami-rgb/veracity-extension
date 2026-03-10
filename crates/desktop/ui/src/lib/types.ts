@@ -806,6 +806,17 @@ export interface WorkspaceNoteInfo {
   updated_at: string;
 }
 
+/** A monitor update detected for a workspace source */
+export interface MonitorUpdate {
+  id: string;
+  workspace_id: string;
+  source_url: string;
+  title: string | null;
+  summary: string | null;
+  detected_at: string;
+  acknowledged: boolean;
+}
+
 // ============================================================================
 // API Types (for transport layer)
 // ============================================================================

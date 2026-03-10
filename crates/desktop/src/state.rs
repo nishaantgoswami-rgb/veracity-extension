@@ -12,12 +12,13 @@ use std::time::Duration;
 use tokio::sync::RwLock;
 use veracity_core::storage::sqlite::{
     SqliteArticleRepository, SqliteClaimRepository, SqliteEvidenceChainRepository,
-    SqliteMediaRepository, SqlitePool, SqliteReadStateRepository, SqliteSubscriptionRepository,
-    SqliteTopicRepository, SqliteWorkspaceRepository,
+    SqliteMediaRepository, SqliteMonitorRepository, SqlitePool, SqliteReadStateRepository,
+    SqliteSubscriptionRepository, SqliteTopicRepository, SqliteWorkspaceRepository,
 };
 use veracity_core::storage::{
     ArticleRepository, ClaimRepository, EvidenceChainRepository, MediaRepository,
-    ReadStateRepository, SubscriptionRepository, TopicRepository, WorkspaceRepository,
+    MonitorRepository, ReadStateRepository, SubscriptionRepository, TopicRepository,
+    WorkspaceRepository,
 };
 use veracity_core::{CoreResult, NoteMatcher};
 
@@ -153,6 +154,8 @@ impl AppState {
             Arc::new(SqliteWorkspaceRepository::new(pool.clone()));
         let read_state: Arc<dyn ReadStateRepository> =
             Arc::new(SqliteReadStateRepository::new(pool.clone()));
+        let monitor: Arc<dyn MonitorRepository> =
+            Arc::new(SqliteMonitorRepository::new(pool.clone()));
 
         tracing::info!("Database initialized successfully");
 
@@ -175,6 +178,7 @@ impl AppState {
             evidence_chains,
             workspaces,
             read_state,
+            monitor,
             note_matcher: RwLock::new(NoteMatcher::new()),
             http_client,
             cn_api_url,

@@ -26,6 +26,7 @@ import type {
   WorkspaceDetail,
   WorkspaceSourceInfo,
   WorkspaceNoteInfo,
+  MonitorUpdate,
   SearxngStatus,
 } from '../types';
 
@@ -329,6 +330,26 @@ export function createTauriTransport(_config?: TransportConfig): Transport {
 
     async getWorkspaceNotes(workspaceId: string, _signal?: AbortSignal): Promise<WorkspaceNoteInfo[]> {
       return invoke<WorkspaceNoteInfo[]>('get_workspace_notes', { workspaceId });
+    },
+
+    async getMonitorCount(_signal?: AbortSignal): Promise<number> {
+      return invoke<number>('get_monitor_count');
+    },
+
+    async getMonitorUpdates(workspaceId: string, includeAcknowledged?: boolean, _signal?: AbortSignal): Promise<MonitorUpdate[]> {
+      return invoke<MonitorUpdate[]>('get_monitor_updates', { workspaceId, includeAcknowledged: includeAcknowledged ?? false });
+    },
+
+    async acknowledgeUpdate(id: string, _signal?: AbortSignal): Promise<boolean> {
+      return invoke<boolean>('acknowledge_update', { id });
+    },
+
+    async acknowledgeAllUpdates(workspaceId: string, _signal?: AbortSignal): Promise<number> {
+      return invoke<number>('acknowledge_all_updates', { workspaceId });
+    },
+
+    async toggleMonitoring(workspaceId: string, enabled: boolean, _signal?: AbortSignal): Promise<boolean> {
+      return invoke<boolean>('toggle_monitoring', { workspaceId, enabled });
     },
 
     async getModels(_signal?: AbortSignal): Promise<string[]> {

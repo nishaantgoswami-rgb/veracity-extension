@@ -5,9 +5,13 @@
     getWorkspaceNotes,
     addWorkspaceSource,
     addWorkspaceNote,
+    getMonitorUpdates,
+    acknowledgeUpdate,
+    acknowledgeAllUpdates,
+    toggleMonitoring,
   } from '../api';
   import { showError, showSuccess } from '../stores/notifications';
-  import type { WorkspaceDetail, WorkspaceSourceInfo, WorkspaceNoteInfo } from '../types';
+  import type { WorkspaceDetail, WorkspaceSourceInfo, WorkspaceNoteInfo, MonitorUpdate } from '../types';
 
   interface Props {
     workspaceId: string;
@@ -20,7 +24,11 @@
   let sources: WorkspaceSourceInfo[] = $state([]);
   let notes: WorkspaceNoteInfo[] = $state([]);
   let loading = $state(true);
-  let activeTab: 'summary' | 'sources' | 'notes' = $state('summary');
+  let activeTab: 'summary' | 'sources' | 'notes' | 'monitor' = $state('summary');
+
+  // Monitor state
+  let monitorUpdates: MonitorUpdate[] = $state([]);
+  let monitoringEnabled = $state(false);
 
   // Add source form
   let showAddSource = $state(false);
@@ -39,6 +47,8 @@
       detail = await getWorkspaceDetail(workspaceId);
       sources = await getWorkspaceSources(workspaceId);
       notes = await getWorkspaceNotes(workspaceId);
+      monitoringEnabled = detail?.monitoring_enabled ?? false;
+      try { monitorUpdates = await getMonitorUpdates(workspaceId); } catch { /* silent */ }
     } catch (e) {
       console.error('Failed to load workspace detail:', e);
       showError('Failed to load workspace details.');
@@ -119,6 +129,39 @@
       default: return 'var(--text-tertiary)';
     }
   }
+
+  let unacknowledgedCount = $derived(monitorUpdates.filter(u => !u.acknowledged).length);
+
+  async function handleToggleMonitoring() {
+    try {
+      const newState = !monitoringEnabled;
+      await toggleMonitoring(workspaceId, newState);
+      monitoringEnabled = newState;
+      showSuccess(newState ? 'Monitoring enabled' : 'Monitoring disabled');
+    } catch (e) {
+      console.error('Failed to toggle monitoring:', e);
+      showError('Failed to toggle monitoring.');
+    }
+  }
+
+  async function handleAcknowledgeUpdate(id: string) {
+    try {
+      await acknowledgeUpdate(id);
+      monitorUpdates = monitorUpdates.map(u => u.id === id ? { ...u, acknowledged: true } : u);
+    } catch (e) {
+      showError('Failed to acknowledge update.');
+    }
+  }
+
+  async function handleAcknowledgeAll() {
+    try {
+      await acknowledgeAllUpdates(workspaceId);
+      monitorUpdates = monitorUpdates.map(u => ({ ...u, acknowledged: true }));
+      showSuccess('All updates acknowledged');
+    } catch (e) {
+      showError('Failed to acknowledge updates.');
+    }
+  }
 </script>
 
 <div class="workspace-detail">
@@ -163,15 +206,13 @@
           <span class="stat-value">{detail.session_count}</span>
           <span class="stat-label">Sessions</span>
         </div>
-        {#if detail.monitoring_enabled}
-          <div class="stat monitoring">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <circle cx="12" cy="12" r="10"/>
-              <path d="M12 6v6l4 2"/>
-            </svg>
-            <span class="stat-label">Monitoring</span>
-          </div>
-        {/if}
+        <button class="monitoring-toggle" class:enabled={monitoringEnabled} onclick={handleToggleMonitoring} title={monitoringEnabled ? 'Disable monitoring' : 'Enable monitoring'}>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="10"/>
+            <path d="M12 6v6l4 2"/>
+          </svg>
+          <span class="stat-label">{monitoringEnabled ? 'Monitoring On' : 'Monitoring Off'}</span>
+        </button>
       </div>
 
       {#if detail.topics.length > 0}
@@ -205,6 +246,13 @@
         aria-selected={activeTab === 'notes'}
         onclick={() => activeTab = 'notes'}
       >Notes ({notes.length})</button>
+      <button
+        class="tab-btn"
+        class:active={activeTab === 'monitor'}
+        role="tab"
+        aria-selected={activeTab === 'monitor'}
+        onclick={() => activeTab = 'monitor'}
+      >Updates {#if unacknowledgedCount > 0}<span class="tab-badge">{unacknowledgedCount}</span>{/if}</button>
     </nav>
 
     <div class="tab-content">
@@ -332,6 +380,56 @@
                     {/if}
                     <span class="date-label">{formatDate(source.added_at)}</span>
                   </div>
+                </div>
+              {/each}
+            </div>
+          {/if}
+        </div>
+
+      {:else if activeTab === 'monitor'}
+        <div class="monitor-tab">
+          <div class="tab-header">
+            <h2>Source Updates</h2>
+            {#if unacknowledgedCount > 0}
+              <button class="secondary-btn" onclick={handleAcknowledgeAll}>
+                Mark all read
+              </button>
+            {/if}
+          </div>
+
+          {#if !monitoringEnabled}
+            <div class="empty-tab">
+              <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" style="opacity: 0.4; margin-bottom: 12px;">
+                <circle cx="12" cy="12" r="10"/>
+                <path d="M12 6v6l4 2"/>
+              </svg>
+              <p>Monitoring is disabled. Enable it to track changes in your sources.</p>
+              <button class="primary-btn" style="margin-top: 12px" onclick={handleToggleMonitoring}>Enable Monitoring</button>
+            </div>
+          {:else if monitorUpdates.length === 0}
+            <div class="empty-tab">
+              <p>No updates detected yet. Changes in your sources will appear here.</p>
+            </div>
+          {:else}
+            <div class="update-list">
+              {#each monitorUpdates as update (update.id)}
+                <div class="update-item" class:acknowledged={update.acknowledged}>
+                  <div class="update-header">
+                    <a href={update.source_url} target="_blank" rel="noopener noreferrer" class="update-source">
+                      {update.title || update.source_url}
+                    </a>
+                    {#if !update.acknowledged}
+                      <button class="ack-btn" onclick={() => handleAcknowledgeUpdate(update.id)} title="Mark as read">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                          <path d="M20 6L9 17l-5-5"/>
+                        </svg>
+                      </button>
+                    {/if}
+                  </div>
+                  {#if update.summary}
+                    <p class="update-summary">{update.summary}</p>
+                  {/if}
+                  <span class="update-time">{formatDate(update.detected_at)}</span>
                 </div>
               {/each}
             </div>
@@ -495,9 +593,28 @@
     gap: 2px;
   }
 
-  .stat.monitoring {
-    flex-direction: row;
+  .monitoring-toggle {
+    display: flex;
+    align-items: center;
     gap: 6px;
+    padding: 4px 12px;
+    border: 1px solid var(--glass-border);
+    border-radius: 999px;
+    background: var(--bg-tertiary);
+    color: var(--text-tertiary);
+    font-size: 0.7rem;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+
+  .monitoring-toggle:hover {
+    border-color: var(--accent-primary);
+    color: var(--text-secondary);
+  }
+
+  .monitoring-toggle.enabled {
+    border-color: rgba(16, 185, 129, 0.4);
+    background: rgba(16, 185, 129, 0.1);
     color: #10b981;
   }
 
@@ -881,6 +998,96 @@
   .secondary-btn:hover {
     background: var(--bg-secondary);
     color: var(--text-primary);
+  }
+
+  /* Monitor tab */
+  .tab-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    border-radius: 8px;
+    background: #dc2626;
+    color: white;
+    font-size: 0.6rem;
+    font-weight: 700;
+    margin-left: 4px;
+  }
+
+  .update-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .update-item {
+    padding: 14px 16px;
+    background: var(--bg-secondary);
+    border: 1px solid var(--glass-border);
+    border-radius: 8px;
+    border-left: 3px solid var(--accent-primary);
+  }
+
+  .update-item.acknowledged {
+    opacity: 0.6;
+    border-left-color: var(--glass-border);
+  }
+
+  .update-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .update-source {
+    font-size: 0.85rem;
+    color: var(--accent-primary);
+    text-decoration: none;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .update-source:hover {
+    text-decoration: underline;
+  }
+
+  .update-summary {
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+    margin: 6px 0 0 0;
+    line-height: 1.5;
+  }
+
+  .update-time {
+    font-size: 0.7rem;
+    color: var(--text-tertiary);
+    margin-top: 6px;
+    display: block;
+  }
+
+  .ack-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border: 1px solid var(--glass-border);
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-tertiary);
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: all 0.15s;
+  }
+
+  .ack-btn:hover {
+    background: rgba(16, 185, 129, 0.1);
+    border-color: #10b981;
+    color: #10b981;
   }
 
   @keyframes spin {

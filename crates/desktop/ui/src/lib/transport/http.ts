@@ -26,6 +26,7 @@ import type {
   WorkspaceDetail,
   WorkspaceSourceInfo,
   WorkspaceNoteInfo,
+  MonitorUpdate,
   SearxngStatus,
 } from '../types';
 
@@ -419,6 +420,30 @@ export function createHttpTransport(config?: TransportConfig): Transport {
 
     async getWorkspaceNotes(workspaceId: string): Promise<WorkspaceNoteInfo[]> {
       return request<WorkspaceNoteInfo[]>(`/api/workspaces/${workspaceId}/notes`);
+    },
+
+    async getMonitorCount(): Promise<number> {
+      return request<number>('/api/monitor/count');
+    },
+
+    async getMonitorUpdates(workspaceId: string, includeAcknowledged?: boolean): Promise<MonitorUpdate[]> {
+      const qs = includeAcknowledged ? '?include_acknowledged=true' : '';
+      return request<MonitorUpdate[]>(`/api/monitor/updates/${workspaceId}${qs}`);
+    },
+
+    async acknowledgeUpdate(id: string): Promise<boolean> {
+      return request<boolean>(`/api/monitor/updates/${id}/ack`, { method: 'POST' });
+    },
+
+    async acknowledgeAllUpdates(workspaceId: string): Promise<number> {
+      return request<number>(`/api/monitor/updates/${workspaceId}/acknowledge`, { method: 'POST' });
+    },
+
+    async toggleMonitoring(workspaceId: string, enabled: boolean): Promise<boolean> {
+      return request<boolean>(`/api/monitor/toggle/${workspaceId}`, {
+        method: 'POST',
+        body: JSON.stringify({ enabled }),
+      });
     },
 
     async getModels(): Promise<string[]> {

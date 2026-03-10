@@ -33,9 +33,10 @@ pub mod postgres;
 
 pub use traits::{
     ArticleRepository, ClaimRepository, EvidenceChainRepository, MediaRepository,
-    ReadStateRepository, SubscriptionRepository, TopicRepository, WorkspaceRepository,
+    MonitorRepository, ReadStateRepository, SubscriptionRepository, TopicRepository,
+    WorkspaceRepository,
 };
 pub use types::{
     Article, Claim, ReadState, StoredEvidenceChain, Subscription, SubscriptionType, Topic,
-    Workspace, WorkspaceNote, WorkspaceSource,
+    Workspace, WorkspaceNote, WorkspaceSource, WorkspaceUpdate,
 };

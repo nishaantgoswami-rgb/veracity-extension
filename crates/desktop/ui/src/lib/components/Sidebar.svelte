@@ -15,11 +15,12 @@
     onUnfollowTopic: (id: string) => void;
     onShowLogin: () => void;
     onShowSettings: () => void;
+    monitorUpdateCount?: number;
     onToggleCollapse?: () => void;
     onSwitchView?: (view: 'feed' | 'research' | 'library' | 'workspace_detail' | 'sources' | 'discover' | 'exports' | 'settings') => void;
   }
 
-  let { subscriptions, topics, selectedId, collapsed = false, currentView = 'feed', onSelect, onUnsubscribe, onUnfollowTopic, onShowLogin, onShowSettings, onToggleCollapse, onSwitchView }: Props = $props();
+  let { subscriptions, topics, selectedId, collapsed = false, currentView = 'feed', monitorUpdateCount = 0, onSelect, onUnsubscribe, onUnfollowTopic, onShowLogin, onShowSettings, onToggleCollapse, onSwitchView }: Props = $props();
 
   // Track window width for responsive auto-collapse
   let windowWidth = $state(typeof window !== 'undefined' ? window.innerWidth : 1200);
@@ -113,6 +114,9 @@
           <path d="M3 7v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-6l-2-2H5a2 2 0 0 0-2 2z"/>
         </svg>
         <span>Casefiles</span>
+        {#if monitorUpdateCount > 0}
+          <span class="monitor-badge">{monitorUpdateCount}</span>
+        {/if}
       </button>
       <button 
         class="view-btn" 
@@ -397,6 +401,22 @@
   .view-btn.active {
     background: var(--accent-primary);
     color: white;
+  }
+
+  .monitor-badge {
+    margin-left: auto;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 9px;
+    background: #dc2626;
+    color: white;
+    font-size: 0.65rem;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
   }
 
   .collapsed-views {

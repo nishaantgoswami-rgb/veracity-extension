@@ -9,7 +9,7 @@ use uuid::Uuid;
 
 use super::types::{
     Article, Claim, StoredEvidenceChain, Subscription, Topic, Workspace, WorkspaceNote,
-    WorkspaceSource,
+    WorkspaceSource, WorkspaceUpdate,
 };
 use crate::media::{MediaArtifact, TimelineMismatch};
 use crate::CoreResult;
@@ -243,6 +243,31 @@ pub trait ReadStateRepository: Send + Sync {
     async fn clear_history(&self, user_id: Option<Uuid>) -> CoreResult<usize>;
 }
 
+/// Repository for workspace monitoring updates.
+#[async_trait]
+pub trait MonitorRepository: Send + Sync {
+    /// Save a new workspace update.
+    async fn save_update(&self, update: &WorkspaceUpdate) -> CoreResult<()>;
+
+    /// Get unacknowledged updates for a workspace.
+    async fn get_updates(&self, workspace_id: Uuid, include_acknowledged: bool) -> CoreResult<Vec<WorkspaceUpdate>>;
+
+    /// Count unacknowledged updates across all workspaces.
+    async fn count_unacknowledged(&self) -> CoreResult<usize>;
+
+    /// Acknowledge a single update.
+    async fn acknowledge(&self, id: Uuid) -> CoreResult<bool>;
+
+    /// Acknowledge all updates for a workspace.
+    async fn acknowledge_all(&self, workspace_id: Uuid) -> CoreResult<usize>;
+
+    /// Get workspaces that have monitoring enabled.
+    async fn get_monitored_workspace_ids(&self) -> CoreResult<Vec<Uuid>>;
+
+    /// Toggle monitoring for a workspace.
+    async fn toggle_monitoring(&self, workspace_id: Uuid, enabled: bool) -> CoreResult<()>;
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -257,6 +282,7 @@ mod tests {
         _media: &dyn MediaRepository,
         _workspace: &dyn WorkspaceRepository,
         _read_state: &dyn ReadStateRepository,
+        _monitor: &dyn MonitorRepository,
     ) {
     }
 }
