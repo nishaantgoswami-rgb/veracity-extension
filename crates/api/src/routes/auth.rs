@@ -10,13 +10,23 @@
 use axum::{
     extract::State,
     http::StatusCode,
-    response::IntoResponse,
+    response::{IntoResponse, Response},
     routing::{any, get},
     Router,
 };
 use serde::Serialize;
 
 use crate::AppState;
+
+/// HTTP client for GoTrue proxy — must NOT follow redirects so that
+/// 302s (OAuth authorize → Google/GitHub) are returned to the browser.
+static GOTRUE_CLIENT: std::sync::LazyLock<reqwest::Client> = std::sync::LazyLock::new(|| {
+    reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(std::time::Duration::from_secs(30))
+        .build()
+        .expect("Failed to build GoTrue proxy HTTP client")
+});
 
 /// Auth providers response — tells the frontend which providers GoTrue has enabled.
 #[derive(Debug, Serialize)]
@@ -60,7 +70,7 @@ async fn proxy_gotrue(
         .await
         .unwrap_or_default();
 
-    let mut proxy_req = state.http_client.request(method, &target);
+    let mut proxy_req = GOTRUE_CLIENT.request(method, &target);
     for (name, value) in &headers {
         if name != axum::http::header::HOST {
             if let Ok(v) = value.to_str() {
@@ -74,8 +84,15 @@ async fn proxy_gotrue(
         Ok(resp) => {
             let status = StatusCode::from_u16(resp.status().as_u16())
                 .unwrap_or(StatusCode::BAD_GATEWAY);
+            let mut builder = Response::builder().status(status);
+            // Forward all response headers (Location for redirects, Set-Cookie, etc.)
+            for (name, value) in resp.headers() {
+                builder = builder.header(name, value);
+            }
             let body = resp.bytes().await.unwrap_or_default();
-            (status, body).into_response()
+            builder
+                .body(axum::body::Body::from(body))
+                .unwrap_or_else(|_| StatusCode::BAD_GATEWAY.into_response())
         }
         Err(e) => (
             StatusCode::BAD_GATEWAY,
