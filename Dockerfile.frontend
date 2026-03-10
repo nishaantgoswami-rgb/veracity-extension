@@ -10,13 +10,16 @@ COPY crates/desktop/ui/package.json crates/desktop/ui/bun.lock ./
 # Install dependencies
 RUN bun install --frozen-lockfile
 
+# Copy config files
+COPY crates/desktop/ui/index.html ./
+COPY crates/desktop/ui/svelte.config.js ./
+COPY crates/desktop/ui/tsconfig.json ./
+COPY crates/desktop/ui/tsconfig.node.json ./
+COPY crates/desktop/ui/vite.config.web.ts ./
+
 # Copy source files
 COPY crates/desktop/ui/src ./src
 COPY crates/desktop/ui/public ./public
-COPY crates/desktop/ui/index.html ./
-COPY crates/desktop/ui/vite.config.web.ts ./vite.config.web.ts
-COPY crates/desktop/ui/tsconfig.json ./
-COPY crates/desktop/ui/svelte.config.js ./
 
 # Build for web
 # Pass API URL and GoTrue URL as build args
