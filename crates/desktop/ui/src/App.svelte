@@ -21,6 +21,7 @@
   import ResearchWorkspace from './lib/components/ResearchWorkspace.svelte';
   import WorkspaceLibrary from './lib/components/WorkspaceLibrary.svelte';
   import WorkspaceDetail from './lib/components/WorkspaceDetail.svelte';
+  import MonitorPage from './lib/components/MonitorPage.svelte';
   import ExportsView from './lib/components/ExportsView.svelte';
   
   import LoginModal from './lib/components/LoginModal.svelte';
@@ -90,7 +91,7 @@
   let showMobileMenu = $state(false);
 
   // View navigation state
-  let currentView: 'feed' | 'research' | 'library' | 'workspace_detail' | 'sources' | 'discover' | 'exports' | 'settings' = $state('research');
+  let currentView: 'feed' | 'research' | 'library' | 'workspace_detail' | 'sources' | 'discover' | 'exports' | 'settings' | 'monitor' = $state('research');
   let researchMode: ResearchMode = $state('research');
   let selectedWorkspaceId: string | null = $state(null);
 
@@ -671,6 +672,10 @@
       <WorkspaceDetail
         workspaceId={selectedWorkspaceId}
         onBack={() => { currentView = 'library'; selectedWorkspaceId = null; }}
+      />
+    {:else if currentView === 'monitor'}
+      <MonitorPage
+        onNavigateToWorkspace={(wsId) => { selectedWorkspaceId = wsId; currentView = 'workspace_detail'; }}
       />
     {:else if currentView === 'sources'}
       <header class="content-header">

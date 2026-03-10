@@ -9,7 +9,7 @@
     topics: Topic[];
     selectedId: string | null;
     collapsed?: boolean;
-    currentView?: 'feed' | 'research' | 'library' | 'workspace_detail' | 'sources' | 'discover' | 'exports' | 'settings';
+    currentView?: 'feed' | 'research' | 'library' | 'workspace_detail' | 'sources' | 'discover' | 'exports' | 'settings' | 'monitor';
     onSelect: (id: string) => void;
     onUnsubscribe: (id: string) => void;
     onUnfollowTopic: (id: string) => void;
@@ -17,7 +17,7 @@
     onShowSettings: () => void;
     monitorUpdateCount?: number;
     onToggleCollapse?: () => void;
-    onSwitchView?: (view: 'feed' | 'research' | 'library' | 'workspace_detail' | 'sources' | 'discover' | 'exports' | 'settings') => void;
+    onSwitchView?: (view: 'feed' | 'research' | 'library' | 'workspace_detail' | 'sources' | 'discover' | 'exports' | 'settings' | 'monitor') => void;
   }
 
   let { subscriptions, topics, selectedId, collapsed = false, currentView = 'feed', monitorUpdateCount = 0, onSelect, onUnsubscribe, onUnfollowTopic, onShowLogin, onShowSettings, onToggleCollapse, onSwitchView }: Props = $props();
@@ -118,8 +118,23 @@
           <span class="monitor-badge">{monitorUpdateCount}</span>
         {/if}
       </button>
-      <button 
-        class="view-btn" 
+      <button
+        class="view-btn"
+        class:active={currentView === 'monitor'}
+        onclick={() => onSwitchView?.('monitor')}
+        title="Monitor Updates"
+      >
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="10"/>
+          <path d="M12 6v6l4 2"/>
+        </svg>
+        <span>Updates</span>
+        {#if monitorUpdateCount > 0}
+          <span class="monitor-badge">{monitorUpdateCount}</span>
+        {/if}
+      </button>
+      <button
+        class="view-btn"
         class:active={currentView === 'sources'}
         onclick={() => onSwitchView?.('sources')}
         title="Sourcebook"
@@ -189,6 +204,17 @@
       >
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
           <path d="M3 7v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-6l-2-2H5a2 2 0 0 0-2 2z"/>
+        </svg>
+      </button>
+      <button
+        class="nav-item"
+        class:active={currentView === 'monitor'}
+        onclick={() => onSwitchView?.('monitor')}
+        aria-label="Updates"
+      >
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <circle cx="12" cy="12" r="10"/>
+          <path d="M12 6v6l4 2"/>
         </svg>
       </button>
       <button

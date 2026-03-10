@@ -68,16 +68,6 @@ impl GoTrueClaims {
         Uuid::parse_str(&self.sub)
             .map_err(|_| ApiError::Unauthorized("Invalid user ID in JWT".to_string()))
     }
-
-    /// Get the plan from app_metadata, defaulting to "free".
-    pub fn plan(&self) -> String {
-        self.app_metadata
-            .as_ref()
-            .and_then(|m| m.get("plan"))
-            .and_then(|v| v.as_str())
-            .unwrap_or("free")
-            .to_string()
-    }
 }
 
 /// Authenticated user extracted from a GoTrue JWT in the Authorization header.
@@ -87,14 +77,12 @@ impl GoTrueClaims {
 /// async fn handler(user: AuthUser) -> impl IntoResponse {
 ///     // user.id  — Uuid
 ///     // user.email — Option<String>
-///     // user.plan  — String
 /// }
 /// ```
 #[derive(Debug, Clone)]
 pub struct AuthUser {
     pub id: Uuid,
     pub email: Option<String>,
-    pub plan: String,
 }
 
 impl<S> FromRequestParts<S> for AuthUser
@@ -126,11 +114,9 @@ where
             .user_id()
             .map_err(|_| (StatusCode::UNAUTHORIZED, "Invalid user ID in token"))?;
 
-        let plan = claims.plan();
         Ok(AuthUser {
             id,
             email: claims.email,
-            plan,
         })
     }
 }
@@ -144,13 +130,6 @@ impl FromRef<AppState> for AppState {
     fn from_ref(input: &AppState) -> Self {
         input.clone()
     }
-}
-
-/// Generate a secure random token (for state params, PKCE, etc.).
-pub fn generate_token() -> String {
-    use rand::Rng;
-    let bytes: [u8; 32] = rand::thread_rng().gen();
-    base64::Engine::encode(&base64::engine::general_purpose::URL_SAFE_NO_PAD, bytes)
 }
 
 #[cfg(test)]
@@ -200,10 +179,5 @@ mod tests {
 
         let keys = JwtKeys::new(secret);
         assert!(keys.decode(&token).is_err());
-    }
-
-    #[test]
-    fn test_generate_token_unique() {
-        assert_ne!(generate_token(), generate_token());
     }
 }
