@@ -141,7 +141,7 @@ services:
       SEARXNG_URL: http://searxng:8080
 
       # VCN (Community Notes)
-      VCN_API_URL: ${VCN_API_URL:-https://vcn.mahakalp.dev}
+      VCN_API_URL: ${VCN_API_URL:-https://notes.veracity.life}
       VCN_API_KEY: ${VCN_API_KEY:-}
 
       # Rate limiting

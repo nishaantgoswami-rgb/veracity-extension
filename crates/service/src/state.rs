@@ -18,7 +18,7 @@ use veracity_core::llm::{ProviderAuth, ProviderConfig, ProviderRegistry};
 use serde::{Deserialize, Serialize};
 
 /// Default Community Notes API endpoint.
-pub const DEFAULT_CN_API_URL: &str = "https://vcn.mahakalp.dev";
+pub const DEFAULT_CN_API_URL: &str = "https://notes.veracity.life";
 
 /// LLM provider type.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
