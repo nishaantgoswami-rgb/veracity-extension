@@ -169,9 +169,9 @@ async fn main() -> anyhow::Result<()> {
     tracing::info!("Sync worker initialized");
 
     // Run initial Community Notes sync if requested
-    if args.sync || args.sync_only {
-        tracing::info!("Running initial Community Notes sync...");
-
+    if args.sync_only {
+        // Blocking sync for the --sync-only flag (used by operators / CI)
+        tracing::info!("Running blocking Community Notes sync (sync-only mode)...");
         let date = match &args.sync_date {
             Some(d) => Some(d.as_str()),
             None => match sync_worker.find_latest_date().await {
@@ -182,31 +182,40 @@ async fn main() -> anyhow::Result<()> {
                 }
             },
         };
-
         if let Some(date) = date {
-            match sync_worker.sync(Some(date)).await {
-                Ok(stats) => {
-                    tracing::info!(
+            sync_worker.sync(Some(date)).await?;
+        }
+        tracing::info!("Sync-only mode, exiting");
+        return Ok(());
+    }
+
+    if args.sync {
+        // Non-blocking: spawn sync as background task so the server starts immediately
+        tracing::info!("Scheduling immediate Community Notes sync in background...");
+        let sw = sync_worker.clone();
+        let date_arg = args.sync_date.clone();
+        tokio::spawn(async move {
+            let date = match &date_arg {
+                Some(d) => Some(d.as_str()),
+                None => match sw.find_latest_date().await {
+                    Ok(d) => Some(Box::leak(d.into_boxed_str()) as &str),
+                    Err(e) => {
+                        tracing::error!(error = %e, "Failed to find latest data date");
+                        None
+                    }
+                },
+            };
+            if let Some(date) = date {
+                match sw.sync(Some(date)).await {
+                    Ok(stats) => tracing::info!(
                         processed = stats.notes_processed,
                         inserted = stats.notes_inserted,
-                        errors = stats.errors,
-                        duration = format!("{:.2}s", stats.duration_secs),
-                        "Initial sync completed"
-                    );
-                }
-                Err(e) => {
-                    tracing::error!(error = %e, "Initial sync failed");
-                    if args.sync_only {
-                        return Err(e);
-                    }
+                        "Background sync completed"
+                    ),
+                    Err(e) => tracing::error!(error = %e, "Background sync failed"),
                 }
             }
-        }
-
-        if args.sync_only {
-            tracing::info!("Sync-only mode, exiting");
-            return Ok(());
-        }
+        });
     }
 
     // Start background Community Notes sync if enabled

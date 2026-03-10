@@ -13,13 +13,13 @@ use super::{RouteError, RouteResult};
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/monitor/count", get(get_unacknowledged_count))
-        .route("/monitor/updates/:workspace_id", get(get_workspace_updates))
+        .route("/monitor/updates/{workspace_id}", get(get_workspace_updates))
         .route(
-            "/monitor/updates/:workspace_id/acknowledge",
+            "/monitor/updates/{workspace_id}/acknowledge",
             post(acknowledge_all_updates),
         )
-        .route("/monitor/updates/:id/ack", post(acknowledge_update))
-        .route("/monitor/toggle/:workspace_id", post(toggle_monitoring))
+        .route("/monitor/updates/{id}/ack", post(acknowledge_update))
+        .route("/monitor/toggle/{workspace_id}", post(toggle_monitoring))
 }
 
 async fn get_unacknowledged_count(State(state): State<AppState>) -> RouteResult<usize> {

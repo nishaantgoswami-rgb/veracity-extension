@@ -20,7 +20,7 @@ pub fn router() -> Router<AppState> {
         .route("/articles/search", get(search_articles))
         .route("/articles/by-url", post(get_article_by_url))
         .route("/articles/scrape", post(scrape_article))
-        .route("/articles/:id", get(get_article).delete(delete_article))
+        .route("/articles/{id}", get(get_article).delete(delete_article))
 }
 
 #[derive(Deserialize)]

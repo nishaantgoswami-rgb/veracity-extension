@@ -22,8 +22,8 @@ pub fn router() -> Router<AppState> {
         // Subscription operations
         .route("/subscriptions", get(get_subscriptions).post(add_subscription))
         .route("/subscriptions/articles", post(fetch_subscription_articles))
-        .route("/subscriptions/:id", delete(remove_subscription))
-        .route("/subscriptions/:id/toggle", post(toggle_subscription))
+        .route("/subscriptions/{id}", delete(remove_subscription))
+        .route("/subscriptions/{id}/toggle", post(toggle_subscription))
 }
 
 #[derive(Deserialize)]

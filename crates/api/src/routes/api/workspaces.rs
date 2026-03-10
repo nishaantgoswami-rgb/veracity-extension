@@ -17,17 +17,17 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/workspaces", get(get_workspaces).post(create_workspace))
         .route(
-            "/workspaces/:id",
+            "/workspaces/{id}",
             get(get_workspace_detail)
                 .delete(delete_workspace)
                 .put(update_workspace),
         )
         .route(
-            "/workspaces/:id/sources",
+            "/workspaces/{id}/sources",
             get(get_workspace_sources).post(add_workspace_source),
         )
         .route(
-            "/workspaces/:id/notes",
+            "/workspaces/{id}/notes",
             get(get_workspace_notes).post(add_workspace_note),
         )
 }

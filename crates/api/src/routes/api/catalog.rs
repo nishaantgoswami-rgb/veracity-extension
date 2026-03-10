@@ -17,7 +17,7 @@ pub fn router() -> Router<AppState> {
         .route("/catalog/search", get(search_feeds))
         .route("/catalog/featured", get(get_featured_feeds))
         .route("/catalog/categories", get(get_categories))
-        .route("/catalog/category/:category", get(get_feeds_by_category))
+        .route("/catalog/category/{category}", get(get_feeds_by_category))
 }
 
 #[derive(Deserialize)]

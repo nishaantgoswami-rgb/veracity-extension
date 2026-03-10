@@ -14,7 +14,7 @@ use veracity_service::types::Topic;
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/topics", get(get_topics).post(follow_topic))
-        .route("/topics/:id", delete(unfollow_topic))
+        .route("/topics/{id}", delete(unfollow_topic))
 }
 
 async fn get_topics(

@@ -14,7 +14,7 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/read", get(get_read_article_ids))
         .route("/read/clear", post(clear_read_history))
-        .route("/read/:article_id", post(mark_article_read).delete(mark_article_unread))
+        .route("/read/{article_id}", post(mark_article_read).delete(mark_article_unread))
 }
 
 async fn get_read_article_ids(
