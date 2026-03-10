@@ -256,6 +256,27 @@ export async function loginWithEmail(email: string, password: string): Promise<b
   }
 }
 
+export async function signupWithEmail(email: string, password: string): Promise<boolean> {
+  auth.setLoading(true);
+  try {
+    const gt = getGoTrue();
+    const { data, error } = await gt.signUp({ email, password });
+    if (error) throw error;
+    if (data.session) {
+      const u = mapGoTrueUser(data.session.user);
+      auth.setUser(u, data.session.access_token);
+      return true;
+    }
+    // Auto-confirm is off: user needs to confirm email
+    auth.setLoading(false);
+    return false;
+  } catch (err) {
+    console.error('Sign up failed:', err);
+    auth.setError(err instanceof Error ? err.message : 'Sign up failed');
+    return false;
+  }
+}
+
 export async function loginWithGoogle(): Promise<void> {
   return login('google');
 }
