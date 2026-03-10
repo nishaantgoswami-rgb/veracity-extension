@@ -1,0 +1,22 @@
+# Local dev Caddyfile — plain HTTP, no TLS, no cert warnings.
+# Used by docker-compose.override.yml.
+http://localhost {
+    handle /api/* {
+        reverse_proxy api:3000
+    }
+    handle /auth/* {
+        reverse_proxy api:3000
+    }
+    handle /v1/* {
+        reverse_proxy api:3000
+    }
+    handle /health {
+        reverse_proxy api:3000
+    }
+    handle /subscriptions/* {
+        reverse_proxy api:3000
+    }
+    handle {
+        reverse_proxy frontend:80
+    }
+}

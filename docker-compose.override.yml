@@ -1,0 +1,10 @@
+# Local dev overrides — used automatically by `docker compose` alongside docker-compose.yml.
+# Switches Caddy to plain HTTP so you don't need to trust a self-signed cert locally.
+# NOT for production.
+
+services:
+  caddy:
+    volumes:
+      - ./deploy/Caddyfile.dev:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
