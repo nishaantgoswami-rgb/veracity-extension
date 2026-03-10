@@ -4,7 +4,10 @@ http://localhost {
     handle /api/* {
         reverse_proxy api:3000
     }
-    handle /auth/* {
+    handle /auth/gotrue/* {
+        reverse_proxy api:3000
+    }
+    handle /auth/providers {
         reverse_proxy api:3000
     }
     handle /v1/* {
