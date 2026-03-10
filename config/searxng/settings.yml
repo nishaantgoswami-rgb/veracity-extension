@@ -11,7 +11,7 @@ general:
   enable_metrics: false
 
 server:
-  port: 8888
+  port: 8080
   bind_address: "0.0.0.0"
   secret_key: "change-me-searxng-secret"
   limiter: false
@@ -27,7 +27,6 @@ ui:
     simple_style: dark
   infinite_scroll: false
   center_alignment: false
-  cache_url: false
 
 search:
   safe_search: 0

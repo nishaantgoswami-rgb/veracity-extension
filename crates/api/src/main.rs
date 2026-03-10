@@ -115,7 +115,11 @@ async fn main() -> anyhow::Result<()> {
     );
 
     // Initialize payment database (subscriptions, pricing)
-    let payment_db = PaymentDb::connect(&config.database_url).await?;
+    // PaymentDb is always SQLite regardless of the main DATABASE_URL.
+    let payment_db_path = std::env::var("PAYMENT_DB_PATH")
+        .unwrap_or_else(|_| "data/payment.db".to_string());
+    let payment_db_url = format!("sqlite://{payment_db_path}?mode=rwc");
+    let payment_db = PaymentDb::connect(&payment_db_url).await?;
 
     if args.migrate {
         tracing::info!("Running payment database migrations...");
