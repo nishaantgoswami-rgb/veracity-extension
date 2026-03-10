@@ -151,8 +151,8 @@ services:
       API_KEYS: ${API_KEYS:-}
     volumes:
       - api_data:/app/data
-    ports:
-      - "${API_PORT:-3000}:3000"
+    expose:
+      - "3000"
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost:3000/health"]
       interval: 15s
@@ -160,7 +160,7 @@ services:
       retries: 3
 
   # ============================================================================
-  # Veracity Frontend (Svelte SPA served by Caddy)
+  # Veracity Frontend (Svelte SPA served by Nginx)
   # ============================================================================
   frontend:
     build:
@@ -173,15 +173,38 @@ services:
     depends_on:
       api:
         condition: service_healthy
-    ports:
-      - "${FRONTEND_PORT:-80}:80"
+    expose:
+      - "80"
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost:80/"]
       interval: 15s
       timeout: 5s
       retries: 3
 
+  # ============================================================================
+  # Caddy — TLS reverse proxy (Let's Encrypt in production, self-signed locally)
+  # ============================================================================
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+      frontend:
+        condition: service_healthy
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
 volumes:
   postgres_data:
   api_data:
   searxng_data:
+  caddy_data:
+  caddy_config:

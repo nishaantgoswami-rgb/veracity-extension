@@ -1,6 +1,7 @@
 //! Server configuration.
 
 use anyhow::{Context, Result};
+use axum::http::HeaderValue;
 
 /// Server configuration loaded from environment variables.
 #[derive(Debug, Clone)]
@@ -75,6 +76,10 @@ pub struct Config {
 
     /// Valid API keys for premium tier
     pub api_keys: Option<Vec<String>>,
+
+    // CORS
+    /// Comma-separated list of additional allowed CORS origins (optional)
+    pub cors_origins: Option<String>,
 }
 
 impl Config {
@@ -158,6 +163,9 @@ impl Config {
                     .filter(|k| !k.is_empty())
                     .collect()
             }),
+
+            // CORS
+            cors_origins: std::env::var("CORS_ORIGINS").ok(),
         })
     }
 
@@ -184,6 +192,45 @@ impl Config {
     /// Check if PayPal is configured.
     pub fn has_paypal(&self) -> bool {
         self.paypal_client_id.is_some() && self.paypal_client_secret.is_some()
+    }
+
+    /// Return the list of allowed CORS origins.
+    ///
+    /// Always includes `frontend_url` and common localhost development origins.
+    /// Additional origins can be supplied via the `CORS_ORIGINS` env var (comma-separated).
+    pub fn cors_origins_list(&self) -> Vec<HeaderValue> {
+        let mut origins: Vec<HeaderValue> = Vec::new();
+
+        // Always allow localhost variants for development
+        for url in &[
+            "http://localhost:5173",
+            "http://localhost:3000",
+            "http://localhost:80",
+            "http://localhost",
+        ] {
+            if let Ok(v) = HeaderValue::from_str(url) {
+                origins.push(v);
+            }
+        }
+
+        // Always include the configured frontend URL
+        if let Ok(v) = HeaderValue::from_str(&self.frontend_url) {
+            origins.push(v);
+        }
+
+        // Include any extra origins from CORS_ORIGINS env var
+        if let Some(extra) = &self.cors_origins {
+            for origin in extra.split(',') {
+                let trimmed = origin.trim();
+                if !trimmed.is_empty() {
+                    if let Ok(v) = HeaderValue::from_str(trimmed) {
+                        origins.push(v);
+                    }
+                }
+            }
+        }
+
+        origins
     }
 }
 

@@ -8,8 +8,8 @@ use axum::{
 use serde::Deserialize;
 
 use crate::AppState;
-use super::{RouteError, RouteResult};
-use veracity_service::types::{WebSearchResultInfo, SourceDiscoveryResult};
+use super::RouteResult;
+use veracity_service::types::{CategorizedWebResults, SourceDiscoveryResult, WebSearchResultInfo};
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -28,10 +28,17 @@ async fn search_web(
     State(state): State<AppState>,
     Query(q): Query<SearchQuery>,
 ) -> RouteResult<Vec<WebSearchResultInfo>> {
-    veracity_service::discovery::search_web(&state.service, &q.q)
-        .await
-        .map(Json)
-        .map_err(RouteError::from)
+    match veracity_service::discovery::search_web(&state.service, &q.q).await {
+        Ok(results) => Ok(Json(results)),
+        Err(e) => {
+            tracing::warn!(
+                query = %q.q,
+                error = %e,
+                "SearXNG unavailable — returning empty web search results"
+            );
+            Ok(Json(vec![]))
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -45,15 +52,27 @@ async fn search_and_discover(
     Json(body): Json<SearchDiscoverBody>,
 ) -> RouteResult<SourceDiscoveryResult> {
     let include_web_search = body.include_web_search.unwrap_or(true);
-    veracity_service::discovery::search_and_discover(
+    match veracity_service::discovery::search_and_discover(
         &state.service,
         &body.query,
         include_web_search,
         None,
     )
     .await
-    .map(Json)
-    .map_err(RouteError::from)
+    {
+        Ok(result) => Ok(Json(result)),
+        Err(e) => {
+            tracing::warn!(
+                query = %body.query,
+                error = %e,
+                "SearXNG unavailable — returning empty discovery results"
+            );
+            Ok(Json(SourceDiscoveryResult {
+                catalog_results: vec![],
+                web_results: CategorizedWebResults::default(),
+            }))
+        }
+    }
 }
 
 #[derive(Deserialize)]

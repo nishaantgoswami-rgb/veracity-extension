@@ -5,8 +5,11 @@
 //! for logged-in users.
 
 use axum::{
-    extract::FromRequestParts,
+    extract::{FromRequestParts, Request, State},
     http::{header::AUTHORIZATION, request::Parts, StatusCode},
+    middleware::Next,
+    response::{IntoResponse, Response},
+    Json,
 };
 use jsonwebtoken::{decode, DecodingKey, Validation};
 use serde::{Deserialize, Serialize};
@@ -119,6 +122,80 @@ where
             email: claims.email,
         })
     }
+}
+
+/// JWT middleware error response body.
+#[derive(Serialize)]
+struct AuthErrorResponse {
+    error: String,
+    code: String,
+}
+
+/// Middleware that requires a valid GoTrue JWT on every request.
+///
+/// On success it inserts an [`AuthUser`] into the request extensions so that
+/// downstream handlers can extract it cheaply without re-decoding the token.
+/// On failure it returns a 401 JSON response in the same `{ error, code }`
+/// shape used by [`crate::error::ApiError`].
+pub async fn require_jwt(
+    State(state): State<AppState>,
+    mut req: Request,
+    next: Next,
+) -> Response {
+    let auth_header = req
+        .headers()
+        .get(AUTHORIZATION)
+        .and_then(|h| h.to_str().ok())
+        .and_then(|h| h.strip_prefix("Bearer ").map(str::to_owned));
+
+    let token = match auth_header {
+        Some(t) => t,
+        None => {
+            return (
+                StatusCode::UNAUTHORIZED,
+                Json(AuthErrorResponse {
+                    error: "Missing or invalid Authorization header".to_string(),
+                    code: "UNAUTHORIZED".to_string(),
+                }),
+            )
+                .into_response();
+        }
+    };
+
+    let claims = match state.jwt_keys.decode(&token) {
+        Ok(c) => c,
+        Err(_) => {
+            return (
+                StatusCode::UNAUTHORIZED,
+                Json(AuthErrorResponse {
+                    error: "Invalid or expired token".to_string(),
+                    code: "INVALID_TOKEN".to_string(),
+                }),
+            )
+                .into_response();
+        }
+    };
+
+    let id = match claims.user_id() {
+        Ok(id) => id,
+        Err(_) => {
+            return (
+                StatusCode::UNAUTHORIZED,
+                Json(AuthErrorResponse {
+                    error: "Invalid user ID in token".to_string(),
+                    code: "UNAUTHORIZED".to_string(),
+                }),
+            )
+                .into_response();
+        }
+    };
+
+    req.extensions_mut().insert(AuthUser {
+        id,
+        email: claims.email,
+    });
+
+    next.run(req).await
 }
 
 /// Helper trait to extract AppState from a generic state.

@@ -53,11 +53,26 @@ async fn search(
         "Processing search request"
     );
 
-    let response = state
+    let response = match state
         .search
         .search(&query.q, limit, query.category.as_deref())
         .await
-        .map_err(|e| ApiError::Internal(e.to_string()))?;
+    {
+        Ok(r) => r,
+        Err(e) => {
+            tracing::warn!(
+                query = %query.q,
+                error = %e,
+                "SearXNG unavailable — returning empty results"
+            );
+            SearchResponse {
+                query: query.q.clone(),
+                results: vec![],
+                count: 0,
+                cached: false,
+            }
+        }
+    };
 
     Ok(Json(response))
 }

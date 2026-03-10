@@ -60,3 +60,4 @@ ENV HOST=0.0.0.0
 ENV PORT=3000
 
 ENTRYPOINT ["/app/veracity-api"]
+CMD ["--migrate", "--sync", "--sync-interval-hours", "24"]

@@ -358,6 +358,7 @@ mod tests {
             rate_limit_free: 50,
             rate_limit_premium: 5000,
             api_keys: None,
+            cors_origins: None,
         };
 
         let rate_config = RateLimitConfig::from(&config);
@@ -400,6 +401,7 @@ mod tests {
             rate_limit_free: 100,
             rate_limit_premium: 10000,
             api_keys: Some(vec!["key1".to_string(), "key2".to_string()]),
+            cors_origins: None,
         };
 
         let state = RateLimiterState::new(&config);
@@ -441,6 +443,7 @@ mod tests {
             rate_limit_free: 100,
             rate_limit_premium: 10000,
             api_keys: None,
+            cors_origins: None,
         };
 
         let state = RateLimiterState::new(&config);

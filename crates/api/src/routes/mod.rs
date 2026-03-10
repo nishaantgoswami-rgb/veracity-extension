@@ -9,6 +9,7 @@ pub mod api;
 
 use axum::{middleware, Router};
 
+use crate::auth::require_jwt;
 use crate::rate_limiter::rate_limit_middleware;
 use crate::AppState;
 
@@ -33,6 +34,12 @@ pub fn router(state: AppState) -> Router<AppState> {
         .merge(public::tiers_router(state.clone()))
         .nest("/auth", auth::router())
         .nest("/subscriptions", subscriptions::router())
-        .nest("/api", api::router())
+        .nest(
+            "/api",
+            api::router().layer(middleware::from_fn_with_state(
+                state.clone(),
+                require_jwt,
+            )),
+        )
         .merge(admin::router(state))
 }

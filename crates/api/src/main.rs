@@ -25,12 +25,16 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use axum::Router;
+use axum::http::{
+    Method,
+    header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE},
+};
 use clap::Parser;
 use rate_limiter::RateLimiterState;
 use tokio::net::TcpListener;
 use tower_http::{
     compression::CompressionLayer,
-    cors::{Any, CorsLayer},
+    cors::{AllowOrigin, CorsLayer},
     trace::TraceLayer,
 };
 use tracing_subscriber::{fmt, prelude::*, EnvFilter};
@@ -210,6 +214,9 @@ async fn main() -> anyhow::Result<()> {
         sync_worker::spawn_scheduled_sync(sync_worker.clone(), args.sync_interval_hours);
     }
 
+    // Validate that dependent services are reachable (warnings only — server starts regardless).
+    validate_dependencies(&config).await;
+
     // Create application state
     let state = AppState {
         payment_db,
@@ -223,17 +230,33 @@ async fn main() -> anyhow::Result<()> {
         service,
     };
 
+    // Build CORS layer with restricted origins
+    let cors_origins = config.cors_origins_list();
+    tracing::info!(
+        allowed_origins = ?cors_origins
+            .iter()
+            .filter_map(|v| v.to_str().ok())
+            .collect::<Vec<_>>(),
+        "CORS allowed origins"
+    );
+    let cors = CorsLayer::new()
+        .allow_origin(AllowOrigin::list(cors_origins))
+        .allow_methods([
+            Method::GET,
+            Method::POST,
+            Method::PUT,
+            Method::DELETE,
+            Method::OPTIONS,
+        ])
+        .allow_headers([AUTHORIZATION, CONTENT_TYPE, ACCEPT])
+        .allow_credentials(true);
+
     // Build router
     let app = Router::new()
         .merge(routes::router(state.clone()))
         .layer(CompressionLayer::new())
         .layer(TraceLayer::new_for_http())
-        .layer(
-            CorsLayer::new()
-                .allow_origin(Any)
-                .allow_methods(Any)
-                .allow_headers(Any),
-        )
+        .layer(cors)
         .with_state(state);
 
     // Start server
@@ -244,6 +267,65 @@ async fn main() -> anyhow::Result<()> {
     axum::serve(listener, app).await?;
 
     Ok(())
+}
+
+/// Check that GoTrue and SearXNG are reachable before serving traffic.
+///
+/// This is advisory only — the server starts regardless of the results so
+/// that the operator has time to bring up dependencies without a hard boot
+/// loop.
+async fn validate_dependencies(config: &Config) {
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(5))
+        .build()
+        .unwrap_or_default();
+
+    // Check GoTrue
+    let gotrue_health = format!("{}/health", config.gotrue_url.trim_end_matches('/'));
+    match client.get(&gotrue_health).send().await {
+        Ok(r) if r.status().is_success() => {
+            tracing::info!(url = %gotrue_health, "GoTrue reachable");
+        }
+        Ok(r) => {
+            tracing::warn!(
+                url = %gotrue_health,
+                status = %r.status(),
+                "GoTrue unhealthy — auth may not work"
+            );
+        }
+        Err(e) => {
+            tracing::warn!(
+                url = %gotrue_health,
+                error = %e,
+                "GoTrue unreachable — auth will not work"
+            );
+        }
+    }
+
+    // Check SearXNG (only if the URL is non-empty)
+    let searxng_url = config.searxng_url.trim_end_matches('/');
+    if !searxng_url.is_empty() {
+        let searxng_health = format!("{}/healthz", searxng_url);
+        match client.get(&searxng_health).send().await {
+            Ok(r) if r.status().is_success() => {
+                tracing::info!(url = %searxng_health, "SearXNG reachable");
+            }
+            Ok(r) => {
+                tracing::warn!(
+                    url = %searxng_health,
+                    status = %r.status(),
+                    "SearXNG unhealthy — web search will return empty results"
+                );
+            }
+            Err(e) => {
+                tracing::warn!(
+                    url = %searxng_health,
+                    error = %e,
+                    "SearXNG unreachable — web search will return empty results"
+                );
+            }
+        }
+    }
 }
 
 /// Build a ServiceState backed by either PostgreSQL or SQLite,
