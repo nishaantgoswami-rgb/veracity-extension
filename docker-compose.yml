@@ -45,7 +45,7 @@ services:
       # API
       PORT: 9999
       GOTRUE_API_HOST: 0.0.0.0
-      API_EXTERNAL_URL: ${API_BASE_URL:-http://localhost:3000}/auth/gotrue
+      API_EXTERNAL_URL: ${FRONTEND_URL:-http://localhost}/auth/gotrue
 
       # Email (magic link / signup confirmation)
       GOTRUE_MAILER_AUTOCONFIRM: ${GOTRUE_MAILER_AUTOCONFIRM:-true}
@@ -61,13 +61,13 @@ services:
       GOTRUE_EXTERNAL_GOOGLE_ENABLED: ${GOOGLE_OAUTH_ENABLED:-false}
       GOTRUE_EXTERNAL_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOTRUE_EXTERNAL_GOOGLE_SECRET: ${GOOGLE_CLIENT_SECRET:-}
-      GOTRUE_EXTERNAL_GOOGLE_REDIRECT_URI: ${API_BASE_URL:-http://localhost:3000}/auth/gotrue/callback
+      GOTRUE_EXTERNAL_GOOGLE_REDIRECT_URI: ${FRONTEND_URL:-http://localhost}/auth/gotrue/callback
 
       # GitHub OAuth (optional)
       GOTRUE_EXTERNAL_GITHUB_ENABLED: ${GITHUB_OAUTH_ENABLED:-false}
       GOTRUE_EXTERNAL_GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
       GOTRUE_EXTERNAL_GITHUB_SECRET: ${GITHUB_CLIENT_SECRET:-}
-      GOTRUE_EXTERNAL_GITHUB_REDIRECT_URI: ${API_BASE_URL:-http://localhost:3000}/auth/gotrue/callback
+      GOTRUE_EXTERNAL_GITHUB_REDIRECT_URI: ${FRONTEND_URL:-http://localhost}/auth/gotrue/callback
 
       # Logging
       GOTRUE_LOG_LEVEL: info

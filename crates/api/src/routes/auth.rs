@@ -46,10 +46,11 @@ async fn proxy_gotrue(
     req: axum::extract::Request,
 ) -> impl IntoResponse {
     let gotrue_url = &state.config.gotrue_url;
+    // nest("/auth", ...) strips the "/auth" prefix, so the handler sees "/gotrue/..."
     let path = req
         .uri()
         .path()
-        .trim_start_matches("/auth/gotrue");
+        .trim_start_matches("/gotrue");
     let query = req.uri().query().map(|q| format!("?{q}")).unwrap_or_default();
     let target = format!("{gotrue_url}{path}{query}");
 

@@ -272,8 +272,8 @@ export async function signupWithEmail(email: string, password: string): Promise<
     return false;
   } catch (err) {
     console.error('Sign up failed:', err);
-    auth.setError(err instanceof Error ? err.message : 'Sign up failed');
-    return false;
+    auth.setLoading(false);
+    throw err; // re-throw so caller can distinguish error from "email confirmation required"
   }
 }
 
