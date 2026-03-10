@@ -20,6 +20,7 @@
   import FeedDiscovery from './lib/components/FeedDiscovery.svelte';
   import ResearchWorkspace from './lib/components/ResearchWorkspace.svelte';
   import WorkspaceLibrary from './lib/components/WorkspaceLibrary.svelte';
+  import WorkspaceDetail from './lib/components/WorkspaceDetail.svelte';
   import ExportsView from './lib/components/ExportsView.svelte';
   
   import LoginModal from './lib/components/LoginModal.svelte';
@@ -35,6 +36,8 @@
     getReadArticleIds,
     markArticleRead,
     getLlmSettings,
+    createWorkspace,
+    addWorkspaceSource,
   } from './lib/api';
   import type {
     Article,
@@ -86,11 +89,27 @@
   let showMobileMenu = $state(false);
 
   // View navigation state
-  let currentView: 'feed' | 'research' | 'library' | 'sources' | 'discover' | 'exports' | 'settings' = $state('feed');
+  let currentView: 'feed' | 'research' | 'library' | 'workspace_detail' | 'sources' | 'discover' | 'exports' | 'settings' = $state('research');
   let researchMode: ResearchMode = $state('research');
+  let selectedWorkspaceId: string | null = $state(null);
 
   function handleResearchModeChange(mode: ResearchMode) {
     researchMode = mode;
+  }
+
+  async function handlePromoteToWorkspace(data: { query: string; sources: Array<{ url: string; title: string }> }) {
+    try {
+      const ws = await createWorkspace(data.query, `Promoted from workbench research session`);
+      // Attach sources in parallel
+      await Promise.allSettled(
+        data.sources.map(s => addWorkspaceSource(ws.id, s.url, s.title))
+      );
+      showSuccess(`Created casefile "${ws.name}" with ${data.sources.length} sources`);
+      currentView = 'library';
+    } catch (e) {
+      console.error('Failed to promote to workspace:', e);
+      showError('Failed to create casefile from research session.');
+    }
   }
 
   // Read state tracking
@@ -627,12 +646,18 @@
 
   <main class="main-content">
     {#if currentView === 'research'}
-      <ResearchWorkspace 
-        mode={researchMode} 
+      <ResearchWorkspace
+        mode={researchMode}
         onModeChange={handleResearchModeChange}
+        onPromoteToWorkspace={handlePromoteToWorkspace}
       />
     {:else if currentView === 'library'}
-      <WorkspaceLibrary onSelect={() => { currentView = 'research'; }} />
+      <WorkspaceLibrary onSelect={(ws) => { selectedWorkspaceId = ws.id; currentView = 'workspace_detail'; }} />
+    {:else if currentView === 'workspace_detail' && selectedWorkspaceId}
+      <WorkspaceDetail
+        workspaceId={selectedWorkspaceId}
+        onBack={() => { currentView = 'library'; selectedWorkspaceId = null; }}
+      />
     {:else if currentView === 'sources'}
       <header class="content-header">
         <div class="header-left">

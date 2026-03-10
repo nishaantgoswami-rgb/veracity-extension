@@ -27,6 +27,9 @@ import type {
   ResearchQueryInput,
   ResearchResult,
   Workspace,
+  WorkspaceDetail,
+  WorkspaceSourceInfo,
+  WorkspaceNoteInfo,
   ResearchMode,
   ResearchSource,
 } from './types';
@@ -371,6 +374,35 @@ export async function updateWorkspace(
   description?: string | null
 ): Promise<Workspace> {
   return getTransport().updateWorkspace(id, name, description);
+}
+
+export async function getWorkspaceDetail(id: string): Promise<WorkspaceDetail> {
+  return getTransport().getWorkspaceDetail(id);
+}
+
+export async function addWorkspaceSource(
+  workspaceId: string,
+  url: string,
+  title?: string | null,
+  sourceType?: string | null,
+): Promise<WorkspaceSourceInfo> {
+  return getTransport().addWorkspaceSource(workspaceId, url, title, sourceType);
+}
+
+export async function getWorkspaceSources(workspaceId: string): Promise<WorkspaceSourceInfo[]> {
+  return getTransport().getWorkspaceSources(workspaceId);
+}
+
+export async function addWorkspaceNote(
+  workspaceId: string,
+  content: string,
+  noteType?: string | null,
+): Promise<WorkspaceNoteInfo> {
+  return getTransport().addWorkspaceNote(workspaceId, content, noteType);
+}
+
+export async function getWorkspaceNotes(workspaceId: string): Promise<WorkspaceNoteInfo[]> {
+  return getTransport().getWorkspaceNotes(workspaceId);
 }
 
 export async function getModels(): Promise<string[]> {

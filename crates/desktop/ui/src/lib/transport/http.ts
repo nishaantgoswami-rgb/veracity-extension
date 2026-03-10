@@ -23,6 +23,9 @@ import type {
   ResearchResult,
   ResearchSource,
   Workspace,
+  WorkspaceDetail,
+  WorkspaceSourceInfo,
+  WorkspaceNoteInfo,
   SearxngStatus,
 } from '../types';
 
@@ -390,6 +393,32 @@ export function createHttpTransport(config?: TransportConfig): Transport {
         method: 'PUT',
         body: JSON.stringify({ name, description }),
       });
+    },
+
+    async getWorkspaceDetail(id: string): Promise<WorkspaceDetail> {
+      return request<WorkspaceDetail>(`/api/workspaces/${id}`);
+    },
+
+    async addWorkspaceSource(workspaceId: string, url: string, title?: string | null, sourceType?: string | null): Promise<WorkspaceSourceInfo> {
+      return request<WorkspaceSourceInfo>(`/api/workspaces/${workspaceId}/sources`, {
+        method: 'POST',
+        body: JSON.stringify({ url, title, source_type: sourceType }),
+      });
+    },
+
+    async getWorkspaceSources(workspaceId: string): Promise<WorkspaceSourceInfo[]> {
+      return request<WorkspaceSourceInfo[]>(`/api/workspaces/${workspaceId}/sources`);
+    },
+
+    async addWorkspaceNote(workspaceId: string, content: string, noteType?: string | null): Promise<WorkspaceNoteInfo> {
+      return request<WorkspaceNoteInfo>(`/api/workspaces/${workspaceId}/notes`, {
+        method: 'POST',
+        body: JSON.stringify({ content, note_type: noteType }),
+      });
+    },
+
+    async getWorkspaceNotes(workspaceId: string): Promise<WorkspaceNoteInfo[]> {
+      return request<WorkspaceNoteInfo[]>(`/api/workspaces/${workspaceId}/notes`);
     },
 
     async getModels(): Promise<string[]> {

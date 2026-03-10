@@ -23,6 +23,9 @@ import type {
   ResearchResult,
   ResearchSource,
   Workspace,
+  WorkspaceDetail,
+  WorkspaceSourceInfo,
+  WorkspaceNoteInfo,
   ResearchMode,
 } from '../types';
 
@@ -51,6 +54,9 @@ export type {
   ResearchResult,
   ResearchSource,
   Workspace,
+  WorkspaceDetail,
+  WorkspaceSourceInfo,
+  WorkspaceNoteInfo,
   ResearchMode,
 };
 
@@ -133,6 +139,11 @@ export interface Transport {
   getWorkspaces(signal?: AbortSignal): Promise<Workspace[]>;
   deleteWorkspace(id: string, signal?: AbortSignal): Promise<boolean>;
   updateWorkspace(id: string, name: string, description?: string | null, signal?: AbortSignal): Promise<Workspace>;
+  getWorkspaceDetail(id: string, signal?: AbortSignal): Promise<WorkspaceDetail>;
+  addWorkspaceSource(workspaceId: string, url: string, title?: string | null, sourceType?: string | null, signal?: AbortSignal): Promise<WorkspaceSourceInfo>;
+  getWorkspaceSources(workspaceId: string, signal?: AbortSignal): Promise<WorkspaceSourceInfo[]>;
+  addWorkspaceNote(workspaceId: string, content: string, noteType?: string | null, signal?: AbortSignal): Promise<WorkspaceNoteInfo>;
+  getWorkspaceNotes(workspaceId: string, signal?: AbortSignal): Promise<WorkspaceNoteInfo[]>;
   getModels(signal?: AbortSignal): Promise<string[]>;
 }
 

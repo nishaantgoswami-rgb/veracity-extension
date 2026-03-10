@@ -9,14 +9,14 @@
     topics: Topic[];
     selectedId: string | null;
     collapsed?: boolean;
-    currentView?: 'feed' | 'research' | 'library' | 'sources' | 'discover' | 'exports' | 'settings';
+    currentView?: 'feed' | 'research' | 'library' | 'workspace_detail' | 'sources' | 'discover' | 'exports' | 'settings';
     onSelect: (id: string) => void;
     onUnsubscribe: (id: string) => void;
     onUnfollowTopic: (id: string) => void;
     onShowLogin: () => void;
     onShowSettings: () => void;
     onToggleCollapse?: () => void;
-    onSwitchView?: (view: 'feed' | 'research' | 'library' | 'sources' | 'discover' | 'exports' | 'settings') => void;
+    onSwitchView?: (view: 'feed' | 'research' | 'library' | 'workspace_detail' | 'sources' | 'discover' | 'exports' | 'settings') => void;
   }
 
   let { subscriptions, topics, selectedId, collapsed = false, currentView = 'feed', onSelect, onUnsubscribe, onUnfollowTopic, onShowLogin, onShowSettings, onToggleCollapse, onSwitchView }: Props = $props();

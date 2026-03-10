@@ -1,13 +1,14 @@
 <script lang="ts">
   import type { ResearchMode } from '../api';
-  import { researchQuery, deepResearch, streamResearchQuerySSE, type ResearchSource, type ResearchResult } from '../api';
+  import { deepResearch, streamResearchQuerySSE, type ResearchSource } from '../api';
 
   interface Props {
     mode: ResearchMode;
     onModeChange: (mode: ResearchMode) => void;
+    onPromoteToWorkspace?: (data: { query: string; sources: Array<{ url: string; title: string }> }) => void;
   }
 
-  let { mode, onModeChange }: Props = $props();
+  let { mode, onModeChange, onPromoteToWorkspace }: Props = $props();
 
   // Research modes
   const modes: ResearchMode[] = ['research', 'deep', 'defluff', 'primary', 'compare', 'corpus'];
@@ -242,6 +243,27 @@
     streamingContent = '';
   }
 
+  function promoteToWorkspace() {
+    if (!onPromoteToWorkspace || messages.length === 0) return;
+    // Find the first user query as the workspace name
+    const firstUserMsg = messages.find(m => m.role === 'user');
+    const query = firstUserMsg?.content ?? 'Research Session';
+    // Collect all unique sources from assistant messages
+    const sourceMap = new Map<string, { url: string; title: string }>();
+    for (const m of messages) {
+      if (m.role === 'assistant') {
+        for (const s of m.sources) {
+          if (!sourceMap.has(s.url)) {
+            sourceMap.set(s.url, { url: s.url, title: s.title });
+          }
+        }
+      }
+    }
+    onPromoteToWorkspace({ query, sources: [...sourceMap.values()] });
+  }
+
+  let canPromote = $derived(messages.length > 0 && messages.some(m => m.role === 'assistant' && m.isComplete));
+
   // Helper to extract answer from content that may contain thinking/reasoning
   function extractAnswer(content: string): string {
     // Check if content contains thinking section (MiniMax and some other models)
@@ -318,6 +340,14 @@
           </svg>
         </button>
       </div>
+      {#if canPromote && onPromoteToWorkspace}
+        <button class="promote-btn" onclick={promoteToWorkspace}>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M3 7v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-6l-2-2H5a2 2 0 0 0-2 2z"/>
+          </svg>
+          Promote to Casefile
+        </button>
+      {/if}
       <div class="sessions-list">
         {#if messages.length === 0}
           <p class="empty-state">No active session yet. Start with a research question, a claim, or a source to audit.</p>
@@ -625,6 +655,27 @@
   .icon-btn:hover {
     background: var(--bg-tertiary);
     color: var(--text-primary);
+  }
+
+  .promote-btn {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    padding: 8px 12px;
+    margin-bottom: 8px;
+    border: 1px solid rgba(227, 177, 91, 0.3);
+    border-radius: 8px;
+    background: rgba(227, 177, 91, 0.1);
+    color: #e3b15b;
+    font-size: 0.8rem;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+
+  .promote-btn:hover {
+    background: rgba(227, 177, 91, 0.2);
+    border-color: rgba(227, 177, 91, 0.5);
   }
 
   .sessions-list {

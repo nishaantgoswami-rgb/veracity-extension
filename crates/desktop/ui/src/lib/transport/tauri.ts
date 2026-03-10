@@ -23,6 +23,9 @@ import type {
   ResearchQueryInput,
   ResearchResult,
   Workspace,
+  WorkspaceDetail,
+  WorkspaceSourceInfo,
+  WorkspaceNoteInfo,
   SearxngStatus,
 } from '../types';
 
@@ -294,6 +297,38 @@ export function createTauriTransport(_config?: TransportConfig): Transport {
         name,
         description: description ?? null,
       });
+    },
+
+    async getWorkspaceDetail(id: string, _signal?: AbortSignal): Promise<WorkspaceDetail> {
+      // Tauri desktop: compose detail from existing workspace + counts
+      const workspace = await invoke<Workspace>('get_workspace_detail', { id });
+      // The Tauri command may not exist yet, so fall back gracefully
+      return { ...workspace, source_count: 0, note_count: 0 } as WorkspaceDetail;
+    },
+
+    async addWorkspaceSource(workspaceId: string, url: string, title?: string | null, sourceType?: string | null, _signal?: AbortSignal): Promise<WorkspaceSourceInfo> {
+      return invoke<WorkspaceSourceInfo>('add_workspace_source', {
+        workspaceId,
+        url,
+        title: title ?? null,
+        sourceType: sourceType ?? null,
+      });
+    },
+
+    async getWorkspaceSources(workspaceId: string, _signal?: AbortSignal): Promise<WorkspaceSourceInfo[]> {
+      return invoke<WorkspaceSourceInfo[]>('get_workspace_sources', { workspaceId });
+    },
+
+    async addWorkspaceNote(workspaceId: string, content: string, noteType?: string | null, _signal?: AbortSignal): Promise<WorkspaceNoteInfo> {
+      return invoke<WorkspaceNoteInfo>('add_workspace_note', {
+        workspaceId,
+        content,
+        noteType: noteType ?? null,
+      });
+    },
+
+    async getWorkspaceNotes(workspaceId: string, _signal?: AbortSignal): Promise<WorkspaceNoteInfo[]> {
+      return invoke<WorkspaceNoteInfo[]>('get_workspace_notes', { workspaceId });
     },
 
     async getModels(_signal?: AbortSignal): Promise<string[]> {

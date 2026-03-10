@@ -15,9 +15,19 @@
     description: string | null;
     topics: string[];
     session_count: number;
+    template?: string | null;
+    status?: string | null;
     created_at: string;
     updated_at: string;
   }
+
+  const templates = [
+    { value: 'investigation', label: 'Investigation', desc: 'Track a developing story or event' },
+    { value: 'study', label: 'Study', desc: 'Deep dive into a policy or topic' },
+    { value: 'matter', label: 'Matter', desc: 'Legal or regulatory matter tracking' },
+    { value: 'dossier', label: 'Dossier', desc: 'Profile on a person or organization' },
+    { value: 'casefile', label: 'Casefile', desc: 'General evidence collection' },
+  ];
 
   let workspaces: Workspace[] = $state([]);
 
@@ -26,6 +36,7 @@
   let previouslyFocused: HTMLElement | null = null;
   let newWorkspaceName = $state('');
   let newWorkspaceDescription = $state('');
+  let newWorkspaceTemplate = $state('casefile');
   let searchQuery = $state('');
   let loading = $state(true);
 
@@ -87,6 +98,7 @@
       workspaces = [newWorkspace, ...workspaces];
       newWorkspaceName = '';
       newWorkspaceDescription = '';
+      newWorkspaceTemplate = 'casefile';
       showNewWorkspaceModal = false;
       showSuccess(`Created workspace "${newWorkspace.name}"`);
     } catch (e) {
@@ -174,6 +186,10 @@
             </button>
           </div>
           
+          {#if workspace.template}
+            <span class="template-badge">{workspace.template}</span>
+          {/if}
+
           {#if workspace.description}
             <p class="description">{workspace.description}</p>
           {/if}
@@ -211,17 +227,34 @@
       <div class="modal-body">
         <div class="form-group">
           <label for="workspace-name">Casefile Name</label>
-          <input 
+          <input
             id="workspace-name"
-            type="text" 
+            type="text"
             bind:value={newWorkspaceName}
             placeholder="e.g., Climate policy evidence trail"
           />
         </div>
-        
+
+        <div class="form-group">
+          <label>Template</label>
+          <div class="template-grid">
+            {#each templates as tmpl}
+              <button
+                class="template-option"
+                class:selected={newWorkspaceTemplate === tmpl.value}
+                onclick={() => newWorkspaceTemplate = tmpl.value}
+                type="button"
+              >
+                <span class="template-label">{tmpl.label}</span>
+                <span class="template-desc">{tmpl.desc}</span>
+              </button>
+            {/each}
+          </div>
+        </div>
+
         <div class="form-group">
           <label for="workspace-description">Description (optional)</label>
-          <textarea 
+          <textarea
             id="workspace-description"
             bind:value={newWorkspaceDescription}
             placeholder="What question or investigation does this casefile cover?"
@@ -551,6 +584,58 @@
   .form-group input::placeholder,
   .form-group textarea::placeholder {
     color: var(--text-tertiary);
+  }
+
+  .template-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    gap: 8px;
+  }
+
+  .template-option {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 10px 12px;
+    border: 1px solid var(--glass-border);
+    border-radius: 8px;
+    background: var(--bg-tertiary);
+    cursor: pointer;
+    text-align: left;
+    transition: all 0.15s;
+  }
+
+  .template-option:hover {
+    border-color: var(--accent-primary);
+    background: rgba(88, 166, 255, 0.05);
+  }
+
+  .template-option.selected {
+    border-color: var(--accent-primary);
+    background: rgba(88, 166, 255, 0.12);
+  }
+
+  .template-label {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+
+  .template-desc {
+    font-size: 0.7rem;
+    color: var(--text-tertiary);
+    line-height: 1.3;
+  }
+
+  .template-badge {
+    font-size: 0.65rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    padding: 2px 8px;
+    border-radius: 4px;
+    background: rgba(88, 166, 255, 0.1);
+    color: var(--accent-primary);
+    align-self: flex-start;
   }
 
   .modal-footer {

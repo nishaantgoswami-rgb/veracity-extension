@@ -768,9 +768,41 @@ export interface Workspace {
   topics: string[];
   /** Number of sessions */
   session_count: number;
+  /** Workspace template type */
+  template: string | null;
+  /** Status ("active", "archived", etc.) */
+  status: string;
+  /** Whether monitoring is active */
+  monitoring_enabled: boolean;
   /** When created */
   created_at: string;
   /** Last modified */
+  updated_at: string;
+}
+
+/** Workspace detail with source/note counts */
+export interface WorkspaceDetail extends Workspace {
+  source_count: number;
+  note_count: number;
+}
+
+/** Source attached to a workspace */
+export interface WorkspaceSourceInfo {
+  id: string;
+  workspace_id: string;
+  url: string;
+  title: string | null;
+  source_type: string | null;
+  added_at: string;
+}
+
+/** Note/annotation on a workspace */
+export interface WorkspaceNoteInfo {
+  id: string;
+  workspace_id: string;
+  content: string;
+  note_type: string | null;
+  created_at: string;
   updated_at: string;
 }
 
