@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { get } from 'svelte/store';
   import { isTauri } from './lib/stores/auth';
   import {
     notificationStore,
@@ -217,11 +218,12 @@
       }
 
       await auth.init();
-      await loadReadState();
-      await subscriptionsStore.load();
-      await loadTopics();
-      await checkLlm();
-      await loadTodayView();
+
+      if (get(auth).user) {
+        await loadInitialData();
+      } else {
+        showLoginModal = true;
+      }
 
       const savedFontSize = localStorage.getItem('veracity_font_size');
       if (savedFontSize === 'small' || savedFontSize === 'medium' || savedFontSize === 'large') {
@@ -244,6 +246,14 @@
     };
   });
   
+  async function loadInitialData() {
+    await loadReadState();
+    await subscriptionsStore.load();
+    await loadTopics();
+    await checkLlm();
+    await loadTodayView();
+  }
+
   async function checkLlm() {
     try {
       // First get the configured provider - default to openai for cloud-first experience
@@ -839,7 +849,7 @@
 
 <!-- Login Modal -->
 {#if showLoginModal}
-  <LoginModal onClose={() => (showLoginModal = false)} />
+  <LoginModal onClose={() => { showLoginModal = false; void loadInitialData(); }} />
 {/if}
 
 <!-- Settings Modal -->
