@@ -16,16 +16,14 @@ COPY crates/core/Cargo.toml crates/core/
 COPY crates/service/Cargo.toml crates/service/
 COPY crates/api/Cargo.toml crates/api/
 COPY crates/desktop/Cargo.toml crates/desktop/
-COPY crates/server/Cargo.toml crates/server/
 
 # Create stub lib.rs/main.rs files so cargo can resolve the dependency graph
 # without building the actual source code yet
-RUN mkdir -p crates/core/src crates/service/src crates/api/src crates/desktop/src crates/server/src && \
+RUN mkdir -p crates/core/src crates/service/src crates/api/src crates/desktop/src && \
     echo "fn main() {}" > crates/api/src/main.rs && \
     echo "" > crates/core/src/lib.rs && \
     echo "" > crates/service/src/lib.rs && \
-    echo "fn main() {}" > crates/desktop/src/main.rs && \
-    echo "fn main() {}" > crates/server/src/main.rs
+    echo "fn main() {}" > crates/desktop/src/main.rs
 
 # Pre-fetch dependencies
 RUN cargo fetch
