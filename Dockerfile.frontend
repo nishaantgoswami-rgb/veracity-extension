@@ -16,7 +16,7 @@ COPY crates/desktop/ui/public ./public
 COPY crates/desktop/ui/index.html ./
 COPY crates/desktop/ui/vite.config.web.ts ./vite.config.web.ts
 COPY crates/desktop/ui/tsconfig.json ./
-COPY crates/desktop/ui/svelte.config.js ./svelte.config.js 2>/dev/null || true
+COPY crates/desktop/ui/svelte.config.js ./
 
 # Build for web
 # Pass API URL and GoTrue URL as build args
@@ -29,8 +29,6 @@ RUN bun run build:web
 
 # Stage 2: Serve with Caddy
 FROM caddy:2-alpine AS runtime
-
-COPY --from=builder /app/dist/web /srv
 
 # Caddy config: serve SPA with HTML5 history fallback
 COPY --from=builder /app/dist/web /srv
