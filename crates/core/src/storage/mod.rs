@@ -37,5 +37,5 @@ pub use traits::{
 };
 pub use types::{
     Article, Claim, ReadState, StoredEvidenceChain, Subscription, SubscriptionType, Topic,
-    Workspace,
+    Workspace, WorkspaceNote, WorkspaceSource,
 };

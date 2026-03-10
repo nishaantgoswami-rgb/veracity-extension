@@ -146,17 +146,16 @@ async fn remove_subscription(
 
 #[derive(Deserialize)]
 struct ToggleSubscriptionBody {
-    #[allow(dead_code)]
     is_active: bool,
 }
 
-/// Toggle subscription active state.
-/// Note: The service layer doesn't have a direct toggle function, so we return success.
 async fn toggle_subscription(
-    State(_state): State<AppState>,
-    Path(_id): Path<String>,
-    Json(_body): Json<ToggleSubscriptionBody>,
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(body): Json<ToggleSubscriptionBody>,
 ) -> RouteResult<bool> {
-    // TODO: Implement toggle when service layer supports it
-    Ok(Json(true))
+    veracity_service::feed::toggle_subscription(&state.service, &id, body.is_active)
+        .await
+        .map(Json)
+        .map_err(RouteError::from)
 }

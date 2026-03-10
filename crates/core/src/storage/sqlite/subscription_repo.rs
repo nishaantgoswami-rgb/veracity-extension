@@ -166,6 +166,25 @@ impl SubscriptionRepository for SqliteSubscriptionRepository {
             })?;
         Ok(())
     }
+
+    async fn toggle_active(&self, id: Uuid, is_active: bool) -> CoreResult<bool> {
+        let result = sqlx::query("UPDATE subscriptions SET is_active = ? WHERE id = ?")
+            .bind(is_active)
+            .bind(id.to_string())
+            .execute(self.pool.pool())
+            .await
+            .map_err(|e| {
+                crate::CoreError::Storage(format!("Failed to toggle subscription: {e}"))
+            })?;
+
+        if result.rows_affected() == 0 {
+            return Err(crate::CoreError::Storage(format!(
+                "Subscription {id} not found"
+            )));
+        }
+
+        Ok(is_active)
+    }
 }
 
 /// Convert a database row to a Subscription.

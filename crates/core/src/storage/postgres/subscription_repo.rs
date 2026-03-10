@@ -174,6 +174,25 @@ impl SubscriptionRepository for PgSubscriptionRepository {
 
         Ok(())
     }
+
+    async fn toggle_active(&self, id: Uuid, is_active: bool) -> CoreResult<bool> {
+        let result = sqlx::query("UPDATE subscriptions SET is_active = $1 WHERE id = $2")
+            .bind(is_active)
+            .bind(id)
+            .execute(self.pool.pool())
+            .await
+            .map_err(|e| {
+                crate::CoreError::Storage(format!("Failed to toggle subscription: {e}"))
+            })?;
+
+        if result.rows_affected() == 0 {
+            return Err(crate::CoreError::Storage(format!(
+                "Subscription {id} not found"
+            )));
+        }
+
+        Ok(is_active)
+    }
 }
 
 /// Convert a PostgreSQL row to a Subscription.

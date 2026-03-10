@@ -176,11 +176,41 @@ CREATE TABLE IF NOT EXISTS workspaces (
     description TEXT,
     topics TEXT NOT NULL DEFAULT '[]',
     session_count INTEGER NOT NULL DEFAULT 0,
+    template TEXT,
+    status TEXT NOT NULL DEFAULT 'active',
+    monitoring_enabled INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
 CREATE INDEX IF NOT EXISTS idx_workspaces_updated_at ON workspaces(updated_at);
+
+-- Workspace sources table: sources attached to workspaces
+CREATE TABLE IF NOT EXISTS workspace_sources (
+    id TEXT PRIMARY KEY NOT NULL,
+    workspace_id TEXT NOT NULL,
+    url TEXT NOT NULL,
+    title TEXT,
+    source_type TEXT,
+    added_at TEXT NOT NULL DEFAULT (datetime('now')),
+    FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE,
+    UNIQUE(workspace_id, url)
+);
+
+CREATE INDEX IF NOT EXISTS idx_workspace_sources_workspace_id ON workspace_sources(workspace_id);
+
+-- Workspace notes table: notes/annotations on workspaces
+CREATE TABLE IF NOT EXISTS workspace_notes (
+    id TEXT PRIMARY KEY NOT NULL,
+    workspace_id TEXT NOT NULL,
+    content TEXT NOT NULL,
+    note_type TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+    FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_workspace_notes_workspace_id ON workspace_notes(workspace_id);
 
 -- Schema migrations tracking table
 CREATE TABLE IF NOT EXISTS schema_migrations (

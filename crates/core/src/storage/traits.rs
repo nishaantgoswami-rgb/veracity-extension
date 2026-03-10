@@ -7,7 +7,10 @@ use async_trait::async_trait;
 use url::Url;
 use uuid::Uuid;
 
-use super::types::{Article, Claim, StoredEvidenceChain, Subscription, Topic, Workspace};
+use super::types::{
+    Article, Claim, StoredEvidenceChain, Subscription, Topic, Workspace, WorkspaceNote,
+    WorkspaceSource,
+};
 use crate::media::{MediaArtifact, TimelineMismatch};
 use crate::CoreResult;
 
@@ -124,6 +127,9 @@ pub trait SubscriptionRepository: Send + Sync {
 
     /// Update the last_fetched timestamp.
     async fn mark_fetched(&self, id: Uuid) -> CoreResult<()>;
+
+    /// Toggle the is_active flag. Returns the new active state.
+    async fn toggle_active(&self, id: Uuid, is_active: bool) -> CoreResult<bool>;
 }
 
 /// Repository for topic management.
@@ -193,6 +199,32 @@ pub trait WorkspaceRepository: Send + Sync {
 
     /// Delete a workspace by ID.
     async fn delete(&self, id: Uuid) -> CoreResult<bool>;
+
+    /// Get a workspace by its string ID.
+    async fn get_by_id(&self, id: &str) -> CoreResult<Option<Workspace>>;
+
+    /// Add a source to a workspace.
+    async fn add_source(
+        &self,
+        workspace_id: &str,
+        url: &str,
+        title: Option<&str>,
+        source_type: Option<&str>,
+    ) -> CoreResult<WorkspaceSource>;
+
+    /// Get all sources for a workspace.
+    async fn get_sources(&self, workspace_id: &str) -> CoreResult<Vec<WorkspaceSource>>;
+
+    /// Add a note to a workspace.
+    async fn add_note(
+        &self,
+        workspace_id: &str,
+        content: &str,
+        note_type: Option<&str>,
+    ) -> CoreResult<WorkspaceNote>;
+
+    /// Get all notes for a workspace.
+    async fn get_notes(&self, workspace_id: &str) -> CoreResult<Vec<WorkspaceNote>>;
 }
 
 /// Repository for tracking read/unread article state.

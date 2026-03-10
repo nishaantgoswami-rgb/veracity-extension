@@ -562,6 +562,40 @@ pub struct Workspace {
     pub description: Option<String>,
     pub topics: Vec<String>,
     pub session_count: i32,
+    pub template: Option<String>,
+    pub status: String,
+    pub monitoring_enabled: bool,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+/// Workspace detail with source/note counts.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WorkspaceDetail {
+    #[serde(flatten)]
+    pub workspace: Workspace,
+    pub source_count: usize,
+    pub note_count: usize,
+}
+
+/// Source attached to a workspace (frontend DTO).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WorkspaceSourceInfo {
+    pub id: String,
+    pub workspace_id: String,
+    pub url: String,
+    pub title: Option<String>,
+    pub source_type: Option<String>,
+    pub added_at: String,
+}
+
+/// Note/annotation on a workspace (frontend DTO).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WorkspaceNoteInfo {
+    pub id: String,
+    pub workspace_id: String,
+    pub content: String,
+    pub note_type: Option<String>,
     pub created_at: String,
     pub updated_at: String,
 }

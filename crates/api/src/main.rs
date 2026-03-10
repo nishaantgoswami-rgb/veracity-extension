@@ -42,11 +42,6 @@ use crate::payment_db::PaymentDb;
 use crate::search::SearchService;
 use crate::sync_worker::SyncWorker;
 
-use veracity_core::storage::sqlite::{
-    SqliteArticleRepository, SqliteClaimRepository, SqliteEvidenceChainRepository,
-    SqliteMediaRepository, SqlitePool, SqliteReadStateRepository, SqliteSubscriptionRepository,
-    SqliteTopicRepository, SqliteWorkspaceRepository,
-};
 use veracity_core::storage::{
     ArticleRepository, ClaimRepository, EvidenceChainRepository, MediaRepository,
     ReadStateRepository, SubscriptionRepository, TopicRepository, WorkspaceRepository,
@@ -144,31 +139,9 @@ async fn main() -> anyhow::Result<()> {
         .timeout(std::time::Duration::from_secs(30))
         .build()?;
 
-    // Initialize service-layer SQLite pool and ServiceState
-    let service_db_path = {
-        let raw = config.database_url.as_str();
-        let without_scheme = raw.strip_prefix("sqlite:").unwrap_or(raw);
-        let path_str = without_scheme.split('?').next().unwrap_or(without_scheme);
-        path_str.to_string()
-    };
-    let service_pool = SqlitePool::connect(std::path::Path::new(&service_db_path)).await
-        .map_err(|e| anyhow::anyhow!("Failed to open service SQLite pool: {}", e))?;
-
-    let service = Arc::new(ServiceState {
-        articles: Arc::new(SqliteArticleRepository::new(service_pool.clone())) as Arc<dyn ArticleRepository>,
-        subscriptions: Arc::new(SqliteSubscriptionRepository::new(service_pool.clone())) as Arc<dyn SubscriptionRepository>,
-        topics: Arc::new(SqliteTopicRepository::new(service_pool.clone())) as Arc<dyn TopicRepository>,
-        media: Arc::new(SqliteMediaRepository::new(service_pool.clone())) as Arc<dyn MediaRepository>,
-        claims: Arc::new(SqliteClaimRepository::new(service_pool.clone())) as Arc<dyn ClaimRepository>,
-        evidence_chains: Arc::new(SqliteEvidenceChainRepository::new(service_pool.clone())) as Arc<dyn EvidenceChainRepository>,
-        workspaces: Arc::new(SqliteWorkspaceRepository::new(service_pool.clone())) as Arc<dyn WorkspaceRepository>,
-        read_state: Arc::new(SqliteReadStateRepository::new(service_pool.clone())) as Arc<dyn ReadStateRepository>,
-        note_matcher: tokio::sync::RwLock::new(veracity_core::NoteMatcher::new()),
-        http_client: http_client.clone(),
-        cn_api_url: config.vcn_api_url.clone(),
-        settings: tokio::sync::RwLock::new(AppSettings::default()),
-    });
-    tracing::info!(db_path = %service_db_path, "Service state initialized");
+    // Initialize ServiceState — config-driven: PostgreSQL or SQLite
+    let service = Arc::new(build_service_state(&config, &http_client).await?);
+    tracing::info!(database_url = %config.database_url, "Service state initialized");
 
     // Create search service
     let search = Arc::new(SearchService::new(config.searxng_url.clone()));
@@ -270,6 +243,97 @@ async fn main() -> anyhow::Result<()> {
     axum::serve(listener, app).await?;
 
     Ok(())
+}
+
+/// Build a ServiceState backed by either PostgreSQL or SQLite,
+/// depending on the `DATABASE_URL` format.
+async fn build_service_state(
+    config: &Config,
+    http_client: &reqwest::Client,
+) -> anyhow::Result<ServiceState> {
+    let url = config.database_url.as_str();
+
+    if url.starts_with("postgres://") || url.starts_with("postgresql://") {
+        build_postgres_service(config, http_client).await
+    } else {
+        build_sqlite_service(config, http_client).await
+    }
+}
+
+async fn build_postgres_service(
+    config: &Config,
+    http_client: &reqwest::Client,
+) -> anyhow::Result<ServiceState> {
+    use veracity_core::storage::postgres::{
+        PgArticleRepository, PgClaimRepository, PgEvidenceChainRepository,
+        PgMediaRepository, PgPool, PgReadStateRepository, PgSubscriptionRepository,
+        PgTopicRepository, PgWorkspaceRepository,
+    };
+
+    tracing::info!("Using PostgreSQL backend");
+
+    let pool = PgPool::connect(&config.database_url).await
+        .map_err(|e| anyhow::anyhow!("Failed to connect to PostgreSQL: {}", e))?;
+
+    // Run schema migrations
+    let schema_sql = include_str!("../../core/src/storage/postgres/schema.sql");
+    sqlx::raw_sql(schema_sql)
+        .execute(pool.pool())
+        .await
+        .map_err(|e| anyhow::anyhow!("Failed to run PostgreSQL schema migrations: {}", e))?;
+    tracing::info!("PostgreSQL schema migrations applied");
+
+    Ok(ServiceState {
+        articles: Arc::new(PgArticleRepository::new(pool.clone())) as Arc<dyn ArticleRepository>,
+        subscriptions: Arc::new(PgSubscriptionRepository::new(pool.clone())) as Arc<dyn SubscriptionRepository>,
+        topics: Arc::new(PgTopicRepository::new(pool.clone())) as Arc<dyn TopicRepository>,
+        media: Arc::new(PgMediaRepository::new(pool.clone())) as Arc<dyn MediaRepository>,
+        claims: Arc::new(PgClaimRepository::new(pool.clone())) as Arc<dyn ClaimRepository>,
+        evidence_chains: Arc::new(PgEvidenceChainRepository::new(pool.clone())) as Arc<dyn EvidenceChainRepository>,
+        workspaces: Arc::new(PgWorkspaceRepository::new(pool.clone())) as Arc<dyn WorkspaceRepository>,
+        read_state: Arc::new(PgReadStateRepository::new(pool.clone())) as Arc<dyn ReadStateRepository>,
+        note_matcher: tokio::sync::RwLock::new(veracity_core::NoteMatcher::new()),
+        http_client: http_client.clone(),
+        cn_api_url: config.vcn_api_url.clone(),
+        settings: tokio::sync::RwLock::new(AppSettings::default()),
+    })
+}
+
+async fn build_sqlite_service(
+    config: &Config,
+    http_client: &reqwest::Client,
+) -> anyhow::Result<ServiceState> {
+    use veracity_core::storage::sqlite::{
+        SqliteArticleRepository, SqliteClaimRepository, SqliteEvidenceChainRepository,
+        SqliteMediaRepository, SqlitePool, SqliteReadStateRepository, SqliteSubscriptionRepository,
+        SqliteTopicRepository, SqliteWorkspaceRepository,
+    };
+
+    tracing::info!("Using SQLite backend");
+
+    let service_db_path = {
+        let raw = config.database_url.as_str();
+        let without_scheme = raw.strip_prefix("sqlite:").unwrap_or(raw);
+        let path_str = without_scheme.split('?').next().unwrap_or(without_scheme);
+        path_str.to_string()
+    };
+    let pool = SqlitePool::connect(std::path::Path::new(&service_db_path)).await
+        .map_err(|e| anyhow::anyhow!("Failed to open SQLite pool: {}", e))?;
+
+    Ok(ServiceState {
+        articles: Arc::new(SqliteArticleRepository::new(pool.clone())) as Arc<dyn ArticleRepository>,
+        subscriptions: Arc::new(SqliteSubscriptionRepository::new(pool.clone())) as Arc<dyn SubscriptionRepository>,
+        topics: Arc::new(SqliteTopicRepository::new(pool.clone())) as Arc<dyn TopicRepository>,
+        media: Arc::new(SqliteMediaRepository::new(pool.clone())) as Arc<dyn MediaRepository>,
+        claims: Arc::new(SqliteClaimRepository::new(pool.clone())) as Arc<dyn ClaimRepository>,
+        evidence_chains: Arc::new(SqliteEvidenceChainRepository::new(pool.clone())) as Arc<dyn EvidenceChainRepository>,
+        workspaces: Arc::new(SqliteWorkspaceRepository::new(pool.clone())) as Arc<dyn WorkspaceRepository>,
+        read_state: Arc::new(SqliteReadStateRepository::new(pool.clone())) as Arc<dyn ReadStateRepository>,
+        note_matcher: tokio::sync::RwLock::new(veracity_core::NoteMatcher::new()),
+        http_client: http_client.clone(),
+        cn_api_url: config.vcn_api_url.clone(),
+        settings: tokio::sync::RwLock::new(AppSettings::default()),
+    })
 }
 
 fn init_tracing() {

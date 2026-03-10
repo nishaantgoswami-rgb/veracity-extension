@@ -108,7 +108,7 @@ services:
     environment:
       HOST: 0.0.0.0
       PORT: 3000
-      DATABASE_URL: sqlite:/app/data/veracity.db?mode=rwc
+      DATABASE_URL: postgresql://veracity:${POSTGRES_PASSWORD}@postgres:5432/veracity
 
       # JWT (must match GoTrue's JWT_SECRET)
       JWT_SECRET: ${JWT_SECRET}

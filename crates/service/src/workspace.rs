@@ -7,7 +7,7 @@ use veracity_core::storage::Workspace as CoreWorkspace;
 
 use crate::error::{ServiceError, ServiceResult};
 use crate::state::ServiceState;
-use crate::types::Workspace;
+use crate::types::{Workspace, WorkspaceDetail, WorkspaceNoteInfo, WorkspaceSourceInfo};
 
 /// Convert a core Workspace to the service DTO.
 fn to_dto(ws: CoreWorkspace) -> Workspace {
@@ -17,6 +17,9 @@ fn to_dto(ws: CoreWorkspace) -> Workspace {
         description: ws.description,
         topics: ws.topics,
         session_count: ws.session_count,
+        template: ws.template,
+        status: ws.status,
+        monitoring_enabled: ws.monitoring_enabled,
         created_at: ws.created_at.to_rfc3339(),
         updated_at: ws.updated_at.to_rfc3339(),
     }
@@ -97,4 +100,150 @@ pub async fn update_workspace(
 
     tracing::info!(id = %id, "Updated workspace");
     Ok(to_dto(ws))
+}
+
+/// Get a workspace by ID with source/note counts.
+pub async fn get_workspace_detail(
+    state: &ServiceState,
+    id: &str,
+) -> ServiceResult<WorkspaceDetail> {
+    let ws = state
+        .workspaces
+        .get_by_id(id)
+        .await
+        .map_err(|e| ServiceError::Storage(e.to_string()))?
+        .ok_or_else(|| ServiceError::NotFound(format!("Workspace not found: {id}")))?;
+
+    let sources = state
+        .workspaces
+        .get_sources(id)
+        .await
+        .map_err(|e| ServiceError::Storage(e.to_string()))?;
+
+    let notes = state
+        .workspaces
+        .get_notes(id)
+        .await
+        .map_err(|e| ServiceError::Storage(e.to_string()))?;
+
+    Ok(WorkspaceDetail {
+        workspace: to_dto(ws),
+        source_count: sources.len(),
+        note_count: notes.len(),
+    })
+}
+
+/// Add a source to a workspace.
+pub async fn add_workspace_source(
+    state: &ServiceState,
+    workspace_id: &str,
+    url: &str,
+    title: Option<&str>,
+    source_type: Option<&str>,
+) -> ServiceResult<WorkspaceSourceInfo> {
+    // Verify workspace exists
+    state
+        .workspaces
+        .get_by_id(workspace_id)
+        .await
+        .map_err(|e| ServiceError::Storage(e.to_string()))?
+        .ok_or_else(|| ServiceError::NotFound(format!("Workspace not found: {workspace_id}")))?;
+
+    let source = state
+        .workspaces
+        .add_source(workspace_id, url, title, source_type)
+        .await
+        .map_err(|e| ServiceError::Storage(e.to_string()))?;
+
+    tracing::info!(workspace_id = %workspace_id, url = %url, "Added workspace source");
+
+    Ok(WorkspaceSourceInfo {
+        id: source.id,
+        workspace_id: source.workspace_id,
+        url: source.url,
+        title: source.title,
+        source_type: source.source_type,
+        added_at: source.added_at,
+    })
+}
+
+/// Get all sources for a workspace.
+pub async fn get_workspace_sources(
+    state: &ServiceState,
+    workspace_id: &str,
+) -> ServiceResult<Vec<WorkspaceSourceInfo>> {
+    let sources = state
+        .workspaces
+        .get_sources(workspace_id)
+        .await
+        .map_err(|e| ServiceError::Storage(e.to_string()))?;
+
+    Ok(sources
+        .into_iter()
+        .map(|s| WorkspaceSourceInfo {
+            id: s.id,
+            workspace_id: s.workspace_id,
+            url: s.url,
+            title: s.title,
+            source_type: s.source_type,
+            added_at: s.added_at,
+        })
+        .collect())
+}
+
+/// Add a note to a workspace.
+pub async fn add_workspace_note(
+    state: &ServiceState,
+    workspace_id: &str,
+    content: &str,
+    note_type: Option<&str>,
+) -> ServiceResult<WorkspaceNoteInfo> {
+    // Verify workspace exists
+    state
+        .workspaces
+        .get_by_id(workspace_id)
+        .await
+        .map_err(|e| ServiceError::Storage(e.to_string()))?
+        .ok_or_else(|| ServiceError::NotFound(format!("Workspace not found: {workspace_id}")))?;
+
+    let note = state
+        .workspaces
+        .add_note(workspace_id, content, note_type)
+        .await
+        .map_err(|e| ServiceError::Storage(e.to_string()))?;
+
+    tracing::info!(workspace_id = %workspace_id, "Added workspace note");
+
+    Ok(WorkspaceNoteInfo {
+        id: note.id,
+        workspace_id: note.workspace_id,
+        content: note.content,
+        note_type: note.note_type,
+        created_at: note.created_at,
+        updated_at: note.updated_at,
+    })
+}
+
+/// Get all notes for a workspace.
+pub async fn get_workspace_notes(
+    state: &ServiceState,
+    workspace_id: &str,
+) -> ServiceResult<Vec<WorkspaceNoteInfo>> {
+    let notes = state
+        .workspaces
+        .get_notes(workspace_id)
+        .await
+        .map_err(|e| ServiceError::Storage(e.to_string()))?;
+
+    Ok(notes
+        .into_iter()
+        .map(|n| WorkspaceNoteInfo {
+            id: n.id,
+            workspace_id: n.workspace_id,
+            content: n.content,
+            note_type: n.note_type,
+            created_at: n.created_at,
+            updated_at: n.updated_at,
+        })
+        .collect())
 }

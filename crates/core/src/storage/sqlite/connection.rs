@@ -81,11 +81,28 @@ impl SqlitePool {
     async fn run_migrations(&self) -> CoreResult<()> {
         self.ensure_migrations_table().await?;
 
-        let migrations = vec![(
-            1,
-            "add_subscription_type",
-            "ALTER TABLE subscriptions ADD COLUMN subscription_type TEXT NOT NULL DEFAULT 'rss'",
-        )];
+        let migrations = vec![
+            (
+                1,
+                "add_subscription_type",
+                "ALTER TABLE subscriptions ADD COLUMN subscription_type TEXT NOT NULL DEFAULT 'rss'",
+            ),
+            (
+                2,
+                "add_workspace_template",
+                "ALTER TABLE workspaces ADD COLUMN template TEXT",
+            ),
+            (
+                3,
+                "add_workspace_status",
+                "ALTER TABLE workspaces ADD COLUMN status TEXT NOT NULL DEFAULT 'active'",
+            ),
+            (
+                4,
+                "add_workspace_monitoring_enabled",
+                "ALTER TABLE workspaces ADD COLUMN monitoring_enabled INTEGER NOT NULL DEFAULT 0",
+            ),
+        ];
 
         for (version, name, sql) in migrations {
             // Check if already applied

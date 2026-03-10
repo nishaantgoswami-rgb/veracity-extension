@@ -275,6 +275,12 @@ pub struct Workspace {
     pub topics: Vec<String>,
     /// Number of research sessions in this workspace
     pub session_count: i32,
+    /// Workspace template type (e.g., "investigation", "monitoring")
+    pub template: Option<String>,
+    /// Status of the workspace ("active", "archived", etc.)
+    pub status: String,
+    /// Whether monitoring is active for this workspace
+    pub monitoring_enabled: bool,
     /// When this workspace was created
     pub created_at: DateTime<Utc>,
     /// When this workspace was last updated
@@ -292,10 +298,35 @@ impl Workspace {
             description,
             topics: Vec::new(),
             session_count: 0,
+            template: None,
+            status: "active".to_string(),
+            monitoring_enabled: false,
             created_at: now,
             updated_at: now,
         }
     }
+}
+
+/// Source attached to a workspace.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WorkspaceSource {
+    pub id: String,
+    pub workspace_id: String,
+    pub url: String,
+    pub title: Option<String>,
+    pub source_type: Option<String>,
+    pub added_at: String,
+}
+
+/// Note/annotation on a workspace.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WorkspaceNote {
+    pub id: String,
+    pub workspace_id: String,
+    pub content: String,
+    pub note_type: Option<String>,
+    pub created_at: String,
+    pub updated_at: String,
 }
 
 /// A read-state record tracking which articles a user has read.

@@ -22,7 +22,7 @@ url.workspace = true
 tracing.workspace = true
 
 # Internal crates
-veracity-core = { path = "../core", features = ["sqlite"] }
+veracity-core = { path = "../core", features = ["sqlite", "postgres"] }
 veracity-service = { path = "../service" }
 
 # Web framework

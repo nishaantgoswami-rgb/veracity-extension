@@ -58,18 +58,70 @@ async fn search_and_discover(
 
 #[derive(Deserialize)]
 struct NarrativeLabelBody {
-    #[allow(dead_code)]
     titles: Vec<String>,
 }
 
 /// Generate a heuristic narrative label from article titles.
-/// Currently returns a stub; the full implementation requires LLM support.
+///
+/// Finds the most frequently occurring significant words across titles and
+/// builds a short label. A full LLM-powered version can replace this later.
 async fn generate_narrative_label(
     Json(body): Json<NarrativeLabelBody>,
 ) -> RouteResult<String> {
-    // Use the first title as a simple heuristic label
-    let label = body.titles.first()
-        .map(|t| t.chars().take(60).collect::<String>())
-        .unwrap_or_else(|| "Untitled Narrative".to_string());
+    if body.titles.is_empty() {
+        return Ok(Json("Untitled Narrative".to_string()));
+    }
+    if body.titles.len() == 1 {
+        let label: String = body.titles[0].chars().take(60).collect();
+        return Ok(Json(label));
+    }
+
+    // Count word frequency across all titles (lowercase, skip stop words)
+    let stop_words: std::collections::HashSet<&str> = [
+        "the", "a", "an", "and", "or", "but", "in", "on", "at", "to", "for",
+        "of", "with", "by", "from", "is", "are", "was", "were", "be", "been",
+        "has", "have", "had", "do", "does", "did", "will", "would", "could",
+        "should", "may", "might", "can", "this", "that", "these", "those",
+        "it", "its", "not", "no", "how", "what", "when", "where", "who",
+        "which", "why", "as", "if", "than", "so", "up", "out", "about",
+        "into", "over", "after", "new", "says", "said",
+    ].into_iter().collect();
+
+    let mut word_counts: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    for title in &body.titles {
+        for word in title.split_whitespace() {
+            let clean: String = word.chars()
+                .filter(|c| c.is_alphanumeric())
+                .collect::<String>()
+                .to_lowercase();
+            if clean.len() >= 3 && !stop_words.contains(clean.as_str()) {
+                *word_counts.entry(clean).or_default() += 1;
+            }
+        }
+    }
+
+    // Pick top keywords that appear in multiple titles
+    let mut ranked: Vec<_> = word_counts.into_iter()
+        .filter(|(_, count)| *count > 1)
+        .collect();
+    ranked.sort_by(|a, b| b.1.cmp(&a.1));
+
+    let top_words: Vec<String> = ranked.into_iter()
+        .take(4)
+        .map(|(word, _)| {
+            let mut c = word.chars();
+            match c.next() {
+                None => word,
+                Some(first) => first.to_uppercase().to_string() + c.as_str(),
+            }
+        })
+        .collect();
+
+    let label = if top_words.is_empty() {
+        body.titles[0].chars().take(60).collect()
+    } else {
+        top_words.join(" / ")
+    };
+
     Ok(Json(label))
 }

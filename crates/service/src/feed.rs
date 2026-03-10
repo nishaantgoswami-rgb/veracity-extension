@@ -148,6 +148,25 @@ pub async fn add_subscription(
     Ok(Subscription::from(core_sub))
 }
 
+/// Toggle a subscription's active state.
+pub async fn toggle_subscription(
+    state: &ServiceState,
+    id: &str,
+    is_active: bool,
+) -> ServiceResult<bool> {
+    let uuid = Uuid::parse_str(id)
+        .map_err(|e| ServiceError::InvalidInput(format!("Invalid subscription ID: {}", e)))?;
+
+    let active = state
+        .subscriptions
+        .toggle_active(uuid, is_active)
+        .await
+        .map_err(|e| ServiceError::Storage(e.to_string()))?;
+
+    tracing::info!(subscription_id = %id, is_active = %active, "Toggled subscription");
+    Ok(active)
+}
+
 /// Remove a feed subscription.
 pub async fn remove_subscription(state: &ServiceState, id: &str) -> ServiceResult<bool> {
     let uuid = Uuid::parse_str(id)

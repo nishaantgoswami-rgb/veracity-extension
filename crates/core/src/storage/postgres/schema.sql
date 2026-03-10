@@ -160,18 +160,44 @@ CREATE INDEX IF NOT EXISTS idx_read_articles_read_at ON read_articles(read_at);
 
 -- Workspaces table: durable investigation containers
 CREATE TABLE IF NOT EXISTS workspaces (
-    id            UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id       UUID,
-    name          TEXT        NOT NULL,
-    description   TEXT,
-    topics        JSONB       NOT NULL DEFAULT '[]',
-    session_count INTEGER     NOT NULL DEFAULT 0,
-    created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    id                 UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id            UUID,
+    name               TEXT        NOT NULL,
+    description        TEXT,
+    topics             JSONB       NOT NULL DEFAULT '[]',
+    session_count      INTEGER     NOT NULL DEFAULT 0,
+    template           TEXT,
+    status             TEXT        NOT NULL DEFAULT 'active',
+    monitoring_enabled BOOLEAN     NOT NULL DEFAULT FALSE,
+    created_at         TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at         TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 CREATE INDEX IF NOT EXISTS idx_workspaces_user_id    ON workspaces(user_id);
 CREATE INDEX IF NOT EXISTS idx_workspaces_updated_at ON workspaces(updated_at);
+
+-- Workspace sources table: sources attached to workspaces
+CREATE TABLE IF NOT EXISTS workspace_sources (
+    id            UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    workspace_id  UUID        NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    url           TEXT        NOT NULL,
+    title         TEXT,
+    source_type   TEXT,
+    added_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE(workspace_id, url)
+);
+CREATE INDEX IF NOT EXISTS idx_workspace_sources_workspace_id ON workspace_sources(workspace_id);
+
+-- Workspace notes table: notes/annotations on workspaces
+CREATE TABLE IF NOT EXISTS workspace_notes (
+    id            UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    workspace_id  UUID        NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    content       TEXT        NOT NULL,
+    note_type     TEXT,
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_workspace_notes_workspace_id ON workspace_notes(workspace_id);
 
 -- Community notes table (for future use)
 CREATE TABLE IF NOT EXISTS community_notes (
