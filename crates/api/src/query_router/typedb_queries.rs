@@ -83,14 +83,14 @@ pub mod result_types {
 
     #[derive(Debug, Clone, Serialize)]
     pub struct SinglePointOfOriginResult {
-        pub link_id: String,
-        pub is_single_origin: bool,
+        pub claim_id: String,
+        pub source_document_id: String,
     }
 
     #[derive(Debug, Clone, Serialize)]
     pub struct CascadingNegationResult {
-        pub affected_entity_id: String,
-        pub blast_radius: i64,
+        pub impacted_theory_id: String,
+        pub impacted_theory_text: String,
     }
 }
 
@@ -110,10 +110,11 @@ pub async fn fetch_entity(
 
     let query = QueryBuilder::for_user(user_id).fetch_query(
         &format!(
-            "$e isa evidence-entity, has entity-id \"{}\", has user-id $uid;",
+            "$e isa $etype, has entity-id \"{}\", has user-id $uid;",
             entity_id
         ),
-        "$e: entity-id, name, entity-type, created-at, lifecycle-state;",
+        "$e: entity-id, name, lifecycle-state, created-at; \
+         $etype: isa;",
     );
 
     let row = tx
@@ -125,7 +126,7 @@ pub async fn fetch_entity(
         Some(row) => Ok(Some(EntityResult {
             entity_id: row.get_string("entity-id").unwrap_or_default(),
             name: row.get_string("name").unwrap_or_default(),
-            entity_type: row.get_string("entity-type"),
+            entity_type: row.get_string("isa"),
             first_seen: row.get_datetime("created-at"),
             last_seen: None,
             lifecycle_state: row.get_string("lifecycle-state").unwrap_or_default(),
@@ -149,8 +150,9 @@ pub async fn fetch_direct_relationships(
     let query = QueryBuilder::for_user(user_id).fetch_query(
         &format!(
             "$e isa evidence-entity, has entity-id \"{}\", has user-id $uid; \
-             $link isa entity-link, links (subject: $e, object: $other), has user-id $uid, has link-id $lid; \
-             $other isa evidence-entity, has entity-id $other_id, has name $other_name;",
+             {{ $link (subject: $e, object: $other) isa entity-link, has user-id $uid, has link-id $lid, has lifecycle-state $lstate; }} or \
+             {{ $link (object: $e, subject: $other) isa entity-link, has user-id $uid, has link-id $lid, has lifecycle-state $lstate; }}; \
+             $other isa evidence-entity, has user-id $uid, has entity-id $other_id, has name $other_name;",
             entity_id
         ),
         "$link: link-id, link-type, lifecycle-state; \
@@ -191,11 +193,11 @@ pub async fn fetch_workspace_evidence(
     let query = QueryBuilder::for_user(user_id).fetch_query(
         &format!(
             "$w isa workspace, has workspace-id \"{}\", has user-id $uid; \
-             $ref isa workspace-evidence-ref, links (workspace: $w, referenced-evidence: $ev), has user-id $uid; \
+             $ref (workspace: $w, referenced-evidence: $ev) isa workspace-evidence-ref, has user-id $uid; \
              $ev isa evidence-entity, has entity-id $eid, has name $ename, has lifecycle-state $state;",
             workspace_id
         ),
-        "$ev: entity-id, name, entity-type, lifecycle-state;",
+        "$ev: entity-id, name, lifecycle-state;",
     );
 
     let result = tx
@@ -209,7 +211,7 @@ pub async fn fetch_workspace_evidence(
         .map(|row| EvidenceItem {
             entity_id: row.get_string("entity-id").unwrap_or_default(),
             name: row.get_string("name").unwrap_or_default(),
-            entity_type: row.get_string("entity-type"),
+            entity_type: None,
             lifecycle_state: row.get_string("lifecycle-state").unwrap_or_default(),
         })
         .collect();
@@ -271,7 +273,7 @@ pub async fn fetch_theory_evidence_links(
     let query = QueryBuilder::for_user(user_id).fetch_query(
         &format!(
             "$t isa working-theory, has theory-id \"{}\", has user-id $uid; \
-             $link isa theory-evidence-link, links (theory: $t, evidence: $ev), has user-id $uid, has qualification $qual; \
+             $link (theory: $t, evidence: $ev) isa theory-evidence-link, has user-id $uid, has qualification $qual; \
              $ev isa evidence-entity, has entity-id $eid, has name $ename;",
             theory_id
         ),
@@ -312,12 +314,11 @@ pub async fn fetch_evidence_lifecycle(
     let query = QueryBuilder::for_user(user_id).fetch_query(
         &format!(
             "$e isa evidence-entity, has entity-id \"{}\", has user-id $uid; \
-             {{ $tr isa supersession (superseded-evidence: $e); }} or \
-             {{ $tr isa negation (negated-evidence: $e); }} or \
-             {{ $tr isa retraction (retracted-evidence: $e); }} or \
-             {{ $tr isa fabrication-marker (fabricated-evidence: $e); }} or \
-             {{ $tr isa recontextualization (recontextualized-evidence: $e); }}; \
-             $tr has transitioned-at $tat, has transition-reason $reason;",
+             {{ $tr (superseded-evidence: $e) isa supersession, has user-id $uid, has transitioned-at $tat, has transition-reason $reason; }} or \
+             {{ $tr (negated-evidence: $e) isa negation, has user-id $uid, has transitioned-at $tat, has transition-reason $reason; }} or \
+             {{ $tr (retracted-evidence: $e) isa retraction, has user-id $uid, has transitioned-at $tat, has transition-reason $reason; }} or \
+             {{ $tr (fabricated-evidence: $e) isa fabrication-marker, has user-id $uid, has transitioned-at $tat, has transition-reason $reason; }} or \
+             {{ $tr (recontextualized-evidence: $e) isa recontextualization, has user-id $uid, has transitioned-at $tat, has transition-reason $reason; }};",
             entity_id
         ),
         "$tr: transitioned-at, transition-reason;",
@@ -357,10 +358,10 @@ pub async fn fetch_citation_graph(
     let pattern = if depth >= 2 {
         format!(
             "$doc isa source-document, has document-id \"{}\", has user-id $uid; \
-             $cite1 isa citation, links (citing-document: $doc, cited-document: $cited1), has user-id $uid; \
+             $cite1 (citing-document: $doc, cited-document: $cited1) isa citation, has user-id $uid; \
              $cited1 isa source-document, has document-id $cid1, has title $title1, has url $url1; \
              optional {{ \
-               $cite2 isa citation, links (citing-document: $cited1, cited-document: $cited2), has user-id $uid; \
+               $cite2 (citing-document: $cited1, cited-document: $cited2) isa citation, has user-id $uid; \
                $cited2 isa source-document, has document-id $cid2, has title $title2, has url $url2; \
              }};",
             document_id
@@ -368,7 +369,7 @@ pub async fn fetch_citation_graph(
     } else {
         format!(
             "$doc isa source-document, has document-id \"{}\", has user-id $uid; \
-             $cite1 isa citation, links (citing-document: $doc, cited-document: $cited1), has user-id $uid; \
+             $cite1 (citing-document: $doc, cited-document: $cited1) isa citation, has user-id $uid; \
              $cited1 isa source-document, has document-id $cid1, has title $title1, has url $url1;",
             document_id
         )
@@ -389,15 +390,44 @@ pub async fn fetch_citation_graph(
         .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
 
     let mut cited_documents = Vec::new();
+    let mut seen_ids = std::collections::HashSet::new();
+
     for row in result.rows {
-        let doc_id = row.get_string("document-id").unwrap_or_default();
-        if !doc_id.is_empty() {
-            cited_documents.push(CitationNode {
-                document_id: doc_id,
-                title: row.get_string("title"),
-                source_url: row.get_string("url"),
-                cited_documents: Vec::new(),
-            });
+        if depth >= 2 {
+            let doc_id = row.get_string("cited1.document-id").or_else(|| row.get_string("document-id")).unwrap_or_default();
+            if !doc_id.is_empty() && !seen_ids.contains(&doc_id) {
+                seen_ids.insert(doc_id.clone());
+                cited_documents.push(CitationNode {
+                    document_id: doc_id,
+                    title: row.get_string("cited1.title").or_else(|| row.get_string("title")),
+                    source_url: row.get_string("cited1.url").or_else(|| row.get_string("url")),
+                    cited_documents: Vec::new(),
+                });
+            }
+            if let Some(doc_id2) = row.get_string("cited2.document-id").or_else(|| row.get_string("document-id")) {
+                if !doc_id2.is_empty() && !seen_ids.contains(&doc_id2) {
+                    seen_ids.insert(doc_id2.clone());
+                    if let Some(parent_idx) = cited_documents.iter().position(|p| p.document_id == row.get_string("cited1.document-id").or_else(|| row.get_string("document-id")).unwrap_or_default()) {
+                        cited_documents[parent_idx].cited_documents.push(CitationNode {
+                            document_id: doc_id2,
+                            title: row.get_string("cited2.title"),
+                            source_url: row.get_string("cited2.url"),
+                            cited_documents: Vec::new(),
+                        });
+                    }
+                }
+            }
+        } else {
+            let doc_id = row.get_string("document-id").unwrap_or_default();
+            if !doc_id.is_empty() && !seen_ids.contains(&doc_id) {
+                seen_ids.insert(doc_id.clone());
+                cited_documents.push(CitationNode {
+                    document_id: doc_id,
+                    title: row.get_string("title"),
+                    source_url: row.get_string("url"),
+                    cited_documents: Vec::new(),
+                });
+            }
         }
     }
 
@@ -432,8 +462,8 @@ pub async fn run_single_point_of_origin(
         .rows
         .into_iter()
         .map(|row| SinglePointOfOriginResult {
-            link_id: row.get_string("link-id").unwrap_or_default(),
-            is_single_origin: true,
+            claim_id: row.get_string("claim").unwrap_or_default(),
+            source_document_id: row.get_string("source-document").unwrap_or_default(),
         })
         .collect();
 
@@ -442,6 +472,8 @@ pub async fn run_single_point_of_origin(
 
 /// Run cascading-negation inference function.
 /// Query 4.9 from the spec.
+/// Note: Implements the function logic via match_query since the function
+/// expects an entity-typed parameter that can't be passed via string args.
 pub async fn run_cascading_negation(
     typedb: &TypeDbPool,
     negated_entity_id: &str,
@@ -452,8 +484,18 @@ pub async fn run_cascading_negation(
         .await
         .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
 
-    let query = QueryBuilder::for_user(user_id)
-        .function_call("negation_impacted_theories", &[negated_entity_id, user_id]);
+    let query = QueryBuilder::for_user(user_id).fetch_query(
+        &format!(
+            "$negated isa evidence-entity, has entity-id \"{}\", has user-id $uid; \
+             {{ (theory: $t, evidence: $negated) isa theory-evidence-link, has user-id $uid, has theory-id $tid, has theory-text $ttext; }} or \
+             {{ $link (subject: $negated, object: $o) isa entity-link, has user-id $uid; \
+                (theory: $t, evidence: $link) isa theory-evidence-link, has user-id $uid, has theory-id $tid, has theory-text $ttext; }} or \
+             {{ $link (subject: $s, object: $negated) isa entity-link, has user-id $uid; \
+                (theory: $t, evidence: $link) isa theory-evidence-link, has user-id $uid, has theory-id $tid, has theory-text $ttext; }};",
+            negated_entity_id
+        ),
+        "$t: theory-id, theory-text;",
+    );
 
     let result = tx
         .execute(&query)
@@ -464,8 +506,8 @@ pub async fn run_cascading_negation(
         .rows
         .into_iter()
         .map(|row| CascadingNegationResult {
-            affected_entity_id: row.get_string("entity-id").unwrap_or_default(),
-            blast_radius: row.get_i64("count").unwrap_or(0),
+            impacted_theory_id: row.get_string("theory-id").unwrap_or_default(),
+            impacted_theory_text: row.get_string("theory-text").unwrap_or_default(),
         })
         .collect();
 
@@ -487,8 +529,8 @@ pub async fn fetch_theory_relationships(
     let query = QueryBuilder::for_user(user_id).fetch_query(
         &format!(
             "$t1 isa working-theory, has theory-id \"{}\", has user-id $uid; \
-             $rel isa theory-relationship, links (primary-theory: $t1, secondary-theory: $t2), has user-id $uid, has relationship-type $rtype; \
-             $t2 isa working-theory, has theory-id $t2id, has theory-text $t2text;",
+             $rel (primary-theory: $t1, secondary-theory: $t2) isa theory-relationship, has user-id $uid, has relationship-type $rtype; \
+             $t2 isa working-theory, has user-id $uid, has theory-id $t2id, has theory-text $t2text;",
             theory_id
         ),
         "$t2: theory-id, theory-text; \
@@ -527,8 +569,8 @@ pub async fn fetch_corroboration_count(
 
     let query = QueryBuilder::for_user(user_id).match_query(&format!(
         "$link isa entity-link, has link-id \"{}\", has user-id $uid; \
-             $prov isa provenance, links (evidenced-claim: $link, source: $src), has user-id $uid; \
-             $src isa source-document, has document-id $docid, has publisher $pub;",
+         $prov (evidenced-claim: $link, source: $src) isa provenance, has user-id $uid; \
+         $src isa source-document, has user-id $uid, has document-id $docid, has publisher $pub;",
         link_id
     ));
 
