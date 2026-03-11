@@ -105,8 +105,17 @@ pub async fn transform_lifecycle(
     _staging_id: i64,
 ) -> Result<Vec<TypeqlOp>> {
     let event = query_lifecycle_event(pg_pool, event_id).await?;
+    transform_lifecycle_event(&event)
+}
 
-    let source = OpSource::new("evidence_lifecycle_events", event_id.to_string());
+/// Transform a lifecycle event directly into TypeQL operations.
+/// This function can be tested without a database connection.
+///
+/// Returns TWO ops:
+/// - Op1: Insert the lifecycle relation (negation, retraction, supersession, etc.)
+/// - Op2: Update the lifecycle-state attribute on the target entity
+pub fn transform_lifecycle_event(event: &LifecycleEvent) -> Result<Vec<TypeqlOp>> {
+    let source = OpSource::new("evidence_lifecycle_events", event.id.to_string());
     let mut ops = Vec::with_capacity(2);
 
     let user_id_str = event.user_id.to_string();
@@ -114,7 +123,8 @@ pub async fn transform_lifecycle(
     let transitioned_at_str = format_typedb_datetime(&event.transitioned_at);
     let reason_str = event
         .transition_reason
-        .map(|r| escape_typeql_string(&r))
+        .as_ref()
+        .map(|r| escape_typeql_string(r))
         .unwrap_or_default();
 
     let target_key_value = if let Some(ref target_id) = event.target_entity_id {
@@ -138,7 +148,7 @@ pub async fn transform_lifecycle(
     } else {
         return Err(CdcError::MissingField {
             table: "evidence_lifecycle_events".to_string(),
-            id: event_id.to_string(),
+            id: event.id.to_string(),
             field: "target_entity_id, target_claim_id, target_link_id".to_string(),
         });
     };
@@ -169,7 +179,7 @@ pub async fn transform_lifecycle(
     if !allowed {
         return Err(CdcError::Transformation {
             table: "evidence_lifecycle_events".to_string(),
-            id: event_id.to_string(),
+            id: event.id.to_string(),
             reason: format!(
                 "Schema violation: {:?} cannot play role {:?} in {} relation",
                 target_ref_kind,
@@ -218,7 +228,7 @@ pub async fn transform_lifecycle(
                 .actor_entity_id
                 .ok_or_else(|| CdcError::MissingField {
                     table: "evidence_lifecycle_events".to_string(),
-                    id: event_id.to_string(),
+                    id: event.id.to_string(),
                     field: "actor_entity_id".to_string(),
                 })?;
 
@@ -269,7 +279,7 @@ pub async fn transform_lifecycle(
                 .actor_entity_id
                 .ok_or_else(|| CdcError::MissingField {
                     table: "evidence_lifecycle_events".to_string(),
-                    id: event_id.to_string(),
+                    id: event.id.to_string(),
                     field: "actor_entity_id".to_string(),
                 })?;
 
@@ -605,5 +615,295 @@ mod tests {
         assert!(event_with_link.target_entity_id.is_none());
         assert!(event_with_link.target_claim_id.is_none());
         assert!(event_with_link.target_link_id.is_some());
+    }
+
+    /// Test: lifecycle transition produces both relation insert and state update ops.
+    /// This test calls transform_lifecycle_event directly without a database.
+    #[test]
+    fn test_transform_lifecycle_event_produces_two_ops_negated() {
+        let event = LifecycleEvent {
+            id: uuid::Uuid::new_v4(),
+            user_id: uuid::Uuid::new_v4(),
+            transition_type: TransitionType::Negated,
+            target_entity_id: Some(uuid::Uuid::new_v4()),
+            target_claim_id: None,
+            target_link_id: None,
+            actor_entity_id: Some(uuid::Uuid::new_v4()),
+            transition_reason: Some("Test reason".to_string()),
+            transitioned_at: chrono::Utc::now(),
+        };
+
+        // Call the transform function that doesn't require a database
+        let result = transform_lifecycle_event(&event);
+
+        // Verify the transformation succeeded
+        assert!(
+            result.is_ok(),
+            "transform_lifecycle_event should succeed: {:?}",
+            result
+        );
+
+        let ops = result.unwrap();
+
+        // Verify TWO ops are returned
+        assert_eq!(
+            ops.len(),
+            2,
+            "Expected 2 ops (relation insert + state update), got {}",
+            ops.len()
+        );
+
+        // Op1: Verify it's a relation insert
+        let op1 = &ops[0];
+        assert!(
+            op1.insert_clause.is_some(),
+            "Op1 should have an insert clause"
+        );
+        let insert1 = op1.insert_clause.as_ref().unwrap();
+        // Should contain negation relation
+        assert!(
+            insert1.contains("isa negation"),
+            "Op1 should insert negation relation, got: {}",
+            insert1
+        );
+        // Should have user-id
+        assert!(
+            insert1.contains("user-id"),
+            "Op1 should include user-id, got: {}",
+            insert1
+        );
+
+        // Op2: Verify it's a match-delete-insert for lifecycle-state update
+        let op2 = &ops[1];
+        assert!(
+            op2.delete_clause.is_some(),
+            "Op2 should have a delete clause"
+        );
+        assert!(
+            op2.insert_clause.is_some(),
+            "Op2 should have an insert clause"
+        );
+
+        // Verify match clause contains lifecycle-state
+        assert!(
+            op2.typeql.contains("lifecycle-state"),
+            "Op2 match should reference lifecycle-state, got: {}",
+            op2.typeql
+        );
+
+        // Verify delete clause removes old state
+        let delete2 = op2.delete_clause.as_ref().unwrap();
+        assert!(
+            delete2.contains("lifecycle-state"),
+            "Op2 delete should remove lifecycle-state, got: {}",
+            delete2
+        );
+
+        // Verify insert clause sets new state to "negated"
+        let insert2 = op2.insert_clause.as_ref().unwrap();
+        assert!(
+            insert2.contains("lifecycle-state \"negated\""),
+            "Op2 insert should set lifecycle-state to negated, got: {}",
+            insert2
+        );
+    }
+
+    /// Test: retracted transition produces correct relation with source-document actor
+    #[test]
+    fn test_transform_lifecycle_event_retracted_uses_source_document() {
+        let event = LifecycleEvent {
+            id: uuid::Uuid::new_v4(),
+            user_id: uuid::Uuid::new_v4(),
+            transition_type: TransitionType::Retracted,
+            target_entity_id: Some(uuid::Uuid::new_v4()),
+            target_claim_id: None,
+            target_link_id: None,
+            actor_entity_id: Some(uuid::Uuid::new_v4()), // This is a source-document's document-id
+            transition_reason: Some("Source retracted".to_string()),
+            transitioned_at: chrono::Utc::now(),
+        };
+
+        let ops = transform_lifecycle_event(&event).unwrap();
+
+        // Verify TWO ops
+        assert_eq!(ops.len(), 2);
+
+        // Op1: Verify it's a retraction relation with source-document actor
+        let op1 = &ops[0];
+        let insert1 = op1.insert_clause.as_ref().unwrap();
+
+        // Should use retraction relation
+        assert!(
+            insert1.contains("isa retraction"),
+            "Op1 should insert retraction relation, got: {}",
+            insert1
+        );
+
+        // Should use retracting-source role (actor is source-document)
+        assert!(
+            insert1.contains("retracting-source"),
+            "Op1 should use retracting-source role, got: {}",
+            insert1
+        );
+
+        // Should use retracted-evidence role (target)
+        assert!(
+            insert1.contains("retracted-evidence"),
+            "Op1 should use retracted-evidence role, got: {}",
+            insert1
+        );
+
+        // Op2: Verify state update to "retracted"
+        let op2 = &ops[1];
+        let insert2 = op2.insert_clause.as_ref().unwrap();
+        assert!(
+            insert2.contains("lifecycle-state \"retracted\""),
+            "Op2 should set lifecycle-state to retracted, got: {}",
+            insert2
+        );
+    }
+
+    /// Test: superseded transition produces correct relation
+    #[test]
+    fn test_transform_lifecycle_event_superseded() {
+        let event = LifecycleEvent {
+            id: uuid::Uuid::new_v4(),
+            user_id: uuid::Uuid::new_v4(),
+            transition_type: TransitionType::Superseded,
+            target_entity_id: Some(uuid::Uuid::new_v4()),
+            target_claim_id: None,
+            target_link_id: None,
+            actor_entity_id: Some(uuid::Uuid::new_v4()),
+            transition_reason: Some("New evidence found".to_string()),
+            transitioned_at: chrono::Utc::now(),
+        };
+
+        let ops = transform_lifecycle_event(&event).unwrap();
+
+        assert_eq!(ops.len(), 2);
+
+        // Op1: Verify supersession relation
+        let op1 = &ops[0];
+        let insert1 = op1.insert_clause.as_ref().unwrap();
+        assert!(
+            insert1.contains("isa supersession"),
+            "Op1 should insert supersession relation, got: {}",
+            insert1
+        );
+        assert!(
+            insert1.contains("superseding-evidence"),
+            "Op1 should use superseding-evidence role, got: {}",
+            insert1
+        );
+        assert!(
+            insert1.contains("superseded-evidence"),
+            "Op1 should use superseded-evidence role, got: {}",
+            insert1
+        );
+
+        // Op2: Verify state update to "superseded"
+        let op2 = &ops[1];
+        let insert2 = op2.insert_clause.as_ref().unwrap();
+        assert!(
+            insert2.contains("lifecycle-state \"superseded\""),
+            "Op2 should set lifecycle-state to superseded, got: {}",
+            insert2
+        );
+    }
+
+    /// Test: fabricated transition produces correct relation
+    #[test]
+    fn test_transform_lifecycle_event_fabricated() {
+        let event = LifecycleEvent {
+            id: uuid::Uuid::new_v4(),
+            user_id: uuid::Uuid::new_v4(),
+            transition_type: TransitionType::Fabricated,
+            target_entity_id: Some(uuid::Uuid::new_v4()),
+            target_claim_id: None,
+            target_link_id: None,
+            actor_entity_id: Some(uuid::Uuid::new_v4()),
+            transition_reason: Some("Evidence was fabricated".to_string()),
+            transitioned_at: chrono::Utc::now(),
+        };
+
+        let ops = transform_lifecycle_event(&event).unwrap();
+
+        assert_eq!(ops.len(), 2);
+
+        // Op1: Verify fabrication-marker relation
+        let op1 = &ops[0];
+        let insert1 = op1.insert_clause.as_ref().unwrap();
+        assert!(
+            insert1.contains("isa fabrication-marker"),
+            "Op1 should insert fabrication-marker relation, got: {}",
+            insert1
+        );
+        assert!(
+            insert1.contains("marker-evidence"),
+            "Op1 should use marker-evidence role, got: {}",
+            insert1
+        );
+        assert!(
+            insert1.contains("fabricated-evidence"),
+            "Op1 should use fabricated-evidence role, got: {}",
+            insert1
+        );
+
+        // Op2: Verify state update to "fabricated"
+        let op2 = &ops[1];
+        let insert2 = op2.insert_clause.as_ref().unwrap();
+        assert!(
+            insert2.contains("lifecycle-state \"fabricated\""),
+            "Op2 should set lifecycle-state to fabricated, got: {}",
+            insert2
+        );
+    }
+
+    /// Test: recontextualized transition produces correct relation
+    #[test]
+    fn test_transform_lifecycle_event_recontextualized() {
+        let event = LifecycleEvent {
+            id: uuid::Uuid::new_v4(),
+            user_id: uuid::Uuid::new_v4(),
+            transition_type: TransitionType::Recontextualized,
+            target_entity_id: Some(uuid::Uuid::new_v4()),
+            target_claim_id: None,
+            target_link_id: None,
+            actor_entity_id: Some(uuid::Uuid::new_v4()),
+            transition_reason: Some("New context provided".to_string()),
+            transitioned_at: chrono::Utc::now(),
+        };
+
+        let ops = transform_lifecycle_event(&event).unwrap();
+
+        assert_eq!(ops.len(), 2);
+
+        // Op1: Verify recontextualization relation
+        let op1 = &ops[0];
+        let insert1 = op1.insert_clause.as_ref().unwrap();
+        assert!(
+            insert1.contains("isa recontextualization"),
+            "Op1 should insert recontextualization relation, got: {}",
+            insert1
+        );
+        assert!(
+            insert1.contains("new-context-evidence"),
+            "Op1 should use new-context-evidence role, got: {}",
+            insert1
+        );
+        assert!(
+            insert1.contains("recontextualized-evidence"),
+            "Op1 should use recontextualized-evidence role, got: {}",
+            insert1
+        );
+
+        // Op2: Verify state update to "recontextualized"
+        let op2 = &ops[1];
+        let insert2 = op2.insert_clause.as_ref().unwrap();
+        assert!(
+            insert2.contains("lifecycle-state \"recontextualized\""),
+            "Op2 should set lifecycle-state to recontextualized, got: {}",
+            insert2
+        );
     }
 }

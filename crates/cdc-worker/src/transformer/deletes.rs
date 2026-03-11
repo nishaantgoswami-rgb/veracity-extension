@@ -265,6 +265,69 @@ pub fn transform_user_delete(user_id: uuid::Uuid, staging_id: i64) -> Vec<Typeql
     transform_user_purge(user_id, staging_id)
 }
 
+/// Data structure containing all components needed for a GDPR account purge.
+/// Includes the TypeQL delete operations, verification queries, and metadata.
+pub struct UserPurgePlan {
+    /// The user ID being purged.
+    pub user_id: uuid::Uuid,
+    /// TypeQL operations to delete all relations owned by the user.
+    pub delete_relation_ops: Vec<TypeqlOp>,
+    /// TypeQL operations to delete all entities owned by the user.
+    pub delete_entity_ops: Vec<TypeqlOp>,
+    /// Verification query to count remaining relations after delete.
+    pub relation_verification_query: String,
+    /// Verification query to count remaining entities after delete.
+    pub entity_verification_query: String,
+    /// The staging ID for this purge operation.
+    pub staging_id: i64,
+}
+
+/// Generate a complete GDPR account purge plan with verification queries.
+/// This function returns all components needed for the purge:
+/// 1. Delete relations operation
+/// 2. Verify relations deleted (count query)
+/// 3. Delete entities operation
+/// 4. Verify entities deleted (count query)
+/// 5. Write to user_purge_log on success
+///
+/// The consumer should execute these in order:
+/// 1. Execute delete_relation_ops
+/// 2. Execute relation_verification_query - if count > 0, retry step 1
+/// 3. Execute delete_entity_ops
+/// 4. Execute entity_verification_query - if count > 0, retry step 3
+/// 5. Call write_user_purge_log to log completion
+pub fn create_user_purge_plan(user_id: uuid::Uuid, staging_id: i64) -> UserPurgePlan {
+    let source = OpSource::new("user_purge", staging_id.to_string());
+    let user_id_str = user_id.to_string();
+
+    // Delete relations operation
+    let typeql1 = format!("$rel isa relation, has user-id \"{}\";", user_id_str);
+    let delete1 = "$rel isa relation;";
+    let delete_relation_op = TypeqlOp::new(typeql1, source.clone())
+        .with_delete(delete1)
+        .as_delete();
+
+    // Delete entities operation
+    let typeql2 = format!("$e isa entity, has user-id \"{}\";", user_id_str);
+    let delete2 = "$e;";
+    let delete_entity_op = TypeqlOp::new(typeql2, source)
+        .with_delete(delete2)
+        .as_delete();
+
+    // Verification queries
+    let relation_verification_query = generate_relation_verification_query(&user_id);
+    let entity_verification_query = generate_entity_verification_query(&user_id);
+
+    UserPurgePlan {
+        user_id,
+        delete_relation_ops: vec![delete_relation_op],
+        delete_entity_ops: vec![delete_entity_op],
+        relation_verification_query,
+        entity_verification_query,
+        staging_id,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -423,5 +486,64 @@ mod tests {
         // The user_id should be in the query (escaped)
         let user_id_str = user_id.to_string();
         assert!(query.contains(&user_id_str));
+    }
+
+    #[test]
+    fn test_create_user_purge_plan_includes_verification_queries() {
+        let user_id = uuid::Uuid::new_v4();
+        let staging_id = 123i64;
+
+        let plan = create_user_purge_plan(user_id, staging_id);
+
+        // Verify plan contains user_id
+        assert_eq!(plan.user_id, user_id);
+        assert_eq!(plan.staging_id, staging_id);
+
+        // Verify delete operations exist
+        assert_eq!(plan.delete_relation_ops.len(), 1);
+        assert_eq!(plan.delete_entity_ops.len(), 1);
+
+        // Verify relation delete operation
+        let rel_op = &plan.delete_relation_ops[0];
+        assert!(rel_op.typeql.contains("isa relation"));
+        assert!(rel_op.typeql.contains("user-id"));
+        assert!(rel_op.is_delete_op());
+
+        // Verify entity delete operation
+        let entity_op = &plan.delete_entity_ops[0];
+        assert!(entity_op.typeql.contains("isa entity"));
+        assert!(entity_op.typeql.contains("user-id"));
+        assert!(entity_op.is_delete_op());
+
+        // Verify verification queries are present and contain expected patterns
+        assert!(plan.relation_verification_query.contains("match"));
+        assert!(plan
+            .relation_verification_query
+            .contains("$rel isa relation"));
+        assert!(plan.relation_verification_query.contains("user-id"));
+        assert!(plan.relation_verification_query.contains("count"));
+
+        assert!(plan.entity_verification_query.contains("match"));
+        assert!(plan.entity_verification_query.contains("$e isa entity"));
+        assert!(plan.entity_verification_query.contains("user-id"));
+        assert!(plan.entity_verification_query.contains("count"));
+    }
+
+    #[test]
+    fn test_user_purge_plan_verification_includes_user_id() {
+        let user_id = uuid::Uuid::new_v4();
+        let plan = create_user_purge_plan(user_id, 1);
+
+        let user_id_str = user_id.to_string();
+
+        // Verify user_id is in both verification queries
+        assert!(
+            plan.relation_verification_query.contains(&user_id_str),
+            "Relation verification should contain user_id"
+        );
+        assert!(
+            plan.entity_verification_query.contains(&user_id_str),
+            "Entity verification should contain user_id"
+        );
     }
 }
