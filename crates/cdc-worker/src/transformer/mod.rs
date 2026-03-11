@@ -11,7 +11,12 @@
 //! into TypeQL operations, including the topological sort algorithm for
 //! dependency ordering.
 
+mod articles;
+mod claims;
+mod entities;
+mod entity_links;
 mod topo_sort;
+mod workspaces;
 
 pub use topo_sort::topo_sort;
 
@@ -131,10 +136,7 @@ pub struct TypeqlOp {
 }
 
 impl TypeqlOp {
-    pub fn new(
-        typeql: impl Into<String>,
-        source: OpSource,
-    ) -> Self {
+    pub fn new(typeql: impl Into<String>, source: OpSource) -> Self {
         Self {
             typeql: typeql.into(),
             delete_clause: None,
@@ -219,10 +221,10 @@ pub enum OpResult {
 }
 
 /// Escape a string for safe interpolation into TypeQL queries.
-/// 
-/// User-controlled strings (title, url, author, claim text, entity names) 
+///
+/// User-controlled strings (title, url, author, claim text, entity names)
 /// interpolated into TypeQL queries MUST be escaped.
-/// 
+///
 /// Escaping order:
 /// 1. Backslash (`\` -> `\\`)
 /// 2. Double quote (`"` -> `\"`)
@@ -306,20 +308,29 @@ mod tests {
 
     #[test]
     fn test_typeql_op_builder() {
-        let op = TypeqlOp::new("$doc isa source-document, has entity-id \"123\";", OpSource::new("articles", "abc123"))
-            .with_produces(TypedbRef::source_document("123"))
-            .with_layer(0);
-        
-        assert_eq!(op.typeql, "$doc isa source-document, has entity-id \"123\";");
+        let op = TypeqlOp::new(
+            "$doc isa source-document, has entity-id \"123\";",
+            OpSource::new("articles", "abc123"),
+        )
+        .with_produces(TypedbRef::source_document("123"))
+        .with_layer(0);
+
+        assert_eq!(
+            op.typeql,
+            "$doc isa source-document, has entity-id \"123\";"
+        );
         assert!(op.produces.is_some());
         assert_eq!(op.layer, 0);
     }
 
     #[test]
     fn test_typeql_op_delete() {
-        let op = TypeqlOp::new("$doc isa source-document, has entity-id \"123\";", OpSource::new("articles", "abc123"))
-            .with_delete("$doc;");
-        
+        let op = TypeqlOp::new(
+            "$doc isa source-document, has entity-id \"123\";",
+            OpSource::new("articles", "abc123"),
+        )
+        .with_delete("$doc;");
+
         assert!(op.is_delete);
         assert!(op.delete_clause.is_some());
     }
@@ -328,16 +339,16 @@ mod tests {
     fn test_typedb_ref_kinds() {
         let source_doc = TypedbRef::source_document("doc-1");
         assert_eq!(source_doc.kind, TypedbRefKind::SourceDocument);
-        
+
         let entity = TypedbRef::evidence_entity("ent-1");
         assert_eq!(entity.kind, TypedbRefKind::EvidenceEntity);
-        
+
         let claim = TypedbRef::claim("claim-1");
         assert_eq!(claim.kind, TypedbRefKind::Claim);
-        
+
         let link = TypedbRef::entity_link("link-1");
         assert_eq!(link.kind, TypedbRefKind::EntityLink);
-        
+
         let ws = TypedbRef::workspace("ws-1");
         assert_eq!(ws.kind, TypedbRefKind::Workspace);
     }
@@ -374,41 +385,24 @@ impl CdcTransformer {
         }
 
         topo_sort(&mut all_ops);
-        
+
         Ok(all_ops)
     }
 
     async fn transform_event(&self, event: &CdcEvent) -> Result<Vec<TypeqlOp>> {
         match event.event_type.as_str() {
-            "articles_inserted" => {
-                articles::transform_article(self, event).await
-            }
-            "extraction_batch_ready" => {
-                match event.source_table.as_str() {
-                    "extracted_entities" => {
-                        entities::transform_entities(self, event).await
-                    }
-                    "claims" => {
-                        claims::transform_claims(self, event).await
-                    }
-                    "entity_links" => {
-                        entity_links::transform_links(self, event).await
-                    }
-                    _ => {
-                        tracing::warn!(
-                            "Unknown extraction source_table: {}",
-                            event.source_table
-                        );
-                        Ok(vec![])
-                    }
+            "articles_inserted" => articles::transform_article(self, event).await,
+            "extraction_batch_ready" => match event.source_table.as_str() {
+                "extracted_entities" => entities::transform_entities(self, event).await,
+                "claims" => claims::transform_claims(self, event).await,
+                "entity_links" => entity_links::transform_links(self, event).await,
+                _ => {
+                    tracing::warn!("Unknown extraction source_table: {}", event.source_table);
+                    Ok(vec![])
                 }
-            }
-            "workspaces_inserted" => {
-                workspaces::transform_workspace(self, event).await
-            }
-            "lifecycle_transition" => {
-                lifecycle::transform_lifecycle(self, event).await
-            }
+            },
+            "workspaces_inserted" => workspaces::transform_workspace(self, event).await,
+            "lifecycle_transition" => lifecycle::transform_lifecycle(self, event).await,
             "entity_soft_deleted" | "entity_hard_deleted" => {
                 deletes::transform_delete(self, event).await
             }
@@ -417,61 +411,6 @@ impl CdcTransformer {
                 Ok(vec![])
             }
         }
-    }
-}
-
-mod articles {
-    use super::*;
-
-    pub async fn transform_article(
-        _transformer: &CdcTransformer,
-        _event: &CdcEvent,
-    ) -> Result<Vec<TypeqlOp>> {
-        todo!("articles::transform_article - Block 3d")
-    }
-}
-
-mod entities {
-    use super::*;
-
-    pub async fn transform_entities(
-        _transformer: &CdcTransformer,
-        _event: &CdcEvent,
-    ) -> Result<Vec<TypeqlOp>> {
-        todo!("entities::transform_entities - Block 3d")
-    }
-}
-
-mod claims {
-    use super::*;
-
-    pub async fn transform_claims(
-        _transformer: &CdcTransformer,
-        _event: &CdcEvent,
-    ) -> Result<Vec<TypeqlOp>> {
-        todo!("claims::transform_claims - Block 3d")
-    }
-}
-
-mod entity_links {
-    use super::*;
-
-    pub async fn transform_links(
-        _transformer: &CdcTransformer,
-        _event: &CdcEvent,
-    ) -> Result<Vec<TypeqlOp>> {
-        todo!("entity_links::transform_links - Block 3d")
-    }
-}
-
-mod workspaces {
-    use super::*;
-
-    pub async fn transform_workspace(
-        _transformer: &CdcTransformer,
-        _event: &CdcEvent,
-    ) -> Result<Vec<TypeqlOp>> {
-        todo!("workspaces::transform_workspace - Block 3d")
     }
 }
 
