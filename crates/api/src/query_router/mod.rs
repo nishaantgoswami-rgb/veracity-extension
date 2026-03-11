@@ -5,6 +5,7 @@
 pub mod classifier;
 pub mod error;
 pub mod types;
+pub mod typedb_queries;
 
 pub use error::QueryRouterError;
 pub use types::*;
