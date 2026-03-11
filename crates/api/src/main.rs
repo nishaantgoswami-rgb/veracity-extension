@@ -15,6 +15,7 @@ mod community_db;
 mod config;
 mod error;
 mod payment_db;
+mod query_router;
 mod rate_limiter;
 mod routes;
 mod search;
@@ -24,11 +25,11 @@ mod sync_worker;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use axum::Router;
 use axum::http::{
-    Method,
     header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE},
+    Method,
 };
+use axum::Router;
 use clap::Parser;
 use rate_limiter::RateLimiterState;
 use tokio::net::TcpListener;
@@ -116,8 +117,8 @@ async fn main() -> anyhow::Result<()> {
 
     // Initialize payment database (subscriptions, pricing)
     // PaymentDb is always SQLite regardless of the main DATABASE_URL.
-    let payment_db_path = std::env::var("PAYMENT_DB_PATH")
-        .unwrap_or_else(|_| "data/payment.db".to_string());
+    let payment_db_path =
+        std::env::var("PAYMENT_DB_PATH").unwrap_or_else(|_| "data/payment.db".to_string());
     let payment_db_url = format!("sqlite://{payment_db_path}?mode=rwc");
     let payment_db = PaymentDb::connect(&payment_db_url).await?;
 
@@ -361,14 +362,15 @@ async fn build_postgres_service(
     http_client: &reqwest::Client,
 ) -> anyhow::Result<ServiceState> {
     use veracity_core::storage::postgres::{
-        PgArticleRepository, PgClaimRepository, PgEvidenceChainRepository,
-        PgMediaRepository, PgMonitorRepository, PgPool, PgReadStateRepository,
-        PgSubscriptionRepository, PgTopicRepository, PgWorkspaceRepository,
+        PgArticleRepository, PgClaimRepository, PgEvidenceChainRepository, PgMediaRepository,
+        PgMonitorRepository, PgPool, PgReadStateRepository, PgSubscriptionRepository,
+        PgTopicRepository, PgWorkspaceRepository,
     };
 
     tracing::info!("Using PostgreSQL backend");
 
-    let pool = PgPool::connect(&config.database_url).await
+    let pool = PgPool::connect(&config.database_url)
+        .await
         .map_err(|e| anyhow::anyhow!("Failed to connect to PostgreSQL: {}", e))?;
 
     // Run schema migrations
@@ -381,13 +383,17 @@ async fn build_postgres_service(
 
     Ok(ServiceState {
         articles: Arc::new(PgArticleRepository::new(pool.clone())) as Arc<dyn ArticleRepository>,
-        subscriptions: Arc::new(PgSubscriptionRepository::new(pool.clone())) as Arc<dyn SubscriptionRepository>,
+        subscriptions: Arc::new(PgSubscriptionRepository::new(pool.clone()))
+            as Arc<dyn SubscriptionRepository>,
         topics: Arc::new(PgTopicRepository::new(pool.clone())) as Arc<dyn TopicRepository>,
         media: Arc::new(PgMediaRepository::new(pool.clone())) as Arc<dyn MediaRepository>,
         claims: Arc::new(PgClaimRepository::new(pool.clone())) as Arc<dyn ClaimRepository>,
-        evidence_chains: Arc::new(PgEvidenceChainRepository::new(pool.clone())) as Arc<dyn EvidenceChainRepository>,
-        workspaces: Arc::new(PgWorkspaceRepository::new(pool.clone())) as Arc<dyn WorkspaceRepository>,
-        read_state: Arc::new(PgReadStateRepository::new(pool.clone())) as Arc<dyn ReadStateRepository>,
+        evidence_chains: Arc::new(PgEvidenceChainRepository::new(pool.clone()))
+            as Arc<dyn EvidenceChainRepository>,
+        workspaces: Arc::new(PgWorkspaceRepository::new(pool.clone()))
+            as Arc<dyn WorkspaceRepository>,
+        read_state: Arc::new(PgReadStateRepository::new(pool.clone()))
+            as Arc<dyn ReadStateRepository>,
         monitor: Arc::new(PgMonitorRepository::new(pool.clone())) as Arc<dyn MonitorRepository>,
         note_matcher: tokio::sync::RwLock::new(veracity_core::NoteMatcher::new()),
         http_client: http_client.clone(),
@@ -414,18 +420,24 @@ async fn build_sqlite_service(
         let path_str = without_scheme.split('?').next().unwrap_or(without_scheme);
         path_str.to_string()
     };
-    let pool = SqlitePool::connect(std::path::Path::new(&service_db_path)).await
+    let pool = SqlitePool::connect(std::path::Path::new(&service_db_path))
+        .await
         .map_err(|e| anyhow::anyhow!("Failed to open SQLite pool: {}", e))?;
 
     Ok(ServiceState {
-        articles: Arc::new(SqliteArticleRepository::new(pool.clone())) as Arc<dyn ArticleRepository>,
-        subscriptions: Arc::new(SqliteSubscriptionRepository::new(pool.clone())) as Arc<dyn SubscriptionRepository>,
+        articles: Arc::new(SqliteArticleRepository::new(pool.clone()))
+            as Arc<dyn ArticleRepository>,
+        subscriptions: Arc::new(SqliteSubscriptionRepository::new(pool.clone()))
+            as Arc<dyn SubscriptionRepository>,
         topics: Arc::new(SqliteTopicRepository::new(pool.clone())) as Arc<dyn TopicRepository>,
         media: Arc::new(SqliteMediaRepository::new(pool.clone())) as Arc<dyn MediaRepository>,
         claims: Arc::new(SqliteClaimRepository::new(pool.clone())) as Arc<dyn ClaimRepository>,
-        evidence_chains: Arc::new(SqliteEvidenceChainRepository::new(pool.clone())) as Arc<dyn EvidenceChainRepository>,
-        workspaces: Arc::new(SqliteWorkspaceRepository::new(pool.clone())) as Arc<dyn WorkspaceRepository>,
-        read_state: Arc::new(SqliteReadStateRepository::new(pool.clone())) as Arc<dyn ReadStateRepository>,
+        evidence_chains: Arc::new(SqliteEvidenceChainRepository::new(pool.clone()))
+            as Arc<dyn EvidenceChainRepository>,
+        workspaces: Arc::new(SqliteWorkspaceRepository::new(pool.clone()))
+            as Arc<dyn WorkspaceRepository>,
+        read_state: Arc::new(SqliteReadStateRepository::new(pool.clone()))
+            as Arc<dyn ReadStateRepository>,
         monitor: Arc::new(SqliteMonitorRepository::new(pool.clone())) as Arc<dyn MonitorRepository>,
         note_matcher: tokio::sync::RwLock::new(veracity_core::NoteMatcher::new()),
         http_client: http_client.clone(),
