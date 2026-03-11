@@ -861,11 +861,11 @@ insert $link isa entity-link,
     has user-id "user-uuid",
     has lifecycle-state "active",
     has created-at 2026-03-11T14:00:00;
-$link (subject: $e1, object: $e2) isa entity-link;
+$link isa entity-link, links (subject: $e1, object: $e2);
 
 # 3. Insert provenance (hyper-relation on the link)
 match $doc isa source-document, has document-id "doc-uuid";
-insert $prov (evidenced-claim: $link, source: $doc) isa provenance,
+insert provenance (evidenced-claim: $link, source: $doc),
     has source-location "{\"raw_content_id\":\"...\",\"chunk_id\":\"...\",\"sentence_index\":3}",
     has extraction-method "llm_extraction",
     has extracted-at 2026-03-11T14:00:00,

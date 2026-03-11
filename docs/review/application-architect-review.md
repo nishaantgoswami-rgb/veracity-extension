@@ -152,7 +152,7 @@ In `veracity-functions.tql` (lines 605–618), `detect_abandoned_subquestions` c
 not {
     $q has workspace-id $wid;
     $t isa working-theory, has workspace-id $wid;
-    (theory: $t) isa theory-evidence-link;   # ← any theory in workspace, not $q's theories
+    theory-evidence-link (theory: $t);   # ← any theory in workspace, not $q's theories
 };
 ```
 
@@ -184,7 +184,7 @@ fun question_has_evidence($q: research-question) -> bool:
     match
         $q has workspace-id $wid;
         $t isa working-theory, has workspace-id $wid, has theory-status "active";
-        (theory: $t) isa theory-evidence-link, has qualification "supports";
+        theory-evidence-link (theory: $t), has qualification "supports";
     return check;
 ```
 

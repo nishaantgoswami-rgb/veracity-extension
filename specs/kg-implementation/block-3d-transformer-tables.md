@@ -176,7 +176,7 @@ match
   $c isa claim, has claim-id "<claim_id>";
   $doc isa source-document, has document-id "<article_id>";
 insert
-  (asserted-claim: $c, source-doc: $doc) isa claim-source,
+  claim-source (asserted-claim: $c, source-doc: $doc),
     has source-location "extracted",
     has extraction-method "llm",
     has extracted-at <created_at>,
@@ -189,9 +189,9 @@ insert
 match
   $c isa claim, has claim-id "<claim_id>";
   $e isa evidence-entity, has entity-id "<resolved_entity_id>";
-  not { (asserting-claim: $c, about-entity: $e) isa claim-about; };
+  not { claim-about (asserting-claim: $c, about-entity: $e); };
 insert
-  (asserting-claim: $c, about-entity: $e) isa claim-about,
+  claim-about (asserting-claim: $c, about-entity: $e),
     has user-id "<user_id>";
 ```
 - Depends on: Claim (layer 0) + EvidenceEntity (layer 0)
@@ -234,7 +234,7 @@ match
   $obj isa evidence-entity, has entity-id "<object_entity_id>";
   not { $l isa entity-link, has link-id "<link_id>"; };
 insert
-  $l (subject: $subj, object: $obj) isa extracted-link,
+  extracted-link (subject: $subj, object: $obj),
     has link-id "<link_id>",
     has link-type "<link_type>",   -- only for extracted-link; omit for typed subtypes
     has user-id "<user_id>",
@@ -252,7 +252,7 @@ match
   $l isa entity-link, has link-id "<link_id>";
   $doc isa source-document, has document-id "<article_id>";
 insert
-  (evidenced-claim: $l, source: $doc) isa provenance,
+  provenance (evidenced-claim: $l, source: $doc),
     has source-location "<source_location>",
     has extraction-method "<extraction_method>",
     has extracted-at <extracted_at>,

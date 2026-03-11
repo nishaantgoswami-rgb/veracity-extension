@@ -123,7 +123,7 @@ match
   $actor isa evidence-entity, has entity-id "<actor_entity_id>";
   $target isa evidence-entity, has entity-id "<target_entity_id>";
 insert
-  (negating-evidence: $actor, negated-evidence: $target) isa negation,
+  negation (negating-evidence: $actor, negated-evidence: $target),
     has transitioned-at <transitioned_at>,
     has transition-reason "<transition_reason>",
     has user-id "<user_id>";
@@ -145,7 +145,7 @@ match
   $src isa source-document, has document-id "<actor_entity_id>";
   $target isa evidence-entity, has entity-id "<target_entity_id>";
 insert
-  (retracting-source: $src, retracted-evidence: $target) isa retraction,
+  retraction (retracting-source: $src, retracted-evidence: $target),
     has transitioned-at <transitioned_at>,
     has transition-reason "<transition_reason>",
     has user-id "<user_id>";
@@ -157,7 +157,7 @@ match
   $actor isa evidence-entity, has entity-id "<actor_entity_id>";
   $target isa evidence-entity, has entity-id "<target_entity_id>";
 insert
-  (superseding-evidence: $actor, superseded-evidence: $target) isa supersession,
+  supersession (superseding-evidence: $actor, superseded-evidence: $target),
     has transitioned-at <transitioned_at>,
     has transition-reason "<transition_reason>",
     has user-id "<user_id>";
@@ -169,7 +169,7 @@ match
   $actor isa evidence-entity, has entity-id "<actor_entity_id>";
   $target isa evidence-entity, has entity-id "<target_entity_id>";
 insert
-  (marker-evidence: $actor, fabricated-evidence: $target) isa fabrication-marker,
+  fabrication-marker (marker-evidence: $actor, fabricated-evidence: $target),
     has transitioned-at <transitioned_at>,
     has transition-reason "<transition_reason>",
     has user-id "<user_id>";
@@ -181,7 +181,7 @@ match
   $actor isa evidence-entity, has entity-id "<actor_entity_id>";
   $target isa evidence-entity, has entity-id "<target_entity_id>";
 insert
-  (new-context-evidence: $actor, recontextualized-evidence: $target) isa recontextualization,
+  recontextualization (new-context-evidence: $actor, recontextualized-evidence: $target),
     has transitioned-at <transitioned_at>,
     has transition-reason "<transition_reason>",
     has user-id "<user_id>";
@@ -226,7 +226,7 @@ Two ops in separate TypeDB write transactions, in order:
 -- Step 1: Delete all relations where this entity plays a role
 match
   $e isa evidence-entity, has entity-id "<entity_id>";
-  $rel ($e) isa relation;
+  $rel isa relation, links ($e);
 delete
   $rel isa relation;
 

@@ -106,8 +106,8 @@ This is a self-join on the full entity table for a user. If a user has N entitie
 
 `detect_attribute_conflict_candidates` has the same problem:
 ```typeql
-$m1 (mentioning-document: $doc1, mentioned: $e) isa document-mentions, has mention-context $ctx1;
-$m2 (mentioning-document: $doc2, mentioned: $e) isa document-mentions, has mention-context $ctx2;
+$m1 isa document-mentions, links (mentioning-document: $doc1, mentioned: $e), has mention-context $ctx1;
+$m2 isa document-mentions, links (mentioning-document: $doc2, mentioned: $e), has mention-context $ctx2;
 $doc1 != $doc2;
 $ctx1 != $ctx2;
 ```
@@ -266,7 +266,7 @@ fun question_has_evidence($q: research-question) -> bool:
     match
         $q has workspace-id $wid;
         $t isa working-theory, has workspace-id $wid, has theory-status "active";
-        (theory: $t) isa theory-evidence-link, has qualification "supports";
+        theory-evidence-link (theory: $t), has qualification "supports";
     return check;
 ```
 
@@ -421,7 +421,7 @@ fun detect_stale_evidence($uid: string, $cutoff: datetime) -> { evidence-entity 
         $e isa evidence-entity, has user-id $uid, has created-at $created;
         $created < $cutoff;
         not {
-            (mentioned: $e) isa document-mentions, has extracted-at $recent;
+            document-mentions (mentioned: $e), has extracted-at $recent;
             $recent >= $cutoff;
         };
     return { $e };

@@ -175,6 +175,7 @@ should_continue_inner() {
 # ── Agent invocation ──
 
 # Pi CLI for fast model (implement + inner review)
+# Sets _LAST_PID (do NOT call via command substitution — breaks wait)
 invoke_pi_agent() {
   local worktree_path="$1" prompt="$2" log_file="$3"
   local provider="$4" model="$5"
@@ -185,10 +186,11 @@ invoke_pi_agent() {
     --no-session \
     --tools read,bash,edit,write,grep,find,ls) \
     > "$log_file" 2>&1 &
-  echo $!
+  _LAST_PID=$!
 }
 
 # Claude CLI for strong model (QA gate)
+# Sets _LAST_PID (do NOT call via command substitution — breaks wait)
 invoke_claude_agent() {
   local worktree_path="$1" prompt="$2" log_file="$3"
   local model="$4"
@@ -199,7 +201,7 @@ invoke_claude_agent() {
     --permission-mode bypassPermissions \
     --allowedTools "Read Glob Grep Bash Write Edit") \
     > "$log_file" 2>&1 &
-  echo $!
+  _LAST_PID=$!
 }
 
 # ── Copy review feedback to worktree ──
@@ -251,18 +253,17 @@ Read the review file FIRST and address ALL issues marked in 'Critical Issues' be
   log "  Spawning implement (Pi/${SWARM_IMPLEMENT_MODEL}) → $log_file"
   bd update "$bead_id" --status in_progress 2>/dev/null || true
 
-  local pid
-  pid=$(invoke_pi_agent "$worktree_path" "$prompt" "$log_file" \
-    "$SWARM_IMPLEMENT_PROVIDER" "$SWARM_IMPLEMENT_MODEL")
+  invoke_pi_agent "$worktree_path" "$prompt" "$log_file" \
+    "$SWARM_IMPLEMENT_PROVIDER" "$SWARM_IMPLEMENT_MODEL"
 
-  RUNNING_PIDS[$bead_id]=$pid
+  RUNNING_PIDS[$bead_id]=$_LAST_PID
   RUNNING_PHASES[$bead_id]="implement"
   RUNNING_BRANCHES[$bead_id]="${SWARM_BRANCH_PREFIX}/${bead_id}"
   RUNNING_START_TIMES[$bead_id]=$(date +%s)
 
   local cycles
   cycles=$(count_inner_cycles "$bead_id")
-  log "  PID: $pid (inner cycle $cycles)"
+  log "  PID: $_LAST_PID (inner cycle $cycles)"
 }
 
 # ── Spawn: inner-loop review agent ──
@@ -285,15 +286,14 @@ spawn_inner_review() {
 
   log "  Spawning inner review (Pi/${SWARM_REVIEW_MODEL}) → $log_file"
 
-  local pid
-  pid=$(invoke_pi_agent "$worktree_path" "$prompt" "$log_file" \
-    "$SWARM_REVIEW_PROVIDER" "$SWARM_REVIEW_MODEL")
+  invoke_pi_agent "$worktree_path" "$prompt" "$log_file" \
+    "$SWARM_REVIEW_PROVIDER" "$SWARM_REVIEW_MODEL"
 
-  RUNNING_PIDS[$bead_id]=$pid
+  RUNNING_PIDS[$bead_id]=$_LAST_PID
   RUNNING_PHASES[$bead_id]="review"
   RUNNING_START_TIMES[$bead_id]=$(date +%s)
 
-  log "  Review PID: $pid"
+  log "  Review PID: $_LAST_PID"
 }
 
 # ── Spawn: QA gate agent ──
@@ -325,14 +325,13 @@ spawn_qa() {
 
   log "  Spawning QA (Claude/${SWARM_QA_MODEL}, reason=$reason) → $log_file"
 
-  local pid
-  pid=$(invoke_claude_agent "$worktree_path" "$prompt" "$log_file" "$SWARM_QA_MODEL")
+  invoke_claude_agent "$worktree_path" "$prompt" "$log_file" "$SWARM_QA_MODEL"
 
-  RUNNING_PIDS[$bead_id]=$pid
+  RUNNING_PIDS[$bead_id]=$_LAST_PID
   RUNNING_PHASES[$bead_id]="qa"
   RUNNING_START_TIMES[$bead_id]=$(date +%s)
 
-  log "  QA PID: $pid"
+  log "  QA PID: $_LAST_PID"
 }
 
 # ── Merge branch to main ──
@@ -489,10 +488,14 @@ check_completions() {
         unset "RUNNING_PHASES[$bead_id]"
         unset "RUNNING_START_TIMES[$bead_id]"
 
-        local review_file="${REVIEW_DIR}/${bead_id}-review.md"
+        # Check worktree first (agent writes there), then main repo
+        local review_file="${worktree_path}/${SWARM_REVIEW_DIR}/${bead_id}-review.md"
+        [[ ! -f "$review_file" ]] && review_file="${REVIEW_DIR}/${bead_id}-review.md"
         local review_status="UNKNOWN"
         if [[ -f "$review_file" ]]; then
           review_status=$(grep -oP '### Status: \K\w+' "$review_file" 2>/dev/null || echo "UNKNOWN")
+          # Copy to main repo for persistence
+          cp "$review_file" "${REVIEW_DIR}/${bead_id}-review.md" 2>/dev/null || true
         fi
 
         local cycles
@@ -525,10 +528,14 @@ check_completions() {
         unset "RUNNING_PHASES[$bead_id]"
         unset "RUNNING_START_TIMES[$bead_id]"
 
-        local qa_file="${REVIEW_DIR}/${bead_id}-qa.md"
+        # Check worktree first (agent writes there), then main repo
+        local qa_file="${worktree_path}/${SWARM_REVIEW_DIR}/${bead_id}-qa.md"
+        [[ ! -f "$qa_file" ]] && qa_file="${REVIEW_DIR}/${bead_id}-qa.md"
         local qa_status="UNKNOWN"
         if [[ -f "$qa_file" ]]; then
           qa_status=$(grep -oP '### Status: \K\w+' "$qa_file" 2>/dev/null || echo "UNKNOWN")
+          # Copy to main repo for persistence
+          cp "$qa_file" "${REVIEW_DIR}/${bead_id}-qa.md" 2>/dev/null || true
         fi
 
         if [[ "$qa_status" == "PASS" ]]; then

@@ -300,7 +300,7 @@ match
   $object isa evidence-entity, has entity-id "object-uuid";
   not { $rel isa entity-link, has link-id "link-uuid"; };
 insert
-  (subject: $subject, object: $object) isa entity-link,
+  entity-link (subject: $subject, object: $object),
     has link-id "link-uuid",
     has link-type "...",
     has user-id "...",
@@ -511,7 +511,7 @@ match
   $c isa claim, has claim-id "clm-uuid";
   $doc isa source-document, has document-id "art-uuid";
 insert
-  (asserted-claim: $c, source-doc: $doc) isa claim-source,
+  claim-source (asserted-claim: $c, source-doc: $doc),
     has source-location "paragraph 3",
     has extraction-method "llm",
     has extracted-at 2026-03-11T09:01:00;
@@ -523,7 +523,7 @@ match
   $c isa claim, has claim-id "clm-uuid";
   $e isa evidence-entity, has entity-id "ent-uuid";
 insert
-  (asserting-claim: $c, about-entity: $e) isa claim-about;
+  claim-about (asserting-claim: $c, about-entity: $e);
 ```
 
 ### Entity link + provenance hyper-relation
@@ -537,7 +537,7 @@ match
   $obj isa evidence-entity, has entity-id "ent-uuid-2";
   not { $l isa entity-link, has link-id "link-uuid"; };
 insert
-  $l (subject: $subj, object: $obj) isa entity-link,
+  $l isa entity-link, links (subject: $subj, object: $obj),
     has link-id "link-uuid",
     has link-type "employed_by",
     has user-id "user-uuid",
@@ -551,7 +551,7 @@ match
   $l isa entity-link, has link-id "link-uuid";
   $doc isa source-document, has document-id "art-uuid";
 insert
-  (evidenced-claim: $l, source: $doc) isa provenance,
+  provenance (evidenced-claim: $l, source: $doc),
     has source-location "paragraph 4, sentence 2",
     has extraction-method "llm",
     has extracted-at 2026-03-11T09:01:00,
@@ -567,7 +567,7 @@ match
   $negating isa evidence-entity, has entity-id "ent-uuid-new";
   $negated isa evidence-entity, has entity-id "ent-uuid-old";
 insert
-  (negating-evidence: $negating, negated-evidence: $negated) isa negation,
+  negation (negating-evidence: $negating, negated-evidence: $negated),
     has transitioned-at 2026-03-11T10:00:00,
     has transition-reason "Contradicted by independent primary source",
     has user-id "user-uuid";
@@ -953,7 +953,7 @@ Hard deletes physically remove entities and their relations from TypeDB. Used fo
 # Step 1: Delete all relations where this entity plays a role
 match
   $e isa evidence-entity, has entity-id "ent-uuid";
-  $rel ($e) isa relation;
+  $rel isa relation, links ($e);
 delete
   $rel isa relation;
 

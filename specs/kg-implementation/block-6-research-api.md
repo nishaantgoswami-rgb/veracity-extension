@@ -99,7 +99,7 @@ match
   $parent isa research-question, has question-id "<parent_question_id>";
   $child  isa research-question, has question-id "<new_uuid>";
 insert
-  $decomp isa question-decomposition (parent-question: $parent, sub-question: $child),
+  question-decomposition (parent-question: $parent, sub-question: $child),
     has user-id "<user_id>";
 ```
 
@@ -189,8 +189,8 @@ match
   $t isa working-theory,
     has theory-id "<theory_id>",
     has user-id "<user_id>";
-  $links isa theory-evidence-link (theory: $t);
-  $questions isa theory-addresses-question (theory: $t);
+  $links isa theory-evidence-link, links (theory: $t);
+  $questions isa theory-addresses-question, links (theory: $t);
 delete
   $links isa theory-evidence-link;
   $questions isa theory-addresses-question;
@@ -224,7 +224,7 @@ match
     has entity-id "<evidence_id>",
     has user-id "<user_id>";
 insert
-  $link isa theory-evidence-link (theory: $t, evidence: $ev),
+  theory-evidence-link (theory: $t, evidence: $ev),
     has qualification "<qualification>",
     has user-id "<user_id>",
     has workspace-id "<workspace_id>",
@@ -248,7 +248,7 @@ match
   $ev isa evidence-entity,
     has entity-id "<evidence_id>",
     has user-id "<user_id>";
-  $link isa theory-evidence-link (theory: $t, evidence: $ev);
+  $link isa theory-evidence-link, links (theory: $t, evidence: $ev);
 delete
   $link isa theory-evidence-link;
 ```
@@ -271,7 +271,7 @@ match
     has question-id "<question_id>",
     has user-id "<user_id>";
 insert
-  $rel isa theory-addresses-question (addressing-theory: $t, addressed-question: $q),
+  theory-addresses-question (addressing-theory: $t, addressed-question: $q),
     has user-id "<user_id>",
     has workspace-id "<workspace_id>";
 ```
@@ -299,7 +299,7 @@ match
     has theory-id "<related_theory_id>",
     has user-id "<user_id>";
 insert
-  $rel isa theory-relationship (primary-theory: $t1, secondary-theory: $t2),
+  theory-relationship (primary-theory: $t1, secondary-theory: $t2),
     has relationship-type "<relationship_type>",
     has user-id "<user_id>",
     has workspace-id "<workspace_id>";
@@ -341,7 +341,7 @@ match
   $step isa reasoning-step,
     has step-id "<new_step_uuid>";
 insert
-  $sa isa step-anchored-by (anchored-step: $step, anchor: $anchor),
+  step-anchored-by (anchored-step: $step, anchor: $anchor),
     has user-id "<user_id>";
 ```
 
@@ -354,7 +354,7 @@ match
   $step isa reasoning-step,
     has step-id "<new_step_uuid>";
 insert
-  $sa isa step-anchored-by (anchored-step: $step, anchor: $anchor),
+  step-anchored-by (anchored-step: $step, anchor: $anchor),
     has user-id "<user_id>";
 ```
 
@@ -381,7 +381,7 @@ match
     has step-id "<next_step_id>",
     has user-id "<user_id>";
 insert
-  $chain isa reasoning-chain (prior-step: $prior, next-step: $next),
+  reasoning-chain (prior-step: $prior, next-step: $next),
     has user-id "<user_id>";
 ```
 
@@ -423,7 +423,7 @@ match
   $target isa working-theory, has theory-id "<target_id>", has user-id "<user_id>";
   $ann isa user-annotation, has annotation-id "<new_uuid>";
 insert
-  $ref isa annotation-on (annotation: $ann, target: $target),
+  annotation-on (annotation: $ann, target: $target),
     has user-id "<user_id>";
 ```
 
@@ -468,7 +468,7 @@ match
   $ws isa workspace, has workspace-id "<workspace_id>";
   $q isa research-question, has question-id "<new_uuid>";
 insert
-  $anchor isa workspace-anchored-by (anchored-workspace: $ws, anchor-question: $q),
+  workspace-anchored-by (anchored-workspace: $ws, anchor-question: $q),
     has user-id "<user_id>";
 ```
 
@@ -508,7 +508,7 @@ match
   $interaction isa llm-interaction, has interaction-id "<interaction_id>";
   $artifact isa working-theory, has theory-id "<produced_theory_id>", has user-id "<user_id>";
 insert
-  $produced isa interaction-produced (interaction: $interaction, produced-artifact: $artifact),
+  interaction-produced (interaction: $interaction, produced-artifact: $artifact),
     has user-id "<user_id>";
 ```
 

@@ -51,53 +51,53 @@ define
 # All neighbors of an evidence entity (both directions).
 fun neighbors($e: evidence-entity) -> { evidence-entity }:
     match
-        { $link (subject: $e, object: $n) isa entity-link; }
+        { $link isa entity-link, links (subject: $e, object: $n); }
         or
-        { $link (object: $e, subject: $n) isa entity-link; };
+        { $link isa entity-link, links (object: $e, subject: $n); };
     return { $n };
 
 # Degree of an entity (number of entity-links it participates in).
 fun entity_degree($e: evidence-entity) -> integer:
     match
-        { (subject: $e) isa entity-link; }
+        { entity-link (subject: $e); }
         or
-        { (object: $e) isa entity-link; };
+        { entity-link (object: $e); };
     return count;
 
 # Number of distinct source documents mentioning an entity.
 fun entity_source_count($e: evidence-entity) -> integer:
     match
-        (mentioning-document: $doc, mentioned: $e) isa document-mentions;
+        document-mentions (mentioning-document: $doc, mentioned: $e);
     return count($doc);
 
 # Number of workspaces referencing an entity.
 fun workspace_count($e: evidence-entity) -> integer:
     match
-        (workspace: $w, referenced-evidence: $e) isa workspace-evidence-ref;
+        workspace-evidence-ref (workspace: $w, referenced-evidence: $e);
     return count($w);
 
 # Number of distinct source documents for a claim.
 fun claim_source_count($claim: claim) -> integer:
     match
-        (asserted-claim: $claim, source-doc: $doc) isa claim-source;
+        claim-source (asserted-claim: $claim, source-doc: $doc);
     return count($doc);
 
 # Number of supporting evidence pieces for a theory.
 fun theory_support_count($t: working-theory) -> integer:
     match
-        (theory: $t) isa theory-evidence-link, has qualification "supports";
+        theory-evidence-link (theory: $t), has qualification "supports";
     return count;
 
 # Number of weakening evidence pieces for a theory.
 fun theory_weakness_count($t: working-theory) -> integer:
     match
-        (theory: $t) isa theory-evidence-link, has qualification "weakens";
+        theory-evidence-link (theory: $t), has qualification "weakens";
     return count;
 
 # How many distinct source documents mention an entity.
 fun mention_count($e: evidence-entity) -> integer:
     match
-        (mentioned: $e) isa document-mentions;
+        document-mentions (mentioned: $e);
     return count;
 
 
@@ -114,11 +114,11 @@ fun mention_count($e: evidence-entity) -> integer:
 fun detect_single_point_of_origin($uid: string) -> { claim, source-document }:
     match
         $claim isa claim, has user-id $uid;
-        (asserted-claim: $claim, source-doc: $doc1) isa claim-source;
-        (asserted-claim: $claim, source-doc: $doc2) isa claim-source;
+        claim-source (asserted-claim: $claim, source-doc: $doc1);
+        claim-source (asserted-claim: $claim, source-doc: $doc2);
         $doc1 != $doc2;
-        (citing-document: $doc1, cited-document: $origin) isa citation;
-        (citing-document: $doc2, cited-document: $origin) isa citation;
+        citation (citing-document: $doc1, cited-document: $origin);
+        citation (citing-document: $doc2, cited-document: $origin);
     return { $claim, $origin };
 
 # --- Citation Chain Reachability ---
@@ -126,9 +126,9 @@ fun detect_single_point_of_origin($uid: string) -> { claim, source-document }:
 # document. Recursive, tabled by TypeDB to break cycles.
 fun citation_chain($start: source-document) -> { source-document }:
     match
-        { (citing-document: $start, cited-document: $end) isa citation; }
+        { citation (citing-document: $start, cited-document: $end); }
         or
-        { (citing-document: $start, cited-document: $via) isa citation;
+        { citation (citing-document: $start, cited-document: $via);
           let $end in citation_chain($via); };
     return { $end };
 
@@ -151,7 +151,7 @@ fun detect_circular_citation($uid: string) -> { source-document }:
 fun detect_orphan_claims($uid: string) -> { claim }:
     match
         $c isa claim, has user-id $uid;
-        not { (asserted-claim: $c) isa claim-source; };
+        not { claim-source (asserted-claim: $c); };
     return { $c };
 
 
@@ -166,7 +166,7 @@ fun detect_orphan_claims($uid: string) -> { claim }:
 fun citation_cascade_candidates($uid: string) -> { source-document, source-document, datetime, datetime }:
     match
         $origin isa source-document, has user-id $uid, has published-at $origin-date;
-        (citing-document: $follower, cited-document: $origin) isa citation;
+        citation (citing-document: $follower, cited-document: $origin);
         $follower has published-at $follower-date;
         $follower-date > $origin-date;
     return { $origin, $follower, $origin-date, $follower-date };
@@ -177,7 +177,7 @@ fun citation_cascade_candidates($uid: string) -> { source-document, source-docum
 fun detect_anachronistic_evidence($uid: string) -> { source-document, source-document, datetime, datetime }:
     match
         $claiming-doc isa source-document, has user-id $uid, has published-at $claim-date;
-        (citing-document: $claiming-doc, cited-document: $cited-doc) isa citation;
+        citation (citing-document: $claiming-doc, cited-document: $cited-doc);
         $cited-doc has published-at $cited-date;
         $cited-date > $claim-date;
     return { $claiming-doc, $cited-doc, $claim-date, $cited-date };
@@ -190,7 +190,7 @@ fun detect_stale_evidence($uid: string, $cutoff: datetime) -> { evidence-entity 
         $e isa evidence-entity, has user-id $uid, has created-at $created;
         $created < $cutoff;
         not {
-            (mentioned: $e) isa document-mentions, has extracted-at $recent;
+            document-mentions (mentioned: $e), has extracted-at $recent;
             $recent >= $cutoff;
         };
     return { $e };
@@ -201,7 +201,7 @@ fun detect_stale_evidence($uid: string, $cutoff: datetime) -> { evidence-entity 
 # temporal clustering analysis.
 fun coordinated_publication_candidates($uid: string, $entity: evidence-entity) -> { source-document, datetime }:
     match
-        (mentioning-document: $doc, mentioned: $entity) isa document-mentions;
+        document-mentions (mentioning-document: $doc, mentioned: $entity);
         $doc has user-id $uid, has published-at $date;
     sort $date asc;
     return { $doc, $date };
@@ -224,7 +224,7 @@ fun detect_entity_convergence($uid: string) -> { evidence-entity }:
 # Which workspaces an entity appears in.
 fun entity_convergence_detail($e: evidence-entity) -> { workspace }:
     match
-        (workspace: $w, referenced-evidence: $e) isa workspace-evidence-ref;
+        workspace-evidence-ref (workspace: $w, referenced-evidence: $e);
     return { $w };
 
 # --- Shadowed Entities ---
@@ -236,7 +236,7 @@ fun detect_shadowed_entities($uid: string, $min_mentions: integer) -> { evidence
         $e isa evidence-entity, has user-id $uid;
         let $mentions = mention_count($e);
         $mentions >= $min_mentions;
-        not { (about-entity: $e) isa claim-about; };
+        not { claim-about (about-entity: $e); };
     return { $e };
 
 # --- Network Bottleneck (Bridge Entities) --- [REMOVED — F-03]
@@ -259,8 +259,8 @@ fun detect_shadowed_entities($uid: string, $min_mentions: integer) -> { evidence
 fun detect_sparse_events($uid: string) -> { event }:
     match
         $ev isa event, has user-id $uid;
-        not { (subject: $ev) isa entity-link; };
-        not { (object: $ev) isa entity-link; };
+        not { entity-link (subject: $ev); };
+        not { entity-link (object: $ev); };
     return { $ev };
 
 
@@ -279,13 +279,13 @@ fun detect_sparse_events($uid: string) -> { event }:
 # Call with a specific entity+event pair of interest.
 fun divergent_framing_candidates($entity: evidence-entity, $event: event) -> { source-document, source-document, string, string }:
     match
-        $m1 (mentioning-document: $doc1, mentioned: $entity) isa document-mentions,
+        $m1 isa document-mentions, links (mentioning-document: $doc1, mentioned: $entity),
             has mention-context $ctx1;
-        $m2 (mentioning-document: $doc2, mentioned: $entity) isa document-mentions,
+        $m2 isa document-mentions, links (mentioning-document: $doc2, mentioned: $entity),
             has mention-context $ctx2;
         $doc1 != $doc2;
-        (mentioning-document: $doc1, mentioned: $event) isa document-mentions;
-        (mentioning-document: $doc2, mentioned: $event) isa document-mentions;
+        document-mentions (mentioning-document: $doc1, mentioned: $event);
+        document-mentions (mentioning-document: $doc2, mentioned: $event);
     return { $doc1, $doc2, $ctx1, $ctx2 };
 
 # --- Omission Candidates ---
@@ -294,8 +294,8 @@ fun divergent_framing_candidates($entity: evidence-entity, $event: event) -> { s
 fun omission_candidates($uid: string, $entity: evidence-entity, $event: event) -> { source-document }:
     match
         $doc isa source-document, has user-id $uid;
-        (mentioning-document: $doc, mentioned: $event) isa document-mentions;
-        not { (mentioning-document: $doc, mentioned: $entity) isa document-mentions; };
+        document-mentions (mentioning-document: $doc, mentioned: $event);
+        not { document-mentions (mentioning-document: $doc, mentioned: $entity); };
     return { $doc };
 
 # --- Temporal Document Ordering --- [APP helper]
@@ -303,7 +303,7 @@ fun omission_candidates($uid: string, $entity: evidence-entity, $event: event) -
 # Used by phrase_propagation analysis in application layer.
 fun documents_by_date($e: evidence-entity) -> { source-document, datetime }:
     match
-        (mentioning-document: $doc, mentioned: $e) isa document-mentions;
+        document-mentions (mentioning-document: $doc, mentioned: $e);
         $doc has published-at $date;
     sort $date asc;
     return { $doc, $date };
@@ -322,24 +322,24 @@ fun documents_by_date($e: evidence-entity) -> { source-document, datetime }:
 fun negation_impacted_theories($negated: evidence-entity) -> { working-theory }:
     match
         # Direct: theory depends on negated entity as evidence
-        { (theory: $t, evidence: $negated) isa theory-evidence-link; }
+        { theory-evidence-link (theory: $t, evidence: $negated); }
         or
         # Indirect: theory depends on an entity-link where
         # the negated entity is subject
-        { $link (subject: $negated, object: $o) isa entity-link;
-          (theory: $t, evidence: $link) isa theory-evidence-link; }
+        { $link isa entity-link, links (subject: $negated, object: $o);
+          theory-evidence-link (theory: $t, evidence: $link); }
         or
         # Indirect: entity-link where negated entity is object
-        { $link (subject: $s, object: $negated) isa entity-link;
-          (theory: $t, evidence: $link) isa theory-evidence-link; };
+        { $link isa entity-link, links (subject: $s, object: $negated);
+          theory-evidence-link (theory: $t, evidence: $link); };
     return { $t };
 
 # Entity-links involving negated evidence (the collateral damage).
 fun negation_impacted_links($negated: evidence-entity) -> { entity-link }:
     match
-        { $link (subject: $negated, object: $o) isa entity-link; }
+        { $link isa entity-link, links (subject: $negated, object: $o); }
         or
-        { $link (subject: $s, object: $negated) isa entity-link; };
+        { $link isa entity-link, links (subject: $s, object: $negated); };
     return { $link };
 
 # --- Single Source Dependency ---
@@ -357,20 +357,20 @@ fun detect_single_source_theories($uid: string) -> { working-theory }:
 # High total count but low publisher count = echo, not corroboration.
 fun corroboration_independence($claim: claim) -> integer:
     match
-        (asserted-claim: $claim, source-doc: $doc) isa claim-source;
+        claim-source (asserted-claim: $claim, source-doc: $doc);
         $doc has publisher $pub;
     return count($pub);
 
 # Total source documents for a claim (compare with independence).
 fun corroboration_total($claim: claim) -> integer:
     match
-        (asserted-claim: $claim, source-doc: $doc) isa claim-source;
+        claim-source (asserted-claim: $claim, source-doc: $doc);
     return count($doc);
 
 # Corroboration detail: which publishers and how many docs each.
 fun corroboration_detail($claim: claim) -> { string, source-document }:
     match
-        (asserted-claim: $claim, source-doc: $doc) isa claim-source;
+        claim-source (asserted-claim: $claim, source-doc: $doc);
         $doc has publisher $pub;
     return { $pub, $doc };
 
@@ -386,11 +386,11 @@ fun corroboration_detail($claim: claim) -> { string, source-document }:
 fun contradictory_claim_candidates($uid: string) -> { evidence-entity, claim, claim, source-document, source-document }:
     match
         $e isa evidence-entity, has user-id $uid;
-        (asserting-claim: $c1, about-entity: $e) isa claim-about;
-        (asserting-claim: $c2, about-entity: $e) isa claim-about;
+        claim-about (asserting-claim: $c1, about-entity: $e);
+        claim-about (asserting-claim: $c2, about-entity: $e);
         $c1 != $c2;
-        (asserted-claim: $c1, source-doc: $d1) isa claim-source;
-        (asserted-claim: $c2, source-doc: $d2) isa claim-source;
+        claim-source (asserted-claim: $c1, source-doc: $d1);
+        claim-source (asserted-claim: $c2, source-doc: $d2);
         $d1 != $d2;
     return { $e, $c1, $c2, $d1, $d2 };
 
@@ -405,9 +405,9 @@ fun contradictory_claim_candidates($uid: string) -> { evidence-entity, claim, cl
 # (e.g., limit 100) to bound output for high-degree entities.
 fun detect_attribute_conflict_candidates($e: evidence-entity) -> { source-document, source-document, string, string }:
     match
-        $m1 (mentioning-document: $doc1, mentioned: $e) isa document-mentions,
+        $m1 isa document-mentions, links (mentioning-document: $doc1, mentioned: $e),
             has mention-context $ctx1;
-        $m2 (mentioning-document: $doc2, mentioned: $e) isa document-mentions,
+        $m2 isa document-mentions, links (mentioning-document: $doc2, mentioned: $e),
             has mention-context $ctx2;
         $doc1 != $doc2;
         $ctx1 != $ctx2;
@@ -454,7 +454,7 @@ fun detect_name_alias_overlap($uid: string, $name: string) -> { evidence-entity,
 fun detect_unsourced_claims($uid: string) -> { claim }:
     match
         $c isa claim, has user-id $uid;
-        not { (asserted-claim: $c) isa claim-source; };
+        not { claim-source (asserted-claim: $c); };
     return { $c };
 
 # --- Uncorroborated Entities ---
@@ -473,11 +473,11 @@ fun detect_one_sided_claims($uid: string) -> { claim }:
     match
         $c isa claim, has user-id $uid;
         # Has at least one source
-        (asserted-claim: $c, source-doc: $any-doc) isa claim-source;
+        claim-source (asserted-claim: $c, source-doc: $any-doc);
         # But no two sources from different publishers
         not {
-            (asserted-claim: $c, source-doc: $d1) isa claim-source;
-            (asserted-claim: $c, source-doc: $d2) isa claim-source;
+            claim-source (asserted-claim: $c, source-doc: $d1);
+            claim-source (asserted-claim: $c, source-doc: $d2);
             $d1 != $d2;
             $d1 has publisher $p1;
             $d2 has publisher $p2;
@@ -504,17 +504,17 @@ fun detect_one_sided_claims($uid: string) -> { claim }:
 fun detect_shared_evidence($uid: string) -> { working-theory, working-theory, evidence-entity }:
     match
         {
-            (primary-theory: $t1, secondary-theory: $t2) isa theory-relationship,
+            theory-relationship (primary-theory: $t1, secondary-theory: $t2),
                 has relationship-type "mutually_exclusive";
         }
         or
         {
-            (primary-theory: $t2, secondary-theory: $t1) isa theory-relationship,
+            theory-relationship (primary-theory: $t2, secondary-theory: $t1),
                 has relationship-type "mutually_exclusive";
         };
         $t1 has user-id $uid;
-        (theory: $t1, evidence: $e) isa theory-evidence-link, has qualification "supports";
-        (theory: $t2, evidence: $e) isa theory-evidence-link, has qualification "supports";
+        theory-evidence-link (theory: $t1, evidence: $e), has qualification "supports";
+        theory-evidence-link (theory: $t2, evidence: $e), has qualification "supports";
         $e isa evidence-entity;
     return { $t1, $t2, $e };
 
@@ -523,17 +523,17 @@ fun detect_shared_evidence($uid: string) -> { working-theory, working-theory, ev
 fun detect_shared_claim_evidence($uid: string) -> { working-theory, working-theory, claim }:
     match
         {
-            (primary-theory: $t1, secondary-theory: $t2) isa theory-relationship,
+            theory-relationship (primary-theory: $t1, secondary-theory: $t2),
                 has relationship-type "mutually_exclusive";
         }
         or
         {
-            (primary-theory: $t2, secondary-theory: $t1) isa theory-relationship,
+            theory-relationship (primary-theory: $t2, secondary-theory: $t1),
                 has relationship-type "mutually_exclusive";
         };
         $t1 has user-id $uid;
-        (theory: $t1, evidence: $e) isa theory-evidence-link, has qualification "supports";
-        (theory: $t2, evidence: $e) isa theory-evidence-link, has qualification "supports";
+        theory-evidence-link (theory: $t1, evidence: $e), has qualification "supports";
+        theory-evidence-link (theory: $t2, evidence: $e), has qualification "supports";
         $e isa claim;
     return { $t1, $t2, $e };
 
@@ -543,9 +543,9 @@ fun detect_shared_claim_evidence($uid: string) -> { working-theory, working-theo
 fun detect_exclusive_evidence($uid: string) -> { evidence-entity, working-theory, working-theory }:
     match
         $e isa evidence-entity, has user-id $uid;
-        (theory: $t-supported, evidence: $e) isa theory-evidence-link,
+        theory-evidence-link (theory: $t-supported, evidence: $e),
             has qualification "supports";
-        (theory: $t-weakened, evidence: $e) isa theory-evidence-link,
+        theory-evidence-link (theory: $t-weakened, evidence: $e),
             has qualification "weakens";
         $t-supported != $t-weakened;
     return { $e, $t-supported, $t-weakened };
@@ -564,8 +564,8 @@ fun detect_exclusive_evidence($uid: string) -> { evidence-entity, working-theory
 # SPECIFICALLY ADDRESSING this question has supporting evidence.
 fun question_has_evidence($q: research-question) -> bool:
     match
-        (addressing-theory: $t, addressed-question: $q) isa theory-addresses-question;
-        (theory: $t) isa theory-evidence-link, has qualification "supports";
+        theory-addresses-question (addressing-theory: $t, addressed-question: $q);
+        theory-evidence-link (theory: $t), has qualification "supports";
     return check;
 
 # Questions with no evidence chain — still unanswered.
@@ -584,9 +584,9 @@ fun detect_confirmation_drift($uid: string) -> { working-theory }:
     match
         $t isa working-theory, has user-id $uid, has theory-status "active";
         # Has at least one piece of supporting evidence
-        (theory: $t) isa theory-evidence-link, has qualification "supports";
+        theory-evidence-link (theory: $t), has qualification "supports";
         # But no weakening evidence at all
-        not { (theory: $t) isa theory-evidence-link, has qualification "weakens"; };
+        not { theory-evidence-link (theory: $t), has qualification "weakens"; };
     return { $t };
 
 # --- Cascading Theory Impact ---
@@ -594,20 +594,20 @@ fun detect_confirmation_drift($uid: string) -> { working-theory }:
 # and how strongly?
 fun theories_depending_on($e: evidence-entity) -> { working-theory, string }:
     match
-        (theory: $t, evidence: $e) isa theory-evidence-link, has qualification $q;
+        theory-evidence-link (theory: $t, evidence: $e), has qualification $q;
     return { $t, $q };
 
 # Full impact: theories depending on an entity OR any
 # entity-link involving that entity.
 fun full_theory_impact($e: evidence-entity) -> { working-theory }:
     match
-        { (theory: $t, evidence: $e) isa theory-evidence-link; }
+        { theory-evidence-link (theory: $t, evidence: $e); }
         or
-        { $link (subject: $e, object: $o) isa entity-link;
-          (theory: $t, evidence: $link) isa theory-evidence-link; }
+        { $link isa entity-link, links (subject: $e, object: $o);
+          theory-evidence-link (theory: $t, evidence: $link); }
         or
-        { $link (subject: $s, object: $e) isa entity-link;
-          (theory: $t, evidence: $link) isa theory-evidence-link; };
+        { $link isa entity-link, links (subject: $s, object: $e);
+          theory-evidence-link (theory: $t, evidence: $link); };
     return { $t };
 
 
@@ -623,10 +623,10 @@ fun detect_stale_branches($uid: string, $cutoff: datetime) -> { research-questio
     match
         $q isa research-question, has user-id $uid;
         # Has some reasoning activity
-        (anchor: $q, anchored-step: $step) isa step-anchored-by;
+        step-anchored-by (anchor: $q, anchored-step: $step);
         # But no recent activity
         not {
-            (anchor: $q, anchored-step: $recent-step) isa step-anchored-by;
+            step-anchored-by (anchor: $q, anchored-step: $recent-step);
             $recent-step has created-at $recent-date;
             $recent-date >= $cutoff;
         };
@@ -639,7 +639,7 @@ fun detect_stale_branches($uid: string, $cutoff: datetime) -> { research-questio
 fun workspace_entity_degrees($wid: string) -> { evidence-entity, integer }:
     match
         $ws isa workspace, has workspace-id $wid;
-        (workspace: $ws, referenced-evidence: $e) isa workspace-evidence-ref;
+        workspace-evidence-ref (workspace: $ws, referenced-evidence: $e);
         $e isa evidence-entity;
         let $deg = entity_degree($e);
     return { $e, $deg };
@@ -658,11 +658,11 @@ fun detect_abandoned_subquestions($uid: string) -> { research-question }:
     match
         $q isa research-question, has user-id $uid;
         # Is a sub-question (has a parent)
-        (parent-question: $parent, sub-question: $q) isa question-decomposition;
+        question-decomposition (parent-question: $parent, sub-question: $q);
         # No theory specifically addresses this sub-question
-        not { (addressing-theory: $t, addressed-question: $q) isa theory-addresses-question; };
+        not { theory-addresses-question (addressing-theory: $t, addressed-question: $q); };
         # No reasoning steps anchored to it either
-        not { (anchor: $q, anchored-step: $step) isa step-anchored-by; };
+        not { step-anchored-by (anchor: $q, anchored-step: $step); };
     return { $q };
 
 
@@ -691,7 +691,7 @@ fun was_superseded_before($e: evidence-entity, $time: datetime) -> bool:
     match
         $e has created-at $created;
         $created <= $time;
-        (superseded-evidence: $e) isa supersession, has transitioned-at $t;
+        supersession (superseded-evidence: $e), has transitioned-at $t;
         $t <= $time;
     return check;
 
@@ -700,7 +700,7 @@ fun was_negated_before($e: evidence-entity, $time: datetime) -> bool:
     match
         $e has created-at $created;
         $created <= $time;
-        (negated-evidence: $e) isa negation, has transitioned-at $t;
+        negation (negated-evidence: $e), has transitioned-at $t;
         $t <= $time;
     return check;
 
@@ -709,7 +709,7 @@ fun was_retracted_before($e: evidence-entity, $time: datetime) -> bool:
     match
         $e has created-at $created;
         $created <= $time;
-        (retracted-evidence: $e) isa retraction, has transitioned-at $t;
+        retraction (retracted-evidence: $e), has transitioned-at $t;
         $t <= $time;
     return check;
 
@@ -718,7 +718,7 @@ fun was_fabricated_before($e: evidence-entity, $time: datetime) -> bool:
     match
         $e has created-at $created;
         $created <= $time;
-        (fabricated-evidence: $e) isa fabrication-marker, has transitioned-at $t;
+        fabrication-marker (fabricated-evidence: $e), has transitioned-at $t;
         $t <= $time;
     return check;
 
@@ -727,7 +727,7 @@ fun was_recontextualized_before($e: evidence-entity, $time: datetime) -> bool:
     match
         $e has created-at $created;
         $created <= $time;
-        (recontextualized-evidence: $e) isa recontextualization, has transitioned-at $t;
+        recontextualization (recontextualized-evidence: $e), has transitioned-at $t;
         $t <= $time;
     return check;
 
@@ -738,11 +738,11 @@ fun was_active_before($e: evidence-entity, $time: datetime) -> bool:
     match
         $e has created-at $created;
         $created <= $time;
-        not { (superseded-evidence: $e) isa supersession, has transitioned-at $ts; $ts <= $time; };
-        not { (negated-evidence: $e) isa negation, has transitioned-at $tn; $tn <= $time; };
-        not { (retracted-evidence: $e) isa retraction, has transitioned-at $tr; $tr <= $time; };
-        not { (fabricated-evidence: $e) isa fabrication-marker, has transitioned-at $tf; $tf <= $time; };
-        not { (recontextualized-evidence: $e) isa recontextualization, has transitioned-at $tc; $tc <= $time; };
+        not { supersession (superseded-evidence: $e), has transitioned-at $ts; $ts <= $time; };
+        not { negation (negated-evidence: $e), has transitioned-at $tn; $tn <= $time; };
+        not { retraction (retracted-evidence: $e), has transitioned-at $tr; $tr <= $time; };
+        not { fabrication-marker (fabricated-evidence: $e), has transitioned-at $tf; $tf <= $time; };
+        not { recontextualization (recontextualized-evidence: $e), has transitioned-at $tc; $tc <= $time; };
     return check;
 
 # All entities that had undergone any transition before $time.
@@ -756,27 +756,27 @@ fun entities_with_transitions_before($uid: string, $time: datetime) -> { evidenc
         $e isa evidence-entity, has user-id $uid, has created-at $created;
         $created <= $time;
         {
-            (superseded-evidence: $e) isa supersession, has transitioned-at $t;
+            supersession (superseded-evidence: $e), has transitioned-at $t;
             $t <= $time;
         }
         or
         {
-            (negated-evidence: $e) isa negation, has transitioned-at $t;
+            negation (negated-evidence: $e), has transitioned-at $t;
             $t <= $time;
         }
         or
         {
-            (retracted-evidence: $e) isa retraction, has transitioned-at $t;
+            retraction (retracted-evidence: $e), has transitioned-at $t;
             $t <= $time;
         }
         or
         {
-            (fabricated-evidence: $e) isa fabrication-marker, has transitioned-at $t;
+            fabrication-marker (fabricated-evidence: $e), has transitioned-at $t;
             $t <= $time;
         }
         or
         {
-            (recontextualized-evidence: $e) isa recontextualization, has transitioned-at $t;
+            recontextualization (recontextualized-evidence: $e), has transitioned-at $t;
             $t <= $time;
         };
     return { $e, $t };

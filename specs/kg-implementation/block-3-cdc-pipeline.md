@@ -924,7 +924,7 @@ match
   $c isa claim, has claim-id "<claim_id>";
   $doc isa source-document, has document-id "<article_id>";
 insert
-  (asserted-claim: $c, source-doc: $doc) isa claim-source,
+  claim-source (asserted-claim: $c, source-doc: $doc),
     has source-location "extracted",
     has extraction-method "llm",
     has extracted-at <created_at>,
@@ -936,9 +936,9 @@ Op 3 — claim-about relation (layer 2, depends on: claim + evidence-entity; may
 match
   $c isa claim, has claim-id "<claim_id>";
   $e isa evidence-entity, has entity-id "<resolved_entity_id>";
-  not { (asserting-claim: $c, about-entity: $e) isa claim-about; };
+  not { claim-about (asserting-claim: $c, about-entity: $e); };
 insert
-  (asserting-claim: $c, about-entity: $e) isa claim-about,
+  claim-about (asserting-claim: $c, about-entity: $e),
     has user-id "<user_id>";
 ```
 
@@ -982,7 +982,7 @@ match
   $obj isa evidence-entity, has entity-id "<object_entity_id>";
   not { $l isa entity-link, has link-id "<link_id>"; };
 insert
-  $l (subject: $subj, object: $obj) isa extracted-link,  -- or typed subtype
+  extracted-link (subject: $subj, object: $obj),  -- or typed subtype
     has link-id "<link_id>",
     has link-type "<link_type>",   -- only for extracted-link; omit for typed subtypes
     has user-id "<user_id>",
@@ -996,7 +996,7 @@ match
   $l isa entity-link, has link-id "<link_id>";
   $doc isa source-document, has document-id "<article_id>";
 insert
-  (evidenced-claim: $l, source: $doc) isa provenance,
+  provenance (evidenced-claim: $l, source: $doc),
     has source-location "<source_location>",
     has extraction-method "<extraction_method>",
     has extracted-at <extracted_at>,
@@ -1028,7 +1028,7 @@ match
   $actor isa evidence-entity, has entity-id "<actor_entity_id>";
   $target isa evidence-entity, has entity-id "<target_entity_id>";
 insert
-  (negating-evidence: $actor, negated-evidence: $target) isa negation,
+  negation (negating-evidence: $actor, negated-evidence: $target),
     has transitioned-at <transitioned_at>,
     has transition-reason "<transition_reason>",
     has user-id "<user_id>";
@@ -1048,7 +1048,7 @@ match
   $src isa source-document, has document-id "<actor_entity_id>";  -- actor is source-document
   $target isa evidence-entity, has entity-id "<target_entity_id>";
 insert
-  (retracting-source: $src, retracted-evidence: $target) isa retraction,
+  retraction (retracting-source: $src, retracted-evidence: $target),
     has transitioned-at <transitioned_at>,
     has transition-reason "<transition_reason>",
     has user-id "<user_id>";
@@ -1081,7 +1081,7 @@ Works for claims (using `claim-id`) and entity-links (using `link-id`) as well.
 # Step 1: Delete all relations where this entity plays a role
 match
   $e isa evidence-entity, has entity-id "<entity_id>";
-  $rel ($e) isa relation;
+  $rel isa relation, links ($e);
 delete
   $rel isa relation;
 

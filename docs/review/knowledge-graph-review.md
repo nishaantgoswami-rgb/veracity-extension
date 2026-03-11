@@ -35,7 +35,7 @@ This is a property-graph pattern (think Neo4j relationship labels as strings) gr
 
 **Impact:**
 
-- Cannot write polymorphic queries that are specific to a subset of link types without string filtering: `(subject: $e) isa entity-link, has link-type "investigated_by"` vs. `(subject: $e) isa investigated-by`. The former scans all entity-links; the latter uses the type index.
+- Cannot write polymorphic queries that are specific to a subset of link types without string filtering: `entity-link (subject: $e), has link-type "investigated_by"` vs. `investigated-by (subject: $e)`. The former scans all entity-links; the latter uses the type index.
 - TypeDB cannot enforce that `investigated_by` links only connect `person | organization` subjects to `organization` objects. Any entity can be the subject or object of any link type. Invalid extractions silently pass schema validation.
 - The inference functions `detect_shared_evidence`, `detect_exclusive_evidence`, and `corroboration_independence` all filter by string equality against link data rather than type structure. This is fragile to typos, vocabulary drift, and schema extension.
 - Application-layer code cannot statically enumerate the relationship types present in the schema. They must query for distinct `link-type` values at runtime, which is an operational anti-pattern.
@@ -170,11 +170,11 @@ This is a non-trivial schema addition but is necessary to fulfill the ADR's stat
 ```typeql
 fun detect_shared_evidence($uid: string) -> { working-theory, working-theory, evidence-entity }:
     match
-        (primary-theory: $t1, secondary-theory: $t2) isa theory-relationship,
+        theory-relationship (primary-theory: $t1, secondary-theory: $t2),
             has relationship-type "mutually_exclusive";
         $t1 has user-id $uid;
-        (theory: $t1, evidence: $e) isa theory-evidence-link, has qualification "supports";
-        (theory: $t2, evidence: $e) isa theory-evidence-link, has qualification "supports";
+        theory-evidence-link (theory: $t1, evidence: $e), has qualification "supports";
+        theory-evidence-link (theory: $t2, evidence: $e), has qualification "supports";
         $e isa evidence-entity;
     return { $t1, $t2, $e };
 ```
@@ -194,9 +194,9 @@ Two bugs:
 
 Fix Bug 1 by checking both directions:
 ```typeql
-{ (primary-theory: $t1, secondary-theory: $t2) isa theory-relationship, has relationship-type "mutually_exclusive"; }
+{ theory-relationship (primary-theory: $t1, secondary-theory: $t2), has relationship-type "mutually_exclusive"; }
 or
-{ (primary-theory: $t2, secondary-theory: $t1) isa theory-relationship, has relationship-type "mutually_exclusive"; };
+{ theory-relationship (primary-theory: $t2, secondary-theory: $t1), has relationship-type "mutually_exclusive"; };
 ```
 
 Fix Bug 2 by removing the `$e isa evidence-entity` type filter and allowing the relation to return any evidence type, or create a third sibling `detect_shared_link_evidence` for the entity-link case and update the application layer to call all three.
@@ -216,13 +216,13 @@ Both functions have identical implementations:
 fun detect_orphan_claims($uid: string) -> { claim }:
     match
         $c isa claim, has user-id $uid;
-        not { (asserted-claim: $c) isa claim-source; };
+        not { claim-source (asserted-claim: $c); };
     return { $c };
 
 fun detect_unsourced_claims($uid: string) -> { claim }:
     match
         $c isa claim, has user-id $uid;
-        not { (asserted-claim: $c) isa claim-source; };
+        not { claim-source (asserted-claim: $c); };
     return { $c };
 ```
 
@@ -245,9 +245,9 @@ Differentiate the implementations:
 fun detect_unsourced_claims($uid: string) -> { claim }:
     match
         $c isa claim, has user-id $uid;
-        (asserted-claim: $c, source-doc: $doc) isa claim-source;
-        not { (citing-document: $doc) isa citation; };
-        not { (cited-document: $doc) isa citation; };
+        claim-source (asserted-claim: $c, source-doc: $doc);
+        not { citation (citing-document: $doc); };
+        not { citation (cited-document: $doc); };
     return { $c };
 ```
 
@@ -305,8 +305,8 @@ fun connected_neighbor_pair_count($e: evidence-entity) -> integer:
         let $a in neighbors($e);
         let $b in neighbors($e);
         $a != $b;
-        { (subject: $a, object: $b) isa entity-link; }
-        or { (subject: $b, object: $a) isa entity-link; };
+        { entity-link (subject: $a, object: $b); }
+        or { entity-link (subject: $b, object: $a); };
     return count;
 ```
 
@@ -372,11 +372,11 @@ This requires the transition relations to record the resulting state (not just t
 fun detect_single_point_of_origin($uid: string) -> { claim, source-document }:
     match
         $claim isa claim, has user-id $uid;
-        (asserted-claim: $claim, source-doc: $doc1) isa claim-source;
-        (asserted-claim: $claim, source-doc: $doc2) isa claim-source;
+        claim-source (asserted-claim: $claim, source-doc: $doc1);
+        claim-source (asserted-claim: $claim, source-doc: $doc2);
         $doc1 != $doc2;
-        (citing-document: $doc1, cited-document: $origin) isa citation;
-        (citing-document: $doc2, cited-document: $origin) isa citation;
+        citation (citing-document: $doc1, cited-document: $origin);
+        citation (citing-document: $doc2, cited-document: $origin);
     return { $claim, $origin };
 ```
 
@@ -397,14 +397,14 @@ Use the existing `citation_chain` recursive function:
 fun detect_single_point_of_origin($uid: string) -> { claim, source-document }:
     match
         $claim isa claim, has user-id $uid;
-        (asserted-claim: $claim, source-doc: $doc1) isa claim-source;
-        (asserted-claim: $claim, source-doc: $doc2) isa claim-source;
+        claim-source (asserted-claim: $claim, source-doc: $doc1);
+        claim-source (asserted-claim: $claim, source-doc: $doc2);
         $doc1 != $doc2;
         let $chain1 in citation_chain($doc1);
         let $chain2 in citation_chain($doc2);
         $chain1 == $chain2;
         # The shared origin should not itself be a secondary source
-        not { (citing-document: $chain1) isa citation; };
+        not { citation (citing-document: $chain1); };
     return { $claim, $chain1 };
 ```
 
@@ -437,8 +437,8 @@ Add a `retraction_impacted_theories` function mirroring `negation_impacted_theor
 ```typeql
 fun retraction_impacted_theories($retracted: source-document) -> { working-theory }:
     match
-        (source-doc: $retracted, asserted-claim: $c) isa claim-source;
-        (theory: $t, evidence: $c) isa theory-evidence-link;
+        claim-source (source-doc: $retracted, asserted-claim: $c);
+        theory-evidence-link (theory: $t, evidence: $c);
     return { $t };
 ```
 
@@ -459,7 +459,7 @@ fun detect_stale_evidence($uid: string, $cutoff: datetime) -> { evidence-entity 
         $e isa evidence-entity, has user-id $uid, has created-at $created;
         $created < $cutoff;
         not {
-            (mentioned: $e) isa document-mentions, has extracted-at $recent;
+            document-mentions (mentioned: $e), has extracted-at $recent;
             $recent >= $cutoff;
         };
     return { $e };
@@ -484,8 +484,8 @@ Change the recency signal from `extracted-at` to `published-at` on the mentionin
 
 ```typeql
 not {
-    (mentioned: $e) isa document-mentions;
-    (mentioning-document: $doc, mentioned: $e) isa document-mentions;
+    document-mentions (mentioned: $e);
+    document-mentions (mentioning-document: $doc, mentioned: $e);
     $doc has published-at $pub-date;
     $pub-date >= $cutoff;
 };
@@ -507,7 +507,7 @@ fun question_has_evidence($q: research-question) -> bool:
     match
         $q has workspace-id $wid;
         $t isa working-theory, has workspace-id $wid, has theory-status "active";
-        (theory: $t) isa theory-evidence-link, has qualification "supports";
+        theory-evidence-link (theory: $t), has qualification "supports";
     return check;
 ```
 
@@ -555,7 +555,7 @@ fun detect_abandoned_subquestions($uid: string) -> { research-question }:
         not {
             $q has workspace-id $wid;
             $t isa working-theory, has workspace-id $wid;
-            (theory: $t) isa theory-evidence-link;
+            theory-evidence-link (theory: $t);
         };
     return { $q };
 ```
@@ -653,7 +653,7 @@ These allow the application layer to write its findings as graph facts, not just
 fun workspace_entity_degrees($wid: string) -> { evidence-entity, integer }:
     match
         $ws isa workspace, has workspace-id $wid;
-        (workspace: $ws, referenced-evidence: $e) isa workspace-evidence-ref;
+        workspace-evidence-ref (workspace: $ws, referenced-evidence: $e);
         $e isa evidence-entity;
         let $deg = entity_degree($e);
     return { $e, $deg };
@@ -674,9 +674,9 @@ Add a workspace-scoped degree function:
 fun entity_degree_in_workspace($e: evidence-entity, $wid: string) -> integer:
     match
         $ws isa workspace, has workspace-id $wid;
-        (workspace: $ws, referenced-evidence: $e2) isa workspace-evidence-ref;
-        { (subject: $e, object: $e2) isa entity-link; }
-        or { (subject: $e2, object: $e) isa entity-link; };
+        workspace-evidence-ref (workspace: $ws, referenced-evidence: $e2);
+        { entity-link (subject: $e, object: $e2); }
+        or { entity-link (subject: $e2, object: $e); };
     return count;
 ```
 
@@ -694,9 +694,9 @@ Then replace the `entity_degree($e)` call in `workspace_entity_degrees` with `en
 ```typeql
 fun citation_chain($start: source-document) -> { source-document }:
     match
-        { (citing-document: $start, cited-document: $end) isa citation; }
+        { citation (citing-document: $start, cited-document: $end); }
         or
-        { (citing-document: $start, cited-document: $via) isa citation;
+        { citation (citing-document: $start, cited-document: $via);
           let $end in citation_chain($via); };
     return { $end };
 ```
