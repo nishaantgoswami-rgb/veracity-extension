@@ -1,12 +1,63 @@
 //! CDC Worker configuration loaded from environment variables.
-#![allow(dead_code)]
 
 use std::env;
 
+use tracing::warn;
 use veracity_typedb::TypeDbConfig;
 
 use crate::error::{CdcError, Result};
 
+fn parse_env_u16(var: &str, default: u16) -> Result<u16> {
+    env::var(var)
+        .map_err(|_| CdcError::Config(format!("{} must be set", var)))
+        .and_then(|v| {
+            v.parse::<u16>()
+                .map_err(|_| CdcError::Config(format!("{} must be a valid u16", var)))
+        })
+        .or_else(|_| Ok(default))
+}
+
+fn parse_env_usize(var: &str, default: usize) -> Result<usize> {
+    env::var(var)
+        .map_err(|_| CdcError::Config(format!("{} must be set", var)))
+        .and_then(|v| {
+            v.parse::<usize>()
+                .map_err(|_| CdcError::Config(format!("{} must be a valid usize", var)))
+        })
+        .or_else(|_| Ok(default))
+}
+
+fn parse_env_u32(var: &str, default: u32) -> Result<u32> {
+    env::var(var)
+        .map_err(|_| CdcError::Config(format!("{} must be set", var)))
+        .and_then(|v| {
+            v.parse::<u32>()
+                .map_err(|_| CdcError::Config(format!("{} must be a valid u32", var)))
+        })
+        .or_else(|_| Ok(default))
+}
+
+fn parse_env_u64(var: &str, default: u64) -> Result<u64> {
+    env::var(var)
+        .map_err(|_| CdcError::Config(format!("{} must be set", var)))
+        .and_then(|v| {
+            v.parse::<u64>()
+                .map_err(|_| CdcError::Config(format!("{} must be a valid u64", var)))
+        })
+        .or_else(|_| Ok(default))
+}
+
+fn parse_env_bool(var: &str, default: bool) -> Result<bool> {
+    env::var(var)
+        .map_err(|_| CdcError::Config(format!("{} must be set", var)))
+        .and_then(|v| {
+            v.parse::<bool>()
+                .map_err(|_| CdcError::Config(format!("{} must be a valid boolean", var)))
+        })
+        .or_else(|_| Ok(default))
+}
+
+#[allow(dead_code)]
 pub struct CdcConfig {
     pub database_url: String,
     pub redis_url: String,
@@ -39,20 +90,15 @@ impl CdcConfig {
 
         let redis_url = env::var("REDIS_URL").map_err(|_| CdcConfig::missing_error("REDIS_URL"))?;
 
-        let typedb_host = env::var("TYPEDB_HOST").unwrap_or_else(|_| "localhost".to_string());
+        let typedb_host =
+            env::var("TYPEDB_HOST").map_err(|_| CdcConfig::missing_error("TYPEDB_HOST"))?;
 
-        let typedb_port = env::var("TYPEDB_PORT")
-            .unwrap_or_else(|_| "1729".to_string())
-            .parse()
-            .unwrap_or(1729);
+        let typedb_port = parse_env_u16("TYPEDB_PORT", 1729)?;
 
         let typedb_database =
             env::var("TYPEDB_DATABASE").unwrap_or_else(|_| "veracity".to_string());
 
-        let poll_interval_ms = env::var("CDC_POLL_INTERVAL_MS")
-            .unwrap_or_else(|_| "100".to_string())
-            .parse()
-            .unwrap_or(100);
+        let poll_interval_ms = parse_env_u64("CDC_POLL_INTERVAL_MS", 100)?;
 
         let consumer_group =
             env::var("CDC_CONSUMER_GROUP").unwrap_or_else(|_| "typedb-sync".to_string());
@@ -68,67 +114,31 @@ impl CdcConfig {
         let redis_stream_key =
             env::var("CDC_STREAM_KEY").unwrap_or_else(|_| "veracity:cdc:events".to_string());
 
-        let batch_size = env::var("CDC_BATCH_SIZE")
-            .unwrap_or_else(|_| "100".to_string())
-            .parse()
-            .unwrap_or(100);
+        let batch_size = parse_env_usize("CDC_BATCH_SIZE", 100)?;
 
-        let batch_timeout_ms = env::var("CDC_BATCH_TIMEOUT_MS")
-            .unwrap_or_else(|_| "5000".to_string())
-            .parse()
-            .unwrap_or(5000);
+        let batch_timeout_ms = parse_env_u64("CDC_BATCH_TIMEOUT_MS", 5000)?;
 
-        let max_per_op_retries = env::var("CDC_MAX_OP_RETRIES")
-            .unwrap_or_else(|_| "3".to_string())
-            .parse()
-            .unwrap_or(3);
+        let max_per_op_retries = parse_env_u32("CDC_MAX_OP_RETRIES", 3)?;
 
-        let max_batch_retries = env::var("CDC_MAX_BATCH_RETRIES")
-            .unwrap_or_else(|_| "5".to_string())
-            .parse()
-            .unwrap_or(5);
+        let max_batch_retries = parse_env_u32("CDC_MAX_BATCH_RETRIES", 5)?;
 
-        let dependency_timeout_secs = env::var("CDC_DEPENDENCY_TIMEOUT_SECS")
-            .unwrap_or_else(|_| "3600".to_string())
-            .parse()
-            .unwrap_or(3600);
+        let dependency_timeout_secs = parse_env_u64("CDC_DEPENDENCY_TIMEOUT_SECS", 3600)?;
 
-        let health_port = env::var("CDC_HEALTH_PORT")
-            .unwrap_or_else(|_| "9090".to_string())
-            .parse()
-            .unwrap_or(9090);
+        let health_port = parse_env_u16("CDC_HEALTH_PORT", 9090)?;
 
         let alert_webhook_url = env::var("CDC_ALERT_WEBHOOK_URL").ok();
 
-        let lag_warn_secs = env::var("CDC_LAG_WARN_SECS")
-            .unwrap_or_else(|_| "60".to_string())
-            .parse()
-            .unwrap_or(60);
+        let lag_warn_secs = parse_env_u64("CDC_LAG_WARN_SECS", 60)?;
 
-        let lag_critical_secs = env::var("CDC_LAG_CRITICAL_SECS")
-            .unwrap_or_else(|_| "300".to_string())
-            .parse()
-            .unwrap_or(300);
+        let lag_critical_secs = parse_env_u64("CDC_LAG_CRITICAL_SECS", 300)?;
 
-        let dlq_warn_depth = env::var("CDC_DLQ_WARN_DEPTH")
-            .unwrap_or_else(|_| "100".to_string())
-            .parse()
-            .unwrap_or(100);
+        let dlq_warn_depth = parse_env_u64("CDC_DLQ_WARN_DEPTH", 100)?;
 
-        let dlq_critical_depth = env::var("CDC_DLQ_CRITICAL_DEPTH")
-            .unwrap_or_else(|_| "1000".to_string())
-            .parse()
-            .unwrap_or(1000);
+        let dlq_critical_depth = parse_env_u64("CDC_DLQ_CRITICAL_DEPTH", 1000)?;
 
-        let backfill_enabled = env::var("CDC_BACKFILL_ENABLED")
-            .unwrap_or_else(|_| "false".to_string())
-            .parse()
-            .unwrap_or(false);
+        let backfill_enabled = parse_env_bool("CDC_BACKFILL_ENABLED", false)?;
 
-        let backfill_batch_size = env::var("CDC_BACKFILL_BATCH_SIZE")
-            .unwrap_or_else(|_| "500".to_string())
-            .parse()
-            .unwrap_or(500);
+        let backfill_batch_size = parse_env_usize("CDC_BACKFILL_BATCH_SIZE", 500)?;
 
         Ok(Self {
             database_url,
@@ -157,32 +167,25 @@ impl CdcConfig {
     }
 
     fn missing_error(var: &str) -> CdcError {
-        CdcError::Config(format!("Missing required env var: {}", var))
+        CdcError::Config(var.to_string())
     }
 
     pub fn into_typedb_config(self) -> TypeDbConfig {
+        let password = env::var("TYPEDB_PASSWORD").unwrap_or_else(|_| {
+            warn!("Using default TypeDB password — set TYPEDB_PASSWORD in production");
+            "password".to_string()
+        });
+
         TypeDbConfig {
             host: self.typedb_host,
             port: self.typedb_port,
             database: self.typedb_database,
             username: env::var("TYPEDB_USERNAME").unwrap_or_else(|_| "admin".to_string()),
-            password: env::var("TYPEDB_PASSWORD").unwrap_or_else(|_| "password".to_string()),
-            read_pool_size: env::var("TYPEDB_READ_POOL_SIZE")
-                .unwrap_or_else(|_| "12".to_string())
-                .parse()
-                .unwrap_or(12),
-            write_pool_size: env::var("TYPEDB_WRITE_POOL_SIZE")
-                .unwrap_or_else(|_| "4".to_string())
-                .parse()
-                .unwrap_or(4),
-            connect_timeout_secs: env::var("TYPEDB_CONNECT_TIMEOUT_SECS")
-                .unwrap_or_else(|_| "10".to_string())
-                .parse()
-                .unwrap_or(10),
-            query_timeout_secs: env::var("TYPEDB_QUERY_TIMEOUT_SECS")
-                .unwrap_or_else(|_| "30".to_string())
-                .parse()
-                .unwrap_or(30),
+            password,
+            read_pool_size: parse_env_usize("TYPEDB_READ_POOL_SIZE", 12).unwrap_or(12),
+            write_pool_size: parse_env_usize("TYPEDB_WRITE_POOL_SIZE", 4).unwrap_or(4),
+            connect_timeout_secs: parse_env_u64("TYPEDB_CONNECT_TIMEOUT_SECS", 10).unwrap_or(10),
+            query_timeout_secs: parse_env_u64("TYPEDB_QUERY_TIMEOUT_SECS", 30).unwrap_or(30),
         }
     }
 }
