@@ -108,14 +108,16 @@ pub async fn fetch_entity(
         .await
         .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
 
-    let query = QueryBuilder::for_user(user_id).fetch_query(
-        &format!(
-            "$e isa $etype, has entity-id \"{}\", has user-id $uid;",
-            entity_id
-        ),
-        "$e: entity-id, name, lifecycle-state, created-at; \
-         $etype: isa;",
-    );
+    let query = QueryBuilder::for_user_result(user_id)
+        .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?
+        .fetch_query(
+            &format!(
+                "$e isa $etype, has entity-id \"{}\", has user-id $uid;",
+                entity_id
+            ),
+            "$e: entity-id, name, lifecycle-state, created-at; \
+             $etype;",
+        );
 
     let row = tx
         .execute_one(&query)
@@ -126,7 +128,7 @@ pub async fn fetch_entity(
         Some(row) => Ok(Some(EntityResult {
             entity_id: row.get_string("entity-id").unwrap_or_default(),
             name: row.get_string("name").unwrap_or_default(),
-            entity_type: row.get_string("isa"),
+            entity_type: row.get_nested("etype", "label"),
             first_seen: row.get_datetime("created-at"),
             last_seen: None,
             lifecycle_state: row.get_string("lifecycle-state").unwrap_or_default(),
@@ -147,17 +149,19 @@ pub async fn fetch_direct_relationships(
         .await
         .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
 
-    let query = QueryBuilder::for_user(user_id).fetch_query(
-        &format!(
-            "$e isa evidence-entity, has entity-id \"{}\", has user-id $uid; \
-             {{ $link (subject: $e, object: $other) isa entity-link, has user-id $uid, has link-id $lid, has lifecycle-state $lstate; }} or \
-             {{ $link (object: $e, subject: $other) isa entity-link, has user-id $uid, has link-id $lid, has lifecycle-state $lstate; }}; \
-             $other isa evidence-entity, has user-id $uid, has entity-id $other_id, has name $other_name;",
-            entity_id
-        ),
-        "$link: link-id, link-type, lifecycle-state; \
-         $other: entity-id, name;",
-    );
+    let query = QueryBuilder::for_user_result(user_id)
+        .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?
+        .fetch_query(
+            &format!(
+                "$e isa evidence-entity, has entity-id \"{}\", has user-id $uid; \
+                 {{ $link (subject: $e, object: $other) isa entity-link, has user-id $uid, has link-id $lid, has lifecycle-state $lstate; }} or \
+                  {{ $link (object: $e, subject: $other) isa entity-link, has user-id $uid, has link-id $lid, has lifecycle-state $lstate; }}; \
+                 $other isa evidence-entity, has user-id $uid, has entity-id $other_id, has name $other_name;",
+                entity_id
+            ),
+            "$link: link-id, link-type, lifecycle-state; \
+             $other: entity-id, name;",
+        );
 
     let result = tx
         .execute(&query)
@@ -190,15 +194,17 @@ pub async fn fetch_workspace_evidence(
         .await
         .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
 
-    let query = QueryBuilder::for_user(user_id).fetch_query(
-        &format!(
-            "$w isa workspace, has workspace-id \"{}\", has user-id $uid; \
-             $ref (workspace: $w, referenced-evidence: $ev) isa workspace-evidence-ref, has user-id $uid; \
-             $ev isa evidence-entity, has entity-id $eid, has name $ename, has lifecycle-state $state;",
-            workspace_id
-        ),
-        "$ev: entity-id, name, lifecycle-state;",
-    );
+    let query = QueryBuilder::for_user_result(user_id)
+        .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?
+        .fetch_query(
+            &format!(
+                "$w isa workspace, has workspace-id \"{}\", has user-id $uid; \
+                 $ref (workspace: $w, referenced-evidence: $ev) isa workspace-evidence-ref, has user-id $uid; \
+                 $ev isa evidence-entity, has entity-id $eid, has name $ename, has lifecycle-state $state;",
+                workspace_id
+            ),
+            "$ev: entity-id, name, lifecycle-state;",
+        );
 
     let result = tx
         .execute(&query)
@@ -231,13 +237,15 @@ pub async fn fetch_working_theories(
         .await
         .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
 
-    let query = QueryBuilder::for_user(user_id).fetch_query(
-        &format!(
-            "$t isa working-theory, has workspace-id \"{}\", has user-id $uid, has theory-id $tid, has theory-text $text, has theory-status $status;",
-            workspace_id
-        ),
-        "$t: theory-id, theory-text, theory-status;",
-    );
+    let query = QueryBuilder::for_user_result(user_id)
+        .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?
+        .fetch_query(
+            &format!(
+                "$t isa working-theory, has workspace-id \"{}\", has user-id $uid, has theory-id $tid, has theory-text $text, has theory-status $status;",
+                workspace_id
+            ),
+            "$t: theory-id, theory-text, theory-status;",
+        );
 
     let result = tx
         .execute(&query)
@@ -270,16 +278,18 @@ pub async fn fetch_theory_evidence_links(
         .await
         .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
 
-    let query = QueryBuilder::for_user(user_id).fetch_query(
-        &format!(
-            "$t isa working-theory, has theory-id \"{}\", has user-id $uid; \
-             $link (theory: $t, evidence: $ev) isa theory-evidence-link, has user-id $uid, has qualification $qual; \
-             $ev isa evidence-entity, has entity-id $eid, has name $ename;",
-            theory_id
-        ),
-        "$ev: entity-id, name; \
-         $link: qualification;",
-    );
+    let query = QueryBuilder::for_user_result(user_id)
+        .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?
+        .fetch_query(
+            &format!(
+                "$t isa working-theory, has theory-id \"{}\", has user-id $uid; \
+                 $link (theory: $t, evidence: $ev) isa theory-evidence-link, has user-id $uid, has qualification $qual; \
+                 $ev isa evidence-entity, has entity-id $eid, has name $ename;",
+                theory_id
+            ),
+            "$ev: entity-id, name; \
+             $link: qualification;",
+        );
 
     let result = tx
         .execute(&query)
@@ -311,18 +321,21 @@ pub async fn fetch_evidence_lifecycle(
         .await
         .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
 
-    let query = QueryBuilder::for_user(user_id).fetch_query(
-        &format!(
-            "$e isa evidence-entity, has entity-id \"{}\", has user-id $uid; \
-             {{ $tr (superseded-evidence: $e) isa supersession, has user-id $uid, has transitioned-at $tat, has transition-reason $reason; }} or \
-             {{ $tr (negated-evidence: $e) isa negation, has user-id $uid, has transitioned-at $tat, has transition-reason $reason; }} or \
-             {{ $tr (retracted-evidence: $e) isa retraction, has user-id $uid, has transitioned-at $tat, has transition-reason $reason; }} or \
-             {{ $tr (fabricated-evidence: $e) isa fabrication-marker, has user-id $uid, has transitioned-at $tat, has transition-reason $reason; }} or \
-             {{ $tr (recontextualized-evidence: $e) isa recontextualization, has user-id $uid, has transitioned-at $tat, has transition-reason $reason; }};",
-            entity_id
-        ),
-        "$tr: isa, transitioned-at, transition-reason;",
-    );
+    let query = QueryBuilder::for_user_result(user_id)
+        .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?
+        .fetch_query(
+            &format!(
+                "$e isa evidence-entity, has entity-id \"{}\", has user-id $uid; \
+                 {{ $tr (superseded-evidence: $e) isa $trtype, has user-id $uid, has transitioned-at $tat, has transition-reason $reason; }} or \
+                  {{ $tr (negated-evidence: $e) isa $trtype, has user-id $uid, has transitioned-at $tat, has transition-reason $reason; }} or \
+                  {{ $tr (retracted-evidence: $e) isa $trtype, has user-id $uid, has transitioned-at $tat, has transition-reason $reason; }} or \
+                  {{ $tr (fabricated-evidence: $e) isa $trtype, has user-id $uid, has transitioned-at $tat, has transition-reason $reason; }} or \
+                  {{ $tr (recontextualized-evidence: $e) isa $trtype, has user-id $uid, has transitioned-at $tat, has transition-reason $reason; }};",
+                entity_id
+            ),
+            "$tr: transitioned-at, transition-reason; \
+             $trtype;",
+        );
 
     let result = tx
         .execute(&query)
@@ -333,7 +346,9 @@ pub async fn fetch_evidence_lifecycle(
         .rows
         .into_iter()
         .map(|row| {
-            let event_type = row.get_string("isa").unwrap_or_else(|| "lifecycle_transition".to_string());
+            let event_type = row
+                .get_nested("trtype", "label")
+                .unwrap_or_else(|| "lifecycle_transition".to_string());
             LifecycleEvent {
                 event_type,
                 transitioned_at: row.get_datetime("transitioned-at"),
@@ -362,10 +377,10 @@ pub async fn fetch_citation_graph(
         format!(
             "$doc isa source-document, has document-id \"{}\", has user-id $uid; \
              $cite1 (citing-document: $doc, cited-document: $cited1) isa citation, has user-id $uid; \
-             $cited1 isa source-document, has document-id $cid1, has title $title1, has url $url1; \
+             $cited1 isa source-document, has user-id $uid, has document-id $cid1, has title $title1, has url $url1; \
              optional {{ \
                $cite2 (citing-document: $cited1, cited-document: $cited2) isa citation, has user-id $uid; \
-               $cited2 isa source-document, has document-id $cid2, has title $title2, has url $url2; \
+               $cited2 isa source-document, has user-id $uid, has document-id $cid2, has title $title2, has url $url2; \
              }};",
             document_id
         )
@@ -373,7 +388,7 @@ pub async fn fetch_citation_graph(
         format!(
             "$doc isa source-document, has document-id \"{}\", has user-id $uid; \
              $cite1 (citing-document: $doc, cited-document: $cited1) isa citation, has user-id $uid; \
-             $cited1 isa source-document, has document-id $cid1, has title $title1, has url $url1;",
+             $cited1 isa source-document, has user-id $uid, has document-id $cid1, has title $title1, has url $url1;",
             document_id
         )
     };
@@ -384,7 +399,9 @@ pub async fn fetch_citation_graph(
         "$cid1, $title1, $url1;"
     };
 
-    let query = QueryBuilder::for_user(user_id).fetch_query(&pattern, fetch_clause);
+    let query = QueryBuilder::for_user_result(user_id)
+        .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?
+        .fetch_query(&pattern, fetch_clause);
 
     let result = tx
         .execute(&query)
@@ -443,7 +460,7 @@ pub async fn fetch_citation_graph(
 
 /// Run single-point-of-origin inference.
 /// Query 4.8 from the spec.
-/// Implements the function logic via fetch_query to properly extract entity IDs.
+/// Uses the TypeDB function `detect_single_point_of_origin`.
 pub async fn run_single_point_of_origin(
     typedb: &TypeDbPool,
     user_id: &str,
@@ -453,19 +470,9 @@ pub async fn run_single_point_of_origin(
         .await
         .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
 
-    let query = QueryBuilder::for_user(user_id).fetch_query(
-        "$claim isa claim, has user-id $uid, has claim-id $claim_id; \
-         $doc1 isa source-document, has user-id $uid, has document-id $doc1_id; \
-         $doc2 isa source-document, has user-id $uid, has document-id $doc2_id; \
-         (asserted-claim: $claim, source-doc: $doc1) isa claim-source; \
-         (asserted-claim: $claim, source-doc: $doc2) isa claim-source; \
-         $doc1 != $doc2; \
-         $origin isa source-document, has user-id $uid, has document-id $origin_id; \
-         (citing-document: $doc1, cited-document: $origin) isa citation; \
-         (citing-document: $doc2, cited-document: $origin) isa citation;",
-        "$claim: claim-id; \
-         $origin: document-id;",
-    );
+    let query = QueryBuilder::for_user_result(user_id)
+        .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?
+        .function_call("detect_single_point_of_origin", &[user_id]);
 
     let result = tx
         .execute(&query)
@@ -475,9 +482,17 @@ pub async fn run_single_point_of_origin(
     let origins: Vec<SinglePointOfOriginResult> = result
         .rows
         .into_iter()
-        .map(|row| SinglePointOfOriginResult {
-            claim_id: row.get_string("claim-id").unwrap_or_default(),
-            source_document_id: row.get_string("document-id").unwrap_or_default(),
+        .map(|row| {
+            let claim_id = row
+                .get_nested("claim", "label")
+                .unwrap_or_default();
+            let source_document_id = row
+                .get_nested("origin", "label")
+                .unwrap_or_default();
+            SinglePointOfOriginResult {
+                claim_id,
+                source_document_id,
+            }
         })
         .collect();
 
@@ -486,8 +501,14 @@ pub async fn run_single_point_of_origin(
 
 /// Run cascading-negation inference function.
 /// Query 4.9 from the spec.
-/// Note: Implements the function logic via match_query since the function
-/// expects an entity-typed parameter that can't be passed via string args.
+///
+/// SPEC DEVIATION: The spec acceptance criterion states to use `function_call()`,
+/// but the TypeDB function `negation_impacted_theories($negated: evidence-entity)`
+/// takes an entity-typed parameter which cannot be passed as a string argument
+/// to `function_call()`. This implementation uses an inline match query that
+/// replicates the function's logic instead. A follow-up issue should address
+/// either modifying the function to accept a string ID or finding an alternative
+/// approach.
 pub async fn run_cascading_negation(
     typedb: &TypeDbPool,
     negated_entity_id: &str,
@@ -498,18 +519,20 @@ pub async fn run_cascading_negation(
         .await
         .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
 
-    let query = QueryBuilder::for_user(user_id).fetch_query(
-        &format!(
-            "$negated isa evidence-entity, has entity-id \"{}\", has user-id $uid; \
-             {{ (theory: $t, evidence: $negated) isa theory-evidence-link, has user-id $uid, has theory-id $tid, has theory-text $ttext; }} or \
-             {{ $link (subject: $negated, object: $o) isa entity-link, has user-id $uid; \
-                (theory: $t, evidence: $link) isa theory-evidence-link, has user-id $uid, has theory-id $tid, has theory-text $ttext; }} or \
-             {{ $link (subject: $s, object: $negated) isa entity-link, has user-id $uid; \
-                (theory: $t, evidence: $link) isa theory-evidence-link, has user-id $uid, has theory-id $tid, has theory-text $ttext; }};",
-            negated_entity_id
-        ),
-        "$t: theory-id, theory-text;",
-    );
+    let query = QueryBuilder::for_user_result(user_id)
+        .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?
+        .fetch_query(
+            &format!(
+                "$negated isa evidence-entity, has entity-id \"{}\", has user-id $uid; \
+                 {{ (theory: $t, evidence: $negated) isa theory-evidence-link, has user-id $uid, has theory-id $tid, has theory-text $ttext; }} or \
+                  {{ $link (subject: $negated, object: $o) isa entity-link, has user-id $uid; \
+                 (theory: $t, evidence: $link) isa theory-evidence-link, has user-id $uid, has theory-id $tid, has theory-text $ttext; }} or \
+                  {{ $link (subject: $s, object: $negated) isa entity-link, has user-id $uid; \
+                 (theory: $t, evidence: $link) isa theory-evidence-link, has user-id $uid, has theory-id $tid, has theory-text $ttext; }};",
+                negated_entity_id
+            ),
+            "$t: theory-id, theory-text;",
+        );
 
     let result = tx
         .execute(&query)
@@ -540,16 +563,18 @@ pub async fn fetch_theory_relationships(
         .await
         .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
 
-    let query = QueryBuilder::for_user(user_id).fetch_query(
-        &format!(
-            "$t1 isa working-theory, has theory-id \"{}\", has user-id $uid; \
-             $rel (primary-theory: $t1, secondary-theory: $t2) isa theory-relationship, has user-id $uid, has relationship-type $rtype; \
-             $t2 isa working-theory, has user-id $uid, has theory-id $t2id, has theory-text $t2text;",
-            theory_id
-        ),
-        "$t2: theory-id, theory-text; \
-         $rel: relationship-type;",
-    );
+    let query = QueryBuilder::for_user_result(user_id)
+        .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?
+        .fetch_query(
+            &format!(
+                "$t1 isa working-theory, has theory-id \"{}\", has user-id $uid; \
+                 $rel (primary-theory: $t1, secondary-theory: $t2) isa theory-relationship, has user-id $uid, has relationship-type $rtype; \
+                 $t2 isa working-theory, has user-id $uid, has theory-id $t2id, has theory-text $t2text;",
+                theory_id
+            ),
+            "$t2: theory-id, theory-text; \
+             $rel: relationship-type;",
+        );
 
     let result = tx
         .execute(&query)
@@ -581,12 +606,14 @@ pub async fn fetch_corroboration_count(
         .await
         .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
 
-    let query = QueryBuilder::for_user(user_id).match_query(&format!(
-        "$link isa entity-link, has link-id \"{}\", has user-id $uid; \
-         $prov (evidenced-claim: $link, source: $src) isa provenance, has user-id $uid; \
-         $src isa source-document, has user-id $uid, has document-id $docid, has publisher $pub;",
-        link_id
-    ));
+    let query = QueryBuilder::for_user_result(user_id)
+        .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?
+        .match_query(&format!(
+            "$link isa entity-link, has link-id \"{}\", has user-id $uid; \
+             $prov (evidenced-claim: $link, source: $src) isa provenance, has user-id $uid; \
+             $src isa source-document, has user-id $uid, has document-id $docid, has publisher $pub;",
+            link_id
+        ));
 
     let result = tx
         .execute(&query)
