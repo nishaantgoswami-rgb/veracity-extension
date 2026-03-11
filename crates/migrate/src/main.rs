@@ -6,6 +6,7 @@ mod commands;
 mod config;
 mod error;
 mod migration;
+mod typedb_ops;
 
 #[derive(Parser)]
 #[command(name = "veracity-migrate")]
@@ -86,22 +87,14 @@ async fn main() {
     };
 
     let result = match cli.command {
-        Command::Status => {
-            commands::status::run(&config).await
-        }
+        Command::Status => commands::status::run(&config).await,
         Command::Apply {
             version,
             dry_run,
             confirm,
-        } => {
-            commands::apply::run(&config, version, dry_run, confirm).await
-        }
-        Command::Validate { typedb_host } => {
-            commands::validate::run(&config, typedb_host).await
-        }
-        Command::Fresh { force } => {
-            commands::fresh::run(&config, force).await
-        }
+        } => commands::apply::run(&config, version, dry_run, confirm).await,
+        Command::Validate { typedb_host } => commands::validate::run(&config, typedb_host).await,
+        Command::Fresh { force } => commands::fresh::run(&config, force).await,
     };
 
     if let Err(e) = result {

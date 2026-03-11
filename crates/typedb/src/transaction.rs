@@ -117,4 +117,31 @@ impl TypeDbTransaction {
             .await
             .map_err(|e| TypeDbError::Transaction(e.to_string()))
     }
+
+    /// Execute a raw TypeQL query string and return the raw QueryAnswer.
+    /// This is useful for low-level operations that don't fit the query builder patterns.
+    pub async fn query_raw(
+        &self,
+        typeql: &str,
+    ) -> Result<typedb_driver::answer::QueryAnswer> {
+        self.inner
+            .query(typeql)
+            .await
+            .map_err(|e| TypeDbError::Query(e.to_string()))
+    }
+
+    /// Execute a raw TypeQL query string on a schema transaction.
+    /// Only allowed on schema transactions.
+    pub async fn query_raw_schema(&self, typeql: &str) -> Result<()> {
+        if !self.is_schema {
+            return Err(TypeDbError::Transaction(
+                "query_raw_schema requires a schema transaction".into(),
+            ));
+        }
+        self.inner
+            .query(typeql)
+            .await
+            .map_err(|e| TypeDbError::Schema(e.to_string()))?;
+        Ok(())
+    }
 }

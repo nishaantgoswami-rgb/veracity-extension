@@ -8,6 +8,7 @@ use crate::error::{MigrateError, Result};
 
 /// Safety classification for a migration.
 #[derive(Debug, Clone, PartialEq)]
+#[allow(dead_code)]
 pub enum Safety {
     /// Safe migration - can be applied automatically
     Safe,
@@ -17,6 +18,7 @@ pub enum Safety {
 
 /// Represents a parsed migration file.
 #[derive(Debug, Clone)]
+#[allow(dead_code)]
 pub struct MigrationFile {
     /// Parsed version number (the NNNN prefix)
     pub version: u32,
@@ -37,6 +39,7 @@ pub struct MigrationFile {
 /// Discover and parse all migration files from a directory.
 /// Returns files sorted by version number.
 /// Errors on sequence gaps or unparseable filenames.
+#[allow(dead_code)]
 pub fn discover_migrations(dir: &Path) -> Result<Vec<MigrationFile>> {
     if !dir.exists() {
         return Err(MigrateError::DirNotFound {
@@ -89,6 +92,7 @@ pub fn discover_migrations(dir: &Path) -> Result<Vec<MigrationFile>> {
 
 /// Parse a single migration file: reads content, computes checksum,
 /// and extracts header fields.
+#[allow(dead_code)]
 pub fn parse_migration_file(path: &Path) -> Result<MigrationFile> {
     if !path.exists() {
         return Err(MigrateError::FileNotFound {
@@ -161,6 +165,7 @@ fn parse_filename(filename: &str) -> Result<(u32, String)> {
 /// # Reason: [reason]
 /// # Data-migration: [path] (optional)
 /// # Rollback: [path] (optional)
+#[allow(dead_code)]
 fn parse_header(content: &str) -> (Safety, Option<String>) {
     let mut safety = Safety::Safe;
     let mut data_migration = None;
@@ -206,6 +211,7 @@ fn parse_header(content: &str) -> (Safety, Option<String>) {
 }
 
 /// Compute SHA-256 hex digest of a string.
+#[allow(dead_code)]
 pub fn checksum(content: &str) -> String {
     let mut hasher = Sha256::new();
     hasher.update(content.as_bytes());
