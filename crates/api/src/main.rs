@@ -15,6 +15,7 @@ mod community_db;
 mod config;
 mod error;
 mod payment_db;
+mod query_router;
 mod rate_limiter;
 mod routes;
 mod search;
