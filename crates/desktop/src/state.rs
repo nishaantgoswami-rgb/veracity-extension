@@ -142,12 +142,9 @@ impl AppState {
             Arc::new(SqliteSubscriptionRepository::new(pool.clone()));
         let articles: Arc<dyn ArticleRepository> =
             Arc::new(SqliteArticleRepository::new(pool.clone()));
-        let topics: Arc<dyn TopicRepository> =
-            Arc::new(SqliteTopicRepository::new(pool.clone()));
-        let media: Arc<dyn MediaRepository> =
-            Arc::new(SqliteMediaRepository::new(pool.clone()));
-        let claims: Arc<dyn ClaimRepository> =
-            Arc::new(SqliteClaimRepository::new(pool.clone()));
+        let topics: Arc<dyn TopicRepository> = Arc::new(SqliteTopicRepository::new(pool.clone()));
+        let media: Arc<dyn MediaRepository> = Arc::new(SqliteMediaRepository::new(pool.clone()));
+        let claims: Arc<dyn ClaimRepository> = Arc::new(SqliteClaimRepository::new(pool.clone()));
         let evidence_chains: Arc<dyn EvidenceChainRepository> =
             Arc::new(SqliteEvidenceChainRepository::new(pool.clone()));
         let workspaces: Arc<dyn WorkspaceRepository> =
@@ -200,7 +197,6 @@ impl AppState {
         data_dir.join("veracity.db")
     }
 }
-
 
 #[cfg(test)]
 mod tests {

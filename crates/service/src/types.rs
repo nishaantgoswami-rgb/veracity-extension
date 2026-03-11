@@ -6,12 +6,12 @@
 
 use serde::{Deserialize, Serialize};
 use veracity_core::{
+    media::{MediaArtifact as CoreMediaArtifact, TimelineMismatch as CoreTimelineMismatch},
     provenance::{ChainSummary, EvidenceChain},
+    storage::Article as CoreArticle,
     storage::Subscription as CoreSubscription,
     storage::SubscriptionType,
     storage::Topic as CoreTopic,
-    storage::Article as CoreArticle,
-    media::{MediaArtifact as CoreMediaArtifact, TimelineMismatch as CoreTimelineMismatch},
     CatalogEntry,
 };
 
@@ -204,8 +204,8 @@ pub struct SourceDiscoveryResult {
 // Analysis DTOs
 // ============================================================================
 
-use veracity_core::content::ExtractedArticle;
 use veracity_core::analysis::DefluffedContent;
+use veracity_core::content::ExtractedArticle;
 
 /// Combined result of article extraction and LLM analysis.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -238,7 +238,11 @@ impl From<EvidenceChain> for EvidenceChainInfo {
         Self {
             id: chain.id.to_string(),
             claim: chain.claim.clone(),
-            nodes: chain.nodes.into_iter().map(EvidenceNodeInfo::from).collect(),
+            nodes: chain
+                .nodes
+                .into_iter()
+                .map(EvidenceNodeInfo::from)
+                .collect(),
             credibility_score: chain.credibility_score,
             has_primary_source: chain.has_primary_source,
             max_depth: chain.max_depth,
@@ -347,7 +351,9 @@ pub struct CommunityNoteMatchInfo {
 
 impl From<veracity_core::MatchResult> for CommunityNoteMatchInfo {
     fn from(result: veracity_core::MatchResult) -> Self {
-        let best_note = result.best_note().map(|n| CommunityNoteInfo::from(n.clone()));
+        let best_note = result
+            .best_note()
+            .map(|n| CommunityNoteInfo::from(n.clone()));
         let has_notes = result.has_notes();
         let note_count = result.notes.len();
         Self {
@@ -356,7 +362,11 @@ impl From<veracity_core::MatchResult> for CommunityNoteMatchInfo {
             has_notes,
             exact_match: result.exact_match,
             note_count,
-            notes: result.notes.into_iter().map(CommunityNoteInfo::from).collect(),
+            notes: result
+                .notes
+                .into_iter()
+                .map(CommunityNoteInfo::from)
+                .collect(),
             best_note,
         }
     }
@@ -641,7 +651,11 @@ pub struct ClusterResultInfo {
 impl From<veracity_core::ClusterResult> for ClusterResultInfo {
     fn from(result: veracity_core::ClusterResult) -> Self {
         Self {
-            clusters: result.clusters.into_iter().map(NarrativeClusterInfo::from).collect(),
+            clusters: result
+                .clusters
+                .into_iter()
+                .map(NarrativeClusterInfo::from)
+                .collect(),
             total_articles: result.total_articles,
             num_clusters: result.num_clusters,
         }

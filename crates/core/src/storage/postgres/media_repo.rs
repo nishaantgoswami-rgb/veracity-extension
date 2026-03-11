@@ -28,8 +28,9 @@ impl PgMediaRepository {
 #[async_trait]
 impl MediaRepository for PgMediaRepository {
     async fn save(&self, artifact: &MediaArtifact) -> CoreResult<()> {
-        let tags_json = serde_json::to_value(&artifact.metadata.tags)
-            .map_err(|e| crate::CoreError::Storage(format!("Failed to serialize media tags: {e}")))?;
+        let tags_json = serde_json::to_value(&artifact.metadata.tags).map_err(|e| {
+            crate::CoreError::Storage(format!("Failed to serialize media tags: {e}"))
+        })?;
 
         let platform_str = format!("{:?}", artifact.platform).to_lowercase();
         let media_type_str = format!("{:?}", artifact.media_type).to_lowercase();
@@ -157,9 +158,7 @@ impl MediaRepository for PgMediaRepository {
             crate::CoreError::Storage(format!("Failed to find media artifacts by article: {e}"))
         })?;
 
-        rows.iter()
-            .map(row_to_artifact)
-            .collect()
+        rows.iter().map(row_to_artifact).collect()
     }
 
     async fn save_mismatch(&self, mismatch: &TimelineMismatch) -> CoreResult<()> {
@@ -209,9 +208,7 @@ impl MediaRepository for PgMediaRepository {
             crate::CoreError::Storage(format!("Failed to find timeline mismatches: {e}"))
         })?;
 
-        rows.iter()
-            .map(row_to_mismatch)
-            .collect()
+        rows.iter().map(row_to_mismatch).collect()
     }
 }
 

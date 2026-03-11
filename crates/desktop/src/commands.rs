@@ -7,9 +7,8 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State};
 use url::Url;
 use veracity_core::{
-    analysis::ExtractedFact,
-    ingestion::WebContentScraper,
-    CatalogEntry, ContentScraper, CoreError, FeedItem, ScrapedContent,
+    analysis::ExtractedFact, ingestion::WebContentScraper, CatalogEntry, ContentScraper, CoreError,
+    FeedItem, ScrapedContent,
 };
 
 use veracity_service::ServiceError;
@@ -157,7 +156,9 @@ pub async fn scrape_article(url: String) -> CommandResult<ScrapedContent> {
 #[tauri::command]
 pub async fn get_subscriptions(state: State<'_, AppState>) -> CommandResult<Vec<Subscription>> {
     if !state.is_ready() {
-        return Err(CommandError::StateNotInitialized("Database initializing".into()));
+        return Err(CommandError::StateNotInitialized(
+            "Database initializing".into(),
+        ));
     }
     Ok(veracity_service::feed::get_subscriptions(&state).await?)
 }
@@ -171,21 +172,22 @@ pub async fn add_subscription(
     tags: Option<Vec<String>>,
 ) -> CommandResult<Subscription> {
     if !state.is_ready() {
-        return Err(CommandError::StateNotInitialized("Database initializing".into()));
+        return Err(CommandError::StateNotInitialized(
+            "Database initializing".into(),
+        ));
     }
-    Ok(veracity_service::feed::add_subscription(
-        &state,
-        &url,
-        &name,
-        source_type.as_deref(),
-        tags,
-    ).await?)
+    Ok(
+        veracity_service::feed::add_subscription(&state, &url, &name, source_type.as_deref(), tags)
+            .await?,
+    )
 }
 
 #[tauri::command]
 pub async fn remove_subscription(state: State<'_, AppState>, id: String) -> CommandResult<bool> {
     if !state.is_ready() {
-        return Err(CommandError::StateNotInitialized("Database initializing".into()));
+        return Err(CommandError::StateNotInitialized(
+            "Database initializing".into(),
+        ));
     }
     Ok(veracity_service::feed::remove_subscription(&state, &id).await?)
 }
@@ -195,8 +197,8 @@ pub async fn remove_subscription(state: State<'_, AppState>, id: String) -> Comm
 // ============================================================================
 
 use veracity_service::types::{
-    Article, SaveArticleInput, Topic, CategoryInfo, DiscoveredFeedInfo,
-    WebSearchResultInfo, SourceDiscoveryResult,
+    Article, CategoryInfo, DiscoveredFeedInfo, SaveArticleInput, SourceDiscoveryResult, Topic,
+    WebSearchResultInfo,
 };
 
 #[tauri::command]
@@ -205,7 +207,9 @@ pub async fn save_article(
     input: SaveArticleInput,
 ) -> CommandResult<Article> {
     if !state.is_ready() {
-        return Err(CommandError::StateNotInitialized("Database initializing".into()));
+        return Err(CommandError::StateNotInitialized(
+            "Database initializing".into(),
+        ));
     }
     Ok(veracity_service::article::save_article(&state, input).await?)
 }
@@ -213,7 +217,9 @@ pub async fn save_article(
 #[tauri::command]
 pub async fn get_article(state: State<'_, AppState>, id: String) -> CommandResult<Option<Article>> {
     if !state.is_ready() {
-        return Err(CommandError::StateNotInitialized("Database initializing".into()));
+        return Err(CommandError::StateNotInitialized(
+            "Database initializing".into(),
+        ));
     }
     Ok(veracity_service::article::get_article(&state, &id).await?)
 }
@@ -224,7 +230,9 @@ pub async fn get_article_by_url(
     url: String,
 ) -> CommandResult<Option<Article>> {
     if !state.is_ready() {
-        return Err(CommandError::StateNotInitialized("Database initializing".into()));
+        return Err(CommandError::StateNotInitialized(
+            "Database initializing".into(),
+        ));
     }
     Ok(veracity_service::article::get_article_by_url(&state, &url).await?)
 }
@@ -237,9 +245,14 @@ pub async fn get_articles(
     offset: Option<usize>,
 ) -> CommandResult<Vec<Article>> {
     if !state.is_ready() {
-        return Err(CommandError::StateNotInitialized("Database initializing".into()));
+        return Err(CommandError::StateNotInitialized(
+            "Database initializing".into(),
+        ));
     }
-    Ok(veracity_service::article::get_articles(&state, source_feed.as_deref(), limit, offset).await?)
+    Ok(
+        veracity_service::article::get_articles(&state, source_feed.as_deref(), limit, offset)
+            .await?,
+    )
 }
 
 #[tauri::command]
@@ -248,7 +261,9 @@ pub async fn get_recent_articles(
     limit: Option<usize>,
 ) -> CommandResult<Vec<Article>> {
     if !state.is_ready() {
-        return Err(CommandError::StateNotInitialized("Database initializing".into()));
+        return Err(CommandError::StateNotInitialized(
+            "Database initializing".into(),
+        ));
     }
     Ok(veracity_service::article::get_recent_articles(&state, limit).await?)
 }
@@ -260,7 +275,9 @@ pub async fn search_articles(
     limit: Option<usize>,
 ) -> CommandResult<Vec<Article>> {
     if !state.is_ready() {
-        return Err(CommandError::StateNotInitialized("Database initializing".into()));
+        return Err(CommandError::StateNotInitialized(
+            "Database initializing".into(),
+        ));
     }
     Ok(veracity_service::article::search_articles(&state, &query, limit).await?)
 }
@@ -268,7 +285,9 @@ pub async fn search_articles(
 #[tauri::command]
 pub async fn delete_article(state: State<'_, AppState>, id: String) -> CommandResult<bool> {
     if !state.is_ready() {
-        return Err(CommandError::StateNotInitialized("Database initializing".into()));
+        return Err(CommandError::StateNotInitialized(
+            "Database initializing".into(),
+        ));
     }
     Ok(veracity_service::article::delete_article(&state, &id).await?)
 }
@@ -276,7 +295,9 @@ pub async fn delete_article(state: State<'_, AppState>, id: String) -> CommandRe
 #[tauri::command]
 pub async fn get_article_count(state: State<'_, AppState>) -> CommandResult<usize> {
     if !state.is_ready() {
-        return Err(CommandError::StateNotInitialized("Database initializing".into()));
+        return Err(CommandError::StateNotInitialized(
+            "Database initializing".into(),
+        ));
     }
     Ok(veracity_service::article::get_article_count(&state).await?)
 }
@@ -288,7 +309,9 @@ pub async fn get_article_count(state: State<'_, AppState>) -> CommandResult<usiz
 #[tauri::command]
 pub async fn get_topics(state: State<'_, AppState>) -> CommandResult<Vec<Topic>> {
     if !state.is_ready() {
-        return Err(CommandError::StateNotInitialized("Database initializing".into()));
+        return Err(CommandError::StateNotInitialized(
+            "Database initializing".into(),
+        ));
     }
     Ok(veracity_service::topic::get_topics(&state).await?)
 }
@@ -301,15 +324,25 @@ pub async fn follow_topic(
     description: Option<String>,
 ) -> CommandResult<Topic> {
     if !state.is_ready() {
-        return Err(CommandError::StateNotInitialized("Database initializing".into()));
+        return Err(CommandError::StateNotInitialized(
+            "Database initializing".into(),
+        ));
     }
-    Ok(veracity_service::topic::follow_topic(&state, &name, query.as_deref(), description.as_deref()).await?)
+    Ok(veracity_service::topic::follow_topic(
+        &state,
+        &name,
+        query.as_deref(),
+        description.as_deref(),
+    )
+    .await?)
 }
 
 #[tauri::command]
 pub async fn unfollow_topic(state: State<'_, AppState>, id: String) -> CommandResult<bool> {
     if !state.is_ready() {
-        return Err(CommandError::StateNotInitialized("Database initializing".into()));
+        return Err(CommandError::StateNotInitialized(
+            "Database initializing".into(),
+        ));
     }
     Ok(veracity_service::topic::unfollow_topic(&state, &id).await?)
 }
@@ -351,7 +384,6 @@ pub async fn search_web(
     Ok(veracity_service::discovery::search_web(&state, &query).await?)
 }
 
-
 #[tauri::command]
 pub async fn search_and_discover(
     app: AppHandle,
@@ -370,7 +402,8 @@ pub async fn search_and_discover(
         &query,
         include_web_search,
         Some(callback),
-    ).await?;
+    )
+    .await?;
 
     let _ = app.emit("discovery-complete", ());
     Ok(result)
@@ -419,7 +452,13 @@ pub async fn trace_provenance(
     links: Vec<String>,
     claim: Option<String>,
 ) -> CommandResult<EvidenceChainInfo> {
-    Ok(veracity_service::provenance::trace_provenance(&article_url, &article_title, &links, claim.as_deref()).await?)
+    Ok(veracity_service::provenance::trace_provenance(
+        &article_url,
+        &article_title,
+        &links,
+        claim.as_deref(),
+    )
+    .await?)
 }
 
 #[tauri::command]
@@ -461,7 +500,7 @@ pub fn generate_heuristic_label(titles: Vec<String>) -> String {
 // Settings Commands
 // ============================================================================
 
-use veracity_service::types::{SearxngStatus, LlmSettings, LlmConnectionStatus};
+use veracity_service::types::{LlmConnectionStatus, LlmSettings, SearxngStatus};
 
 #[tauri::command]
 pub async fn get_searxng_url(state: State<'_, AppState>) -> CommandResult<Option<String>> {
@@ -511,8 +550,14 @@ pub async fn set_llm_settings(
         settings.save_to_disk().map_err(|e| e.to_string())
     };
     Ok(veracity_service::settings::set_llm_settings(
-        &state, &provider, &endpoint, api_key.as_deref(), &model, Some(&persist),
-    ).await?)
+        &state,
+        &provider,
+        &endpoint,
+        api_key.as_deref(),
+        &model,
+        Some(&persist),
+    )
+    .await?)
 }
 
 #[tauri::command]
@@ -522,7 +567,10 @@ pub async fn test_llm_connection(
     endpoint: String,
     api_key: Option<String>,
 ) -> CommandResult<LlmConnectionStatus> {
-    Ok(veracity_service::settings::test_llm_connection(&provider, &endpoint, api_key.as_deref()).await?)
+    Ok(
+        veracity_service::settings::test_llm_connection(&provider, &endpoint, api_key.as_deref())
+            .await?,
+    )
 }
 
 // ============================================================================
@@ -555,7 +603,9 @@ pub async fn get_article_media(
     article_id: String,
 ) -> CommandResult<Vec<MediaArtifactInfo>> {
     if !state.is_ready() {
-        return Err(CommandError::StateNotInitialized("Database initializing".into()));
+        return Err(CommandError::StateNotInitialized(
+            "Database initializing".into(),
+        ));
     }
     Ok(veracity_service::media::get_article_media(&state, &article_id).await?)
 }
@@ -566,7 +616,9 @@ pub async fn get_article_mismatches(
     article_id: String,
 ) -> CommandResult<Vec<TimelineMismatchInfo>> {
     if !state.is_ready() {
-        return Err(CommandError::StateNotInitialized("Database initializing".into()));
+        return Err(CommandError::StateNotInitialized(
+            "Database initializing".into(),
+        ));
     }
     Ok(veracity_service::media::get_article_mismatches(&state, &article_id).await?)
 }
@@ -589,7 +641,9 @@ pub async fn mark_article_read(
     article_id: String,
 ) -> CommandResult<bool> {
     if !state.is_ready() {
-        return Err(CommandError::StateNotInitialized("Database initializing".into()));
+        return Err(CommandError::StateNotInitialized(
+            "Database initializing".into(),
+        ));
     }
     let id = CommandUuid::parse_str(&article_id)
         .map_err(|e| CommandError::InvalidInput(format!("Invalid article ID: {e}")))?;
@@ -603,7 +657,9 @@ pub async fn mark_article_unread(
     article_id: String,
 ) -> CommandResult<bool> {
     if !state.is_ready() {
-        return Err(CommandError::StateNotInitialized("Database initializing".into()));
+        return Err(CommandError::StateNotInitialized(
+            "Database initializing".into(),
+        ));
     }
     let id = CommandUuid::parse_str(&article_id)
         .map_err(|e| CommandError::InvalidInput(format!("Invalid article ID: {e}")))?;
@@ -614,7 +670,9 @@ pub async fn mark_article_unread(
 #[tauri::command]
 pub async fn get_read_article_ids(state: State<'_, AppState>) -> CommandResult<Vec<String>> {
     if !state.is_ready() {
-        return Err(CommandError::StateNotInitialized("Database initializing".into()));
+        return Err(CommandError::StateNotInitialized(
+            "Database initializing".into(),
+        ));
     }
     let repo = SqliteReadStateRepository::new(state.pool.clone());
     let ids = veracity_service::read_state::get_read_article_ids(&repo, None).await?;
@@ -624,7 +682,9 @@ pub async fn get_read_article_ids(state: State<'_, AppState>) -> CommandResult<V
 #[tauri::command]
 pub async fn clear_read_history(state: State<'_, AppState>) -> CommandResult<usize> {
     if !state.is_ready() {
-        return Err(CommandError::StateNotInitialized("Database initializing".into()));
+        return Err(CommandError::StateNotInitialized(
+            "Database initializing".into(),
+        ));
     }
     let repo = SqliteReadStateRepository::new(state.pool.clone());
     Ok(veracity_service::read_state::clear_read_history(&repo, None).await?)
@@ -809,7 +869,9 @@ pub async fn research_query(
     input: ResearchQueryInput,
 ) -> CommandResult<ResearchResult> {
     if !state.is_ready() {
-        return Err(CommandError::StateNotInitialized("Database initializing".into()));
+        return Err(CommandError::StateNotInitialized(
+            "Database initializing".into(),
+        ));
     }
     Ok(veracity_service::research::research_query(&state, input).await?)
 }
@@ -821,7 +883,9 @@ pub async fn deep_research(
     max_depth: Option<u8>,
 ) -> CommandResult<ResearchResult> {
     if !state.is_ready() {
-        return Err(CommandError::StateNotInitialized("Database initializing".into()));
+        return Err(CommandError::StateNotInitialized(
+            "Database initializing".into(),
+        ));
     }
     Ok(veracity_service::research::deep_research(&state, &query, max_depth).await?)
 }
@@ -838,7 +902,10 @@ pub async fn create_workspace(
     name: String,
     description: Option<String>,
 ) -> CommandResult<Workspace> {
-    Ok(veracity_service::workspace::create_workspace(&state.service, name, description, None).await?)
+    Ok(
+        veracity_service::workspace::create_workspace(&state.service, name, description, None)
+            .await?,
+    )
 }
 
 #[tauri::command]
@@ -858,7 +925,10 @@ pub async fn update_workspace(
     name: String,
     description: Option<String>,
 ) -> CommandResult<Workspace> {
-    Ok(veracity_service::workspace::update_workspace(&state.service, &id, name, description).await?)
+    Ok(
+        veracity_service::workspace::update_workspace(&state.service, &id, name, description)
+            .await?,
+    )
 }
 
 #[cfg(test)]

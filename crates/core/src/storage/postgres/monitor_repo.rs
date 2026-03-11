@@ -91,15 +91,11 @@ impl MonitorRepository for PgMonitorRepository {
     }
 
     async fn acknowledge(&self, id: Uuid) -> CoreResult<bool> {
-        let result = sqlx::query(
-            "UPDATE workspace_updates SET acknowledged = TRUE WHERE id = $1",
-        )
-        .bind(id)
-        .execute(self.pool.pool())
-        .await
-        .map_err(|e| {
-            crate::CoreError::Storage(format!("Failed to acknowledge update: {e}"))
-        })?;
+        let result = sqlx::query("UPDATE workspace_updates SET acknowledged = TRUE WHERE id = $1")
+            .bind(id)
+            .execute(self.pool.pool())
+            .await
+            .map_err(|e| crate::CoreError::Storage(format!("Failed to acknowledge update: {e}")))?;
         Ok(result.rows_affected() > 0)
     }
 
@@ -117,15 +113,12 @@ impl MonitorRepository for PgMonitorRepository {
     }
 
     async fn get_monitored_workspace_ids(&self) -> CoreResult<Vec<Uuid>> {
-        let rows =
-            sqlx::query("SELECT id FROM workspaces WHERE monitoring_enabled = TRUE")
-                .fetch_all(self.pool.pool())
-                .await
-                .map_err(|e| {
-                    crate::CoreError::Storage(format!(
-                        "Failed to get monitored workspaces: {e}"
-                    ))
-                })?;
+        let rows = sqlx::query("SELECT id FROM workspaces WHERE monitoring_enabled = TRUE")
+            .fetch_all(self.pool.pool())
+            .await
+            .map_err(|e| {
+                crate::CoreError::Storage(format!("Failed to get monitored workspaces: {e}"))
+            })?;
         Ok(rows.iter().map(|row| row.get("id")).collect())
     }
 
@@ -135,9 +128,7 @@ impl MonitorRepository for PgMonitorRepository {
             .bind(workspace_id)
             .execute(self.pool.pool())
             .await
-            .map_err(|e| {
-                crate::CoreError::Storage(format!("Failed to toggle monitoring: {e}"))
-            })?;
+            .map_err(|e| crate::CoreError::Storage(format!("Failed to toggle monitoring: {e}")))?;
         Ok(())
     }
 }

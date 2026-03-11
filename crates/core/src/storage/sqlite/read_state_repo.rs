@@ -38,19 +38,20 @@ impl ReadStateRepository for SqliteReadStateRepository {
             .bind(article_id.to_string())
             .execute(self.pool.pool())
             .await
-            .map_err(|e| crate::CoreError::Storage(format!("Failed to mark article unread: {e}")))?;
+            .map_err(|e| {
+                crate::CoreError::Storage(format!("Failed to mark article unread: {e}"))
+            })?;
 
         Ok(result.rows_affected() > 0)
     }
 
     async fn get_read_ids(&self, _user_id: Option<Uuid>, limit: usize) -> CoreResult<Vec<Uuid>> {
-        let rows: Vec<(String,)> = sqlx::query_as(
-            "SELECT article_id FROM read_articles ORDER BY read_at DESC LIMIT ?",
-        )
-        .bind(limit as i64)
-        .fetch_all(self.pool.pool())
-        .await
-        .map_err(|e| crate::CoreError::Storage(format!("Failed to get read IDs: {e}")))?;
+        let rows: Vec<(String,)> =
+            sqlx::query_as("SELECT article_id FROM read_articles ORDER BY read_at DESC LIMIT ?")
+                .bind(limit as i64)
+                .fetch_all(self.pool.pool())
+                .await
+                .map_err(|e| crate::CoreError::Storage(format!("Failed to get read IDs: {e}")))?;
 
         rows.into_iter()
             .map(|(id,)| {
@@ -75,7 +76,9 @@ mod tests {
     use super::*;
 
     async fn setup() -> (SqlitePool, SqliteReadStateRepository) {
-        let pool = SqlitePool::in_memory().await.expect("Failed to create pool");
+        let pool = SqlitePool::in_memory()
+            .await
+            .expect("Failed to create pool");
         let repo = SqliteReadStateRepository::new(pool.clone());
         (pool, repo)
     }

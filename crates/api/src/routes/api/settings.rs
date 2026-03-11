@@ -7,27 +7,34 @@ use axum::{
 };
 use serde::Deserialize;
 
-use crate::AppState;
 use super::{RouteError, RouteResult};
-use veracity_service::types::{LlmSettings, LlmConnectionStatus, OllamaStatus, SearxngStatus};
+use crate::AppState;
+use veracity_service::types::{LlmConnectionStatus, LlmSettings, OllamaStatus, SearxngStatus};
 
 pub fn router() -> Router<AppState> {
     Router::new()
         // SearXNG settings
-        .route("/settings/searxng", get(get_searxng_url).post(set_searxng_url))
+        .route(
+            "/settings/searxng",
+            get(get_searxng_url).post(set_searxng_url),
+        )
         .route("/settings/searxng/test", post(test_searxng_connection))
         // LLM settings
-        .route("/settings/llm", get(get_llm_settings).post(set_llm_settings))
-        .route("/settings/llm/model", get(get_llm_model).post(set_llm_model))
+        .route(
+            "/settings/llm",
+            get(get_llm_settings).post(set_llm_settings),
+        )
+        .route(
+            "/settings/llm/model",
+            get(get_llm_model).post(set_llm_model),
+        )
         // LLM status/test (also accessible under /api/llm/*)
         .route("/llm/status", get(check_llm_status))
         .route("/llm/test", post(test_llm_connection))
         .route("/llm/models", get(get_models))
 }
 
-async fn get_searxng_url(
-    State(state): State<AppState>,
-) -> RouteResult<Option<String>> {
+async fn get_searxng_url(State(state): State<AppState>) -> RouteResult<Option<String>> {
     veracity_service::settings::get_searxng_url(&state.service)
         .await
         .map(Json)
@@ -54,18 +61,14 @@ struct TestSearxngBody {
     url: String,
 }
 
-async fn test_searxng_connection(
-    Json(body): Json<TestSearxngBody>,
-) -> RouteResult<SearxngStatus> {
+async fn test_searxng_connection(Json(body): Json<TestSearxngBody>) -> RouteResult<SearxngStatus> {
     veracity_service::settings::test_searxng_connection(&body.url)
         .await
         .map(Json)
         .map_err(RouteError::from)
 }
 
-async fn get_llm_settings(
-    State(state): State<AppState>,
-) -> RouteResult<LlmSettings> {
+async fn get_llm_settings(State(state): State<AppState>) -> RouteResult<LlmSettings> {
     veracity_service::settings::get_llm_settings(&state.service)
         .await
         .map(Json)
@@ -97,9 +100,7 @@ async fn set_llm_settings(
     .map_err(RouteError::from)
 }
 
-async fn get_llm_model(
-    State(state): State<AppState>,
-) -> RouteResult<String> {
+async fn get_llm_model(State(state): State<AppState>) -> RouteResult<String> {
     veracity_service::settings::get_llm_model(&state.service)
         .await
         .map(Json)
@@ -121,9 +122,7 @@ async fn set_llm_model(
         .map_err(RouteError::from)
 }
 
-async fn check_llm_status(
-    State(state): State<AppState>,
-) -> RouteResult<OllamaStatus> {
+async fn check_llm_status(State(state): State<AppState>) -> RouteResult<OllamaStatus> {
     veracity_service::settings::check_llm_status(&state.service)
         .await
         .map(Json)
@@ -137,9 +136,7 @@ struct TestLlmBody {
     api_key: Option<String>,
 }
 
-async fn test_llm_connection(
-    Json(body): Json<TestLlmBody>,
-) -> RouteResult<LlmConnectionStatus> {
+async fn test_llm_connection(Json(body): Json<TestLlmBody>) -> RouteResult<LlmConnectionStatus> {
     veracity_service::settings::test_llm_connection(
         &body.provider,
         &body.endpoint,
@@ -150,9 +147,7 @@ async fn test_llm_connection(
     .map_err(RouteError::from)
 }
 
-async fn get_models(
-    State(state): State<AppState>,
-) -> RouteResult<Vec<String>> {
+async fn get_models(State(state): State<AppState>) -> RouteResult<Vec<String>> {
     veracity_service::settings::get_models(&state.service)
         .await
         .map(Json)

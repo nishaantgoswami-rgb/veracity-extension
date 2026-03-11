@@ -104,9 +104,10 @@ where
             .and_then(|h| h.to_str().ok())
             .ok_or((StatusCode::UNAUTHORIZED, "Missing Authorization header"))?;
 
-        let token = auth_header
-            .strip_prefix("Bearer ")
-            .ok_or((StatusCode::UNAUTHORIZED, "Invalid Authorization header format"))?;
+        let token = auth_header.strip_prefix("Bearer ").ok_or((
+            StatusCode::UNAUTHORIZED,
+            "Invalid Authorization header format",
+        ))?;
 
         let claims = app_state
             .jwt_keys
@@ -137,11 +138,7 @@ struct AuthErrorResponse {
 /// downstream handlers can extract it cheaply without re-decoding the token.
 /// On failure it returns a 401 JSON response in the same `{ error, code }`
 /// shape used by [`crate::error::ApiError`].
-pub async fn require_jwt(
-    State(state): State<AppState>,
-    mut req: Request,
-    next: Next,
-) -> Response {
+pub async fn require_jwt(State(state): State<AppState>, mut req: Request, next: Next) -> Response {
     let auth_header = req
         .headers()
         .get(AUTHORIZATION)

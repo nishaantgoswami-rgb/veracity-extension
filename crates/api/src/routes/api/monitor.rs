@@ -7,13 +7,16 @@ use axum::{
 };
 use serde::Deserialize;
 
-use crate::AppState;
 use super::{RouteError, RouteResult};
+use crate::AppState;
 
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/monitor/count", get(get_unacknowledged_count))
-        .route("/monitor/updates/{workspace_id}", get(get_workspace_updates))
+        .route(
+            "/monitor/updates/{workspace_id}",
+            get(get_workspace_updates),
+        )
         .route(
             "/monitor/updates/{workspace_id}/acknowledge",
             post(acknowledge_all_updates),

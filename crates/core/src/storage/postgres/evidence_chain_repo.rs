@@ -70,9 +70,7 @@ impl EvidenceChainRepository for PgEvidenceChainRepository {
         .fetch_all(self.pool.pool())
         .await
         .map_err(|e| {
-            crate::CoreError::Storage(format!(
-                "Failed to find evidence chains by claim: {e}"
-            ))
+            crate::CoreError::Storage(format!("Failed to find evidence chains by claim: {e}"))
         })?;
 
         rows.iter().map(row_to_evidence_chain).collect()

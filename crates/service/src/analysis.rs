@@ -35,8 +35,7 @@ pub async fn defluff_article(
                         tracing::warn!(error = %e, "Extraction failed, falling back to text");
                         extraction_error = Some(e.to_string());
                         let parsed = Url::parse(url_str).ok();
-                        extracted_article =
-                            Some(pipeline.extract_from_text(text, parsed.as_ref()));
+                        extracted_article = Some(pipeline.extract_from_text(text, parsed.as_ref()));
                     }
                 }
             }
@@ -111,11 +110,14 @@ pub async fn quick_emotional_score(state: &ServiceState, text: &str) -> ServiceR
 
     if let Some(provider_impl) = registry.get_provider(provider_id) {
         let defluffer = veracity_core::analysis::LlmDeFluffer::new(provider_impl, model);
-        defluffer.quick_emotional_score(text).await.map_err(|e| {
-            ServiceError::Internal(format!("Quick scoring failed: {}", e))
-        })
+        defluffer
+            .quick_emotional_score(text)
+            .await
+            .map_err(|e| ServiceError::Internal(format!("Quick scoring failed: {}", e)))
     } else {
-        Err(ServiceError::Internal("No AI provider available".to_string()))
+        Err(ServiceError::Internal(
+            "No AI provider available".to_string(),
+        ))
     }
 }
 
@@ -128,9 +130,10 @@ pub async fn extract_facts(text: &str) -> ServiceResult<Vec<ExtractedFact>> {
     tracing::info!(text_len = text.len(), "Starting fact extraction");
 
     let extractor = MockFactExtractor::new();
-    let facts = extractor.extract_facts(text).await.map_err(|e| {
-        ServiceError::Internal(format!("Fact extraction failed: {}", e))
-    })?;
+    let facts = extractor
+        .extract_facts(text)
+        .await
+        .map_err(|e| ServiceError::Internal(format!("Fact extraction failed: {}", e)))?;
 
     tracing::info!(fact_count = facts.len(), "Fact extraction complete");
     Ok(facts)

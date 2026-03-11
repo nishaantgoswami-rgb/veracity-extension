@@ -7,8 +7,8 @@ use axum::{
 };
 use serde::Deserialize;
 
-use crate::AppState;
 use super::{RouteError, RouteResult};
+use crate::AppState;
 use veracity_core::CatalogEntry;
 use veracity_service::types::CategoryInfo;
 
@@ -25,9 +25,7 @@ struct SearchQuery {
     q: String,
 }
 
-async fn search_feeds(
-    Query(q): Query<SearchQuery>,
-) -> RouteResult<Vec<CatalogEntry>> {
+async fn search_feeds(Query(q): Query<SearchQuery>) -> RouteResult<Vec<CatalogEntry>> {
     veracity_service::discovery::search_feeds(&q.q)
         .await
         .map(Json)
@@ -48,9 +46,7 @@ async fn get_categories() -> RouteResult<Vec<CategoryInfo>> {
         .map_err(RouteError::from)
 }
 
-async fn get_feeds_by_category(
-    Path(category): Path<String>,
-) -> RouteResult<Vec<CatalogEntry>> {
+async fn get_feeds_by_category(Path(category): Path<String>) -> RouteResult<Vec<CatalogEntry>> {
     veracity_service::discovery::get_feeds_by_category(&category)
         .await
         .map(Json)

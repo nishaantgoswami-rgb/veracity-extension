@@ -161,9 +161,7 @@ impl WorkspaceRepository for SqliteWorkspaceRepository {
         .bind(workspace_id)
         .fetch_all(self.pool.pool())
         .await
-        .map_err(|e| {
-            crate::CoreError::Storage(format!("Failed to get workspace sources: {e}"))
-        })?;
+        .map_err(|e| crate::CoreError::Storage(format!("Failed to get workspace sources: {e}")))?;
 
         Ok(rows
             .iter()
@@ -254,7 +252,9 @@ fn row_to_workspace(row: &sqlx::sqlite::SqliteRow) -> CoreResult<Workspace> {
 
     // Handle nullable/default fields for backward compatibility
     let template: Option<String> = row.try_get("template").unwrap_or(None);
-    let status: String = row.try_get("status").unwrap_or_else(|_| "active".to_string());
+    let status: String = row
+        .try_get("status")
+        .unwrap_or_else(|_| "active".to_string());
     let monitoring_enabled_int: i32 = row.try_get("monitoring_enabled").unwrap_or(0);
 
     Ok(Workspace {
@@ -278,7 +278,9 @@ mod tests {
     use super::*;
 
     async fn setup() -> (SqlitePool, SqliteWorkspaceRepository) {
-        let pool = SqlitePool::in_memory().await.expect("Failed to create pool");
+        let pool = SqlitePool::in_memory()
+            .await
+            .expect("Failed to create pool");
         let repo = SqliteWorkspaceRepository::new(pool.clone());
         (pool, repo)
     }

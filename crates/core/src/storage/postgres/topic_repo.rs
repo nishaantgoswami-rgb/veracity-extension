@@ -68,9 +68,7 @@ impl TopicRepository for PgTopicRepository {
             .bind(name)
             .fetch_optional(self.pool.pool())
             .await
-            .map_err(|e| {
-                crate::CoreError::Storage(format!("Failed to find topic by name: {e}"))
-            })?;
+            .map_err(|e| crate::CoreError::Storage(format!("Failed to find topic by name: {e}")))?;
 
         match row {
             Some(row) => Ok(Some(row_to_topic(&row)?)),
