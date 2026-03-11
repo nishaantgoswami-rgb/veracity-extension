@@ -1,3 +1,5 @@
+//! Transaction helpers for TypeDB operations.
+
 use futures::StreamExt;
 use typedb_driver::{answer::QueryAnswer, transaction::Transaction as TDbTransaction};
 
@@ -5,6 +7,7 @@ use crate::error::{Result, TypeDbError};
 use crate::query::{SchemaQuery, ScopedQuery};
 use crate::types::{QueryResult, QueryRow};
 
+/// A wrapper around a TypeDB transaction with ergonomic methods.
 pub struct TypeDbTransaction {
     inner: TDbTransaction,
     is_write: bool,
@@ -37,6 +40,7 @@ impl TypeDbTransaction {
         }
     }
 
+    /// Execute a scoped query and return all results.
     pub async fn execute(&self, query: &ScopedQuery) -> Result<QueryResult> {
         let typeql = query.to_typeql();
         let answer = self
@@ -66,17 +70,25 @@ impl TypeDbTransaction {
         }
     }
 
+    /// Execute a scoped query and return the first result.
     pub async fn execute_one(&self, query: &ScopedQuery) -> Result<Option<QueryRow>> {
-        let mut result = self.execute(query).await?;
-        Ok(result.rows.pop())
+        let result = self.execute(query).await?;
+        Ok(result.rows.into_iter().next())
     }
 
+    /// Execute a scoped query and check if any results exist.
     pub async fn exists(&self, query: &ScopedQuery) -> Result<bool> {
         let result = self.execute(query).await?;
         Ok(!result.rows.is_empty())
     }
 
+    /// Execute a schema query. Only allowed on schema transactions.
     pub async fn execute_schema(&self, query: &SchemaQuery) -> Result<()> {
+        if !self.is_schema {
+            return Err(TypeDbError::Transaction(
+                "execute_schema requires a schema transaction".into(),
+            ));
+        }
         let typeql = query.to_typeql();
         self.inner
             .query(typeql)
@@ -85,6 +97,7 @@ impl TypeDbTransaction {
         Ok(())
     }
 
+    /// Commit a write transaction.
     pub async fn commit(self) -> Result<()> {
         if !self.is_write {
             return Err(TypeDbError::Transaction(
@@ -97,7 +110,8 @@ impl TypeDbTransaction {
             .map_err(|e| TypeDbError::Transaction(e.to_string()))
     }
 
-    pub async fn rollback(&self) -> Result<()> {
+    /// Rollback (close without commit).
+    pub async fn rollback(self) -> Result<()> {
         self.inner
             .rollback()
             .await

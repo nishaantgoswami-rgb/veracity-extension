@@ -1,3 +1,7 @@
+//! Common TypeDB result types.
+//!
+//! Provides thin wrappers around TypeDB driver result types for ergonomic use.
+
 use serde_json::{json, Map, Number, Value};
 use tracing::warn;
 use typedb_driver::{
@@ -5,54 +9,65 @@ use typedb_driver::{
     concept::Concept,
 };
 
+/// A row from a TypeDB query result.
 pub struct QueryRow {
     data: Value,
 }
 
 impl QueryRow {
+    /// Create a QueryRow from a ConceptRow.
     pub fn from_row(row: &ConceptRow) -> Self {
         let data = concept_row_to_json(row);
         Self { data }
     }
 
+    /// Create a QueryRow from a ConceptDocument (for fetch queries).
     pub fn from_document(doc: ConceptDocument) -> Self {
         let json_val: JSON = doc.into_json();
         let data = json_to_value(&json_val);
         Self { data }
     }
 
+    /// Get a string value by key.
     pub fn get_string(&self, key: &str) -> Option<String> {
         self.data
             .get(key)
             .and_then(|v| v.as_str().map(String::from))
     }
 
+    /// Get an integer value by key.
     pub fn get_i64(&self, key: &str) -> Option<i64> {
         self.data.get(key).and_then(|v| v.as_i64())
     }
 
+    /// Get a float value by key.
     pub fn get_f64(&self, key: &str) -> Option<f64> {
         self.data.get(key).and_then(|v| v.as_f64())
     }
 
+    /// Get a boolean value by key.
     pub fn get_bool(&self, key: &str) -> Option<bool> {
         self.data.get(key).and_then(|v| v.as_bool())
     }
 
+    /// Get the row data as JSON.
     pub fn to_json(&self) -> &Value {
         &self.data
     }
 }
 
+/// A collection of query results.
 pub struct QueryResult {
     pub rows: Vec<QueryRow>,
 }
 
 impl QueryResult {
+    /// Check if the result is empty.
     pub fn is_empty(&self) -> bool {
         self.rows.is_empty()
     }
 
+    /// Get the number of rows in the result.
     pub fn len(&self) -> usize {
         self.rows.len()
     }

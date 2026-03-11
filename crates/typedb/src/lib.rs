@@ -1,3 +1,9 @@
+//! Veracity TypeDB Client
+//!
+//! A wrapper around the official `typedb-driver` crate that provides Veracity-specific
+//! abstractions: connection pooling, a typed query builder that mandatorily injects
+//! user-id into every query, transaction helpers, and health checks.
+
 pub mod config;
 pub mod error;
 pub mod health;

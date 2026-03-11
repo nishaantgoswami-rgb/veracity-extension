@@ -1,3 +1,5 @@
+//! Error types for TypeDB operations.
+
 use thiserror::Error;
 
 #[derive(Error, Debug)]

@@ -6983,6 +6983,7 @@ dependencies = [
  "uuid",
  "veracity-core",
  "veracity-service",
+ "veracity-typedb",
  "zip",
 ]
 
@@ -7068,6 +7069,8 @@ name = "veracity-typedb"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "futures",
+ "regex",
  "serde",
  "serde_json",
  "thiserror 2.0.17",

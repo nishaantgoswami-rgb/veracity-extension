@@ -32,3 +32,10 @@ uuid = { version = "1", features = ["v4", "serde"] }
 url = { version = "2", features = ["serde"] }
 tracing = "0.1"
 async-trait = "0.1"
+
+# TypeDB
+typedb-driver = "3.8.1"
+
+# Other
+futures = "0.3"
+regex = "1"
