@@ -77,6 +77,11 @@ mkdir -p "$LOG_DIR" "$REVIEW_DIR" "$WORKTREE_BASE"
 declare -A RUNNING_PIDS
 declare -A RUNNING_PHASES  # "implement" or "review"
 declare -A RUNNING_BRANCHES
+declare -A RUNNING_START_TIMES  # epoch seconds when agent was spawned
+
+# Track outcomes for summary
+declare -A OUTCOME_LOG  # bead_id → "PASSED" | "NEEDS_CHANGES" | "STALLED" | "FAILED"
+ORCHESTRATOR_START=$(date +%s)
 
 # ── Logging ──
 log() { echo "[$(date '+%H:%M:%S')] $*" >&2; }
@@ -163,6 +168,7 @@ should_retry() {
     bd update "$bead_id" --status open \
       --notes "STALLED after $cycles review cycles. Spec/review criteria need re-evaluation before retrying." \
       2>/dev/null || true
+    OUTCOME_LOG[$bead_id]="STALLED ($cycles cycles)"
     return 1  # do NOT retry
   fi
   return 0  # ok to retry
@@ -291,8 +297,11 @@ PROMPT
   RUNNING_PIDS[$bead_id]=$pid
   RUNNING_PHASES[$bead_id]="implement"
   RUNNING_BRANCHES[$bead_id]="kg/${bead_id}"
+  RUNNING_START_TIMES[$bead_id]=$(date +%s)
 
-  log "  Agent PID: $pid"
+  local cycles
+  cycles=$(count_review_cycles "$bead_id")
+  log "  Agent PID: $pid (review cycle $cycles)"
 }
 
 # ── Spawn review agent (Claude Code CLI) ──
@@ -380,6 +389,7 @@ PROMPT
   local pid=$!
   RUNNING_PIDS[$bead_id]=$pid
   RUNNING_PHASES[$bead_id]="review"
+  RUNNING_START_TIMES[$bead_id]=$(date +%s)
 
   log "  Review PID: $pid"
 }
@@ -415,7 +425,15 @@ check_completions() {
       local exit_code=$?
     fi
 
-    log "Agent completed: $bead_id (phase=$phase, exit=$exit_code)"
+    # Calculate elapsed time
+    local start_time="${RUNNING_START_TIMES[$bead_id]:-0}"
+    local elapsed=$(( $(date +%s) - start_time ))
+    local elapsed_str="${elapsed}s"
+    if [[ $elapsed -ge 60 ]]; then
+      elapsed_str="$((elapsed / 60))m$((elapsed % 60))s"
+    fi
+
+    log "Agent completed: $bead_id (phase=$phase, exit=$exit_code, elapsed=$elapsed_str)"
 
     if [[ "$phase" == "implement" ]]; then
       if [[ $exit_code -eq 0 ]]; then
@@ -440,17 +458,22 @@ check_completions() {
         review_status=$(grep -oP '### Status: \K\w+' "$review_file" 2>/dev/null || echo "UNKNOWN")
       fi
 
+      local cycles
+      cycles=$(count_review_cycles "$bead_id")
+
       if [[ "$review_status" == "PASS" ]]; then
-        log "  Review PASSED — merging and closing"
+        log "  Review PASSED — merging and closing (after $cycles cycles)"
         merge_branch "$bead_id"
         bd close "$bead_id" --reason "Implementation complete, review passed" 2>/dev/null || true
+        OUTCOME_LOG[$bead_id]="PASSED (cycle $cycles)"
       elif [[ "$review_status" == "NEEDS_CHANGES" ]]; then
-        log "  Review NEEDS_CHANGES — re-queuing for fix cycle"
+        log "  Review NEEDS_CHANGES — re-queuing for fix cycle ($cycles/$MAX_REVIEW_CYCLES)"
         bd update "$bead_id" --status open --notes "Re-queued: review feedback at $review_file" 2>/dev/null || true
-        # Will be picked up in next poll cycle with review feedback
+        OUTCOME_LOG[$bead_id]="NEEDS_CHANGES (cycle $cycles)"
       else
         log "  Review status unclear ($review_status) — manual intervention needed"
         bd update "$bead_id" --notes "Review completed but status unclear — check $review_file" 2>/dev/null || true
+        OUTCOME_LOG[$bead_id]="UNCLEAR ($review_status)"
       fi
 
       unset "RUNNING_PIDS[$bead_id]"
@@ -630,11 +653,31 @@ main() {
     if $RUN_ONCE; then
       if [[ $spawned -gt 0 ]]; then
         log "Run-once mode — waiting for spawned agents to complete..."
+        local poll_count=0
         while true; do
           check_completions
           local still_running
           still_running=$(count_running)
           [[ $still_running -eq 0 ]] && break
+
+          # Progress report every 2 poll intervals
+          poll_count=$((poll_count + 1))
+          if (( poll_count % 2 == 0 )); then
+            log "  Still running: $still_running agent(s)..."
+            set +u
+            for bid in "${!RUNNING_PIDS[@]}"; do
+              local rpid="${RUNNING_PIDS[$bid]}"
+              local rphase="${RUNNING_PHASES[$bid]}"
+              local rstart="${RUNNING_START_TIMES[$bid]:-0}"
+              local relapsed=$(( $(date +%s) - rstart ))
+              local log_file="${LOG_DIR}/${bid}-${rphase}-"*.log
+              local log_size
+              log_size=$(wc -c < $(ls -t ${LOG_DIR}/${bid}-${rphase}-*.log 2>/dev/null | head -1) 2>/dev/null || echo 0)
+              log "    $bid ($rphase, ${relapsed}s, ${log_size} bytes written)"
+            done
+            set -u
+          fi
+
           sleep "$POLL_INTERVAL"
         done
       fi
@@ -645,6 +688,29 @@ main() {
     sleep "$POLL_INTERVAL"
   done
 
+  # Print summary
+  local total_elapsed=$(( $(date +%s) - ORCHESTRATOR_START ))
+  local total_str="${total_elapsed}s"
+  if [[ $total_elapsed -ge 60 ]]; then
+    total_str="$((total_elapsed / 60))m$((total_elapsed % 60))s"
+  fi
+
+  log "=========================================="
+  log "Summary (elapsed: $total_str)"
+  log "=========================================="
+  set +u
+  if [[ ${#OUTCOME_LOG[@]} -gt 0 ]]; then
+    for bid in "${!OUTCOME_LOG[@]}"; do
+      local title
+      title=$(bd show "$bid" --json 2>/dev/null | \
+        python3 -c "import json,sys; d=json.load(sys.stdin); print(d[0].get('title','?') if d else '?')" 2>/dev/null || echo "?")
+      log "  $bid  ${OUTCOME_LOG[$bid]}  $title"
+    done
+  else
+    log "  No beads processed this run."
+  fi
+  set -u
+  log "=========================================="
   log "Orchestrator finished."
 }
 
