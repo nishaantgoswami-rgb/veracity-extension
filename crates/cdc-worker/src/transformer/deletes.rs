@@ -1,0 +1,348 @@
+//! Delete propagation transformer.
+//!
+//! Handles delete events from CDC:
+//! - entity_soft_deleted: Update lifecycle-state to "deleted"
+//! - entity_hard_deleted: Cascade delete relations then entity
+//! - user_account_deleted: GDPR purge all user data
+
+use sqlx::Row;
+
+use crate::error::Result;
+use crate::transformer::{OpSource, TypedbRef, TypedbRefKind, TypeqlOp};
+
+/// Delete event types.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum DeleteType {
+    Soft,
+    Hard,
+    UserAccount,
+}
+
+impl DeleteType {
+    pub fn from_event_type(event_type: &str) -> Option<Self> {
+        match event_type {
+            "entity_soft_deleted" => Some(Self::Soft),
+            "entity_hard_deleted" => Some(Self::Hard),
+            "user_account_deleted" => Some(Self::UserAccount),
+            _ => None,
+        }
+    }
+}
+
+/// Data from cdc_delete_log table.
+#[derive(Debug)]
+pub struct DeleteEvent {
+    pub id: i64,
+    pub entity_id: uuid::Uuid,
+    pub entity_type: String,
+    pub user_id: uuid::Uuid,
+    pub hard_delete: bool,
+}
+
+/// Query delete events from PostgreSQL.
+pub async fn query_pending_deletes(pg_pool: &sqlx::PgPool, limit: i64) -> Result<Vec<DeleteEvent>> {
+    let rows = sqlx::query(
+        r#"
+        SELECT id, entity_id, entity_type, user_id, hard_delete
+        FROM cdc_delete_log
+        WHERE processed = FALSE
+        ORDER BY id ASC
+        LIMIT $1
+        "#,
+    )
+    .bind(limit)
+    .fetch_all(pg_pool)
+    .await?;
+
+    Ok(rows
+        .into_iter()
+        .map(|row| DeleteEvent {
+            id: row.get("id"),
+            entity_id: row.get("entity_id"),
+            entity_type: row.get("entity_type"),
+            user_id: row.get("user_id"),
+            hard_delete: row.get("hard_delete"),
+        })
+        .collect())
+}
+
+/// Query a single delete event by ID.
+pub async fn query_delete_event(pg_pool: &sqlx::PgPool, event_id: i64) -> Result<DeleteEvent> {
+    let row = sqlx::query(
+        r#"
+        SELECT id, entity_id, entity_type, user_id, hard_delete
+        FROM cdc_delete_log
+        WHERE id = $1
+        "#,
+    )
+    .bind(event_id)
+    .fetch_one(pg_pool)
+    .await?;
+
+    Ok(DeleteEvent {
+        id: row.get("id"),
+        entity_id: row.get("entity_id"),
+        entity_type: row.get("entity_type"),
+        user_id: row.get("user_id"),
+        hard_delete: row.get("hard_delete"),
+    })
+}
+
+/// Mark delete log rows as processed.
+pub async fn mark_deletes_processed(pg_pool: &sqlx::PgPool, ids: &[i64]) -> Result<()> {
+    if ids.is_empty() {
+        return Ok(());
+    }
+
+    let ids_str: Vec<String> = ids.iter().map(|id| id.to_string()).collect();
+    let query = format!(
+        r#"UPDATE cdc_delete_log SET processed = TRUE, processed_at = NOW() WHERE id IN ({})"#,
+        ids_str.join(",")
+    );
+
+    sqlx::query(&query).execute(pg_pool).await?;
+    Ok(())
+}
+
+/// Transform a soft delete event into TypeQL operation.
+fn transform_soft_delete(event: &DeleteEvent) -> Vec<TypeqlOp> {
+    let source = OpSource::new("cdc_delete_log", event.id.to_string());
+    let entity_id_str = event.entity_id.to_string();
+
+    let (type_ref_kind, key_attr) = match event.entity_type.as_str() {
+        "extracted_entities" => (TypedbRefKind::EvidenceEntity, "entity-id"),
+        "claims" => (TypedbRefKind::Claim, "claim-id"),
+        "entity_links" => (TypedbRefKind::EntityLink, "link-id"),
+        _ => {
+            tracing::warn!("Unknown entity_type in soft delete: {}", event.entity_type);
+            return vec![];
+        }
+    };
+
+    let typeql = format!(
+        "$e isa {}, has {} \"{}\", has lifecycle-state $s;",
+        type_ref_kind, key_attr, entity_id_str
+    );
+    let delete_clause = "$e has lifecycle-state $s;";
+    let insert_clause = "$e has lifecycle-state \"deleted\";";
+
+    let target_ref = TypedbRef::new(type_ref_kind, entity_id_str.clone());
+
+    vec![TypeqlOp::new(typeql, source)
+        .with_delete(delete_clause)
+        .with_insert(insert_clause)
+        .with_produces(target_ref)
+        .as_delete()]
+}
+
+/// Transform a hard delete event into TypeQL operations.
+/// Returns TWO ops in order: relation delete first, then entity delete.
+fn transform_hard_delete(event: &DeleteEvent) -> Vec<TypeqlOp> {
+    let source = OpSource::new("cdc_delete_log", event.id.to_string());
+    let entity_id_str = event.entity_id.to_string();
+
+    let (entity_type, key_attr) = match event.entity_type.as_str() {
+        "extracted_entities" => ("evidence-entity", "entity-id"),
+        "claims" => ("claim", "claim-id"),
+        "entity_links" => ("entity-link", "link-id"),
+        _ => {
+            tracing::warn!("Unknown entity_type in hard delete: {}", event.entity_type);
+            return vec![];
+        }
+    };
+
+    let target_ref = TypedbRef::new(
+        match event.entity_type.as_str() {
+            "extracted_entities" => TypedbRefKind::EvidenceEntity,
+            "claims" => TypedbRefKind::Claim,
+            "entity_links" => TypedbRefKind::EntityLink,
+            _ => TypedbRefKind::EvidenceEntity,
+        },
+        entity_id_str.clone(),
+    );
+
+    let typeql1 = format!(
+        "$e isa {}, has {} \"{}\"; $rel ($e) isa relation;",
+        entity_type, key_attr, entity_id_str
+    );
+    let delete_clause1 = "$rel isa relation;";
+
+    let typeql2 = format!(
+        "$e isa {}, has {} \"{}\";",
+        entity_type, key_attr, entity_id_str
+    );
+    let delete_clause2 = "$e;";
+
+    vec![
+        TypeqlOp::new(typeql1, source.clone())
+            .with_delete(delete_clause1)
+            .with_produces(target_ref.clone())
+            .as_delete(),
+        TypeqlOp::new(typeql2, source)
+            .with_delete(delete_clause2)
+            .with_dependency(target_ref)
+            .as_delete(),
+    ]
+}
+
+/// Transform a GDPR account purge into TypeQL operations.
+/// Deletes all relations first, then all entities owned by the user.
+fn transform_user_purge(user_id: uuid::Uuid, staging_id: i64) -> Vec<TypeqlOp> {
+    let source = OpSource::new("user_purge", staging_id.to_string());
+    let user_id_str = user_id.to_string();
+
+    let typeql1 = format!("$rel isa relation, has user-id \"{}\";", user_id_str);
+    let delete1 = "$rel isa relation;";
+
+    let typeql2 = format!("$e isa entity, has user-id \"{}\";", user_id_str);
+    let delete2 = "$e;";
+
+    vec![
+        TypeqlOp::new(typeql1, source.clone())
+            .with_delete(delete1)
+            .as_delete(),
+        TypeqlOp::new(typeql2, source)
+            .with_delete(delete2)
+            .as_delete(),
+    ]
+}
+
+/// Transform a delete event into TypeQL operations.
+pub fn transform_delete(event: &DeleteEvent) -> Vec<TypeqlOp> {
+    if event.hard_delete {
+        transform_hard_delete(event)
+    } else {
+        transform_soft_delete(event)
+    }
+}
+
+/// Transform a user account deletion (GDPR purge).
+pub fn transform_user_delete(user_id: uuid::Uuid, staging_id: i64) -> Vec<TypeqlOp> {
+    transform_user_purge(user_id, staging_id)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_delete_type_from_event_type() {
+        assert_eq!(
+            DeleteType::from_event_type("entity_soft_deleted"),
+            Some(DeleteType::Soft)
+        );
+        assert_eq!(
+            DeleteType::from_event_type("entity_hard_deleted"),
+            Some(DeleteType::Hard)
+        );
+        assert_eq!(
+            DeleteType::from_event_type("user_account_deleted"),
+            Some(DeleteType::UserAccount)
+        );
+        assert_eq!(DeleteType::from_event_type("unknown"), None);
+    }
+
+    #[test]
+    fn test_soft_delete_ops_order() {
+        let event = DeleteEvent {
+            id: 1,
+            entity_id: uuid::Uuid::new_v4(),
+            entity_type: "extracted_entities".to_string(),
+            user_id: uuid::Uuid::new_v4(),
+            hard_delete: false,
+        };
+
+        let ops = transform_soft_delete(&event);
+        assert_eq!(ops.len(), 1);
+        assert!(ops[0].is_delete_op());
+    }
+
+    #[test]
+    fn test_hard_delete_relation_first() {
+        let event = DeleteEvent {
+            id: 1,
+            entity_id: uuid::Uuid::new_v4(),
+            entity_type: "extracted_entities".to_string(),
+            user_id: uuid::Uuid::new_v4(),
+            hard_delete: true,
+        };
+
+        let ops = transform_hard_delete(&event);
+        assert_eq!(ops.len(), 2);
+
+        let op1 = &ops[0];
+        let op2 = &ops[1];
+
+        assert!(op1.is_delete_op());
+        assert!(op2.is_delete_op());
+
+        assert!(op1.typeql.contains("$rel ($e) isa relation"));
+        assert!(op1
+            .delete_clause
+            .as_ref()
+            .unwrap()
+            .contains("$rel isa relation"));
+        assert!(op2.delete_clause.as_ref().unwrap().contains("$e;"));
+    }
+
+    #[test]
+    fn test_soft_delete_claim() {
+        let event = DeleteEvent {
+            id: 1,
+            entity_id: uuid::Uuid::new_v4(),
+            entity_type: "claims".to_string(),
+            user_id: uuid::Uuid::new_v4(),
+            hard_delete: false,
+        };
+
+        let ops = transform_soft_delete(&event);
+        assert_eq!(ops.len(), 1);
+
+        let op = &ops[0];
+        assert!(op.typeql.contains("$e isa claim, has claim-id"));
+        assert!(op
+            .insert_clause
+            .as_ref()
+            .unwrap()
+            .contains("lifecycle-state \"deleted\""));
+    }
+
+    #[test]
+    fn test_soft_delete_entity_link() {
+        let event = DeleteEvent {
+            id: 1,
+            entity_id: uuid::Uuid::new_v4(),
+            entity_type: "entity_links".to_string(),
+            user_id: uuid::Uuid::new_v4(),
+            hard_delete: false,
+        };
+
+        let ops = transform_soft_delete(&event);
+        assert_eq!(ops.len(), 1);
+
+        let op = &ops[0];
+        assert!(op.typeql.contains("$e isa entity-link, has link-id"));
+        assert!(op
+            .insert_clause
+            .as_ref()
+            .unwrap()
+            .contains("lifecycle-state \"deleted\""));
+    }
+
+    #[test]
+    fn test_user_purge_deletes_relations_first() {
+        let user_id = uuid::Uuid::new_v4();
+        let ops = transform_user_delete(user_id, 1);
+
+        assert_eq!(ops.len(), 2);
+
+        let op1 = &ops[0];
+        let op2 = &ops[1];
+
+        assert!(op1.typeql.contains("isa relation"));
+        assert!(op2.typeql.contains("isa entity"));
+
+        assert!(op1.is_delete_op());
+        assert!(op2.is_delete_op());
+    }
+}
