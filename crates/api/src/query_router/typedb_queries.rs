@@ -321,7 +321,7 @@ pub async fn fetch_evidence_lifecycle(
              {{ $tr (recontextualized-evidence: $e) isa recontextualization, has user-id $uid, has transitioned-at $tat, has transition-reason $reason; }};",
             entity_id
         ),
-        "$tr: transitioned-at, transition-reason;",
+        "$tr: isa, transitioned-at, transition-reason;",
     );
 
     let result = tx
@@ -332,10 +332,13 @@ pub async fn fetch_evidence_lifecycle(
     let events: Vec<LifecycleEvent> = result
         .rows
         .into_iter()
-        .map(|row| LifecycleEvent {
-            event_type: "lifecycle_transition".to_string(),
-            transitioned_at: row.get_datetime("transitioned-at"),
-            transition_reason: row.get_string("transition-reason"),
+        .map(|row| {
+            let event_type = row.get_string("isa").unwrap_or_else(|| "lifecycle_transition".to_string());
+            LifecycleEvent {
+                event_type,
+                transitioned_at: row.get_datetime("transitioned-at"),
+                transition_reason: row.get_string("transition-reason"),
+            }
         })
         .collect();
 
@@ -376,10 +379,9 @@ pub async fn fetch_citation_graph(
     };
 
     let fetch_clause = if depth >= 2 {
-        "$cited1: document-id, title, url; \
-         $cited2: document-id, title, url;"
+        "$cid1, $title1, $url1, $cid2, $title2, $url2;"
     } else {
-        "$cited1: document-id, title, url;"
+        "$cid1, $title1, $url1;"
     };
 
     let query = QueryBuilder::for_user(user_id).fetch_query(&pattern, fetch_clause);
@@ -394,37 +396,37 @@ pub async fn fetch_citation_graph(
 
     for row in result.rows {
         if depth >= 2 {
-            let doc_id = row.get_string("cited1.document-id").or_else(|| row.get_string("document-id")).unwrap_or_default();
+            let doc_id = row.get_string("cid1").unwrap_or_default();
             if !doc_id.is_empty() && !seen_ids.contains(&doc_id) {
                 seen_ids.insert(doc_id.clone());
-                cited_documents.push(CitationNode {
+                let mut node = CitationNode {
                     document_id: doc_id,
-                    title: row.get_string("cited1.title").or_else(|| row.get_string("title")),
-                    source_url: row.get_string("cited1.url").or_else(|| row.get_string("url")),
+                    title: row.get_string("title1"),
+                    source_url: row.get_string("url1"),
                     cited_documents: Vec::new(),
-                });
-            }
-            if let Some(doc_id2) = row.get_string("cited2.document-id").or_else(|| row.get_string("document-id")) {
-                if !doc_id2.is_empty() && !seen_ids.contains(&doc_id2) {
-                    seen_ids.insert(doc_id2.clone());
-                    if let Some(parent_idx) = cited_documents.iter().position(|p| p.document_id == row.get_string("cited1.document-id").or_else(|| row.get_string("document-id")).unwrap_or_default()) {
-                        cited_documents[parent_idx].cited_documents.push(CitationNode {
+                };
+
+                if let Some(doc_id2) = row.get_string("cid2") {
+                    if !doc_id2.is_empty() && !seen_ids.contains(&doc_id2) {
+                        seen_ids.insert(doc_id2.clone());
+                        node.cited_documents.push(CitationNode {
                             document_id: doc_id2,
-                            title: row.get_string("cited2.title"),
-                            source_url: row.get_string("cited2.url"),
+                            title: row.get_string("title2"),
+                            source_url: row.get_string("url2"),
                             cited_documents: Vec::new(),
                         });
                     }
                 }
+                cited_documents.push(node);
             }
         } else {
-            let doc_id = row.get_string("document-id").unwrap_or_default();
+            let doc_id = row.get_string("cid1").unwrap_or_default();
             if !doc_id.is_empty() && !seen_ids.contains(&doc_id) {
                 seen_ids.insert(doc_id.clone());
                 cited_documents.push(CitationNode {
                     document_id: doc_id,
-                    title: row.get_string("title"),
-                    source_url: row.get_string("url"),
+                    title: row.get_string("title1"),
+                    source_url: row.get_string("url1"),
                     cited_documents: Vec::new(),
                 });
             }
@@ -439,8 +441,9 @@ pub async fn fetch_citation_graph(
     })
 }
 
-/// Run single-point-of-origin inference function.
+/// Run single-point-of-origin inference.
 /// Query 4.8 from the spec.
+/// Implements the function logic via fetch_query to properly extract entity IDs.
 pub async fn run_single_point_of_origin(
     typedb: &TypeDbPool,
     user_id: &str,
@@ -450,8 +453,19 @@ pub async fn run_single_point_of_origin(
         .await
         .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
 
-    let query =
-        QueryBuilder::for_user(user_id).function_call("detect_single_point_of_origin", &[user_id]);
+    let query = QueryBuilder::for_user(user_id).fetch_query(
+        "$claim isa claim, has user-id $uid, has claim-id $claim_id; \
+         $doc1 isa source-document, has user-id $uid, has document-id $doc1_id; \
+         $doc2 isa source-document, has user-id $uid, has document-id $doc2_id; \
+         (asserted-claim: $claim, source-doc: $doc1) isa claim-source; \
+         (asserted-claim: $claim, source-doc: $doc2) isa claim-source; \
+         $doc1 != $doc2; \
+         $origin isa source-document, has user-id $uid, has document-id $origin_id; \
+         (citing-document: $doc1, cited-document: $origin) isa citation; \
+         (citing-document: $doc2, cited-document: $origin) isa citation;",
+        "$claim: claim-id; \
+         $origin: document-id;",
+    );
 
     let result = tx
         .execute(&query)
@@ -462,8 +476,8 @@ pub async fn run_single_point_of_origin(
         .rows
         .into_iter()
         .map(|row| SinglePointOfOriginResult {
-            claim_id: row.get_string("claim").unwrap_or_default(),
-            source_document_id: row.get_string("source-document").unwrap_or_default(),
+            claim_id: row.get_string("claim-id").unwrap_or_default(),
+            source_document_id: row.get_string("document-id").unwrap_or_default(),
         })
         .collect();
 
