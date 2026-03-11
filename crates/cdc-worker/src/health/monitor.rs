@@ -118,21 +118,25 @@ impl HealthMonitor {
 }
 
 /// Increment the events processed counter.
+#[allow(dead_code)]
 pub fn increment_events_processed() {
     EVENTS_PROCESSED_TOTAL.fetch_add(1, Ordering::Relaxed);
 }
 
 /// Increment the events failed counter.
+#[allow(dead_code)]
 pub fn increment_events_failed() {
     EVENTS_FAILED_TOTAL.fetch_add(1, Ordering::Relaxed);
 }
 
 /// Increment the TypeQL operations counter.
+#[allow(dead_code)]
 pub fn increment_typeql_operations() {
     TYPEQL_OPERATIONS_TOTAL.fetch_add(1, Ordering::Relaxed);
 }
 
 /// Update the sync lag gauge.
+#[allow(dead_code)]
 pub fn set_sync_lag(seconds: u64) {
     SYNC_LAG_SECONDS.store(seconds, Ordering::Relaxed);
 }
@@ -148,6 +152,7 @@ pub fn set_dlq_depth(depth: u64) {
 }
 
 /// Update the consumer pending gauge.
+#[allow(dead_code)]
 pub fn set_consumer_pending(pending: u64) {
     CONSUMER_PENDING.store(pending, Ordering::Relaxed);
 }

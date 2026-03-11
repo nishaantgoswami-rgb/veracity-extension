@@ -2,4 +2,4 @@
 
 pub mod postgres_dlq;
 
-pub use postgres_dlq::{DlqManager, DlqRow, DlqStats};
+pub use postgres_dlq::DlqManager;

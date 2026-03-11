@@ -276,7 +276,7 @@ impl StreamConsumer {
         let mut redis = self.redis_conn.write().await;
 
         redis
-            .xack(
+            .xack::<_, _, _, ()>(
                 &self.config.redis_stream_key,
                 &self.config.consumer_group,
                 acked_ids,

@@ -16,6 +16,7 @@ pub struct DlqManager {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[allow(dead_code)]
 pub struct DlqEntry {
     pub event_id: String,
     pub event_type: String,
@@ -56,6 +57,7 @@ impl DlqManager {
         }
     }
 
+    #[allow(dead_code)]
     pub fn with_webhook(
         pool: PgPool,
         consumer_id: String,

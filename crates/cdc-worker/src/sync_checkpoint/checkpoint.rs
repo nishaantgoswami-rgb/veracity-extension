@@ -19,10 +19,12 @@ pub async fn publish_sync_completion(
     let key = format!("{}{}", CHECKPOINT_PREFIX, batch_id);
     let completed_at = chrono::Utc::now().to_rfc3339();
 
-    redis.set_ex(&key, "completed", CHECKPOINT_TTL_SECS).await?;
+    redis
+        .set_ex::<_, _, ()>(&key, "completed", CHECKPOINT_TTL_SECS)
+        .await?;
 
     redis
-        .xadd(
+        .xadd::<_, _, _, _, ()>(
             CHECKPOINT_STREAM,
             "*",
             &[

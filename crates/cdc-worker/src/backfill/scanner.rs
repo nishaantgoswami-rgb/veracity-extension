@@ -260,7 +260,7 @@ impl BackfillScanner {
 
         let mut redis = self.redis_conn.write().await;
         redis
-            .xadd(&self.config.redis_stream_key, "*", &fields)
+            .xadd::<_, _, _, _, ()>(&self.config.redis_stream_key, "*", &fields)
             .await?;
 
         Ok(())

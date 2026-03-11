@@ -2,6 +2,3 @@
 
 pub mod backoff;
 pub mod pending_queue;
-
-pub use backoff::ExponentialBackoff;
-pub use pending_queue::{PendingOp, PendingQueue};

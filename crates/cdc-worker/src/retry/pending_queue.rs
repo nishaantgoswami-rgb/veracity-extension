@@ -11,7 +11,8 @@ use std::time::Duration;
 
 use chrono::{DateTime, Duration as ChronoDuration, Utc};
 
-use crate::transformer::{OpSource, TypedbRef, TypedbRefKind, TypeqlOp};
+#[allow(unused_imports)]
+use crate::transformer::{OpSource, TypedbRef, TypeqlOp};
 
 pub struct PendingQueue {
     inner: HashMap<String, Vec<PendingOp>>,
