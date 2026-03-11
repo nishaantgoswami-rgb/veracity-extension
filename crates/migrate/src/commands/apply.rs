@@ -177,7 +177,10 @@ pub async fn run(
             applied_count, tracker_version
         );
     } else if dry_run {
-        println!("\nDry run complete — {} migration(s) shown, none applied", pending.len());
+        println!(
+            "\nDry run complete — {} migration(s) shown, none applied",
+            pending.len()
+        );
     } else {
         println!("\nNo migrations applied");
     }
