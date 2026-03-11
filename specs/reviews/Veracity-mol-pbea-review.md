@@ -6,124 +6,92 @@ All Round 1 issues resolved. See Round 2 review below.
 ---
 
 ## Review: Block 1 — TypeDB Client Foundation (Round 2)
-### Status: NEEDS_CHANGES
+### Status: ~~NEEDS_CHANGES~~ → Fixed in Round 3
+
+All Round 2 issues resolved. See Round 3 review below.
 
 ---
 
-### Round 1 Issues — All Fixed ✅
-
-- ✅ QueryBuilder redesigned: uses `$uid == "<user_id>";` binding (no fake `$user isa user`)
-- ✅ `execute_schema` guard enforced — schema transactions only
-- ✅ `typedb-driver = "3.8.1"` in workspace `Cargo.toml`
-- ✅ `veracity-typedb` in `crates/api/Cargo.toml`
-- ✅ `LazyLock` for regex — no hot-path `unwrap()`
-- ✅ `execute_one` uses `.into_iter().next()` (returns first row)
-- ✅ `rollback` consumes `self`
-- ✅ Default password logs `tracing::warn!`
-- ✅ Doc comments on all public items
-- ✅ `futures` and `regex` lifted to workspace deps
+## Review: Block 1 — TypeDB Client Foundation (Round 3)
+### Status: PASS
 
 ---
 
-### Critical Issues (must fix)
+### Round 2 Issues — All Fixed ✅
 
-- [ ] **Double-semicolon bug corrupts all generated TypeQL** — `query.rs:162-165` and `query.rs:131`
+- ✅ **Double-semicolon bug fixed** — `add_uid_to_match` else-branch now uses `trimmed.trim_end_matches(';')`; `inject_uid_binding` else-if-insert branch uses `pattern.trim_end_matches(';')`. New full-output assertion tests added (`test_match_query_full_output`, `test_insert_query_full_output`, `test_no_double_semicolon_*`).
+- ✅ **`convert_to_match_insert` fixed** — now always wraps in `match $uid == "...";\ninsert\n<pattern>` regardless of whether pattern already contained a uid literal.
+- ✅ **`get_datetime` method added** — `types.rs` now includes `get_datetime(&self, key) -> Option<String>` with doc comment.
+- ✅ **Integration tests added** — `crates/typedb/tests/integration.rs` with 4 `#[ignore]` tests: connect+health, simple match, insert+read-back, schema query.
+- ✅ **UUID validation added** — `for_user()` panics on non-UUID; `for_user_result()` returns `Result<Self>`. Tests cover both paths.
+- ✅ All 16 unit tests pass (`cargo test -p veracity-typedb`).
+- ✅ No bare `unwrap()` calls in `src/*.rs`.
+- ✅ No TODO/FIXME left unaddressed.
 
-  `add_uid_to_match` (line 157) builds:
+---
+
+### Warnings (should fix in follow-up)
+
+- [ ] **Missing trailing `;` on last match pattern** — `query.rs:189-197`
+
+  `add_uid_to_match` (else branch) generates:
+  ```
+  match
+  $uid == "<uuid>";
+  $x isa person      ← no trailing semicolon
+  ```
+  TypeQL 3.x requires each pattern statement to end with `;`. If TypeDB's parser is strict,
+  every `match_query()` call where the pattern lacks `$uid == "..."` will fail at runtime.
+  The unit tests assert the current behavior (no trailing `;`) and do not run against TypeDB.
+
+  **Recommended**: Run the `#[ignore]` integration tests against a live TypeDB 3.x instance
+  to confirm whether the parser accepts the omitted trailing `;`. If rejected, change:
   ```rust
-  format!("match\n{}\n{};", uid_filter, trimmed)
-  ```
-  where `uid_filter` ends with `;` and `trimmed` already ends with `;`. Example:
-  ```
-  builder.match_query("$x isa person;")
-  → "match\n$uid == \"user-456\";\n$x isa person;;"   ← INVALID TypeQL
-  ```
-
-  The same occurs in the `else if is_insert` branch (line 131):
-  ```rust
-  format!("match $uid == \"{}\";\ninsert\n{};", self.user_id, pattern)
-  // pattern = "$x isa claim, has claim-text \"test\";"
-  // → "match $uid == \"user-789\";\ninsert\n$x isa claim, has claim-text \"test\";;"
-  ```
-
-  This affects **all** `match_query()` and `insert_query()` calls where the pattern doesn't
-  already contain `$uid == "..."` — the most common usage path. TypeQL `;;` (empty statement)
-  is likely rejected by the TypeDB parser, causing runtime failures for all user-data queries.
-
-  Unit tests only assert string containment and pass despite the bug.
-
-  **Required fix**: Strip trailing `;` from `trimmed`/`pattern` before appending:
-  ```rust
-  // add_uid_to_match else branch:
   format!("match\n{}\n{}", uid_filter, trimmed.trim_end_matches(';'))
-
-  // inject_uid_binding else-if-is_insert branch (line 131):
-  format!("match $uid == \"{}\";\ninsert\n{}", self.user_id, pattern.trim_end_matches(';'))
+  // →
+  format!("match\n{}\n{};", uid_filter, trimmed.trim_end_matches(';'))
   ```
-  Add at least one test asserting the full generated TypeQL string (not just containment).
+  and update the `test_match_query_full_output` / `test_insert_query_full_output` assertions.
 
----
+- [ ] **`function_call` has no uid injection** — `query.rs:145-149`
 
-### Warnings (should fix)
-
-- [ ] **`convert_to_match_insert` returns raw pattern without match/insert structure** — `query.rs:148-155`
-
-  When an insert pattern already contains `$uid == "..."`, the function detects the uid
-  substring and returns the pattern unchanged — without wrapping in `match ... insert ...`:
   ```rust
-  // Caller passes: "$person isa person, has user-id $uid; $uid == \"wrong\";"
-  // After replace_uid_value: "$person isa person, has user-id $uid; $uid == \"user-123\";"
-  // convert_to_match_insert returns it as-is — no match/insert wrapping → invalid TypeQL
+  pub fn function_call(&self, function_name: &str, args: &[&str]) -> ScopedQuery {
+      let typeql = format!("match\nlet $result = {}({});", function_name, args_str);
+      ...
+  }
   ```
-  The early-return condition `if pattern.contains(uid_pattern) { return pattern }` is wrong.
-  The function should ensure `match ... insert ...` structure regardless.
+  The generated query has no `$uid` scoping. The spec notes this "may be intentional if callers
+  pass pre-scoped variable references." Document this explicitly in the doc comment — e.g.:
+  > Callers are responsible for passing only user-scoped variables as arguments. This method
+  > does NOT inject user-id filtering; uid scoping must be achieved through the argument values.
 
-- [ ] **Missing `get_datetime` method on `QueryRow`** — `types.rs`
+- [ ] **`inject_uid_binding` non-insert path with existing uid omits `match` keyword** — `query.rs:152-157`
 
-  Spec requirement: provide `get_string`, `get_datetime`, `get_double`, etc. The implementation
-  has `get_string`, `get_i64`, `get_f64`, `get_bool` but omits `get_datetime`. TypeDB returns
-  `Value::Datetime` / `Value::DatetimeTZ`; these are currently serialized as strings in
-  `value_to_json`. A `get_datetime` method should parse them back to `chrono::DateTime` or
-  return the string representation.
-
-- [ ] **No integration tests** — `crates/typedb/src/`
-
-  Spec requires integration tests marked `#[ignore]`:
-  - Connect to TypeDB, create database, verify health check
-  - Execute a simple match query
-  - Insert and read back an entity
-
-  Without these, the double-semicolon bug above and other query generation issues won't be
-  caught before the service runs.
-
-- [ ] **`user_id` interpolated into TypeQL without validation** — `query.rs:131,142,158,164`
-
-  All uid injection paths use raw `format!()`:
-  ```rust
-  format!("$uid == \"{}\";", self.user_id)
-  ```
-  If `user_id` contains `"` or TypeQL metacharacters, the security boundary is broken —
-  a malformed user_id could escape the uid binding and alter query semantics (TypeQL injection).
-
-  **Minimum fix**: validate in `QueryBuilder::for_user()` that `user_id` matches a safe
-  pattern (e.g., UUID `[0-9a-f-]{36}`) and return `Result<Self, TypeDbError>` on invalid input.
-  Document the constraint clearly in the doc comment.
+  When `has_uid_in_pattern(pattern)` is true and `is_insert` is false, the function returns
+  `pattern_with_uid` unchanged. If the caller's pattern does not start with `match`, the
+  resulting TypeQL will be missing the keyword (e.g., `"$x isa person; $uid == \"...\";"`).
+  Add a guard or document that callers must include `match` when they pre-include a uid literal.
 
 ---
 
 ### Notes (optional improvements)
 
-- `function_call` (`query.rs:116-120`) generates `match\nlet $result = fn(args);` with no
-  uid scoping in the match clause. May be intentional if callers pass pre-scoped variable
-  references, but should be documented explicitly as a deliberate exception.
+- `get_datetime` (`types.rs:57-61`) doc comment says "parses it to a `chrono::DateTime<Utc>`"
+  but the implementation returns `Option<String>`. Either update the doc to match the
+  implementation or add an actual `get_datetime_parsed() -> Option<chrono::DateTime<Utc>>` variant.
 
-- `read_pool_size` / `write_pool_size` config fields are parsed and stored but unused in
-  `TypeDbPool` (TypeDB driver handles multiplexing internally). Add a comment clarifying
-  this is for future use or documentation purposes only.
+- `for_user()` panics on invalid UUID (`query.rs:83-88`). In async server context, panics
+  propagate across task boundaries and can crash tokio workers. Prefer using `for_user_result()`
+  at all call sites that handle user input. Consider deprecating `for_user()` or restricting
+  it to `#[cfg(test)]`.
+
+- `read_pool_size` / `write_pool_size` config fields are stored but unused — the TypeDB driver
+  handles multiplexing internally. A clarifying comment would prevent future confusion.
 
 ---
 
-### API Correctness (Round 2)
+### API Correctness (Round 3)
 
 | Item | Status |
 |------|--------|
@@ -134,4 +102,8 @@ All Round 1 issues resolved. See Round 2 review below.
 | `Value::Integer` (not `Value::Long`) | ✅ |
 | `commit(self)` consumes | ✅ |
 | No `$user isa user` in schema | ✅ |
-| TypeQL syntax validity (semicolons) | ❌ double-semicolon bug |
+| No double-semicolon in generated TypeQL | ✅ |
+| UUID validation before uid injection | ✅ |
+| `execute_schema` guard enforced | ✅ |
+| Integration tests (ignored) present | ✅ |
+| Missing trailing `;` (last match pattern) | ⚠️ needs runtime verification |

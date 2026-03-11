@@ -1,60 +1,67 @@
-## Review: Block 4 — Query Router (Veracity-mol-rctx)
-
+## Review: Block 4 - Query Router (Veracity-mol-rctx)
 ### Status: NEEDS_CHANGES
+
+**Reviewing:** All files introduced in `crates/api/src/query_router/` and `crates/api/src/routes/api/graph.rs`, `rg_write.rs` on branch `kg/Veracity-mol-rctx`.
+
+**Fixes confirmed from Wave 2 review:**
+- `std::sync::atomic` import correct (`mod.rs:22`) — fixed
+- `Deserialize` import present in `combined.rs:8` — fixed
+- `QueryRouterConfig` duplication resolved; `combined.rs` imports from `super` — fixed
+- `add_reasoning_step` uses correct `step-anchored-by` relation with `working-theory` as `anchor` — fixed
+- `check_redis_health` is a live PING call — fixed
+- `fetch_entity` does include `entity_id` in the query format string on line 35 — confirmed correct
 
 ---
 
 ### Critical Issues (must fix)
 
-- [ ] **Wrong `AtomicBool` import path — compile failure** (`crates/api/src/query_router/mod.rs:22`)
-  `use tokio::sync::atomic::{AtomicBool, Ordering};` — `tokio::sync::atomic` does not exist. The correct import is `use std::sync::atomic::{AtomicBool, Ordering};`. The code will not compile.
+- [ ] **`ScopedQuery::new` is `pub(crate)` — compile failure** (`crates/api/src/query_router/typedb_write.rs:123,145`)
+  `veracity_typedb::ScopedQuery::new(user_id, &typeql)` is called from `crates/api`. The constructor is declared `pub(crate)` at `crates/typedb/src/query.rs:28` and is inaccessible outside the `veracity_typedb` crate. `update_working_theory` will not compile. The fix requires exposing an `update_query` builder method on `QueryBuilder` within the typedb crate, or restructuring the update to use only the public `QueryBuilder` API.
 
-- [ ] **`Deserialize` not imported in `combined.rs` — compile failure** (`crates/api/src/query_router/combined.rs:406`)
-  `#[derive(..., Deserialize)]` on `InferenceResult` uses bare `Deserialize` but there is no `use serde::Deserialize;` in this file. Compile error.
+- [ ] **`mod query_router` missing from `main.rs` — compile failure** (`crates/api/src/main.rs`)
+  The spec requires `mod query_router;` in `main.rs`. It is absent. `graph.rs` and `rg_write.rs` reference `super::query_router` — without this module declaration the files will not compile.
 
-- [ ] **`QueryRouterConfig` defined twice — type conflict** (`mod.rs:35` and `combined.rs:21`)
-  Both files independently define `pub struct QueryRouterConfig` with identical fields. `mod.rs:29` then imports `combined::QueryRouterConfig` alongside the locally defined one. Combined functions accept `&QueryRouterConfig` from `combined`; `mod.rs` passes the local one. Rust treats these as different types. This is a structural bug that will cause type mismatch errors.
+- [ ] **`AppState` missing `query_router` field — compile failure** (`crates/api/src/main.rs:84-94`)
+  Every handler in `graph.rs` and `rg_write.rs` accesses `state.query_router`. The `AppState` struct has no such field. The spec requires `query_router: Arc<QueryRouter>` (and Redis pool initialization) be added to `AppState` and initialized in `main()`.
 
-- [ ] **TypeQL injection in all write functions — security violation** (`crates/api/src/query_router/typedb_write.rs`, multiple lines: 26, 35, 68, 98, 101, 144, 172, 202, 234, 267, 268, 299)
-  `question_text`, `theory_text`, `annotation_text`, `step_text`, and `target_type` are all interpolated directly into TypeQL strings using `format!()`. The spec explicitly requires injection via `QueryBuilder`, not string interpolation. A `theory_text` containing `"` or TypeQL syntax will corrupt the query or enable injection. This violates the "no TypeQL injection" security requirement.
+- [ ] **`graph.rs` and `rg_write.rs` not registered in `routes/api/mod.rs` — routes unreachable** (`crates/api/src/routes/api/mod.rs`)
+  The spec requires `mod graph; mod rg_write;` declarations and `.merge(graph::router()).merge(rg_write::router())` calls in `router()`. Neither is present. All `/api/graph/*` and `/api/research/*` routes are dead code that is never compiled into the binary.
 
-- [ ] **Schema role violation in `add_reasoning_step`** (`crates/api/src/query_router/typedb_write.rs:237`)
-  `$chain isa reasoning-chain (prior-step: $t, next-step: $step)` where `$t isa working-theory`. The schema defines `reasoning-chain` roles (`prior-step`, `next-step`) as played exclusively by `reasoning-step` entities. `working-theory` does not play any role in `reasoning-chain`. TypeDB will reject this at runtime.
+- [ ] **New entities inserted without `has user-id $uid` — multi-tenancy broken** (`crates/api/src/query_router/typedb_write.rs:33-36, 79-82, 279-283, 323-327`)
+  `create_research_question`, `create_working_theory`, `add_reasoning_step`, and `create_annotation` each insert a new entity without `has user-id $uid` on the entity being inserted. `QueryBuilder::insert_query()` generates `match $uid == "<user_id>"; insert <pattern>` — the binding exists but is never attached to the created entity. Subsequent scoped reads that filter `has user-id $uid` will never find these entities, breaking multi-tenancy. The correct pattern is shown in `record_llm_interaction` (line 358-361) which includes `has user-id $uid` inside the entity body.
 
-- [ ] **`theory-addresses-question` does not own `created-at`** (`crates/api/src/query_router/typedb_write.rs:174`)
-  Schema: `theory-addresses-question` owns only `user-id` and `workspace-id`. The insert attempts `has created-at now;` which TypeDB will reject.
+- [ ] **`entity_id`, `document_id`, `link_id` not escaped before TypeQL interpolation in read queries — injection risk** (`crates/api/src/query_router/typedb_queries.rs:35, 381, 622`)
+  Entity ID parameters from HTTP path params are interpolated into TypeQL string literals via `format!()` without calling `escape_typeql_string()`. A value containing `"` breaks out of the TypeQL string literal, corrupting the query. Write functions consistently apply `escape_typeql_string()`; read functions must do the same.
 
-- [ ] **`theory-relationship` does not own `created-at`** (`crates/api/src/query_router/typedb_write.rs:205`)
-  Schema: `theory-relationship` owns `relationship-type`, `user-id`, `workspace-id` — no `created-at`. The insert will be rejected by TypeDB.
+- [ ] **`fetch_direct_relationships` sends the literal text `"$entity_id"` to TypeDB, not the actual ID** (`crates/api/src/query_router/typedb_queries.rs:102`)
+  The raw string literal `$e has entity-id "$entity_id";` is not Rust interpolation — it is sent to TypeDB verbatim. TypeDB will look for entities whose `entity-id` attribute value is the string `$entity_id`. No real entity will match. The function always returns an empty result regardless of input. The entity ID must be interpolated via `format!()` as done in `fetch_entity` on line 35.
+
+- [ ] **`create_theory_relationship` does not user-scope the primary theory — cross-user write possible** (`crates/api/src/query_router/typedb_write.rs:244-248`)
+  The match for `$t1` is `$t1 isa working-theory, has theory-id "..."` with no `has user-id $uid`. Any theory in the database with that ID — including other users' theories — can become the `primary-theory`. Only `$t2` is user-scoped. This allows a user to create relationships originating from theories they do not own.
 
 ---
 
 ### Warnings (should fix)
 
-- [ ] **`fetch_entity` ignores `entity_id` in the actual query** (`crates/api/src/query_router/typedb_queries.rs:34-44`)
-  Lines 34–40 build a `format!`-interpolated `pattern` string that is immediately discarded. The actual query on lines 42–44 has no `entity_id` filter — it matches any evidence-entity for the user and returns `rows[0]`, an arbitrary result. The entity_id lookup is completely broken.
-
-- [ ] **`update_working_theory` uses `fetch_query` not an update query** (`crates/api/src/query_router/typedb_write.rs:114-115`)
-  `QueryBuilder::for_user(user_id).fetch_query(...)` generates a `match ... fetch` statement which reads data but performs no writes. The update clause is silently ignored. Theory text/status changes are not persisted.
-
 - [ ] **`HeaderValue::from_str(...).unwrap()` in production handler** (`crates/api/src/query_router/events.rs:128`)
-  `unwrap()` on fallible operation in a request handler. The computed hex ETag is safe in practice but violates the no-`unwrap()` rule. Should propagate the error.
+  `unwrap()` on a fallible operation in a request handler. The computed hex ETag value will not fail in practice, but the pattern violates the project's no-`unwrap()` rule and should use `?` or explicit error handling.
 
-- [ ] **`is_near_expiry` stale-while-revalidate logic is broken** (`crates/api/src/query_router/cache.rs:193-242`)
-  The function fetches TTL twice in rapid succession and compares the two near-identical values against each other. It never compares against the original configured TTL. The SWR threshold will never trigger as intended.
+- [ ] **`UserEntityGraph` classified as `Combined` but unhandled in `dispatch_combined`** (`crates/api/src/query_router/mod.rs:330`)
+  `QueryRequest::UserEntityGraph` is classified as `RouteDecision::Combined { pg_first: false }` in `classifier.rs:49`. In `dispatch_combined`, it reaches the wildcard `_ => Err(Classification(...))` arm and returns HTTP 400 at runtime. It needs either an explicit match arm or removal from the `Combined` routing category.
+
+- [ ] **`is_near_expiry` SWR baseline hardcoded to 60 seconds** (`crates/api/src/query_router/cache.rs:230`)
+  The comparison `ttl as f64 < (60.0 * (1.0 - fraction))` hardcodes 60 seconds as the TTL reference for all keys. This is accidentally correct for `cache_ttl_inference_s: 60` but will produce incorrect SWR thresholds for other TTLs (e.g., workspace-meta at 600 seconds). The original TTL should be passed to the function rather than hardcoded.
 
 ---
 
 ### Notes (optional improvements)
 
-- `check_redis_health()` (`mod.rs:405`) is a stub that always returns `healthy: true, latency_ms: 1`. The spec requires a live PING. This means the health endpoint always reports Redis as healthy even if it is down.
+- `get_evidence_feed_view`, `get_monitor_alerts`, and `get_llm_interaction_provenance` in `combined.rs` return empty arrays/values for their TypeDB halves. These three "combined" query functions are effectively PostgreSQL-only stubs.
 
-- `get_evidence_feed_view`, `get_monitor_alerts`, and `get_llm_interaction_provenance` in `combined.rs` all return empty arrays for their TypeDB halves (`entity_extractions: vec![]`, `alerts: vec![]`, `produced_artifacts: json!([])`). These are stubs. The TypeDB portions of these "combined" queries are not implemented.
+- The SSE handler in `events.rs` does not subscribe to Redis pub/sub. It polls `get_cdc_lag()` every 30 seconds and yields heartbeat events only. Events published via `publish_graph_event` will not reach connected SSE clients.
 
-- The SSE handler in `events.rs` does not subscribe to Redis pub/sub. It only polls `get_cdc_lag()` every 30 seconds. Events published via `publish_graph_event` will not reach connected SSE clients.
+- `deadpool_redis::Subscription`, `PooledRuntime`, and `RedisConnectionManager` at `cache.rs:7` are unused imports that do not correspond to the deadpool-redis API. The `subscribe()` method uses a pooled connection for pub/sub which is incorrect — pub/sub requires a dedicated non-pooled connection.
 
-- `deadpool_redis::Subscription` and `PooledRuntime`/`RedisConnectionManager` imports (`cache.rs:7`) may not exist in the deadpool-redis API. The `subscribe()` function using a pooled connection for pub/sub is incorrect; pub/sub requires a dedicated non-pooled connection.
+- `request_inference_job` in `graph.rs:245` always dispatches to `run_single_point_of_origin` regardless of the requested `InferencePattern`. Other patterns are silently ignored.
 
-- Required route handler files `crates/api/src/routes/api/graph.rs` and `crates/api/src/routes/api/rg_write.rs` (from spec "Files to Create" section) are absent from the diff. The HTTP layer for the query router is not wired up.
-
-- The `target_type` parameter in `create_annotation` (`typedb_write.rs:268`) is injected directly into the type position of an `isa` clause via `format!()`. This allows callers to match any TypeDB entity type, not just valid annotation targets — an unvalidated type injection.
+- Workspace-detail cache key (`qr:ws-detail:{workspace_id}:{user_id}`) is not invalidated on theory or evidence write mutations. Stale workspace detail data will be served until TTL expiry after any write.

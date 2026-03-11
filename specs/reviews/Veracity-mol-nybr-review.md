@@ -1,4 +1,4 @@
-## Review: Block 3 — CDC Pipeline (`crates/cdc-worker`)
+## Review: CDC Pipeline (Block 3) — Wave 3
 
 ### Status: NEEDS_CHANGES
 
@@ -6,48 +6,36 @@
 
 ### Critical Issues (must fix)
 
-- [ ] **TypeQL injection via string formatting** — `transformer/mod.rs` lines 83–99, 250–259, 312, 327, 476, 501–502, 657. User-controlled string values (titles, URLs, aliases, descriptions, claim text) are inserted into TypeQL queries using `push_str`/`format!` without escaping. A double-quote in any field terminates the TypeQL string literal. Fix: escape `\` → `\\` then `"` → `\"` for all string values before embedding.
+- [ ] **`QueryBuilder::for_user().query()` does not exist — will not compile** — `consumer/handler.rs:177`. The `QueryBuilder` API exposes `match_query()`, `insert_query()`, `delete_query()`, `fetch_query()` — there is no `.query()` method. Additionally, the raw TypeQL strings embed `has user-id "..."` literals directly instead of using `has user-id $uid` placeholders, so `QueryBuilder`'s `inject_uid_binding` will prepend a dangling `$uid == "..."` binding, producing malformed TypeQL. **Fix**: Transformer must emit `has user-id $uid` patterns; consumer must call the typed builder method (`insert_query`, `delete_query`, etc.) matching the op type.
 
-- [ ] **Consumer is a non-functional stub** — `consumer/handler.rs` lines 50–64. `CdcConsumer::run` is an infinite sleep loop with dead `if false { break; }` code. It never reads from Redis Streams, never calls the transformer, never writes to TypeDB, never ACKs, never routes to DLQ. The entire pipeline does not function.
+- [ ] **`transform_claims` filters on wrong column — fetches zero rows** — `transformer/mod.rs:288-301`. `WHERE c.id = $1` uses the claim PK instead of `WHERE c.batch_id = $1`. Compare with `transform_entities` (line 198) and `transform_links` (line 421) which correctly use `batch_id`. Copy-paste error: the claims transformer will return zero rows on every invocation.
 
-- [ ] **Article/workspace query binds `batch_id` as primary key** — `transformer/mod.rs` lines 48–57 (`WHERE id = $1` with `.bind(batch_id)`). The event's `batch_id` is a staging batch UUID, not the `articles.id`. The query returns zero rows on every invocation. Same issue in `transform_workspace` at lines 130–139.
+- [ ] **Invalid `links` keyword in hard-delete TypeQL — TypeDB 3.x syntax error** — `transformer/mod.rs:587-593`. `$rel isa relation, links (subject: $e);` uses `links` which does not exist in TypeDB 3.x TypeQL. This query will be rejected at runtime. **Fix**: Use `$rel ($e) isa relation;` or the appropriate role-player pattern syntax.
 
-- [ ] **Delete transform missing `user_id` filter — cross-tenant data access** — `transformer/mod.rs` lines 539–549. `cdc_delete_log` is queried without filtering by user. A delete event for user A processes user B's entities. TypeQL delete ops at lines 567–613 also have no `has user-id` guard in the match clause — any entity matching the `entity-id` across all tenants will be deleted.
+- [ ] **`QueryBuilder::for_user()` panics on invalid UUID — kills async worker silently** — `consumer/handler.rs:177`. `event.user_id` is a raw `String` deserialized from Redis without UUID validation. A malformed user_id causes an uncaught panic in the tokio task, silently killing the consumer without triggering error handling, retry, or DLQ routing. **Fix**: Use `QueryBuilder::for_user_result()` and propagate via `?`.
 
-- [ ] **Lifecycle transform ignores event — fetches arbitrary row** — `transformer/mod.rs` lines 633–643. The `event` parameter is never used. The query does `ORDER BY created_at DESC LIMIT 1` across the entire `evidence_lifecycle_events` table, fetching the most-recent row from any user. Both a correctness bug and a cross-tenant security violation.
-
-- [ ] **Hard-delete TypeQL syntax invalid for TypeDB 3.x** — `transformer/mod.rs` lines 567–573. `$rel ($e) isa relation; delete $rel;` is TypeDB 2.x syntax. TypeDB 3.x requires role-scoped match with typed delete (`delete $rel isa <type>;`). Verify against TypeDB 3.8.1 API.
-
-- [ ] **`source-document` insert missing required `entity-id @key`** — `transformer/mod.rs` lines 76–101. Schema defines `evidence-entity` with `entity-id @key`. The insert sets `document-id`, `user-id`, etc. but never `entity-id`. Every `source-document` insert will fail with a schema violation at runtime.
-
-- [ ] **`unwrap()` on `user_id` after None-guard** — `staging/publisher.rs` line 118. `user_id.unwrap()` will panic if the `None` check at line 106–112 is bypassed or code is refactored. Additionally, when `None` and `continue` fires, the staging event's `published` column is never updated, causing a tight busy-loop on the next poll. Use `ok_or(CdcError::MissingUserId)` instead.
-
-- [ ] **Backfill scanner infinite loop — cursor not advanced** — `backfill/scanner.rs` lines 70–103 (and all five scan methods). The paginated query always binds `since` (the original parameter), never `last_cursor`. When the table has more rows than `backfill_batch_size`, the same page is re-fetched indefinitely. Must bind `last_cursor` after the first page.
+- [ ] **`match/delete/insert` compound query is invalid in TypeDB 3.x** — `transformer/mod.rs:719-738` (lifecycle negation) and `transformer/mod.rs:626-633` (soft-delete). TypeDB 3.x does not support combined `delete` and `insert` blocks in a single query. Attribute replacement requires two separate queries (delete old, insert new) within the same transaction.
 
 ---
 
 ### Warnings (should fix)
 
-- [ ] **`drain_timed_out` filter logic inverted** — `retry/pending_queue.rs` lines 46–69. The `filter` closure returns `true` for `elapsed > timeout`, retaining the timed-out ops and dropping the live ones. Use `partition` or invert the condition.
+- [ ] **`staging_id` field in `CdcEvent` is assigned but never used** — `transformer/mod.rs:41`. Dead code with unclear intent; `transform_article` queries on `batch_id` instead. Remove or use it correctly.
 
-- [ ] **All health/DLQ handlers are stubs** — `health/monitor.rs` lines 88–160. `health_handler` always returns healthy/zero-metrics. All DLQ and backfill handlers return empty success without touching the DLQ. `PostgresDlq` is constructed in `main.rs` but never passed to `HealthMonitor`.
+- [ ] **Backfill scanner fetches rows but never publishes to Redis — initial sync is a no-op** — `backfill/scanner.rs:67-103`. `redis_client` field is stored but never called. The scanner advances the cursor without generating CDC events for unsynced rows. Spec Component 5 requires backfill to publish events into the pipeline.
 
-- [ ] **Shutdown signal never checked** — `consumer/handler.rs` line 57. `if false { break; }` — the consumer loop cannot be stopped gracefully even when shutdown is signaled.
+- [ ] **Advisory lock number `42` is a magic constant — silent collision risk** — `staging/publisher.rs:35-37,66`. If any other component uses `42`, the publisher fails to acquire its lock and exits the polling loop with no error. Use a named constant with a documented, unique integer.
 
-- [ ] **SIGTERM not handled** — `main.rs` lines 109–113. Only `tokio::signal::ctrl_c()` (SIGINT) is handled. Kubernetes sends SIGTERM for pod termination. Add `tokio::signal::unix::signal(SignalKind::terminate())` to the select.
+- [ ] **`get_cursor` uses panicking `r.get()` instead of `r.try_get()`** — `backfill/scanner.rs:325`. All other row accesses use `try_get()`. This will panic at runtime if the `cdc_sync_cursors` schema changes (e.g., column rename).
 
-- [ ] **Claims join on non-unique `name` — duplicate TypeQL ops** — `transformer/mod.rs` lines 283–296. `LEFT JOIN extracted_entities ee ON ee.name = c.subject` produces multiple rows if multiple entities share a name, generating duplicate insert ops. Also, `c.id = $1` with `batch_id` bound has the same batch_id-vs-primary-key mismatch as Issue 3.
+- [ ] **`notify_waiters()` on shutdown is non-persistent — signal can be lost** — `main.rs:113-121`. If all worker tasks are mid-processing (not yet awaiting `notified()`) when the 30-second timeout fires, the notification is dropped and workers never stop. Use `CancellationToken` from `tokio-util` or `notify_one()` with a permit.
 
-- [ ] **`format_datetime` drops timezone indicator** — `transformer/mod.rs` line 724. Format `"%Y-%m-%dT%H:%M:%S"` produces naive datetimes without timezone. TypeDB 3.8 may require `Z` suffix or sub-second precision. Verify; use `"%Y-%m-%dT%H:%M:%SZ"` at minimum.
-
-- [ ] **`unwrap()` on epoch construction** — `backfill/scanner.rs` line 39. `Utc.with_ymd_and_hms(1970,1,1,0,0,0).unwrap()` — use `DateTime::UNIX_EPOCH` instead.
+- [ ] **`TypeDbError::Query` mapped to `CdcError::TypeDbTransaction` — bad retry behavior** — `error.rs:102`. Query rejections (permanent errors) will be retried as transient transaction errors instead of being routed to DLQ immediately.
 
 ---
 
 ### Notes (optional improvements)
 
-- `config.rs` silently falls back to defaults on parse failure (`parse().unwrap_or(1729)`). A misconfigured env var gives no error signal. Prefer explicit failure.
-
-- Advisory lock uses hardcoded magic number `42` in `staging/publisher.rs` lines 35–46. Use a named constant or app-name hash to avoid collisions with other code sharing the database.
-
-- `BackfillScanner` stores `redis_client` but never uses it in any scan method. Backfill events are never published to Redis — the spec requires them to be injected into the pipeline.
+- `transformer/mod.rs:683`: `let transition_type = transition_type;` is a no-op rebinding — remove it.
+- `transformer/mod.rs:752`: `format_datetime` uses `%H:%M:%SZ` with literal `Z` but no sub-second precision (`%.3f`). Verify against TypeDB 3.8.1 ISO-8601 datetime requirements.
+- Sub-transformer files (`transformer/articles.rs`, `transformer/claims.rs`, etc.) are all stubs (`// Placeholder - core logic in mod.rs`). The spec requires logic split across these files; `mod.rs` is a monolith. Not a correctness blocker but diverges from spec architecture.
