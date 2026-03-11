@@ -153,6 +153,13 @@ impl Tracker {
     }
 
     /// Mark a migration as applied without re-executing it (repair).
+    ///
+    /// **Note:** On conflict (when a record already exists for the given version),
+    /// this operation only updates `checksum` and `notes`. The `description` and
+    /// `applied_by` fields are **not** updated. This is intentional — the repair
+    /// command is designed to fix checksum mismatches, not to modify migration metadata.
+    /// To fully repair a record (including description), use `remove()` first, then
+    /// re-apply the migration normally via `record_applied()`.
     pub async fn repair(
         &self,
         version: u32,
@@ -181,5 +188,79 @@ impl Tracker {
         .await?;
 
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_get_applied_by_non_ci() {
+        std::env::remove_var("CI");
+        std::env::remove_var("CI_APPLIED_BY");
+
+        let result = Tracker::get_applied_by();
+        assert!(!result.is_empty());
+        assert_ne!(result, "ci");
+    }
+
+    #[test]
+    fn test_get_applied_by_ci_default() {
+        std::env::set_var("CI", "true");
+        std::env::remove_var("CI_APPLIED_BY");
+
+        let result = Tracker::get_applied_by();
+
+        assert_eq!(result, "ci");
+
+        std::env::remove_var("CI");
+    }
+
+    #[test]
+    fn test_get_applied_by_ci_custom() {
+        std::env::set_var("CI", "true");
+        std::env::set_var("CI_APPLIED_BY", "custom-ci-user");
+
+        let result = Tracker::get_applied_by();
+
+        assert_eq!(result, "custom-ci-user");
+
+        std::env::remove_var("CI");
+        std::env::remove_var("CI_APPLIED_BY");
+    }
+
+    #[test]
+    fn test_applied_migration_struct() {
+        let migration = AppliedMigration {
+            version: 1,
+            description: "test-migration".to_string(),
+            applied_at: chrono::Utc::now(),
+            applied_by: "test-user".to_string(),
+            checksum: "abc123".to_string(),
+            duration_ms: Some(100),
+            is_undo: false,
+        };
+
+        assert_eq!(migration.version, 1);
+        assert_eq!(migration.description, "test-migration");
+        assert!(!migration.is_undo);
+        assert_eq!(migration.duration_ms, Some(100));
+    }
+
+    #[test]
+    fn test_applied_migration_undo_flag() {
+        let migration = AppliedMigration {
+            version: 2,
+            description: "undo-test-migration".to_string(),
+            applied_at: chrono::Utc::now(),
+            applied_by: "test-user".to_string(),
+            checksum: "def456".to_string(),
+            duration_ms: None,
+            is_undo: true,
+        };
+
+        assert!(migration.is_undo);
+        assert!(migration.duration_ms.is_none());
     }
 }
