@@ -4,16 +4,28 @@
 #![allow(clippy::double_ended_iterator_last)]
 #![allow(clippy::needless_borrow)]
 
+use std::sync::Arc;
+
 use tokio::signal::unix::{signal, SignalKind};
+use tokio::sync::RwLock;
 use tracing_subscriber::EnvFilter;
 
+mod backfill;
 mod config;
+mod consumer;
+mod dlq;
 mod error;
+mod health;
+mod retry;
 mod staging;
+mod sync_checkpoint;
 mod transformer;
 
 use config::CdcConfig;
+use dlq::DlqManager;
+use health::HealthMonitor;
 use staging::StagingPublisher;
+use transformer::CdcTransformer;
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -48,14 +60,42 @@ async fn main() -> anyhow::Result<()> {
 
     let pg_pool = sqlx::PgPool::connect(&database_url).await?;
     let redis_client = redis::Client::open(redis_url.as_str())?;
+    let redis_conn = redis_client.get_multiplexed_async_connection().await?;
     let typedb_pool =
         veracity_typedb::TypeDbPool::connect(&config.clone().into_typedb_config()).await?;
+
+    let dlq_manager = Arc::new(DlqManager::new(pg_pool.clone(), config.consumer_id.clone()));
 
     let publisher = StagingPublisher::new(pg_pool.clone(), redis_client.clone(), config.clone());
     let publisher_handle = tokio::spawn(async move {
         if let Err(e) = publisher.run().await {
             tracing::error!("Staging publisher error: {}", e);
         }
+    });
+
+    let transformer = Arc::new(CdcTransformer::new(pg_pool.clone()));
+    
+    let consumer = consumer::StreamConsumer::new(
+        Arc::new(RwLock::new(redis_conn)),
+        config.clone(),
+        transformer,
+        dlq_manager.clone(),
+        Arc::new(typedb_pool),
+    );
+
+    consumer.initialize().await?;
+
+    let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
+
+    let consumer_handle = tokio::spawn(async move {
+        if let Err(e) = consumer.run(shutdown_rx).await {
+            tracing::error!("Consumer error: {}", e);
+        }
+    });
+
+    let health_monitor = HealthMonitor::new(pg_pool.clone(), dlq_manager, config.clone());
+    let health_handle = tokio::spawn(async move {
+        health_monitor.start().await;
     });
 
     tracing::info!(
@@ -74,8 +114,19 @@ async fn main() -> anyhow::Result<()> {
 
     tracing::info!("CDC worker shutting down");
 
+    let _ = shutdown_tx.send(true);
+
+    tokio::time::sleep(std::time::Duration::from_secs(30)).await;
+
+    consumer_handle.abort();
     publisher_handle.abort();
+    health_handle.abort();
+
+    let _ = consumer_handle.await;
     let _ = publisher_handle.await;
+    let _ = health_handle.await;
+
+    tracing::info!("CDC worker shutdown complete");
 
     Ok(())
 }

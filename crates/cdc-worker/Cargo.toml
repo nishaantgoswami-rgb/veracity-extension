@@ -46,3 +46,6 @@ prometheus = { workspace = true }
 
 # Hostname for consumer ID
 hostname = "0.4"
+
+# Itertools for group_by
+itertools = "0.13"
