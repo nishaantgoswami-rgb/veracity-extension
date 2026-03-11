@@ -4,6 +4,7 @@ use thiserror::Error;
 
 /// Error type for migration operations.
 #[derive(Error, Debug)]
+#[allow(dead_code)]
 pub enum MigrateError {
     #[error("Migration sequence gap: expected {expected}, found {found}")]
     SequenceGap { expected: u32, found: u32 },

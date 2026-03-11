@@ -7188,6 +7188,7 @@ dependencies = [
  "anyhow",
  "chrono",
  "clap",
+ "futures",
  "hex",
  "hostname 0.3.1",
  "serde",
@@ -7199,6 +7200,7 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
+ "typedb-driver",
  "veracity-typedb",
 ]
 

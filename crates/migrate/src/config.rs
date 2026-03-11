@@ -5,6 +5,7 @@ use anyhow::{Context, Result};
 /// Configuration for the migration tool.
 /// Loaded from environment variables, with CLI flags taking precedence.
 #[derive(Debug, Clone)]
+#[allow(dead_code)]
 pub struct MigrateConfig {
     /// PostgreSQL connection URL (DATABASE_URL env var)
     pub pg_url: String,
