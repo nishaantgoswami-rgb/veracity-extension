@@ -4,5 +4,11 @@ target/
 .dolt/
 *.db
 
+# Beads lock files
+.beads/*.lock
+
+# Swarm working artifacts
+.swarm/
+
 # Local environment secrets
 .env

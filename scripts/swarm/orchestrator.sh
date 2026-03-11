@@ -421,7 +421,34 @@ merge_branch() {
 
   cd "$PROJECT_DIR"
   log "  Merging $branch_name → $MAIN_BRANCH"
-  git merge "$branch_name" --no-ff -m "Merge: ${branch_name} — KG implementation block"
+
+  # Remove untracked files that would conflict with merge (review files, lock files)
+  local conflicts
+  conflicts=$(git merge --no-commit --no-ff "$branch_name" 2>&1 | grep -oP 'overwritten by merge:\n?\K.*' || true)
+  git merge --abort 2>/dev/null || true
+
+  # Safer approach: move aside any untracked files that git complains about
+  if ! git merge "$branch_name" --no-ff -m "Merge: ${branch_name} — KG implementation block" 2>/dev/null; then
+    # Identify conflicting untracked files and move them aside
+    local untracked_conflicts
+    untracked_conflicts=$(git merge "$branch_name" --no-ff -m "temp" 2>&1 | grep -P '^\t' | sed 's/^\t//' || true)
+    if [[ -n "$untracked_conflicts" ]]; then
+      log "  Moving aside conflicting untracked files..."
+      while IFS= read -r file; do
+        [[ -z "$file" ]] && continue
+        if [[ -f "$file" ]]; then
+          mv "$file" "${file}.bak" 2>/dev/null || rm -f "$file"
+          log "    Moved: $file"
+        fi
+      done <<< "$untracked_conflicts"
+      # Retry merge
+      git merge "$branch_name" --no-ff -m "Merge: ${branch_name} — KG implementation block"
+    else
+      log_err "  Merge failed for unknown reason"
+      return 1
+    fi
+  fi
+
   remove_worktree "$bead_id"
 }
 
