@@ -97,39 +97,46 @@ mod tests {
     use std::sync::Arc;
     use tokio::sync::RwLock;
 
-    use veracity_core::NoteMatcher;
+    use chrono::Utc;
+    use uuid::Uuid;
     use veracity_core::storage::sqlite::{
         SqliteArticleRepository, SqliteClaimRepository, SqliteEvidenceChainRepository,
-        SqliteMediaRepository, SqliteMonitorRepository, SqlitePool,
-        SqliteReadStateRepository, SqliteSubscriptionRepository, SqliteTopicRepository,
-        SqliteWorkspaceRepository,
+        SqliteMediaRepository, SqliteMonitorRepository, SqlitePool, SqliteReadStateRepository,
+        SqliteSubscriptionRepository, SqliteTopicRepository, SqliteWorkspaceRepository,
     };
-    use veracity_core::storage::{Workspace, WorkspaceUpdate};
     use veracity_core::storage::{
         ArticleRepository, ClaimRepository, EvidenceChainRepository, MediaRepository,
         MonitorRepository, ReadStateRepository, SubscriptionRepository, TopicRepository,
         WorkspaceRepository,
     };
-    use chrono::Utc;
-    use uuid::Uuid;
+    use veracity_core::storage::{Workspace, WorkspaceUpdate};
+    use veracity_core::NoteMatcher;
 
-    use crate::state::{AppSettings, ServiceState};
     use super::*;
+    use crate::state::{AppSettings, ServiceState};
 
     /// Build a real ServiceState backed by an in-memory SQLite database.
     async fn build_test_state() -> ServiceState {
-        let pool = SqlitePool::in_memory().await.expect("Failed to create in-memory pool");
+        let pool = SqlitePool::in_memory()
+            .await
+            .expect("Failed to create in-memory pool");
 
         ServiceState {
-            articles: Arc::new(SqliteArticleRepository::new(pool.clone())) as Arc<dyn ArticleRepository>,
-            subscriptions: Arc::new(SqliteSubscriptionRepository::new(pool.clone())) as Arc<dyn SubscriptionRepository>,
+            articles: Arc::new(SqliteArticleRepository::new(pool.clone()))
+                as Arc<dyn ArticleRepository>,
+            subscriptions: Arc::new(SqliteSubscriptionRepository::new(pool.clone()))
+                as Arc<dyn SubscriptionRepository>,
             topics: Arc::new(SqliteTopicRepository::new(pool.clone())) as Arc<dyn TopicRepository>,
             media: Arc::new(SqliteMediaRepository::new(pool.clone())) as Arc<dyn MediaRepository>,
             claims: Arc::new(SqliteClaimRepository::new(pool.clone())) as Arc<dyn ClaimRepository>,
-            evidence_chains: Arc::new(SqliteEvidenceChainRepository::new(pool.clone())) as Arc<dyn EvidenceChainRepository>,
-            workspaces: Arc::new(SqliteWorkspaceRepository::new(pool.clone())) as Arc<dyn WorkspaceRepository>,
-            read_state: Arc::new(SqliteReadStateRepository::new(pool.clone())) as Arc<dyn ReadStateRepository>,
-            monitor: Arc::new(SqliteMonitorRepository::new(pool.clone())) as Arc<dyn MonitorRepository>,
+            evidence_chains: Arc::new(SqliteEvidenceChainRepository::new(pool.clone()))
+                as Arc<dyn EvidenceChainRepository>,
+            workspaces: Arc::new(SqliteWorkspaceRepository::new(pool.clone()))
+                as Arc<dyn WorkspaceRepository>,
+            read_state: Arc::new(SqliteReadStateRepository::new(pool.clone()))
+                as Arc<dyn ReadStateRepository>,
+            monitor: Arc::new(SqliteMonitorRepository::new(pool.clone()))
+                as Arc<dyn MonitorRepository>,
             note_matcher: RwLock::new(NoteMatcher::new()),
             http_client: reqwest::Client::new(),
             cn_api_url: "https://vcn.test.dev".to_string(),
@@ -140,7 +147,11 @@ mod tests {
     /// Helper: create a workspace via the repository and return its UUID string.
     async fn create_workspace(state: &ServiceState, name: &str) -> String {
         let ws = Workspace::new(name, None);
-        state.workspaces.save(&ws).await.expect("Failed to save workspace");
+        state
+            .workspaces
+            .save(&ws)
+            .await
+            .expect("Failed to save workspace");
         ws.id.to_string()
     }
 
@@ -156,7 +167,11 @@ mod tests {
             detected_at: Utc::now(),
             acknowledged: false,
         };
-        state.monitor.save_update(&update).await.expect("Failed to save update");
+        state
+            .monitor
+            .save_update(&update)
+            .await
+            .expect("Failed to save update");
         update.id
     }
 
@@ -172,17 +187,29 @@ mod tests {
         let state = build_test_state().await;
         let ws_id = create_workspace(&state, "Toggle Test").await;
 
-        let result = toggle_monitoring(&state, &ws_id, true).await.expect("Failed to toggle");
+        let result = toggle_monitoring(&state, &ws_id, true)
+            .await
+            .expect("Failed to toggle");
         assert!(result);
 
         // Verify it was actually toggled by checking monitored IDs
-        let monitored = state.monitor.get_monitored_workspace_ids().await.expect("Failed to get monitored");
+        let monitored = state
+            .monitor
+            .get_monitored_workspace_ids()
+            .await
+            .expect("Failed to get monitored");
         assert_eq!(monitored.len(), 1);
 
-        let result = toggle_monitoring(&state, &ws_id, false).await.expect("Failed to toggle off");
+        let result = toggle_monitoring(&state, &ws_id, false)
+            .await
+            .expect("Failed to toggle off");
         assert!(!result);
 
-        let monitored = state.monitor.get_monitored_workspace_ids().await.expect("Failed to get monitored");
+        let monitored = state
+            .monitor
+            .get_monitored_workspace_ids()
+            .await
+            .expect("Failed to get monitored");
         assert!(monitored.is_empty());
     }
 
@@ -244,7 +271,9 @@ mod tests {
         insert_update(&state, &ws_id).await;
         insert_update(&state, &ws_id).await;
 
-        let updates = get_updates(&state, &ws_id, false).await.expect("Failed to get updates");
+        let updates = get_updates(&state, &ws_id, false)
+            .await
+            .expect("Failed to get updates");
         assert_eq!(updates.len(), 2);
         assert_eq!(updates[0].workspace_id, ws_id);
         assert!(!updates[0].acknowledged);
@@ -259,7 +288,9 @@ mod tests {
         insert_update(&state, &ws_id).await;
         insert_update(&state, &ws_id).await;
 
-        let count = acknowledge_all(&state, &ws_id).await.expect("Failed to acknowledge all");
+        let count = acknowledge_all(&state, &ws_id)
+            .await
+            .expect("Failed to acknowledge all");
         assert_eq!(count, 3);
 
         let remaining = count_unacknowledged(&state).await.expect("Failed to count");

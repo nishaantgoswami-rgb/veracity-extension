@@ -7,8 +7,8 @@ use axum::{
 };
 use serde::Deserialize;
 
-use crate::AppState;
 use super::{RouteError, RouteResult};
+use crate::AppState;
 use veracity_service::types::CommunityNoteMatchInfo;
 
 pub fn router() -> Router<AppState> {
@@ -32,9 +32,7 @@ async fn find_community_notes(
         .map_err(RouteError::from)
 }
 
-async fn get_community_notes_count(
-    State(state): State<AppState>,
-) -> RouteResult<usize> {
+async fn get_community_notes_count(State(state): State<AppState>) -> RouteResult<usize> {
     veracity_service::community::get_community_notes_count(&state.service)
         .await
         .map(Json)

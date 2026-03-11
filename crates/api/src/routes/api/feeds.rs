@@ -7,10 +7,10 @@ use axum::{
 };
 use serde::Deserialize;
 
-use crate::AppState;
 use super::{RouteError, RouteResult};
+use crate::AppState;
 use veracity_core::FeedItem;
-use veracity_service::types::{Subscription, DiscoveredFeedInfo};
+use veracity_service::types::{DiscoveredFeedInfo, Subscription};
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -20,7 +20,10 @@ pub fn router() -> Router<AppState> {
         .route("/feeds/refresh", post(refresh_all_feeds))
         .route("/feeds/discover", post(discover_feeds))
         // Subscription operations
-        .route("/subscriptions", get(get_subscriptions).post(add_subscription))
+        .route(
+            "/subscriptions",
+            get(get_subscriptions).post(add_subscription),
+        )
         .route("/subscriptions/articles", post(fetch_subscription_articles))
         .route("/subscriptions/{id}", delete(remove_subscription))
         .route("/subscriptions/{id}/toggle", post(toggle_subscription))
@@ -31,9 +34,7 @@ struct FetchFeedBody {
     url: String,
 }
 
-async fn fetch_feed(
-    Json(body): Json<FetchFeedBody>,
-) -> RouteResult<Vec<FeedItem>> {
+async fn fetch_feed(Json(body): Json<FetchFeedBody>) -> RouteResult<Vec<FeedItem>> {
     veracity_service::feed::fetch_feed(&body.url)
         .await
         .map(Json)
@@ -47,9 +48,7 @@ struct FeedMetadata {
     item_count: usize,
 }
 
-async fn get_feed_metadata(
-    Json(body): Json<FetchFeedBody>,
-) -> RouteResult<FeedMetadata> {
+async fn get_feed_metadata(Json(body): Json<FetchFeedBody>) -> RouteResult<FeedMetadata> {
     let items = veracity_service::feed::fetch_feed(&body.url)
         .await
         .map_err(RouteError::from)?;
@@ -63,9 +62,7 @@ async fn get_feed_metadata(
     }))
 }
 
-async fn refresh_all_feeds(
-    State(state): State<AppState>,
-) -> RouteResult<usize> {
+async fn refresh_all_feeds(State(state): State<AppState>) -> RouteResult<usize> {
     veracity_service::feed::refresh_all_feeds(&state.service)
         .await
         .map(Json)
@@ -86,9 +83,7 @@ async fn discover_feeds(
         .map_err(RouteError::from)
 }
 
-async fn get_subscriptions(
-    State(state): State<AppState>,
-) -> RouteResult<Vec<Subscription>> {
+async fn get_subscriptions(State(state): State<AppState>) -> RouteResult<Vec<Subscription>> {
     veracity_service::feed::get_subscriptions(&state.service)
         .await
         .map(Json)

@@ -1,11 +1,11 @@
 //! API routes.
 
 mod admin;
+pub mod api;
 mod auth;
 mod health;
 mod public;
 mod subscriptions;
-pub mod api;
 
 use axum::{middleware, Router};
 
@@ -36,10 +36,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .nest("/subscriptions", subscriptions::router())
         .nest(
             "/api",
-            api::router().layer(middleware::from_fn_with_state(
-                state.clone(),
-                require_jwt,
-            )),
+            api::router().layer(middleware::from_fn_with_state(state.clone(), require_jwt)),
         )
         .merge(admin::router(state))
 }

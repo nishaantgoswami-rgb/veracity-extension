@@ -101,12 +101,10 @@ impl WorkspaceRepository for PgWorkspaceRepository {
     async fn find_all(&self, user_id: Option<Uuid>) -> CoreResult<Vec<Workspace>> {
         let rows = match user_id {
             Some(uid) => {
-                sqlx::query(
-                    "SELECT * FROM workspaces WHERE user_id = $1 ORDER BY updated_at DESC",
-                )
-                .bind(uid)
-                .fetch_all(self.pool.pool())
-                .await
+                sqlx::query("SELECT * FROM workspaces WHERE user_id = $1 ORDER BY updated_at DESC")
+                    .bind(uid)
+                    .fetch_all(self.pool.pool())
+                    .await
             }
             None => {
                 sqlx::query("SELECT * FROM workspaces ORDER BY updated_at DESC")
@@ -184,9 +182,7 @@ impl WorkspaceRepository for PgWorkspaceRepository {
         .bind(ws_uuid)
         .fetch_all(self.pool.pool())
         .await
-        .map_err(|e| {
-            crate::CoreError::Storage(format!("Failed to get workspace sources: {e}"))
-        })?;
+        .map_err(|e| crate::CoreError::Storage(format!("Failed to get workspace sources: {e}")))?;
 
         Ok(rows
             .iter()

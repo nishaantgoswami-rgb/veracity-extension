@@ -17,8 +17,8 @@ pub mod state;
 pub mod types;
 
 // Service modules
-pub mod article;
 pub mod analysis;
+pub mod article;
 pub mod community;
 pub mod discovery;
 pub mod feed;

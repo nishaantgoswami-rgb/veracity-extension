@@ -1,8 +1,8 @@
 //! Settings management service operations.
 
 use url::Url;
-use veracity_core::llm::{ProviderAuth, ProviderConfig, ProviderRegistry};
 use veracity_core::llm::types::ModelProviderId;
+use veracity_core::llm::{ProviderAuth, ProviderConfig, ProviderRegistry};
 
 use crate::error::{ServiceError, ServiceResult};
 use crate::state::{LlmProvider, ServiceState};

@@ -41,7 +41,9 @@ impl PgPool {
             .idle_timeout(std::time::Duration::from_secs(600))
             .connect_with(options)
             .await
-            .map_err(|e| crate::CoreError::Storage(format!("Failed to connect to PostgreSQL: {e}")))?;
+            .map_err(|e| {
+                crate::CoreError::Storage(format!("Failed to connect to PostgreSQL: {e}"))
+            })?;
 
         Ok(Self { pool })
     }
