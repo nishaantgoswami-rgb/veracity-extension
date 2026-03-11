@@ -25,6 +25,9 @@ pub enum QueryRouterError {
 
     #[error("Combined query: PostgreSQL succeeded but TypeDB failed: {typedb_error}")]
     PartialResult { typedb_error: String },
+
+    #[error("Invalid query: {0}")]
+    InvalidQuery(String),
 }
 
 impl QueryRouterError {
@@ -37,6 +40,7 @@ impl QueryRouterError {
             Self::Cache(_) => StatusCode::INTERNAL_SERVER_ERROR,
             Self::Classification(_) => StatusCode::BAD_REQUEST,
             Self::PartialResult { .. } => StatusCode::OK,
+            Self::InvalidQuery(_) => StatusCode::BAD_REQUEST,
         }
     }
 }
