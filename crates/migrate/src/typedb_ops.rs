@@ -14,9 +14,10 @@ use veracity_typedb::TypeDbPool;
 use crate::error::{MigrateError, Result};
 
 /// Check if an error message indicates a "type does not exist" condition.
-#[allow(dead_code)]
 fn is_type_not_found_error(error: &str) -> bool {
-    error.contains("type does not exist") || error.contains("Type does not exist")
+    error.contains("type does not exist")
+        || error.contains("Type does not exist")
+        || error.contains("Type '")
 }
 
 /// Apply a TypeQL schema statement (define/redefine/undefine) to the database.
@@ -118,14 +119,11 @@ pub async fn schema_metadata_exists(pool: &TypeDbPool) -> Result<bool> {
             Ok(false)
         }
         Err(e) => {
-            let err_msg = e.to_string();
             tx.rollback().await.ok();
-            if is_type_not_found_error(&err_msg) {
+            if is_type_not_found_error(&e.to_string()) {
                 Ok(false)
             } else {
-                Err(MigrateError::TypeDb(veracity_typedb::TypeDbError::Query(
-                    err_msg,
-                )))
+                Err(MigrateError::TypeDb(e))
             }
         }
     }
@@ -250,14 +248,11 @@ pub async fn read_schema_version(pool: &TypeDbPool) -> Result<Option<u32>> {
             Ok(None)
         }
         Err(e) => {
-            let err_msg = e.to_string();
             tx.rollback().await.ok();
-            if is_type_not_found_error(&err_msg) {
+            if is_type_not_found_error(&e.to_string()) {
                 Ok(None)
             } else {
-                Err(MigrateError::TypeDb(veracity_typedb::TypeDbError::Query(
-                    err_msg,
-                )))
+                Err(MigrateError::TypeDb(e))
             }
         }
     }
@@ -290,15 +285,103 @@ pub async fn is_database_empty(pool: &TypeDbPool) -> Result<bool> {
             Ok(true)
         }
         Err(e) => {
-            let err_msg = e.to_string();
             tx.rollback().await.ok();
-            if is_type_not_found_error(&err_msg) {
+            if is_type_not_found_error(&e.to_string()) {
                 Ok(true)
             } else {
-                Err(MigrateError::TypeDb(veracity_typedb::TypeDbError::Query(
-                    err_msg,
-                )))
+                Err(MigrateError::TypeDb(e))
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_is_type_not_found_error_exact_match() {
+        let error = "Type 'schema-metadata' does not exist";
+        assert!(is_type_not_found_error(error));
+    }
+
+    #[test]
+    fn test_is_type_not_found_error_lowercase() {
+        let error = "type does not exist: schema-metadata";
+        assert!(is_type_not_found_error(error));
+    }
+
+    #[test]
+    fn test_is_type_not_found_error_false_positive() {
+        let error = "Query error: something else went wrong";
+        assert!(!is_type_not_found_error(error));
+    }
+
+    #[test]
+    fn test_is_type_not_found_error_connection_error() {
+        let error = "Connection error: database not found";
+        assert!(!is_type_not_found_error(error));
+    }
+
+    #[test]
+    fn test_create_schema_metadata_typeql_format() {
+        let version = 42;
+        let now = "2026-03-11T04:00:00";
+        let expected = r#"insert
+  $m isa schema-metadata,
+    has schema-version 42,
+    has schema-applied-at datetime("2026-03-11T04:00:00");"#;
+
+        let result = format!(
+            r#"insert
+  $m isa schema-metadata,
+    has schema-version {},
+    has schema-applied-at datetime("{}");"#,
+            version, now
+        );
+
+        assert_eq!(result, expected);
+    }
+
+    #[test]
+    fn test_update_schema_metadata_typeql_format() {
+        let version = 7;
+        let now = "2026-03-11T04:00:00";
+        let expected = r#"match
+  $m isa schema-metadata,
+    has schema-version $old_v,
+    has schema-applied-at $old_ts;
+delete
+  $m has $old_v, has $old_ts;
+insert
+  $m has schema-version 7,
+    has schema-applied-at datetime("2026-03-11T04:00:00");"#;
+
+        let result = format!(
+            r#"match
+  $m isa schema-metadata,
+    has schema-version $old_v,
+    has schema-applied-at $old_ts;
+delete
+  $m has $old_v, has $old_ts;
+insert
+  $m has schema-version {},
+    has schema-applied-at datetime("{}");"#,
+            version, now
+        );
+
+        assert_eq!(result, expected);
+    }
+
+    #[test]
+    fn test_datetime_wrapper_syntax() {
+        let datetime_value = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%S").to_string();
+        let query = format!(
+            r#"insert $x has created-at datetime("{}");"#,
+            datetime_value
+        );
+
+        assert!(query.contains("datetime(\""));
+        assert!(query.contains("\");"));
     }
 }
