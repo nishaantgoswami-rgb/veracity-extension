@@ -6,6 +6,7 @@ members = [
     "crates/desktop",
     "crates/api",
     "crates/typedb",
+    "crates/migrate",
 ]
 
 [workspace.package]
@@ -39,3 +40,11 @@ typedb-driver = "3.8.1"
 # Other
 futures = "0.3"
 regex = "1"
+
+# Migration crate dependencies
+sqlx = { version = "0.8", features = ["runtime-tokio", "postgres", "chrono", "macros"] }
+clap = { version = "4", features = ["derive", "env"] }
+sha2 = "0.10"
+hex = "0.4"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+hostname = "0.3"
