@@ -381,23 +381,34 @@ discover_mol_root() {
   log "Molecule root:  $MOL_ROOT"
 }
 
-# ── Get ready KG beads ──
-get_ready_beads() {
-  bd ready --json 2>/dev/null | \
-    python3 -c "
+# ── Helper: filter KG beads from JSON array on stdin ──
+_filter_kg_beads() {
+  python3 -c "
 import json, sys
 try:
     data = json.load(sys.stdin)
-    if isinstance(data, list):
-        for item in data:
-            bead_id = item.get('id', '')
-            bead_type = item.get('issue_type', '')
-            parent = item.get('parent', '')
-            if bead_id and bead_type != 'epic' and parent == '${MOL_ROOT}':
-                print(bead_id)
+    for item in data:
+        bid = item.get('id', '')
+        if (bid and item.get('issue_type') != 'epic'
+            and item.get('parent') == '${MOL_ROOT}'):
+            print(bid)
 except:
     pass
 " 2>/dev/null || true
+}
+
+# ── Get actionable KG beads (ready + orphaned in_progress) ──
+get_ready_beads() {
+  # Ready beads (open, no blockers)
+  local ready
+  ready=$(bd ready --json 2>/dev/null | _filter_kg_beads)
+
+  # In-progress beads (orphaned from crashed runs — orchestrator will re-adopt)
+  local in_progress
+  in_progress=$(bd list -s in_progress --json --flat 2>/dev/null | _filter_kg_beads)
+
+  # Combine and deduplicate
+  { echo "$ready"; echo "$in_progress"; } | sort -u | grep -v '^$' || true
 }
 
 # ── Count non-closed KG beads (children of molecule root) ──
@@ -527,7 +538,17 @@ Read the review file FIRST and address all issues marked in 'Critical Issues' an
     fi
 
     if $RUN_ONCE; then
-      log "Run-once mode — exiting after first pass."
+      if [[ $spawned -gt 0 ]]; then
+        log "Run-once mode — waiting for spawned agents to complete..."
+        while true; do
+          check_completions
+          local still_running
+          still_running=$(count_running)
+          [[ $still_running -eq 0 ]] && break
+          sleep "$POLL_INTERVAL"
+        done
+      fi
+      log "Run-once mode — done."
       break
     fi
 
