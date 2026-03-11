@@ -270,7 +270,7 @@ PROMPT
 
   log "  Spawning review agent (Claude Code / ${REVIEW_MODEL}) → $log_file"
 
-  (cd "$worktree_path" && claude -p \
+  (cd "$worktree_path" && unset CLAUDECODE && claude -p \
     --model "$REVIEW_MODEL" \
     --output-format text \
     --permission-mode bypassPermissions \
