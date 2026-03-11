@@ -32,3 +32,6 @@ tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
 chrono = { workspace = true }
 
 hostname = "0.3"
+
+[dev-dependencies]
+tempfile = "3"

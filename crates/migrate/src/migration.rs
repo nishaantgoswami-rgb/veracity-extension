@@ -63,13 +63,9 @@ pub fn discover_migrations(dir: &Path) -> Result<Vec<MigrationFile>> {
         }
 
         // Parse filename: NNNN-description.tql
-        if let Some(filename) = path.file_name().and_then(|s| s.to_str()) {
-            if let Ok(migration) = parse_migration_file(&path) {
-                // Additional check: skip undo files by name pattern
-                if !filename.contains("-undo-") {
-                    migrations.push(migration);
-                }
-            }
+        if let Some(_filename) = path.file_name().and_then(|s| s.to_str()) {
+            let migration = parse_migration_file(&path)?;
+            migrations.push(migration);
         }
     }
 
@@ -168,16 +164,18 @@ fn parse_filename(filename: &str) -> Result<(u32, String)> {
 fn parse_header(content: &str) -> (Safety, Option<String>) {
     let mut safety = Safety::Safe;
     let mut data_migration = None;
+    let mut found_safety = false;
 
     for line in content.lines() {
         let trimmed = line.trim();
 
         // Check for Safety field
-        if trimmed.starts_with("# Safety:") || trimmed.starts_with("# Safety:") {
+        if trimmed.starts_with("# Safety:") {
+            found_safety = true;
             let value = trimmed
-                .trim_start_matches("# Safety:")
+                .strip_prefix("# Safety:")
+                .unwrap_or("")
                 .trim()
-                .trim_start_matches(' ')
                 .to_uppercase();
 
             if value == "UNSAFE" {
@@ -200,7 +198,7 @@ fn parse_header(content: &str) -> (Safety, Option<String>) {
         }
     }
 
-    if safety == Safety::Safe {
+    if !found_safety {
         tracing::warn!("Migration file missing Safety header, defaulting to Safe");
     }
 
@@ -217,27 +215,24 @@ pub fn checksum(content: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::fs;
     use std::io::Write;
+    use tempfile::TempDir;
 
     #[test]
     fn test_checksum() {
         let content = "test content";
-        let _result = checksum(content);
-        // Verify it produces a valid 64-character hex string (SHA-256)
-        assert_eq!(_result.len(), 64);
+        let result = checksum(content);
+        assert_eq!(result.len(), 64);
     }
 
     #[test]
     fn test_checksum_known_input() {
-        // Test with empty string
         let empty_result = checksum("");
         assert_eq!(
             empty_result,
             "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         );
 
-        // Test with "hello"
         let hello_result = checksum("hello");
         assert_eq!(
             hello_result,
@@ -295,13 +290,9 @@ mod tests {
 
     #[test]
     fn test_discover_migrations_sorted() {
-        let temp_dir = std::env::temp_dir();
-        let test_dir = temp_dir.join("migrate_test_discover");
+        let temp_dir = TempDir::new().unwrap();
+        let test_dir = temp_dir.path().to_path_buf();
 
-        // Create test directory
-        fs::create_dir_all(&test_dir).unwrap();
-
-        // Create test files in random order
         let files = [
             (
                 "0002-second.tql",
@@ -318,7 +309,7 @@ mod tests {
         ];
 
         for (name, content) in &files {
-            let mut file = fs::File::create(test_dir.join(name)).unwrap();
+            let mut file = std::fs::File::create(test_dir.join(name)).unwrap();
             file.write_all(content.as_bytes()).unwrap();
         }
 
@@ -328,23 +319,13 @@ mod tests {
         assert_eq!(migrations[0].version, 1);
         assert_eq!(migrations[1].version, 2);
         assert_eq!(migrations[2].version, 3);
-
-        // Cleanup
-        for (name, _) in &files {
-            fs::remove_file(test_dir.join(name)).unwrap();
-        }
-        fs::remove_dir(&test_dir).unwrap();
     }
 
     #[test]
     fn test_discover_migrations_sequence_gap() {
-        let temp_dir = std::env::temp_dir();
-        let test_dir = temp_dir.join("migrate_test_gap");
+        let temp_dir = TempDir::new().unwrap();
+        let test_dir = temp_dir.path().to_path_buf();
 
-        // Create test directory
-        fs::create_dir_all(&test_dir).unwrap();
-
-        // Create files with gap (1, 2, 4 - missing 3)
         let files = [
             (
                 "0001-first.tql",
@@ -361,7 +342,7 @@ mod tests {
         ];
 
         for (name, content) in &files {
-            let mut file = fs::File::create(test_dir.join(name)).unwrap();
+            let mut file = std::fs::File::create(test_dir.join(name)).unwrap();
             file.write_all(content.as_bytes()).unwrap();
         }
 
@@ -373,18 +354,12 @@ mod tests {
                 found: 4
             })
         ));
-
-        // Cleanup
-        for (name, _) in &files {
-            let _ = fs::remove_file(test_dir.join(name));
-        }
-        fs::remove_dir(&test_dir).unwrap();
     }
 
     #[test]
     fn test_parse_migration_file() {
-        let temp_dir = std::env::temp_dir();
-        let test_file = temp_dir.join("0001-test-parse.tql");
+        let temp_dir = TempDir::new().unwrap();
+        let test_file = temp_dir.path().join("0001-test-parse.tql");
 
         let content = r#"# Migration 0001: test migration
 # Safety: UNSAFE
@@ -395,7 +370,7 @@ mod tests {
 define entity test;
 "#;
 
-        let mut file = fs::File::create(&test_file).unwrap();
+        let mut file = std::fs::File::create(&test_file).unwrap();
         file.write_all(content.as_bytes()).unwrap();
 
         let migration = parse_migration_file(&test_file).unwrap();
@@ -407,8 +382,26 @@ define entity test;
             migration.data_migration,
             Some("scripts/test.sh".to_string())
         );
+    }
 
-        // Cleanup
-        fs::remove_file(&test_file).unwrap();
+    #[test]
+    fn test_parse_migration_file_missing_safety() {
+        let temp_dir = TempDir::new().unwrap();
+        let test_file = temp_dir.path().join("0001-no-safety.tql");
+
+        let content = r#"# Migration 0001: test migration
+# Reason: Testing parse without safety header
+
+define entity test;
+"#;
+
+        let mut file = std::fs::File::create(&test_file).unwrap();
+        file.write_all(content.as_bytes()).unwrap();
+
+        let migration = parse_migration_file(&test_file).unwrap();
+
+        assert_eq!(migration.version, 1);
+        assert_eq!(migration.description, "no-safety");
+        assert_eq!(migration.safety, Safety::Safe);
     }
 }
