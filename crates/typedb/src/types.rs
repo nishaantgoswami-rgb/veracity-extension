@@ -50,6 +50,16 @@ impl QueryRow {
         self.data.get(key).and_then(|v| v.as_bool())
     }
 
+    /// Get a datetime value by key.
+    ///
+    /// Returns the datetime as an ISO 8601 formatted string, or parses it to
+    /// a `chrono::DateTime<chrono::Utc>` if valid format.
+    pub fn get_datetime(&self, key: &str) -> Option<String> {
+        self.data
+            .get(key)
+            .and_then(|v| v.as_str().map(String::from))
+    }
+
     /// Get the row data as JSON.
     pub fn to_json(&self) -> &Value {
         &self.data

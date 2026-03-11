@@ -6,8 +6,15 @@
 
 use std::sync::LazyLock;
 
-static UID_FILTER_RE: LazyLock<regex::Regex> =
-    LazyLock::new(|| regex::Regex::new(r#"\$uid == "[^"]*""#).expect("valid regex"));
+use regex::Regex;
+
+static UID_FILTER_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"\$uid == "[^"]*""#).expect("valid regex"));
+
+static UUID_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+        .expect("valid regex")
+});
 
 /// A query that is guaranteed to include user-id scoping.
 ///
@@ -68,10 +75,32 @@ pub struct QueryBuilder {
 
 impl QueryBuilder {
     /// Create a query builder scoped to a user.
+    ///
+    /// The user_id must be a valid UUID format (e.g., "550e8400-e29b-41d4-a716-446655440000").
+    /// This validation prevents TypeQL injection attacks where a malformed user_id could
+    /// escape the uid binding and alter query semantics.
     pub fn for_user(user_id: &str) -> Self {
+        if !UUID_RE.is_match(user_id) {
+            panic!("Invalid user_id format: must be a valid UUID");
+        }
         Self {
             user_id: user_id.to_string(),
         }
+    }
+
+    /// Create a query builder scoped to a user, returning an error if invalid.
+    ///
+    /// The user_id must be a valid UUID format.
+    pub fn for_user_result(user_id: &str) -> crate::Result<Self> {
+        if !UUID_RE.is_match(user_id) {
+            return Err(crate::TypeDbError::Query(format!(
+                "Invalid user_id format: must be a valid UUID, got '{}'",
+                user_id
+            )));
+        }
+        Ok(Self {
+            user_id: user_id.to_string(),
+        })
     }
 
     /// Build a match query. The caller must include `has user-id $uid` on entities.
@@ -128,7 +157,11 @@ impl QueryBuilder {
                 pattern_with_uid
             }
         } else if is_insert {
-            format!("match $uid == \"{}\";\ninsert\n{};", self.user_id, pattern)
+            format!(
+                "match $uid == \"{}\";\ninsert\n{}",
+                self.user_id,
+                pattern.trim_end_matches(';')
+            )
         } else {
             self.add_uid_to_match(pattern)
         }
@@ -146,12 +179,11 @@ impl QueryBuilder {
     }
 
     fn convert_to_match_insert(&self, pattern: &str) -> String {
-        let uid_pattern = r#"$uid == ""#;
-        if pattern.contains(uid_pattern) {
-            return pattern.to_string();
-        }
-
-        format!("match $uid == \"{}\";\ninsert\n{};", self.user_id, pattern)
+        let pattern_trimmed = pattern.trim_end_matches(';');
+        format!(
+            "match $uid == \"{}\";\ninsert\n{}",
+            self.user_id, pattern_trimmed
+        )
     }
 
     fn add_uid_to_match(&self, pattern: &str) -> String {
@@ -161,7 +193,7 @@ impl QueryBuilder {
         if trimmed.starts_with("match") {
             format!("{}\n{}", pattern.trim_end_matches(';'), uid_filter)
         } else {
-            format!("match\n{}\n{};", uid_filter, trimmed)
+            format!("match\n{}\n{}", uid_filter, trimmed.trim_end_matches(';'))
         }
     }
 }
@@ -190,43 +222,47 @@ impl SchemaQueryBuilder {
 mod tests {
     use super::*;
 
+    const TEST_UUID: &str = "550e8400-e29b-41d4-a716-446655440000";
+    const TEST_UUID_2: &str = "660e8400-e29b-41d4-a716-446655440001";
+    const TEST_UUID_3: &str = "770e8400-e29b-41d4-a716-446655440002";
+
     #[test]
     fn test_query_builder_injects_uid_binding() {
-        let builder = QueryBuilder::for_user("user-123");
+        let builder = QueryBuilder::for_user(TEST_UUID);
         let query =
             builder.match_query("$claim isa claim, has user-id $uid, has claim-text $text;");
 
         let typeql = query.to_typeql();
-        assert!(typeql.contains("$uid == \"user-123\""));
+        assert!(typeql.contains(&format!("$uid == \"{}\"", TEST_UUID)));
         assert!(typeql.contains("has user-id $uid"));
     }
 
     #[test]
     fn test_insert_query_with_match_insert() {
-        let builder = QueryBuilder::for_user("user-123");
+        let builder = QueryBuilder::for_user(TEST_UUID);
         let query =
             builder.insert_query("$person isa person, has user-id $uid, has name \"John\";");
 
         let typeql = query.to_typeql();
         assert!(typeql.contains("match"), "Should contain 'match'");
         assert!(typeql.contains("insert"), "Should contain 'insert'");
-        assert!(typeql.contains("$uid == \"user-123\""));
+        assert!(typeql.contains(&format!("$uid == \"{}\"", TEST_UUID)));
     }
 
     #[test]
     fn test_query_builder_match_query_with_existing_uid() {
-        let builder = QueryBuilder::for_user("user-123");
+        let builder = QueryBuilder::for_user(TEST_UUID);
         let query = builder.match_query(
             "$claim isa claim, has user-id $uid, has claim-text $text; $uid == \"other-user\";",
         );
 
         let typeql = query.to_typeql();
-        assert!(typeql.contains("user-123"));
+        assert!(typeql.contains(TEST_UUID));
     }
 
     #[test]
     fn test_delete_query_with_delete_body() {
-        let builder = QueryBuilder::for_user("user-123");
+        let builder = QueryBuilder::for_user(TEST_UUID);
         let query = builder.delete_query(
             "$person isa person, has user-id $uid, has name \"John\";",
             "$person",
@@ -235,12 +271,12 @@ mod tests {
         let typeql = query.to_typeql();
         assert!(typeql.contains("delete"));
         assert!(typeql.contains("$person"));
-        assert!(typeql.contains("$uid == \"user-123\""));
+        assert!(typeql.contains(&format!("$uid == \"{}\"", TEST_UUID)));
     }
 
     #[test]
     fn test_function_call_syntax() {
-        let builder = QueryBuilder::for_user("user-123");
+        let builder = QueryBuilder::for_user(TEST_UUID);
         let query = builder.function_call("single_point_of_origin", &["$user"]);
 
         let typeql = query.to_typeql();
@@ -256,21 +292,102 @@ mod tests {
 
     #[test]
     fn test_match_query_without_uid_adds_it() {
-        let builder = QueryBuilder::for_user("user-456");
+        let builder = QueryBuilder::for_user(TEST_UUID_2);
         let query = builder.match_query("$x isa person;");
 
         let typeql = query.to_typeql();
-        assert!(typeql.contains("$uid == \"user-456\""));
+        assert!(typeql.contains(&format!("$uid == \"{}\"", TEST_UUID_2)));
     }
 
     #[test]
     fn test_insert_query_without_uid_adds_match() {
-        let builder = QueryBuilder::for_user("user-789");
+        let builder = QueryBuilder::for_user(TEST_UUID_3);
         let query = builder.insert_query("$x isa claim, has claim-text \"test\";");
 
         let typeql = query.to_typeql();
         assert!(typeql.contains("match"));
         assert!(typeql.contains("insert"));
-        assert!(typeql.contains("$uid == \"user-789\""));
+        assert!(typeql.contains(&format!("$uid == \"{}\"", TEST_UUID_3)));
+    }
+
+    #[test]
+    fn test_no_double_semicolon_in_match_query() {
+        let builder = QueryBuilder::for_user(TEST_UUID);
+        let query = builder.match_query("$x isa person;");
+
+        let typeql = query.to_typeql();
+        assert!(
+            !typeql.contains(";;"),
+            "Generated TypeQL contains double semicolon: {}",
+            typeql
+        );
+    }
+
+    #[test]
+    fn test_no_double_semicolon_in_insert_query() {
+        let builder = QueryBuilder::for_user(TEST_UUID);
+        let query = builder.insert_query("$x isa claim, has claim-text \"test\";");
+
+        let typeql = query.to_typeql();
+        assert!(
+            !typeql.contains(";;"),
+            "Generated TypeQL contains double semicolon: {}",
+            typeql
+        );
+    }
+
+    #[test]
+    fn test_no_double_semicolon_in_insert_with_existing_uid() {
+        let builder = QueryBuilder::for_user(TEST_UUID);
+        let query =
+            builder.insert_query("$person isa person, has user-id $uid, has name \"John\";");
+
+        let typeql = query.to_typeql();
+        assert!(
+            !typeql.contains(";;"),
+            "Generated TypeQL contains double semicolon: {}",
+            typeql
+        );
+    }
+
+    #[test]
+    fn test_match_query_full_output() {
+        let builder = QueryBuilder::for_user(TEST_UUID);
+        let query = builder.match_query("$x isa person;");
+
+        let typeql = query.to_typeql();
+        let expected = format!("match\n$uid == \"{}\";\n$x isa person", TEST_UUID);
+        assert_eq!(typeql, expected);
+    }
+
+    #[test]
+    fn test_insert_query_full_output() {
+        let builder = QueryBuilder::for_user(TEST_UUID);
+        let query = builder.insert_query("$x isa claim, has claim-text \"test\";");
+
+        let typeql = query.to_typeql();
+        let expected = format!(
+            "match $uid == \"{}\";\ninsert\n$x isa claim, has claim-text \"test\"",
+            TEST_UUID
+        );
+        assert_eq!(typeql, expected);
+    }
+
+    #[test]
+    fn test_for_user_invalid_uuid_panics() {
+        let result = std::panic::catch_unwind(|| QueryBuilder::for_user("invalid-uuid"));
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_for_user_result_invalid_uuid_returns_error() {
+        let result = QueryBuilder::for_user_result("invalid-uuid");
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_for_user_result_valid_uuid_ok() {
+        let result = QueryBuilder::for_user_result(TEST_UUID);
+        assert!(result.is_ok());
     }
 }
