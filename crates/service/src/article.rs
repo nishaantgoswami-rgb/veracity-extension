@@ -9,10 +9,7 @@ use crate::state::ServiceState;
 use crate::types::{Article, SaveArticleInput};
 
 /// Save an article to the database. Updates if URL already exists.
-pub async fn save_article(
-    state: &ServiceState,
-    input: SaveArticleInput,
-) -> ServiceResult<Article> {
+pub async fn save_article(state: &ServiceState, input: SaveArticleInput) -> ServiceResult<Article> {
     tracing::debug!(url = %input.url, title = %input.title, "Saving article");
 
     let parsed_url = Url::parse(&input.url)

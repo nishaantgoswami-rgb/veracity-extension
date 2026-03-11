@@ -137,15 +137,16 @@ impl SubscriptionRepository for PgSubscriptionRepository {
     }
 
     async fn find_by_source_type(&self, source_type: &str) -> CoreResult<Vec<Subscription>> {
-        let rows = sqlx::query(
-            "SELECT * FROM subscriptions WHERE source_type = $1 ORDER BY name ASC",
-        )
-        .bind(source_type)
-        .fetch_all(self.pool.pool())
-        .await
-        .map_err(|e| {
-            crate::CoreError::Storage(format!("Failed to find subscriptions by source type: {e}"))
-        })?;
+        let rows =
+            sqlx::query("SELECT * FROM subscriptions WHERE source_type = $1 ORDER BY name ASC")
+                .bind(source_type)
+                .fetch_all(self.pool.pool())
+                .await
+                .map_err(|e| {
+                    crate::CoreError::Storage(format!(
+                        "Failed to find subscriptions by source type: {e}"
+                    ))
+                })?;
 
         rows.iter().map(row_to_subscription).collect()
     }
@@ -200,8 +201,9 @@ fn row_to_subscription(row: &sqlx::postgres::PgRow) -> CoreResult<Subscription> 
     let feed_url_str: String = row.get("feed_url");
     let tags_json: serde_json::Value = row.get("tags");
 
-    let tags: Vec<String> = serde_json::from_value(tags_json)
-        .map_err(|e| crate::CoreError::Storage(format!("Failed to parse subscription tags: {e}")))?;
+    let tags: Vec<String> = serde_json::from_value(tags_json).map_err(|e| {
+        crate::CoreError::Storage(format!("Failed to parse subscription tags: {e}"))
+    })?;
 
     let subscription_type_str: Option<String> = row.try_get("subscription_type").unwrap_or(None);
     let subscription_type = match subscription_type_str.as_deref() {

@@ -7,8 +7,8 @@ use axum::{
 };
 use serde::Deserialize;
 
-use crate::AppState;
 use super::{RouteError, RouteResult};
+use crate::AppState;
 use veracity_service::types::Topic;
 
 pub fn router() -> Router<AppState> {
@@ -17,9 +17,7 @@ pub fn router() -> Router<AppState> {
         .route("/topics/{id}", delete(unfollow_topic))
 }
 
-async fn get_topics(
-    State(state): State<AppState>,
-) -> RouteResult<Vec<Topic>> {
+async fn get_topics(State(state): State<AppState>) -> RouteResult<Vec<Topic>> {
     veracity_service::topic::get_topics(&state.service)
         .await
         .map(Json)

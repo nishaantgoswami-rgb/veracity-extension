@@ -134,8 +134,11 @@ pub async fn add_subscription(
         .map_err(|e| ServiceError::FeedFetch(e.to_string()))?;
 
     // Create and save subscription
-    let mut core_sub =
-        CoreSubscription::new(parsed_url.clone(), name, source_type.unwrap_or("independent"));
+    let mut core_sub = CoreSubscription::new(
+        parsed_url.clone(),
+        name,
+        source_type.unwrap_or("independent"),
+    );
     core_sub.tags = tags.unwrap_or_default();
 
     state

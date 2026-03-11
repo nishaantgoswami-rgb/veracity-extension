@@ -7,8 +7,8 @@ use axum::{
 };
 use serde::Deserialize;
 
-use crate::AppState;
 use super::RouteResult;
+use crate::AppState;
 use veracity_service::types::{CategorizedWebResults, SourceDiscoveryResult, WebSearchResultInfo};
 
 pub fn router() -> Router<AppState> {
@@ -84,9 +84,7 @@ struct NarrativeLabelBody {
 ///
 /// Finds the most frequently occurring significant words across titles and
 /// builds a short label. A full LLM-powered version can replace this later.
-async fn generate_narrative_label(
-    Json(body): Json<NarrativeLabelBody>,
-) -> RouteResult<String> {
+async fn generate_narrative_label(Json(body): Json<NarrativeLabelBody>) -> RouteResult<String> {
     if body.titles.is_empty() {
         return Ok(Json("Untitled Narrative".to_string()));
     }
@@ -97,19 +95,22 @@ async fn generate_narrative_label(
 
     // Count word frequency across all titles (lowercase, skip stop words)
     let stop_words: std::collections::HashSet<&str> = [
-        "the", "a", "an", "and", "or", "but", "in", "on", "at", "to", "for",
-        "of", "with", "by", "from", "is", "are", "was", "were", "be", "been",
-        "has", "have", "had", "do", "does", "did", "will", "would", "could",
-        "should", "may", "might", "can", "this", "that", "these", "those",
-        "it", "its", "not", "no", "how", "what", "when", "where", "who",
-        "which", "why", "as", "if", "than", "so", "up", "out", "about",
-        "into", "over", "after", "new", "says", "said",
-    ].into_iter().collect();
+        "the", "a", "an", "and", "or", "but", "in", "on", "at", "to", "for", "of", "with", "by",
+        "from", "is", "are", "was", "were", "be", "been", "has", "have", "had", "do", "does",
+        "did", "will", "would", "could", "should", "may", "might", "can", "this", "that", "these",
+        "those", "it", "its", "not", "no", "how", "what", "when", "where", "who", "which", "why",
+        "as", "if", "than", "so", "up", "out", "about", "into", "over", "after", "new", "says",
+        "said",
+    ]
+    .into_iter()
+    .collect();
 
-    let mut word_counts: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    let mut word_counts: std::collections::HashMap<String, usize> =
+        std::collections::HashMap::new();
     for title in &body.titles {
         for word in title.split_whitespace() {
-            let clean: String = word.chars()
+            let clean: String = word
+                .chars()
                 .filter(|c| c.is_alphanumeric())
                 .collect::<String>()
                 .to_lowercase();
@@ -120,12 +121,14 @@ async fn generate_narrative_label(
     }
 
     // Pick top keywords that appear in multiple titles
-    let mut ranked: Vec<_> = word_counts.into_iter()
+    let mut ranked: Vec<_> = word_counts
+        .into_iter()
         .filter(|(_, count)| *count > 1)
         .collect();
     ranked.sort_by(|a, b| b.1.cmp(&a.1));
 
-    let top_words: Vec<String> = ranked.into_iter()
+    let top_words: Vec<String> = ranked
+        .into_iter()
         .take(4)
         .map(|(word, _)| {
             let mut c = word.chars();

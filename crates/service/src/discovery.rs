@@ -89,7 +89,10 @@ pub async fn discover_feeds(url: &str) -> ServiceResult<Vec<DiscoveredFeedInfo>>
 }
 
 /// Search the web for news sources.
-pub async fn search_web(state: &ServiceState, query: &str) -> ServiceResult<Vec<WebSearchResultInfo>> {
+pub async fn search_web(
+    state: &ServiceState,
+    query: &str,
+) -> ServiceResult<Vec<WebSearchResultInfo>> {
     if query.trim().is_empty() {
         return Ok(vec![]);
     }
@@ -143,7 +146,8 @@ pub async fn search_and_discover(
                     "Categorized search complete, discovering feeds..."
                 );
 
-                let mut all_results: Vec<(veracity_core::discovery::WebSearchResult, String)> = vec![];
+                let mut all_results: Vec<(veracity_core::discovery::WebSearchResult, String)> =
+                    vec![];
                 for r in categorized.official.into_iter().take(3) {
                     all_results.push((r, "official".to_string()));
                 }
