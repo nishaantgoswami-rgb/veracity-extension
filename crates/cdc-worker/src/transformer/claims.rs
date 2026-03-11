@@ -171,7 +171,7 @@ mod tests {
         let claim_type = "direct";
         let created_at = chrono::Utc::now();
 
-        let match_clause = format!("not {{ $c isa claim, has claim-id \"{}\"; }};", claim_id);
+        let match_clause = format!("not {{ $c isa claim, has claim-id \"{}\"; }}", claim_id);
 
         let insert_clause = format!(
             "$c isa claim,\n    has user-id \"{}\",\n    has claim-id \"{}\",\n    has claim-text \"{}\",\n    has claim-type \"{}\",\n    has lifecycle-state \"active\",\n    has extracted-at {},\n    has created-at {}",
@@ -255,7 +255,7 @@ mod tests {
     fn test_claim_three_ops_structure() {
         let claim_id = "claim-001";
 
-        let op1_match = format!("not {{ $c isa claim, has claim-id \"{}\"; }};", claim_id);
+        let op1_match = format!("not {{ $c isa claim, has claim-id \"{}\"; }}", claim_id);
         assert!(op1_match.contains("not { $c isa claim"));
 
         let op2_match = format!(
