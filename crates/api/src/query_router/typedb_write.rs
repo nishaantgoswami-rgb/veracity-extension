@@ -477,11 +477,14 @@ pub async fn record_llm_interaction(
 
 /// Delete a working theory and all its associated relations.
 ///
-/// Uses 4 separate delete queries in one transaction:
+/// Uses 7 separate delete queries in one transaction:
 /// 1. Delete evidence links
 /// 2. Delete question links
 /// 3. Delete theory-relationship relations (both primary and secondary)
-/// 4. Delete the theory entity
+/// 4. Delete step-anchored-by relations (reasoning steps anchored to theory)
+/// 5. Delete annotation-on relations (annotations on theory)
+/// 6. Delete interaction-produced relations (LLM provenance links)
+/// 7. Delete the theory entity
 pub async fn delete_working_theory(
     typedb: &TypeDbPool,
     theory_id: &str,
@@ -543,6 +546,45 @@ pub async fn delete_working_theory(
         "$rel;",
     );
     if let Err(e) = tx.execute(&del_rel_secondary).await {
+        let _ = tx.rollback().await;
+        return Err(QueryRouterError::TypeDB(e.to_string()));
+    }
+
+    let del_step_anchored = builder.delete_query(
+        &format!(
+            "$t isa working-theory, has theory-id \"{}\", has user-id $uid; \
+             $rel isa step-anchored-by (anchor: $t);",
+            theory_id
+        ),
+        "$rel;",
+    );
+    if let Err(e) = tx.execute(&del_step_anchored).await {
+        let _ = tx.rollback().await;
+        return Err(QueryRouterError::TypeDB(e.to_string()));
+    }
+
+    let del_annotation = builder.delete_query(
+        &format!(
+            "$t isa working-theory, has theory-id \"{}\", has user-id $uid; \
+             $rel isa annotation-on (target: $t);",
+            theory_id
+        ),
+        "$rel;",
+    );
+    if let Err(e) = tx.execute(&del_annotation).await {
+        let _ = tx.rollback().await;
+        return Err(QueryRouterError::TypeDB(e.to_string()));
+    }
+
+    let del_interaction = builder.delete_query(
+        &format!(
+            "$t isa working-theory, has theory-id \"{}\", has user-id $uid; \
+             $rel isa interaction-produced (produced-artifact: $t);",
+            theory_id
+        ),
+        "$rel;",
+    );
+    if let Err(e) = tx.execute(&del_interaction).await {
         let _ = tx.rollback().await;
         return Err(QueryRouterError::TypeDB(e.to_string()));
     }
