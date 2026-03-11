@@ -36,6 +36,8 @@ WORKTREE_BASE="${PROJECT_DIR}/.swarm/worktrees"
 MAX_AGENTS="${MAX_AGENTS:-3}"
 POLL_INTERVAL="${POLL_INTERVAL:-30}"
 IMPLEMENT_MODEL="${IMPLEMENT_MODEL:-minimax-coding-plan/MiniMax-M2.5-highspeed}"
+ESCALATION_MODEL="${ESCALATION_MODEL:-sonnet}"
+ESCALATION_THRESHOLD="${ESCALATION_THRESHOLD:-3}"  # cycles before escalating to stronger model
 REVIEW_MODEL="${REVIEW_MODEL:-sonnet}"
 DRY_RUN=false
 RUN_ONCE=false
@@ -144,6 +146,27 @@ create_worktree() {
   echo "$worktree_path"
 }
 
+# ── Count review cycles for a bead (by counting log files) ──
+count_review_cycles() {
+  local bead_id="$1"
+  local count
+  count=$(ls "${LOG_DIR}/${bead_id}-review-"*.log 2>/dev/null | wc -l)
+  echo "$count"
+}
+
+# ── Pick model for implementation (escalate after N failed reviews) ──
+pick_implement_model() {
+  local bead_id="$1"
+  local cycles
+  cycles=$(count_review_cycles "$bead_id")
+  if [[ "$cycles" -ge "$ESCALATION_THRESHOLD" ]]; then
+    log "  Escalating $bead_id to $ESCALATION_MODEL (after $cycles review cycles)"
+    echo "$ESCALATION_MODEL"
+  else
+    echo "$IMPLEMENT_MODEL"
+  fi
+}
+
 # ── Remove worktree ──
 remove_worktree() {
   local bead_id="$1"
@@ -235,24 +258,28 @@ If you hit blockers:
 PROMPT
 )"
 
+  # Pick model — escalates to ESCALATION_MODEL after ESCALATION_THRESHOLD review cycles
+  local model
+  model=$(pick_implement_model "$bead_id")
+
   if $DRY_RUN; then
-    log "  [DRY RUN] Would spawn implement agent for $bead_id"
+    log "  [DRY RUN] Would spawn implement agent for $bead_id (model: $model)"
     return 0
   fi
 
-  log "  Spawning implement agent → $log_file"
+  log "  Spawning implement agent (model: $model) → $log_file"
   bd update "$bead_id" --status in_progress 2>/dev/null || true
 
-  if is_claude_model "$IMPLEMENT_MODEL"; then
+  if is_claude_model "$model"; then
     (cd "$worktree_path" && unset CLAUDECODE && echo "$prompt" | claude -p \
-      --model "$IMPLEMENT_MODEL" \
+      --model "$model" \
       --output-format text \
       --permission-mode bypassPermissions \
       --allowedTools "Read Glob Grep Bash Write Edit") \
       > "$log_file" 2>&1 &
   else
     (cd "$worktree_path" && opencode run \
-      -m "$IMPLEMENT_MODEL" \
+      -m "$model" \
       --title "KG Implement: ${bead_id}" \
       "$prompt") \
       > "$log_file" 2>&1 &
@@ -506,6 +533,7 @@ main() {
   log "Project:        $PROJECT_DIR"
   log "Max agents:     $MAX_AGENTS"
   log "Implement:      $IMPLEMENT_MODEL"
+  log "Escalate to:    $ESCALATION_MODEL (after $ESCALATION_THRESHOLD review cycles)"
   log "Review:         $REVIEW_MODEL"
   log "Poll interval:  ${POLL_INTERVAL}s"
   log "Dry run:        $DRY_RUN"
