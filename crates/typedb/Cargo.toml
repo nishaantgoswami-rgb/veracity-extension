@@ -1,0 +1,18 @@
+[package]
+name = "veracity-typedb"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+typedb-driver = "3.8.1"
+tokio = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true }
+chrono = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util", "macros"] }
