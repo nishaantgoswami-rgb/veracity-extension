@@ -574,26 +574,49 @@ discover_mol_root() {
 
 # ── Helper: filter KG beads from JSON array on stdin ──
 # Includes both direct children of MOL_ROOT and grandchildren (sub-tasks)
+# Uses full bead list to discover hierarchy, then filters stdin items
 _filter_kg_beads() {
-  python3 << PYEOF
+  # Save piped stdin and full bead list to temp files for Python to process
+  local input_file all_beads_file
+  input_file=$(mktemp)
+  all_beads_file=$(mktemp)
+  cat > "$input_file"
+  bd list --all --json --flat 2>/dev/null > "$all_beads_file" || echo "[]" > "$all_beads_file"
+
+  python3 - "$input_file" "$all_beads_file" "${MOL_ROOT}" << 'PYEOF'
 import json, sys
+
 try:
-    data = json.load(sys.stdin)
-    mol_root = "${MOL_ROOT}"
-    # Collect direct children of mol root
+    input_path = sys.argv[1]
+    all_beads_path = sys.argv[2]
+    mol_root = sys.argv[3]
+
+    with open(input_path) as f:
+        data = json.load(f)
+    with open(all_beads_path) as f:
+        all_beads = json.load(f)
+
+    # Build hierarchy from full bead list
     direct_children = set()
-    for item in data:
-        if item.get('parent') == mol_root:
-            direct_children.add(item.get('id', ''))
-    # Output sub-tasks (grandchildren) first, then direct children without sub-tasks
+    for item in all_beads:
+        if item.get('parent', '') == mol_root and item.get('id', ''):
+            direct_children.add(item['id'])
+
+    # Identify which direct children have sub-tasks
     has_subtasks = set()
+    for item in all_beads:
+        parent = item.get('parent', '')
+        if parent in direct_children and item.get('issue_type') != 'epic':
+            has_subtasks.add(parent)
+
+    # Output grandchildren (sub-tasks) that are in the input
     for item in data:
         bid = item.get('id', '')
         parent = item.get('parent', '')
-        if bid and parent in direct_children and item.get('issue_type') != 'epic':
+        if bid and parent in direct_children and parent in has_subtasks and item.get('issue_type') != 'epic':
             print(bid)
-            has_subtasks.add(parent)
-    # Direct children that have NO sub-tasks (legacy beads)
+
+    # Output direct children that have NO sub-tasks and are in the input
     for item in data:
         bid = item.get('id', '')
         if (bid and bid in direct_children
@@ -603,6 +626,8 @@ try:
 except:
     pass
 PYEOF
+
+  rm -f "$input_file" "$all_beads_file"
 }
 
 # ── Get actionable KG beads (ready + orphaned in_progress) ──
