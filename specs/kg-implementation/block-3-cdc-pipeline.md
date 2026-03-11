@@ -720,13 +720,23 @@ The transformer takes a CDC event + raw PG rows and produces an ordered `Vec<Typ
 
 #### Core types
 
+> **CRITICAL: TypeqlOp Clause Separation**
+>
+> The `TypeqlOp` struct stores **match, delete, and insert clauses separately** — NOT as a monolithic TypeQL string. The consumer/handler assembles them into valid TypeQL at execution time. This prevents substring-split bugs (e.g., splitting on the word "delete" when it appears in attribute values).
+
 ```rust
 /// A single TypeQL operation to be executed against TypeDB.
 /// Operations are ordered by the topological sort before execution.
 #[derive(Debug, Clone)]
 pub struct TypeqlOp {
-    /// The TypeQL string to execute (match-insert, insert, match-delete, or match-update)
+    /// The match clause (without "match" keyword). Used for all operation types.
     pub typeql: String,
+    /// Optional delete clause. If Some, the handler emits: match {typeql}; delete {delete_clause};
+    /// If None and insert_clause is None, the handler treats typeql as a complete statement.
+    pub delete_clause: Option<String>,
+    /// Optional insert clause. If Some (and delete is None): match {typeql}; insert {insert_clause};
+    /// If both delete and insert are Some: match-delete-insert (update pattern).
+    pub insert_clause: Option<String>,
     /// Dependency kind and ID that must exist in TypeDB before this op can run.
     /// None = no dependency (entity inserts, for example).
     pub depends_on: Option<TypedbRef>,
@@ -795,11 +805,14 @@ WHERE id = $1
 
 **TypeQL output** (idempotent insert using `not { ... }` guard):
 
+> **CRITICAL: Guard on `entity-id` (the @key), NOT `document-id`**. The TypeDB schema declares `entity-id` as `@key` on `evidence-entity` (parent of `source-document`). The idempotency guard must match on `entity-id` to prevent @key constraint violations. `document-id` is a secondary attribute, not the identity key.
+
 ```typeql
 match
-  not { $doc isa source-document, has document-id "<article_id>"; };
+  not { $doc isa source-document, has entity-id "<article_id>"; };
 insert
   $doc isa source-document,
+    has entity-id "<article_id>",
     has document-id "<article_id>",
     has user-id "<user_id>",
     has url "<url>",
@@ -867,16 +880,25 @@ insert
 
 **Trigger:** `event_type = 'extraction_batch_ready'` with `source_table = 'claims'`
 
+> **CRITICAL: Claims Table Schema**
+>
+> The `claims` table does NOT have `user_id` or `batch_id` columns. Claims are article-scoped:
+> - The `batch_id` from the CDC event is the **article_id**, not a claims batch
+> - The user context is resolved by joining with the `articles` table
+> - Do NOT query `c.user_id` or `c.batch_id` — these columns do not exist
+
 **PG query:**
 ```sql
-SELECT c.id, c.user_id, c.subject, c.predicate, c.object, c.claim_date,
+SELECT c.id, c.subject, c.predicate, c.object, c.claim_date,
        c.is_hearsay, c.confidence_score, c.article_id, c.created_at,
+       a.user_id,  -- user context from articles table
        -- Try to resolve subject to an extracted entity
        ee.id AS resolved_entity_id
 FROM claims c
+JOIN articles a ON a.id = c.article_id
 LEFT JOIN extracted_entities ee
-    ON ee.name = c.subject AND ee.user_id = c.user_id
-WHERE c.id = $1
+    ON ee.name = c.subject AND ee.user_id = a.user_id
+WHERE c.article_id = $1  -- batch_id from event = article_id
 ```
 
 **Produces three TypeqlOp entries per claim:**
@@ -1602,6 +1624,65 @@ curl -X POST http://localhost:9090/internal/cdc/dead-letter/42/discard \
 - [ ] Unit test: `PendingQueue::resolve()` returns blocked ops when prerequisite is provided
 - [ ] Unit test: `CdcError::is_transient()` returns true for TypeDB/Redis/PG connection errors
 - [ ] Integration test (marked `#[ignore]`): full pipeline test — insert PG row, verify TypeDB entity created
+
+---
+
+---
+
+## Critical Implementation Patterns
+
+### Delete Processing Protocol
+
+After reading unprocessed rows from `cdc_delete_log`:
+
+1. Generate TypeQL delete operations
+2. Execute against TypeDB in a single write transaction
+3. **Only after TypeDB transaction commits successfully**:
+   ```sql
+   UPDATE cdc_delete_log SET processed = TRUE, processed_at = NOW()
+   WHERE id = ANY($processed_ids)
+   ```
+4. If TypeDB commit fails, the `cdc_delete_log` rows remain unprocessed for retry on next cycle.
+5. If the consumer crashes between TypeDB commit and the UPDATE, rows will be re-processed on restart — this is safe because deletes are idempotent.
+
+### TypeQL String Escaping — Security Requirement
+
+All user-controlled strings (title, url, author, claim text, entity names) interpolated into TypeQL queries MUST be escaped. Use an `escape_typeql_string()` function in `transformer/mod.rs`.
+
+**Required escaping:**
+| Input | Output | Why |
+|-------|--------|-----|
+| `\` | `\\` | Backslash escape |
+| `"` | `\"` | Quote escape (strings are double-quoted in TypeQL) |
+| newline | `\n` | Control character |
+| carriage return | `\r` | Control character |
+| tab | `\t` | Control character |
+
+**Example usage:**
+```rust
+let escaped_title = escape_typeql_string(&row.title);
+let typeql = format!(
+    r#"$doc isa source-document, has title "{escaped_title}""#
+);
+```
+
+**Unit tests required:**
+- Backslash in title: `"word\break"` → `"word\\break"` in query
+- Quotes in author: `Author "A" said` → `Author \"A\" said` in query
+- Newlines in text: `"line1\nline2"` → `"line1\\nline2"` in query
+
+### Consumer Handler: TypeqlOp Execution Pattern
+
+The handler routes TypeqlOp based on which clauses are `Some()`:
+
+| `delete_clause` | `insert_clause` | TypeQL assembled |
+|-----------------|-----------------|------------------|
+| `None` | `None` | `{typeql}` (complete statement) |
+| `None` | `Some(ins)` | `match {typeql}; insert {ins};` |
+| `Some(del)` | `None` | `match {typeql}; delete {del};` |
+| `Some(del)` | `Some(ins)` | `match {typeql}; delete {del}; insert {ins};` |
+
+The handler NEVER searches for or splits on the word "delete" in the query string.
 
 ---
 

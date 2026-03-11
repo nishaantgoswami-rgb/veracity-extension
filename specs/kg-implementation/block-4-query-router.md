@@ -46,7 +46,7 @@ crates/api/src/routes/api/rg_write.rs  — HTTP handlers for /api/research/{work
 ## Files to Modify
 
 - `crates/api/Cargo.toml` — Add `veracity-typedb`, `redis`, `deadpool-redis`, `tokio-stream` (already present), `async-stream` (already present)
-- `crates/api/src/main.rs` — Add `mod query_router;`; extend `AppState` with `query_router: Arc<QueryRouter>` and `redis_pool: Arc<deadpool_redis::Pool>`; initialize both in `main()` after config load; add TypeDB config fields read
+- `crates/api/src/main.rs` — Add `mod query_router;`; extend `AppState` with `query_router: Option<Arc<QueryRouter>>` and `redis_pool: Arc<deadpool_redis::Pool>`; initialize both in `main()` after config load; add TypeDB config fields read
 - `crates/api/src/config.rs` — Add `QueryRouterConfig` fields: TypeDB URL, Redis URL, timeout values, `degraded_mode_pg_only` flag
 - `crates/api/src/routes/api/mod.rs` — `mod graph; mod rg_write;`; add `.merge(graph::router())` and `.merge(rg_write::router())` in `router()`
 - `crates/api/src/routes/health.rs` — Add `GET /health/graph` endpoint that calls `state.query_router.health_check()` and returns structured JSON
@@ -350,25 +350,75 @@ These functions implement the TypeDB read-query halves. Each function:
 4. Deserializes TypeDB row results into typed structs using `QueryRow` accessor methods from Block 1.
 5. Returns the typed result — **never** raw `serde_json::Value` from this layer; serialization happens at the envelope level.
 
+> **CRITICAL: User-ID Scoping — Security Requirement**
+>
+> Every query function receives `user_id: &str` and MUST constrain ALL matched entities/relations to that user. Omitting `has user-id $uid` from any entity match creates a **cross-user data leak**.
+>
+> **Mandatory pattern for all query functions:**
+>
+> 1. Call `QueryBuilder::for_user(user_id)` — this injects `$uid == "<user_id>";`
+> 2. In the match pattern, add `has user-id $uid` on **every** main entity and user-owned relation
+>
+> ```rust
+> // WRONG — cross-user data leak
+> let query = QueryBuilder::for_user(user_id).fetch_query(
+>     &format!("$e isa evidence-entity, has entity-id \"{}\";", eid),
+>     "$e: entity-id, name;",
+> );
+>
+> // CORRECT — user-scoped
+> let query = QueryBuilder::for_user(user_id).fetch_query(
+>     &format!("$e isa evidence-entity, has entity-id \"{}\", has user-id $uid;", eid),
+>     "$e: entity-id, name;",
+> );
+> ```
+
 Implement one function per TypeQL template from design doc Section 4:
 
-| Function | Section | TypeQL pattern summary |
+| Function | Section | User-ID scoping pattern |
 |---|---|---|
-| `fetch_entity(typedb, entity_id, user_id)` | 4.1 | Match by entity-id + user-id, fetch attributes |
-| `fetch_direct_relationships(typedb, entity_id, user_id)` | 4.2 | entity-link (subject or object), one hop |
-| `fetch_workspace_evidence(typedb, workspace_id, user_id)` | 4.3 | workspace-evidence-ref traversal |
-| `fetch_working_theories(typedb, workspace_id, user_id)` | 4.4 | Match working-theory by workspace-id + user-id |
-| `fetch_theory_evidence_links(typedb, theory_id, user_id)` | 4.5 | theory-evidence-link with qualification |
-| `fetch_evidence_lifecycle(typedb, entity_id, user_id)` | 4.6 | All lifecycle transition relation types |
-| `fetch_citation_graph(typedb, document_id, depth, user_id)` | 4.7 | Depth-1 or depth-2 citation traversal |
-| `run_single_point_of_origin(typedb, user_id)` | 4.8 | Function invocation: `single_point_of_origin` |
-| `run_cascading_negation(typedb, negated_entity_id, user_id)` | 4.9 | Function invocation: `cascading_negation_blast` |
-| `fetch_theory_relationships(typedb, theory_id, user_id)` | 4.10 | theory-relationship traversal |
-| `fetch_corroboration_count(typedb, link_id, user_id)` | 4.11 | Provenance → source-document, count |
+| `fetch_entity(typedb, entity_id, user_id)` | 4.1 | `$e ... has user-id $uid;` |
+| `fetch_direct_relationships(typedb, entity_id, user_id)` | 4.2 | `$e ... has user-id $uid; $link ... has user-id $uid;` |
+| `fetch_workspace_evidence(typedb, workspace_id, user_id)` | 4.3 | `$w ... has user-id $uid; $ref ... has user-id $uid;` |
+| `fetch_working_theories(typedb, workspace_id, user_id)` | 4.4 | `$t ... has user-id $uid;` |
+| `fetch_theory_evidence_links(typedb, theory_id, user_id)` | 4.5 | `$t ... has user-id $uid; $link ... has user-id $uid;` |
+| `fetch_evidence_lifecycle(typedb, entity_id, user_id)` | 4.6 | `$e ... has user-id $uid;` |
+| `fetch_citation_graph(typedb, document_id, depth, user_id)` | 4.7 | `$doc ... has user-id $uid; $cited ... has user-id $uid;` |
+| `run_single_point_of_origin(typedb, user_id)` | 4.8 | Function call — user_id passed as argument |
+| `run_cascading_negation(typedb, negated_entity_id, user_id)` | 4.9 | Function call — user_id passed as argument |
+| `fetch_theory_relationships(typedb, theory_id, user_id)` | 4.10 | `$t1 ... has user-id $uid; $rel ... has user-id $uid;` |
+| `fetch_corroboration_count(typedb, link_id, user_id)` | 4.11 | `$link ... has user-id $uid;` |
 
 **Important**: The TypeQL templates in the design doc use string placeholders like `"<entity_id>"`. In the actual implementation, these values are injected via `QueryBuilder`, not via `format!()` string interpolation. Study how `ScopedQuery::new()` and `QueryBuilder::match_query()` work in Block 1 before implementing these functions.
 
 **TypeQL exact templates**: Copy verbatim from design doc Sections 4.1–4.11 as the basis for each function's query string. Do not modify attribute names — they must match the schema in `schemas/typedb/veracity-schema.tql`.
+
+> **Supported QueryBuilder Methods**
+>
+> Use only these methods from `QueryBuilder::for_user(user_id)`:
+>
+> | Method | TypeQL Kind | Use Case |
+> |---|---|---|
+> | `match_query(pattern)` | MATCH | Read-only queries |
+> | `fetch_query(match_pattern, fetch_clause)` | MATCH + FETCH | Attribute extraction |
+> | `insert_query(pattern)` | MATCH + INSERT | Create entities and relations |
+> | `delete_query(match_pattern, delete_pattern)` | MATCH + DELETE | Delete entities and relations |
+> | `function_call(name, args)` | Function invocation | Inference functions |
+>
+> **There is NO `update_query()` method.** To update attributes, use a MATCH + DELETE + INSERT sequence in separate queries within one write transaction:
+> ```rust
+> // Delete old attribute
+> let del = QueryBuilder::for_user(user_id).delete_query(
+>     &format!("$t isa working-theory, has theory-id \"{}\", has user-id $uid, has theory-text $old;", id),
+>     "$t has $old;",
+> );
+> tx.execute(&del).await?;
+> // Insert new attribute
+> let ins = QueryBuilder::for_user(user_id).insert_query(
+>     &format!("$t isa working-theory, has theory-id \"{}\", has user-id $uid; insert $t has theory-text \"{}\";", id, escaped_text),
+> );
+> tx.execute(&ins).await?;
+> ```
 
 Define typed result structs for each (e.g., `EntityResult`, `RelationshipResult`, `EvidenceItem`, `TheoryItem`, `CitationNode`). Derive `serde::Serialize`.
 
@@ -400,6 +450,37 @@ All functions return `Result<(), QueryRouterError>`. On TypeDB failure, map to `
 `record_llm_interaction` must insert all produced artifacts in a single write transaction (see Section 9.8 design note).
 
 The `delete_working_theory` function must explicitly delete `theory-evidence-link` and `theory-addresses-question` relations before deleting the theory entity, within the same transaction (TypeDB does not cascade deletes automatically).
+
+> **CRITICAL: Delete Operations with Optional Relations**
+>
+> TypeQL `match ... delete;` silently succeeds with zero matches (it's a no-op, not an error). If you match a theory AND its relations in a single query, and the theory has no relations, the entire delete silently does nothing — the theory remains.
+>
+> **Use separate queries in sequence within one transaction:**
+> ```rust
+> // Step 1: Delete evidence links (no-op if none exist)
+> let q1 = QueryBuilder::for_user(user_id).delete_query(
+>     &format!("$t isa working-theory, has theory-id \"{}\", has user-id $uid;
+> $link isa theory-evidence-link (theory: $t);", theory_id),
+>     "$link;",
+> );
+> tx.execute(&q1).await?;
+>
+> // Step 2: Delete question links (no-op if none exist)
+> let q2 = QueryBuilder::for_user(user_id).delete_query(
+>     &format!("$t isa working-theory, has theory-id \"{}\", has user-id $uid;
+> $q isa theory-addresses-question (addressing-theory: $t);", theory_id),
+>     "$q;",
+> );
+> tx.execute(&q2).await?;
+>
+> // Step 3: Delete the theory itself (guaranteed to match if it exists)
+> let q3 = QueryBuilder::for_user(user_id).delete_query(
+>     &format!("$t isa working-theory, has theory-id \"{}\", has user-id $uid;", theory_id),
+>     "$t;",
+> );
+> tx.execute(&q3).await?;
+> tx.commit().await?;
+> ```
 
 ### 8. `combined.rs`
 
@@ -812,10 +893,33 @@ pub struct AppState {
     // ... all existing fields unchanged ...
     pub service: Arc<ServiceState>,
     // New:
-    pub query_router: Arc<query_router::QueryRouter>,
+    pub query_router: Option<Arc<query_router::QueryRouter>>,
     pub redis_pool: Arc<deadpool_redis::Pool>,
 }
 ```
+
+> **CRITICAL: AppState Integration Pattern**
+>
+> `query_router` is `Option<Arc<QueryRouter>>` for graceful degradation when TypeDB is unavailable at startup:
+> - Initialize to `Some(Arc::new(QueryRouter::new(...)))` on success
+> - Initialize to `None` if TypeDB is unreachable (log error, continue serving PG-only routes)
+>
+> **Every handler that uses query_router must extract it with:**
+> ```rust
+> let qr = state.query_router.as_ref()
+>     .ok_or_else(|| RouteError::service_unavailable("Query router unavailable — TypeDB not connected"))?;
+> ```
+
+> **CRITICAL: Router State Type**
+>
+> The router is built as `Router::<AppState>::new()`. All handler signatures MUST use `State<AppState>`, NOT `State<Arc<AppState>>`:
+> ```rust
+> // CORRECT
+> async fn handler(State(state): State<AppState>, ...) { ... }
+>
+> // WRONG — Axum cannot extract Arc<AppState> from Router<AppState>
+> async fn handler(State(state): State<Arc<AppState>>, ...) { ... }
+> ```
 
 Existing handlers that use `state.service.*` are not touched.
 

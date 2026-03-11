@@ -394,57 +394,114 @@ The `record_applied` method reads the current hostname via the `hostname` crate 
 
 ### 8. `typedb_ops.rs` — TypeDB Schema Operations
 
-This module wraps `veracity-typedb` (Block 1) for schema-level operations. It uses the `SchemaQuery` type from Block 1 (not `ScopedQuery`, as schema operations are not user-scoped).
+This module wraps `veracity-typedb` (Block 1) for schema-level operations.
+
+> **CRITICAL: Transaction Type Rules**
+>
+> - `apply_schema_tql` and `apply_fresh_schema` use **schema transactions** (`TransactionType::Schema`) — these accept `define`/`redefine`/`undefine` only.
+> - `create_schema_metadata`, `update_schema_metadata`, `read_schema_version`, `schema_metadata_exists`, and `is_database_empty` use **data transactions** (`read_transaction()` or `write_transaction()`) — these accept `match`/`insert`/`delete`.
+> - TypeDB 3.x **rejects** DML (`insert`/`delete`) in schema transactions. Using the wrong transaction type is a runtime error.
+
+> **CRITICAL: Schema Metadata is NOT User-Scoped**
+>
+> The `schema-metadata` entity is a global singleton — it has no `user-id` attribute. Do NOT use `QueryBuilder::for_user()` or `ScopedQuery` for any schema-metadata operations. Instead, use raw read/write transactions directly from the pool.
 
 ```rust
-/// Apply a TypeQL schema statement to the database.
-/// Opens a schema transaction, executes the statement, commits.
+/// Apply a TypeQL schema statement (define/redefine/undefine) to the database.
+/// Opens a SCHEMA transaction, executes the statement, commits.
+/// This is for DDL only — do NOT pass insert/delete/match statements.
 pub async fn apply_schema_tql(
     pool: &veracity_typedb::TypeDbPool,
     typeql: &str,
 ) -> Result<()>;
 
 /// Apply the full canonical schema file and functions file to an empty database.
-/// Used by `fresh` command.
+/// Uses SCHEMA transactions. Used by `fresh` command.
 pub async fn apply_fresh_schema(
     pool: &veracity_typedb::TypeDbPool,
     schema_tql: &str,
     functions_tql: &str,
 ) -> Result<()>;
 
-/// Check if the schema-metadata entity exists in TypeDB.
+/// Check if the schema-metadata entity type is defined AND an instance exists.
+/// Uses a DATA read transaction (not schema).
+/// Returns Ok(false) if the entity type doesn't exist yet (catches TypeDB
+/// "type does not exist" errors and maps them to false).
+/// Do NOT use QueryBuilder::for_user() — this is not user-scoped.
 pub async fn schema_metadata_exists(
     pool: &veracity_typedb::TypeDbPool,
 ) -> Result<bool>;
 
-/// Create the schema-metadata singleton (first migration only).
+/// Create the schema-metadata singleton.
+/// Uses a DATA write transaction (not schema) because it executes INSERT.
+/// Do NOT use QueryBuilder::for_user() — this is not user-scoped.
 pub async fn create_schema_metadata(
     pool: &veracity_typedb::TypeDbPool,
     version: u32,
 ) -> Result<()>;
 
 /// Update schema-metadata to the new version.
-/// Matches the existing singleton, deletes old version/timestamp attributes,
-/// inserts new ones.
+/// Uses a DATA write transaction. Matches the existing singleton,
+/// deletes old version/timestamp attributes, inserts new ones.
+/// Do NOT use QueryBuilder::for_user() — this is not user-scoped.
 pub async fn update_schema_metadata(
     pool: &veracity_typedb::TypeDbPool,
     version: u32,
 ) -> Result<()>;
 
 /// Read the current schema-version from the schema-metadata singleton.
-/// Returns None if the entity does not exist yet.
+/// Uses a DATA read transaction.
+/// Returns None if the entity type or instance does not exist yet.
+/// Do NOT use QueryBuilder::for_user() — this is not user-scoped.
 pub async fn read_schema_version(
     pool: &veracity_typedb::TypeDbPool,
 ) -> Result<Option<u32>>;
 
 /// Verify the database is empty (no entities of any type).
-/// Used by `fresh` to guard against accidental overwrites.
+/// Uses a DATA read transaction.
 pub async fn is_database_empty(
     pool: &veracity_typedb::TypeDbPool,
 ) -> Result<bool>;
 ```
 
-The TypeQL for updating schema-metadata follows the pattern in `docs/design/schema-migration.md` §2.2 exactly. The `create_schema_metadata` path uses `insert`, the `update_schema_metadata` path uses `match`/`delete`/`insert`.
+> **CRITICAL: TypeQL Datetime Syntax**
+>
+> All datetime literals in TypeQL 3.x MUST use the `datetime()` function wrapper. Bare ISO 8601 strings are NOT valid syntax.
+>
+> ```typeql
+> # WRONG — will cause parse error
+> $m has schema-applied-at 2026-03-11T04:00:00;
+>
+> # CORRECT
+> $m has schema-applied-at datetime("2026-03-11T04:00:00");
+> ```
+
+**Example TypeQL for schema-metadata operations** (use these exact patterns):
+
+```typeql
+# schema_metadata_exists — DATA read transaction
+match $m isa schema-metadata;
+
+# create_schema_metadata — DATA write transaction
+insert
+  $m isa schema-metadata,
+    has schema-version 1,
+    has schema-applied-at datetime("2026-03-11T04:00:00");
+
+# update_schema_metadata — DATA write transaction
+match
+  $m isa schema-metadata,
+    has schema-version $old_v,
+    has schema-applied-at $old_ts;
+delete
+  $m has $old_v, has $old_ts;
+insert
+  $m has schema-version 7,
+    has schema-applied-at datetime("2026-03-11T04:00:00");
+
+# read_schema_version — DATA read transaction
+match $m isa schema-metadata, has schema-version $v;
+```
 
 ### 9. `commands/apply.rs`
 
@@ -481,7 +538,22 @@ Apply algorithm (mirrors `docs/design/schema-migration.md` §3.3):
 8. Print summary: N migrations applied, current schema version.
 ```
 
-Note on schema-metadata: The `schema-metadata` entity type must already be defined in the TypeDB schema before the update TypeQL can run. For migrations 0001–0006 (before the entity type is defined), skip the schema-metadata update. Once migration 0007 (`add-schema-metadata-entity`) is applied (which defines the type), subsequent migrations update it. The `typedb_ops::schema_metadata_exists` check guards this — if the entity type is not yet defined, the insert would fail with a TypeDB schema error. The apply command checks whether the type exists before attempting the update.
+> **CRITICAL: Dynamic Schema-Metadata Detection (No Magic Numbers)**
+>
+> Do NOT hardcode a version number (e.g., `if version >= 7`) to decide when to create/update schema-metadata. Instead, after each successfully applied migration, dynamically check:
+>
+> ```
+> After each migration applied successfully:
+>   1. Call schema_metadata_exists()
+>   2. If true → call update_schema_metadata(version)
+>   3. If false → attempt create_schema_metadata(version)
+>      - If error (entity type not yet defined) → log at debug level, continue
+>      - The entity type will be defined by a future migration
+> ```
+>
+> This makes the tool resilient to migration renumbering. The schema-metadata entity type is defined by one of the migrations — whichever migration defines it, the next call to `create_schema_metadata` will succeed.
+>
+> The `is_undo` field in the tracker records whether a migration was applied as a rollback. Forward migrations have `is_undo = false`. Undo migrations (whose filenames contain `-undo-`) have `is_undo = true`. Do NOT set `is_undo = true` for normal forward migrations.
 
 ### 10. `commands/status.rs`
 
@@ -523,17 +595,17 @@ The validate command applies all migrations to a throwaway TypeDB database, then
 3. Discover all migration files and verify sequence integrity (no gaps).
 4. Apply each migration in order using typedb_ops::apply_schema_tql().
    - On any failure: delete the temp database, print error, exit non-zero.
-5. Read back the full schema from the TypeDB instance after all migrations applied.
-   (TypeDB provides a way to export/inspect the current schema; use the driver API.)
-6. Compute a canonical form of the schema (sort type definitions alphabetically,
-   strip comments and whitespace) and hash it.
-7. Load veracity-schema.tql and veracity-functions.tql, apply the same normalisation,
-   hash it.
-8. Compare hashes. If they match: PASSED. If not: print diff information and exit non-zero.
-9. Delete the temp database.
+5. After all migrations applied, query TypeDB for defined type names:
+   match $t type $type_label; select $type_label;
+6. Load veracity-schema.tql and extract all type names defined in it
+   (parse lines matching "entity X", "relation X", "attribute X" patterns).
+7. Compare the two sets of type names:
+   - If they match: PASSED
+   - If they differ: FAIL — print which types are missing or extra, exit non-zero
+8. Delete the temp database.
 ```
 
-Note on hash comparison: TypeDB does not produce deterministic schema exports in the same order as the source `.tql` file. The normalisation step (step 6 and 7) must be robust enough to compare equivalently-defined schemas regardless of declaration order. In v1, a pragmatic approach is to compare the set of defined type names rather than full textual equality — full textual comparison is a stretch goal.
+> **v1 Validation Scope**: Compare the set of defined type names only. Full textual schema comparison (attribute ownership, role definitions, etc.) is deferred to v2. The v1 check is sufficient to detect: migrations that fail to apply (step 4 errors), missing type definitions (step 7), and drift between canonical schema and migration sequence.
 
 For CI without a running TypeDB: if TypeDB is not reachable, `validate` exits with a clear error message and exit code 2 (distinct from validation failure at code 1), so CI can distinguish "TypeDB unavailable" from "schema invalid".
 
