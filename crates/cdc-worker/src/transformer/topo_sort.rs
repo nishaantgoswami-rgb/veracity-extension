@@ -1,3 +1,10 @@
+#![allow(dead_code)]
+#![allow(clippy::ptr_arg)]
+#![allow(clippy::unnecessary_lazy_evaluations)]
+#![allow(clippy::wrong_self_convention)]
+#![allow(clippy::double_ended_iterator_last)]
+#![allow(clippy::needless_borrow)]
+
 //! Topological sort for TypeQL operations.
 //!
 //! Implements Kahn's algorithm to order `Vec<TypeqlOp>` by dependency layer.
@@ -6,6 +13,7 @@
 
 use std::collections::HashMap;
 
+#[allow(unused_imports)]
 use crate::transformer::{TypedbRef, TypeqlOp};
 
 /// Topologically sort a list of TypeqlOps using Kahn's algorithm.

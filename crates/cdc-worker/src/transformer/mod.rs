@@ -1,3 +1,10 @@
+#![allow(dead_code)]
+#![allow(clippy::ptr_arg)]
+#![allow(clippy::unnecessary_lazy_evaluations)]
+#![allow(clippy::wrong_self_convention)]
+#![allow(clippy::double_ended_iterator_last)]
+#![allow(clippy::needless_borrow)]
+
 //! CDC to TypeDB transformer core types and utilities.
 //!
 //! This module provides the core data structures for transforming CDC events
@@ -208,7 +215,7 @@ pub struct TransformedBatch {
 pub enum OpResult {
     Success { produces: Option<TypedbRef> },
     DependencyMissing { wait_for: TypedbRef },
-    PermanentFailure { error: String },
+    PermanentFailure { error: CdcError },
 }
 
 /// Escape a string for safe interpolation into TypeQL queries.

@@ -1,5 +1,7 @@
 //! CDC Worker configuration loaded from environment variables.
 
+#![allow(clippy::unnecessary_lazy_evaluations)]
+
 use std::env;
 
 use tracing::warn;

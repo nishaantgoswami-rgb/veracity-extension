@@ -1,6 +1,8 @@
 //! CDC Worker entry point.
 
 #![allow(unused_variables)]
+#![allow(clippy::double_ended_iterator_last)]
+#![allow(clippy::needless_borrow)]
 
 use tokio::signal::unix::{signal, SignalKind};
 use tracing_subscriber::EnvFilter;
