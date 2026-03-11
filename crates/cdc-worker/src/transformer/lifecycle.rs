@@ -160,8 +160,8 @@ pub fn transform_lifecycle_event(event: &LifecycleEvent) -> Result<Vec<TypeqlOp>
     // Per the schema, claim only plays: retraction:retracted-evidence
     // entity-link only plays: supersession, negation
     let allowed = match (&event.transition_type, &target_ref_kind) {
-        // claim CAN be retracted
-        (TransitionType::Retracted, TypedbRefKind::Claim) => true,
+        // claim CANNOT be retracted — only evidence-entity plays retraction:retracted-evidence
+        (TransitionType::Retracted, TypedbRefKind::Claim) => false,
         // claim CAN be superseded
         (TransitionType::Superseded, TypedbRefKind::Claim) => true,
         // claim CAN be negated
@@ -234,12 +234,13 @@ pub fn transform_lifecycle_event(event: &LifecycleEvent) -> Result<Vec<TypeqlOp>
 
             let escaped_actor_id = escape_typeql_string(&actor_id.to_string());
 
-            // Multi-tenancy: add user-id constraint to match clause
+            // Multi-tenancy: add user-id constraint on BOTH actor and target
             let match_clause = format!(
-                "$actor isa {}, has {} \"{}\"; $target isa {}, has {} \"{}\", has user-id \"{}\";",
+                "$actor isa {}, has {} \"{}\", has user-id \"{}\"; $target isa {}, has {} \"{}\", has user-id \"{}\";",
                 actor_type,
                 actor_key_attr,
                 escaped_actor_id,
+                escaped_user_id,
                 target_ref_kind,
                 target_attr,
                 target_id,
@@ -253,7 +254,7 @@ pub fn transform_lifecycle_event(event: &LifecycleEvent) -> Result<Vec<TypeqlOp>
                 relation_type,
                 transitioned_at_str,
                 reason_str,
-                user_id_str
+                escaped_user_id
             );
 
             let op1 = TypeqlOp::new(match_clause, source.clone())
@@ -313,7 +314,7 @@ pub fn transform_lifecycle_event(event: &LifecycleEvent) -> Result<Vec<TypeqlOp>
                 relation_type,
                 transitioned_at_str,
                 reason_str,
-                user_id_str
+                escaped_user_id
             );
 
             let op1 = TypeqlOp::new(match_clause, source.clone())
@@ -410,18 +411,25 @@ mod tests {
 
     #[test]
     fn test_schema_role_restrictions_claim_retracted() {
-        // This test documents that claim can play retracted-evidence role
-        // The actual validation is done in transform_lifecycle
-        let result = match (&TransitionType::Retracted, &TypedbRefKind::Claim) {
-            (TransitionType::Retracted, TypedbRefKind::Claim) => true,
-            (TransitionType::Superseded, TypedbRefKind::Claim) => true,
-            (TransitionType::Negated, TypedbRefKind::Claim) => true,
-            (_, TypedbRefKind::Claim) => false,
-            _ => true,
+        // Schema fact: claim CANNOT play retraction:retracted-evidence.
+        // Only evidence-entity (abstract) plays retracted-evidence.
+        // claim CAN play supersession:* and negation:*.
+        // Verify that transform_lifecycle_event rejects (Retracted, Claim).
+        let event = LifecycleEvent {
+            id: uuid::Uuid::new_v4(),
+            user_id: uuid::Uuid::new_v4(),
+            transition_type: TransitionType::Retracted,
+            target_entity_id: None,
+            target_claim_id: Some(uuid::Uuid::new_v4()),
+            target_link_id: None,
+            actor_entity_id: Some(uuid::Uuid::new_v4()),
+            transition_reason: None,
+            transitioned_at: chrono::Utc::now(),
         };
+        let result = transform_lifecycle_event(&event);
         assert!(
-            result,
-            "claim should be allowed for retracted, superseded, negated"
+            result.is_err(),
+            "claim CANNOT play retracted-evidence role — schema violation should be rejected"
         );
     }
 

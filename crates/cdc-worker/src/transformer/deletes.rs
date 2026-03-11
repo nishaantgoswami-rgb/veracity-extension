@@ -169,12 +169,12 @@ fn transform_soft_delete(event: &DeleteEvent) -> Vec<TypeqlOp> {
 
     let target_ref = TypedbRef::new(type_ref_kind, entity_id_str.clone());
 
-    // Use with_dependency since this is an update operation, not a creation
+    // Soft delete is a match-delete-insert update (not a structural deletion).
+    // is_delete stays false — only hard deletes set is_delete = true.
     vec![TypeqlOp::new(typeql, source)
         .with_delete(delete_clause)
         .with_insert(insert_clause)
-        .with_dependency(target_ref)
-        .as_delete()]
+        .with_dependency(target_ref)]
 }
 
 /// Transform a hard delete event into TypeQL operations.
@@ -207,7 +207,8 @@ fn transform_hard_delete(event: &DeleteEvent) -> Vec<TypeqlOp> {
         "$e isa {}, has {} \"{}\"; $rel ($e) isa relation;",
         entity_type, key_attr, entity_id_str
     );
-    let delete_clause1 = "$rel isa relation;";
+    // TypeDB 3.x: delete clause uses "$rel;" not "$rel isa relation;"
+    let delete_clause1 = "$rel;";
 
     let typeql2 = format!(
         "$e isa {}, has {} \"{}\";",
@@ -236,7 +237,8 @@ fn transform_user_purge(user_id: uuid::Uuid, staging_id: i64) -> Vec<TypeqlOp> {
     let user_id_str = user_id.to_string();
 
     let typeql1 = format!("$rel isa relation, has user-id \"{}\";", user_id_str);
-    let delete1 = "$rel isa relation;";
+    // TypeDB 3.x: delete clause uses "$rel;" not "$rel isa relation;"
+    let delete1 = "$rel;";
 
     let typeql2 = format!("$e isa entity, has user-id \"{}\";", user_id_str);
     let delete2 = "$e;";
@@ -302,7 +304,8 @@ pub fn create_user_purge_plan(user_id: uuid::Uuid, staging_id: i64) -> UserPurge
 
     // Delete relations operation
     let typeql1 = format!("$rel isa relation, has user-id \"{}\";", user_id_str);
-    let delete1 = "$rel isa relation;";
+    // TypeDB 3.x: delete clause uses "$rel;" not "$rel isa relation;"
+    let delete1 = "$rel;";
     let delete_relation_op = TypeqlOp::new(typeql1, source.clone())
         .with_delete(delete1)
         .as_delete();
@@ -361,7 +364,12 @@ mod tests {
 
         let ops = transform_soft_delete(&event);
         assert_eq!(ops.len(), 1);
-        assert!(ops[0].is_delete_op());
+        // Soft delete is a match-delete-insert lifecycle-state update, not a structural deletion.
+        // Only hard deletes set is_delete = true.
+        assert!(!ops[0].is_delete_op(), "soft delete should NOT be a delete op (it's a state update)");
+        // Should have both delete and insert clauses for the match-delete-insert pattern
+        assert!(ops[0].delete_clause.is_some());
+        assert!(ops[0].insert_clause.is_some());
     }
 
     #[test]
@@ -384,11 +392,12 @@ mod tests {
         assert!(op2.is_delete_op());
 
         assert!(op1.typeql.contains("$rel ($e) isa relation"));
+        // TypeDB 3.x: delete clause uses "$rel;" not "$rel isa relation;"
         assert!(op1
             .delete_clause
             .as_ref()
             .unwrap()
-            .contains("$rel isa relation"));
+            .contains("$rel;"));
         assert!(op2.delete_clause.as_ref().unwrap().contains("$e;"));
     }
 
