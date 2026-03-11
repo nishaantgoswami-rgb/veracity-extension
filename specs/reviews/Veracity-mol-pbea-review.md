@@ -1,83 +1,137 @@
-## Review: Block 1 — TypeDB Client Foundation
+## Review: Block 1 — TypeDB Client Foundation (Round 1)
+### Status: ~~NEEDS_CHANGES~~ → Fixed in Round 2
+
+All Round 1 issues resolved. See Round 2 review below.
+
+---
+
+## Review: Block 1 — TypeDB Client Foundation (Round 2)
 ### Status: NEEDS_CHANGES
+
+---
+
+### Round 1 Issues — All Fixed ✅
+
+- ✅ QueryBuilder redesigned: uses `$uid == "<user_id>";` binding (no fake `$user isa user`)
+- ✅ `execute_schema` guard enforced — schema transactions only
+- ✅ `typedb-driver = "3.8.1"` in workspace `Cargo.toml`
+- ✅ `veracity-typedb` in `crates/api/Cargo.toml`
+- ✅ `LazyLock` for regex — no hot-path `unwrap()`
+- ✅ `execute_one` uses `.into_iter().next()` (returns first row)
+- ✅ `rollback` consumes `self`
+- ✅ Default password logs `tracing::warn!`
+- ✅ Doc comments on all public items
+- ✅ `futures` and `regex` lifted to workspace deps
 
 ---
 
 ### Critical Issues (must fix)
 
-- [ ] **`$user isa user` entity does not exist in schema — QueryBuilder redesign needed** — `query.rs:108-136`
+- [ ] **Double-semicolon bug corrupts all generated TypeQL** — `query.rs:162-165` and `query.rs:131`
 
-  There is NO `entity user` in `schemas/typedb/veracity-schema.tql`. The `user-id` attribute is owned directly by entities like `claim`, `workspace`, `evidence-entity`, etc. The pattern `$user isa user, has user-id $uid` will FAIL at runtime.
-
-  **REQUIRED FIX**: Change the QueryBuilder's approach. Instead of injecting a fake `$user isa user` match, the builder should:
-
-  1. **Bind the `$uid` variable** to the user's ID value: add `$uid == "<user_id>";` to the match clause
-  2. **Require callers to include `has user-id $uid`** on the appropriate entity variable in their patterns
-  3. The security guarantee becomes: every `ScopedQuery` has `$uid` bound to a specific user ID
-
-  Example of what the caller writes:
+  `add_uid_to_match` (line 157) builds:
   ```rust
-  let builder = QueryBuilder::for_user("user-123");
-  // Caller includes "has user-id $uid" on the entity they're querying
-  let query = builder.match_query("$claim isa claim, has user-id $uid, has claim-text $text;");
-  // Builder adds: $uid == "user-123";
+  format!("match\n{}\n{};", uid_filter, trimmed)
+  ```
+  where `uid_filter` ends with `;` and `trimmed` already ends with `;`. Example:
+  ```
+  builder.match_query("$x isa person;")
+  → "match\n$uid == \"user-456\";\n$x isa person;;"   ← INVALID TypeQL
   ```
 
-  The resulting TypeQL:
-  ```typeql
-  match
-  $claim isa claim, has user-id $uid, has claim-text $text;
-  $uid == "user-123";
-  ```
-
-  **Changes needed:**
-  - Remove `has_user_filter()`, `convert_to_match_insert()`, and `add_user_filter_to_match()` entirely
-  - Replace with `inject_uid_binding()` that appends `$uid == "<user_id>";` to the query
-  - The `has_user_filter` check becomes: verify pattern contains `$uid` (the variable, not the value)
-  - For insert queries: `match $uid == "<user_id>"; insert <pattern>;`
-  - Update ALL tests to use the new pattern
-  - Update the `ScopedQuery::to_typeql()` to reflect the new structure
-
-- [ ] **`execute_schema` callable on write transactions — bypasses ScopedQuery scoping** — `transaction.rs:79-86`: `execute_schema` accepts raw `SchemaQuery` and is publicly callable on write transactions. Add guard: `if !self.is_schema { return Err(TypeDbError::Transaction("execute_schema requires a schema transaction".into())) }`.
-
-- [ ] **`typedb-driver` not added to workspace `[dependencies]`** — root `Cargo.toml`: Spec requires adding `typedb-driver = "3.8.1"` to workspace dependencies. It is only in `crates/typedb/Cargo.toml` as a crate-local dep.
-
-- [ ] **`veracity-typedb` not added to `crates/api/Cargo.toml`** — Spec requires this dependency.
-
-- [ ] **`unwrap()` on `Regex::new` in hot path** — `query.rs:101`: Use `std::sync::LazyLock` to compile the regex once:
+  The same occurs in the `else if is_insert` branch (line 131):
   ```rust
-  use std::sync::LazyLock;
-  static USER_FILTER_RE: LazyLock<regex::Regex> = LazyLock::new(|| {
-      regex::Regex::new(r#"..."#).expect("valid regex")
-  });
+  format!("match $uid == \"{}\";\ninsert\n{};", self.user_id, pattern)
+  // pattern = "$x isa claim, has claim-text \"test\";"
+  // → "match $uid == \"user-789\";\ninsert\n$x isa claim, has claim-text \"test\";;"
   ```
+
+  This affects **all** `match_query()` and `insert_query()` calls where the pattern doesn't
+  already contain `$uid == "..."` — the most common usage path. TypeQL `;;` (empty statement)
+  is likely rejected by the TypeDB parser, causing runtime failures for all user-data queries.
+
+  Unit tests only assert string containment and pass despite the bug.
+
+  **Required fix**: Strip trailing `;` from `trimmed`/`pattern` before appending:
+  ```rust
+  // add_uid_to_match else branch:
+  format!("match\n{}\n{}", uid_filter, trimmed.trim_end_matches(';'))
+
+  // inject_uid_binding else-if-is_insert branch (line 131):
+  format!("match $uid == \"{}\";\ninsert\n{}", self.user_id, pattern.trim_end_matches(';'))
+  ```
+  Add at least one test asserting the full generated TypeQL string (not just containment).
 
 ---
 
 ### Warnings (should fix)
 
-- [ ] **`execute_one` returns the last row, not the first** — `transaction.rs:70-72`: `result.rows.pop()` removes the _last_ element. Change to `result.rows.into_iter().next()`.
+- [ ] **`convert_to_match_insert` returns raw pattern without match/insert structure** — `query.rs:148-155`
 
-- [ ] **`rollback` should consume `self`** — `transaction.rs:100`: Spec defines `rollback(self) -> Result<()>`. Match `commit` which correctly takes `self`.
+  When an insert pattern already contains `$uid == "..."`, the function detects the uid
+  substring and returns the pattern unchanged — without wrapping in `match ... insert ...`:
+  ```rust
+  // Caller passes: "$person isa person, has user-id $uid; $uid == \"wrong\";"
+  // After replace_uid_value: "$person isa person, has user-id $uid; $uid == \"user-123\";"
+  // convert_to_match_insert returns it as-is — no match/insert wrapping → invalid TypeQL
+  ```
+  The early-return condition `if pattern.contains(uid_pattern) { return pattern }` is wrong.
+  The function should ensure `match ... insert ...` structure regardless.
 
-- [ ] **Hardcoded default password** — `config.rs:26`: `TYPEDB_PASSWORD` falls back to `"password"`. At minimum emit `tracing::warn!("Using default TypeDB password")` when the fallback fires.
+- [ ] **Missing `get_datetime` method on `QueryRow`** — `types.rs`
 
-- [ ] **No doc comments on public items** — All `src/` files: Spec acceptance criterion requires "Doc comments on all public items". Add `///` comments.
+  Spec requirement: provide `get_string`, `get_datetime`, `get_double`, etc. The implementation
+  has `get_string`, `get_i64`, `get_f64`, `get_bool` but omits `get_datetime`. TypeDB returns
+  `Value::Datetime` / `Value::DatetimeTZ`; these are currently serialized as strings in
+  `value_to_json`. A `get_datetime` method should parse them back to `chrono::DateTime` or
+  return the string representation.
 
-- [ ] **`futures` and `regex` not workspace-managed** — `crates/typedb/Cargo.toml`: Lift to workspace deps per project convention.
+- [ ] **No integration tests** — `crates/typedb/src/`
+
+  Spec requires integration tests marked `#[ignore]`:
+  - Connect to TypeDB, create database, verify health check
+  - Execute a simple match query
+  - Insert and read back an entity
+
+  Without these, the double-semicolon bug above and other query generation issues won't be
+  caught before the service runs.
+
+- [ ] **`user_id` interpolated into TypeQL without validation** — `query.rs:131,142,158,164`
+
+  All uid injection paths use raw `format!()`:
+  ```rust
+  format!("$uid == \"{}\";", self.user_id)
+  ```
+  If `user_id` contains `"` or TypeQL metacharacters, the security boundary is broken —
+  a malformed user_id could escape the uid binding and alter query semantics (TypeQL injection).
+
+  **Minimum fix**: validate in `QueryBuilder::for_user()` that `user_id` matches a safe
+  pattern (e.g., UUID `[0-9a-f-]{36}`) and return `Result<Self, TypeDbError>` on invalid input.
+  Document the constraint clearly in the doc comment.
 
 ---
 
-### API Quick Reference
+### Notes (optional improvements)
 
-Read `docs/reference/typedb-driver-3.8.1-api.md` BEFORE making changes.
+- `function_call` (`query.rs:116-120`) generates `match\nlet $result = fn(args);` with no
+  uid scoping in the match clause. May be intentional if callers pass pre-scoped variable
+  references, but should be documented explicitly as a deliberate exception.
 
-| WRONG | CORRECT |
-|-------|---------|
-| `TypeDB` | `TypeDBDriver` |
-| `TypeDB::new(addr, Some(creds))` | `TypeDBDriver::new(addr, creds, driver_options)` |
-| `DriverOptions::default()` | `DriverOptions::new(false, None)?` |
-| `db.exists()` | `driver.databases().contains(name)` |
-| `Answer` | `QueryAnswer` |
-| `Value::Long` | `Value::Integer` |
-| `$user isa user, has user-id $uid` | `$uid == "<user_id>";` (callers add `has user-id $uid` on target entity) |
+- `read_pool_size` / `write_pool_size` config fields are parsed and stored but unused in
+  `TypeDbPool` (TypeDB driver handles multiplexing internally). Add a comment clarifying
+  this is for future use or documentation purposes only.
+
+---
+
+### API Correctness (Round 2)
+
+| Item | Status |
+|------|--------|
+| `TypeDBDriver` (not `TypeDB`) | ✅ |
+| `DriverOptions::new(false, None)?` | ✅ |
+| `driver.databases().contains(name)` | ✅ |
+| `QueryAnswer` variants handled | ✅ |
+| `Value::Integer` (not `Value::Long`) | ✅ |
+| `commit(self)` consumes | ✅ |
+| No `$user isa user` in schema | ✅ |
+| TypeQL syntax validity (semicolons) | ❌ double-semicolon bug |
