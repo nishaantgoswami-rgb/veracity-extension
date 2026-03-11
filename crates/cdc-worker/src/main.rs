@@ -29,7 +29,7 @@ async fn main() -> anyhow::Result<()> {
     let pg_host = database_url
         .strip_prefix("postgres://")
         .or_else(|| database_url.strip_prefix("postgresql://"))
-        .map(|s| s.split('@').last().unwrap_or(&s))
+        .map(|s| s.split('@').next_back().unwrap_or(s))
         .unwrap_or(&database_url)
         .split('/')
         .next()
@@ -37,7 +37,7 @@ async fn main() -> anyhow::Result<()> {
 
     let redis_host = redis_url
         .strip_prefix("redis://")
-        .map(|s| s.split('@').last().unwrap_or(s))
+        .map(|s| s.split('@').next_back().unwrap_or(s))
         .unwrap_or(&redis_url)
         .split('/')
         .next()
@@ -45,7 +45,8 @@ async fn main() -> anyhow::Result<()> {
 
     let pg_pool = sqlx::PgPool::connect(&database_url).await?;
     let redis_client = redis::Client::open(redis_url.as_str())?;
-    let typedb_pool = veracity_typedb::TypeDbPool::connect(&config.clone().into_typedb_config()).await?;
+    let typedb_pool =
+        veracity_typedb::TypeDbPool::connect(&config.clone().into_typedb_config()).await?;
 
     let publisher = StagingPublisher::new(pg_pool.clone(), redis_client.clone(), config.clone());
     let publisher_handle = tokio::spawn(async move {

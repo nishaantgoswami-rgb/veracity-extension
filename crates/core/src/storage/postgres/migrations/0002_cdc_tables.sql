@@ -64,6 +64,7 @@ CREATE INDEX IF NOT EXISTS idx_lifecycle_events_target_claim_id  ON evidence_lif
 CREATE INDEX IF NOT EXISTS idx_lifecycle_events_transition_type  ON evidence_lifecycle_events(transition_type);
 
 -- cdc_staging_events table: durable trigger bridge
+-- Added unique constraint on (batch_id, source_table) for batch dedup
 CREATE TABLE IF NOT EXISTS cdc_staging_events (
     id             BIGSERIAL   PRIMARY KEY,
     event_type     TEXT        NOT NULL,
@@ -75,7 +76,8 @@ CREATE TABLE IF NOT EXISTS cdc_staging_events (
     min_created_at TIMESTAMPTZ,
     max_created_at TIMESTAMPTZ,
     published      BOOLEAN     NOT NULL DEFAULT FALSE,
-    created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (batch_id, source_table)
 );
 
 CREATE INDEX IF NOT EXISTS cdc_staging_events_unpublished
@@ -136,8 +138,9 @@ CREATE TABLE IF NOT EXISTS cdc_sync_cursors (
 -- Trigger Functions
 -- =============================================================================
 
--- Trigger function for single-row INSERT events (articles, workspaces)
-CREATE OR REPLACE FUNCTION cdc_notify_insert() RETURNS TRIGGER AS $$
+-- Trigger function for single-row INSERT events (articles only)
+-- Articles table has no workspace_id column, so we pass NULL
+CREATE OR REPLACE FUNCTION cdc_notify_articles_insert() RETURNS TRIGGER AS $$
 BEGIN
     INSERT INTO cdc_staging_events (
         event_type, source_table, batch_id, user_id, workspace_id,
@@ -147,7 +150,28 @@ BEGIN
         TG_TABLE_NAME,
         gen_random_uuid(),
         NEW.user_id,
-        NEW.workspace_id,
+        NULL::UUID,
+        1,
+        NEW.created_at,
+        NEW.created_at
+    );
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+-- Trigger function for single-row INSERT events (workspaces only)
+-- Workspaces table has no workspace_id column, use NEW.id as workspace_id
+CREATE OR REPLACE FUNCTION cdc_notify_workspaces_insert() RETURNS TRIGGER AS $$
+BEGIN
+    INSERT INTO cdc_staging_events (
+        event_type, source_table, batch_id, user_id, workspace_id,
+        row_count, min_created_at, max_created_at
+    ) VALUES (
+        TG_TABLE_NAME || '_inserted',
+        TG_TABLE_NAME,
+        gen_random_uuid(),
+        NEW.user_id,
+        NEW.id,
         1,
         NEW.created_at,
         NEW.created_at
@@ -160,16 +184,16 @@ $$ LANGUAGE plpgsql;
 DROP TRIGGER IF EXISTS cdc_articles_insert ON articles;
 CREATE TRIGGER cdc_articles_insert
     AFTER INSERT ON articles
-    FOR EACH ROW EXECUTE FUNCTION cdc_notify_insert();
+    FOR EACH ROW EXECUTE FUNCTION cdc_notify_articles_insert();
 
 -- Attach to workspaces
 DROP TRIGGER IF EXISTS cdc_workspaces_insert ON workspaces;
 CREATE TRIGGER cdc_workspaces_insert
     AFTER INSERT ON workspaces
-    FOR EACH ROW EXECUTE FUNCTION cdc_notify_insert();
+    FOR EACH ROW EXECUTE FUNCTION cdc_notify_workspaces_insert();
 
--- Trigger for batch INSERT events (extracted_entities, claims, entity_links)
--- Note: Uses INSERT ... ON CONFLICT to avoid one staging row per entity
+-- Trigger for batch INSERT events (extracted_entities, entity_links)
+-- Note: Uses INSERT ... ON CONFLICT (batch_id, source_table) to avoid one staging row per entity
 CREATE OR REPLACE FUNCTION cdc_notify_batch_insert() RETURNS TRIGGER AS $$
 BEGIN
     INSERT INTO cdc_staging_events (
@@ -192,7 +216,9 @@ BEGIN
         SELECT user_id, workspace_id, created_at
         FROM entity_links WHERE batch_id = NEW.batch_id
     ) combined
-    ON CONFLICT DO NOTHING;
+    ON CONFLICT (batch_id, source_table) DO UPDATE SET
+        row_count = EXCLUDED.row_count,
+        max_created_at = EXCLUDED.max_created_at;
     RETURN NEW;
 END;
 $$ LANGUAGE plpgsql;
@@ -208,7 +234,8 @@ CREATE TRIGGER cdc_entity_links_batch_insert
     AFTER INSERT ON entity_links
     FOR EACH ROW EXECUTE FUNCTION cdc_notify_batch_insert();
 
--- Trigger for DELETE events
+-- Trigger for DELETE events (extracted_entities, entity_links)
+-- These tables have user_id, workspace_id, and lifecycle_state columns
 CREATE OR REPLACE FUNCTION cdc_notify_delete() RETURNS TRIGGER AS $$
 BEGIN
     -- Log the entity ID before the row disappears
@@ -241,6 +268,45 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
+-- Trigger for DELETE events (claims)
+-- Claims table doesn't have user_id, workspace_id, or lifecycle_state columns
+-- We derive user_id from the articles table via article_id
+CREATE OR REPLACE FUNCTION cdc_notify_claims_delete() RETURNS TRIGGER AS $$
+DECLARE
+    v_user_id UUID;
+BEGIN
+    -- Get user_id from the associated article
+    SELECT a.user_id INTO v_user_id
+    FROM articles a
+    WHERE a.id = OLD.article_id;
+
+    -- Log the entity ID before the row disappears
+    INSERT INTO cdc_delete_log (entity_id, entity_type, user_id, hard_delete)
+    VALUES (
+        OLD.id,
+        TG_TABLE_NAME,
+        v_user_id,
+        FALSE
+    );
+
+    -- Queue the CDC event
+    INSERT INTO cdc_staging_events (
+        event_type, source_table, batch_id, user_id, workspace_id,
+        row_count, min_created_at, max_created_at
+    ) VALUES (
+        'claim_deleted',
+        TG_TABLE_NAME,
+        gen_random_uuid(),
+        v_user_id,
+        NULL::UUID,
+        1,
+        OLD.created_at,
+        OLD.created_at
+    );
+    RETURN OLD;
+END;
+$$ LANGUAGE plpgsql;
+
 -- Attach to extraction tables
 DROP TRIGGER IF EXISTS cdc_extracted_entities_delete ON extracted_entities;
 CREATE TRIGGER cdc_extracted_entities_delete
@@ -250,7 +316,7 @@ CREATE TRIGGER cdc_extracted_entities_delete
 DROP TRIGGER IF EXISTS cdc_claims_delete ON claims;
 CREATE TRIGGER cdc_claims_delete
     AFTER DELETE ON claims
-    FOR EACH ROW EXECUTE FUNCTION cdc_notify_delete();
+    FOR EACH ROW EXECUTE FUNCTION cdc_notify_claims_delete();
 
 DROP TRIGGER IF EXISTS cdc_entity_links_delete ON entity_links;
 CREATE TRIGGER cdc_entity_links_delete

@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
-use redis::{AsyncCommands, RedisResult};
+use redis::{aio::MultiplexedConnection, AsyncCommands, RedisResult};
 use serde::{Deserialize, Serialize};
 use sqlx::{PgPool, Row};
 
@@ -39,17 +39,22 @@ impl StagingPublisher {
     }
 
     pub async fn run(&self) -> Result<()> {
-        if !self.acquire_advisory_lock().await? {
-            tracing::warn!(
-                "Could not acquire advisory lock, another publisher may be running. Standing by."
-            );
-            self.standby_loop().await?;
-            return Ok(());
+        loop {
+            if self.acquire_advisory_lock().await? {
+                tracing::info!("Acquired advisory lock, starting staging publisher");
+                self.run_poll_loop().await?;
+            } else {
+                tracing::warn!(
+                    "Could not acquire advisory lock, another publisher may be running. Standing by."
+                );
+                self.standby_loop().await?;
+            }
         }
+    }
 
-        tracing::info!("Acquired advisory lock, starting staging publisher");
-
-        let mut interval = tokio::time::interval(Duration::from_millis(self.config.poll_interval_ms));
+    async fn run_poll_loop(&self) -> Result<()> {
+        let mut interval =
+            tokio::time::interval(Duration::from_millis(self.config.poll_interval_ms));
 
         loop {
             interval.tick().await;
@@ -58,15 +63,6 @@ impl StagingPublisher {
                 tracing::error!("Error processing pending events: {}", e);
             }
         }
-    }
-
-    async fn acquire_advisory_lock(&self) -> Result<bool> {
-        let result = sqlx::query("SELECT pg_try_advisory_lock(42)")
-            .fetch_one(&self.pg_pool)
-            .await?;
-
-        let locked: bool = result.get(0);
-        Ok(locked)
     }
 
     async fn standby_loop(&self) -> Result<()> {
@@ -82,11 +78,26 @@ impl StagingPublisher {
         }
     }
 
+    async fn acquire_advisory_lock(&self) -> Result<bool> {
+        let result = sqlx::query("SELECT pg_try_advisory_lock(42)")
+            .fetch_one(&self.pg_pool)
+            .await?;
+
+        let locked: bool = result.get(0);
+        Ok(locked)
+    }
+
     async fn process_pending_events(&self) -> Result<()> {
         let events = self.fetch_pending_events().await?;
 
+        if events.is_empty() {
+            return Ok(());
+        }
+
+        let mut redis_conn = self.redis_client.get_multiplexed_async_connection().await?;
+
         for event in events {
-            if let Err(e) = self.process_event(event).await {
+            if let Err(e) = self.process_event(&mut redis_conn, event).await {
                 tracing::error!("Failed to process event: {}", e);
             }
         }
@@ -103,7 +114,7 @@ impl StagingPublisher {
             WHERE published = FALSE
             ORDER BY id
             LIMIT 100
-            "#
+            "#,
         )
         .fetch_all(&self.pg_pool)
         .await?;
@@ -138,23 +149,20 @@ impl StagingPublisher {
         Ok(events)
     }
 
-    async fn process_event(&self, event: StagingEvent) -> Result<()> {
+    async fn process_event(
+        &self,
+        redis_conn: &mut MultiplexedConnection,
+        event: StagingEvent,
+    ) -> Result<()> {
         if event.user_id.is_empty() {
             tracing::warn!(
                 "Event {} has empty user_id, writing to DLQ and skipping",
                 event.id
             );
-            self.write_dlq_entry(
-                &event,
-                "user_id is empty",
-                "data_integrity",
-            )
-            .await?;
-            self.mark_published(event.id).await?;
+            self.write_dlq_entry(&event, "user_id is empty", "data_integrity")
+                .await?;
             return Ok(());
         }
-
-        let mut redis_conn = self.redis_client.get_multiplexed_async_connection().await?;
 
         let fields = self.build_event_fields(&event);
 
@@ -179,38 +187,36 @@ impl StagingPublisher {
         Ok(())
     }
 
-    fn build_event_fields(&self, event: &StagingEvent) -> Vec<(&str, String)> {
-        let mut fields = Vec::new();
-
-        fields.push(("event_type", event.event_type.clone()));
-        fields.push(("source_table", event.source_table.clone()));
-        fields.push(("batch_id", event.batch_id.clone()));
-        fields.push(("user_id", event.user_id.clone()));
-
-        let workspace_id = event
-            .workspace_id
-            .as_deref()
-            .unwrap_or("");
-        fields.push(("workspace_id", workspace_id.to_string()));
-
-        let row_count = event.row_count.map(|v| v.to_string()).unwrap_or_default();
-        fields.push(("row_count", row_count));
-
-        let min_created_at = event
-            .min_created_at
-            .map(|dt| dt.to_rfc3339())
-            .unwrap_or_default();
-        fields.push(("min_created_at", min_created_at));
-
-        let max_created_at = event
-            .max_created_at
-            .map(|dt| dt.to_rfc3339())
-            .unwrap_or_default();
-        fields.push(("max_created_at", max_created_at));
-
-        fields.push(("staging_id", event.id.to_string()));
-
-        fields
+    fn build_event_fields(&self, event: &StagingEvent) -> Vec<(&'static str, String)> {
+        vec![
+            ("event_type", event.event_type.clone()),
+            ("source_table", event.source_table.clone()),
+            ("batch_id", event.batch_id.clone()),
+            ("user_id", event.user_id.clone()),
+            (
+                "workspace_id",
+                event.workspace_id.as_deref().unwrap_or("").to_string(),
+            ),
+            (
+                "row_count",
+                event.row_count.map(|v| v.to_string()).unwrap_or_default(),
+            ),
+            (
+                "min_created_at",
+                event
+                    .min_created_at
+                    .map(|dt| dt.to_rfc3339())
+                    .unwrap_or_default(),
+            ),
+            (
+                "max_created_at",
+                event
+                    .max_created_at
+                    .map(|dt| dt.to_rfc3339())
+                    .unwrap_or_default(),
+            ),
+            ("staging_id", event.id.to_string()),
+        ]
     }
 
     async fn mark_published(&self, event_id: i64) -> Result<()> {
@@ -252,7 +258,7 @@ impl StagingPublisher {
                 consumer_id
             )
             VALUES ($1, $2, $3, $4, $5, $6, $7)
-            "#
+            "#,
         )
         .bind(format!("staging-{}", event.id))
         .bind(&event.event_type)
