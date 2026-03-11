@@ -250,7 +250,11 @@ pub trait MonitorRepository: Send + Sync {
     async fn save_update(&self, update: &WorkspaceUpdate) -> CoreResult<()>;
 
     /// Get unacknowledged updates for a workspace.
-    async fn get_updates(&self, workspace_id: Uuid, include_acknowledged: bool) -> CoreResult<Vec<WorkspaceUpdate>>;
+    async fn get_updates(
+        &self,
+        workspace_id: Uuid,
+        include_acknowledged: bool,
+    ) -> CoreResult<Vec<WorkspaceUpdate>>;
 
     /// Count unacknowledged updates across all workspaces.
     async fn count_unacknowledged(&self) -> CoreResult<usize>;

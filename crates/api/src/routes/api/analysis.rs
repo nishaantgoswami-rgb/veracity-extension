@@ -1,16 +1,12 @@
 //! Analysis routes: /api/analysis/*
 
-use axum::{
-    extract::State,
-    routing::post,
-    Json, Router,
-};
+use axum::{extract::State, routing::post, Json, Router};
 use serde::Deserialize;
 
-use crate::AppState;
 use super::{RouteError, RouteResult};
-use veracity_service::types::ArticleAnalysisResult;
+use crate::AppState;
 use veracity_core::ExtractedFact;
+use veracity_service::types::ArticleAnalysisResult;
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -29,14 +25,10 @@ async fn defluff_article(
     State(state): State<AppState>,
     Json(body): Json<DefluffBody>,
 ) -> RouteResult<ArticleAnalysisResult> {
-    veracity_service::analysis::defluff_article(
-        &state.service,
-        body.url.as_deref(),
-        &body.text,
-    )
-    .await
-    .map(Json)
-    .map_err(RouteError::from)
+    veracity_service::analysis::defluff_article(&state.service, body.url.as_deref(), &body.text)
+        .await
+        .map(Json)
+        .map_err(RouteError::from)
 }
 
 #[derive(Deserialize)]
@@ -54,9 +46,7 @@ async fn quick_emotional_score(
         .map_err(RouteError::from)
 }
 
-async fn extract_facts(
-    Json(body): Json<TextBody>,
-) -> RouteResult<Vec<ExtractedFact>> {
+async fn extract_facts(Json(body): Json<TextBody>) -> RouteResult<Vec<ExtractedFact>> {
     veracity_service::analysis::extract_facts(&body.text)
         .await
         .map(Json)

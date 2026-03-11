@@ -7,10 +7,10 @@ use axum::{
 };
 use serde::Deserialize;
 
-use crate::AppState;
 use super::{RouteError, RouteResult};
+use crate::AppState;
+use veracity_core::{ingestion::WebContentScraper, ContentScraper, ScrapedContent};
 use veracity_service::types::{Article, SaveArticleInput};
-use veracity_core::{ContentScraper, ScrapedContent, ingestion::WebContentScraper};
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -55,9 +55,7 @@ async fn save_article(
         .map_err(RouteError::from)
 }
 
-async fn get_article_count(
-    State(state): State<AppState>,
-) -> RouteResult<usize> {
+async fn get_article_count(State(state): State<AppState>) -> RouteResult<usize> {
     veracity_service::article::get_article_count(&state.service)
         .await
         .map(Json)
@@ -115,12 +113,14 @@ struct ScrapeBody {
     url: String,
 }
 
-async fn scrape_article(
-    Json(body): Json<ScrapeBody>,
-) -> RouteResult<ScrapedContent> {
+async fn scrape_article(Json(body): Json<ScrapeBody>) -> RouteResult<ScrapedContent> {
     let scraper = WebContentScraper::new();
-    let parsed_url = url::Url::parse(&body.url)
-        .map_err(|e| RouteError(axum::http::StatusCode::BAD_REQUEST, format!("Invalid URL: {}", e)))?;
+    let parsed_url = url::Url::parse(&body.url).map_err(|e| {
+        RouteError(
+            axum::http::StatusCode::BAD_REQUEST,
+            format!("Invalid URL: {}", e),
+        )
+    })?;
     scraper
         .scrape(&parsed_url)
         .await

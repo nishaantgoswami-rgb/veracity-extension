@@ -10,8 +10,8 @@ use futures::stream::Stream;
 use serde::Deserialize;
 use std::convert::Infallible;
 
-use crate::AppState;
 use super::{RouteError, RouteResult};
+use crate::AppState;
 use veracity_service::types::{ResearchQueryInput, ResearchResult};
 
 pub fn router() -> Router<AppState> {

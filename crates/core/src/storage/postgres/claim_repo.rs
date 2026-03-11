@@ -96,15 +96,14 @@ impl ClaimRepository for PgClaimRepository {
     }
 
     async fn find_by_article(&self, article_id: Uuid) -> CoreResult<Vec<Claim>> {
-        let rows = sqlx::query(
-            "SELECT * FROM claims WHERE article_id = $1 ORDER BY created_at DESC",
-        )
-        .bind(article_id)
-        .fetch_all(self.pool.pool())
-        .await
-        .map_err(|e| {
-            crate::CoreError::Storage(format!("Failed to find claims by article: {e}"))
-        })?;
+        let rows =
+            sqlx::query("SELECT * FROM claims WHERE article_id = $1 ORDER BY created_at DESC")
+                .bind(article_id)
+                .fetch_all(self.pool.pool())
+                .await
+                .map_err(|e| {
+                    crate::CoreError::Storage(format!("Failed to find claims by article: {e}"))
+                })?;
 
         rows.iter().map(row_to_claim).collect()
     }
@@ -118,9 +117,7 @@ impl ClaimRepository for PgClaimRepository {
         .bind(limit as i64)
         .fetch_all(self.pool.pool())
         .await
-        .map_err(|e| {
-            crate::CoreError::Storage(format!("Failed to find claims by subject: {e}"))
-        })?;
+        .map_err(|e| crate::CoreError::Storage(format!("Failed to find claims by subject: {e}")))?;
 
         rows.iter().map(row_to_claim).collect()
     }

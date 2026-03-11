@@ -108,7 +108,9 @@ pub async fn research_query(
     let query = input.query.trim();
 
     if query.is_empty() {
-        return Err(ServiceError::InvalidInput("Query cannot be empty".to_string()));
+        return Err(ServiceError::InvalidInput(
+            "Query cannot be empty".to_string(),
+        ));
     }
 
     tracing::info!(query = %query, mode = %input.mode, "Starting research query");
@@ -126,9 +128,10 @@ pub async fn research_query(
     let search = create_web_search_from_settings(&settings);
     drop(settings);
 
-    let search_results = search.search_web(query).await.map_err(|e| {
-        ServiceError::ApiRequest(format!("Search failed in {} mode: {}", mode, e))
-    })?;
+    let search_results = search
+        .search_web(query)
+        .await
+        .map_err(|e| ServiceError::ApiRequest(format!("Search failed in {} mode: {}", mode, e)))?;
 
     let sources: Vec<ResearchSource> = search_results
         .iter()
@@ -165,8 +168,14 @@ pub async fn research_query(
 
     let (answer, _source_count) = match mode {
         "corpus" => {
-            build_corpus_answer(state, query, &sources, &mut corpus_sources, &mut gap_analysis)
-                .await?
+            build_corpus_answer(
+                state,
+                query,
+                &sources,
+                &mut corpus_sources,
+                &mut gap_analysis,
+            )
+            .await?
         }
         "primary" => build_primary_answer(query, &sources),
         _ => build_default_answer(query, &sources, &search_results),
@@ -199,7 +208,9 @@ pub async fn deep_research(
     let trimmed_query = query.trim();
 
     if trimmed_query.is_empty() {
-        return Err(ServiceError::InvalidInput("Query cannot be empty".to_string()));
+        return Err(ServiceError::InvalidInput(
+            "Query cannot be empty".to_string(),
+        ));
     }
 
     tracing::info!(query = %trimmed_query, depth = depth, "Starting deep research");
@@ -255,7 +266,13 @@ pub async fn deep_research(
     answer.push_str(&format!("### Sources Analyzed ({}):\n\n", sources.len()));
     for (i, s) in sources.iter().enumerate() {
         let primary_badge = if s.is_primary { " [PRIMARY]" } else { "" };
-        answer.push_str(&format!("{}. [{}]({}){}\n", i + 1, s.title, s.url, primary_badge));
+        answer.push_str(&format!(
+            "{}. [{}]({}){}\n",
+            i + 1,
+            s.title,
+            s.url,
+            primary_badge
+        ));
     }
 
     let processing_time = start.elapsed().as_millis() as u64;
@@ -287,7 +304,13 @@ fn build_primary_answer(query: &str, sources: &[ResearchSource]) -> (String, usi
     if !primary_sources.is_empty() {
         answer.push_str("### Primary Sources:\n\n");
         for (i, s) in primary_sources.iter().enumerate() {
-            answer.push_str(&format!("{}. **[{}]({})** [{}]\n", i + 1, s.title, s.url, s.provenance_label));
+            answer.push_str(&format!(
+                "{}. **[{}]({})** [{}]\n",
+                i + 1,
+                s.title,
+                s.url,
+                s.provenance_label
+            ));
         }
         answer.push('\n');
     }
@@ -411,7 +434,8 @@ async fn build_corpus_answer(
         recommendation: if has_corpus {
             "Your local corpus provides a solid foundation.".to_string()
         } else {
-            "No relevant sources in corpus. Consider saving articles related to this query.".to_string()
+            "No relevant sources in corpus. Consider saving articles related to this query."
+                .to_string()
         },
     });
 
@@ -425,7 +449,11 @@ async fn build_corpus_answer(
         for (i, cs) in corpus_sources.iter().enumerate() {
             answer.push_str(&format!(
                 "{}. **{}** ({})\n   Relevance: {}% | [View]({})\n\n",
-                i + 1, cs.title, cs.corpus_type, cs.relevance_score, cs.url
+                i + 1,
+                cs.title,
+                cs.corpus_type,
+                cs.relevance_score,
+                cs.url
             ));
         }
     }

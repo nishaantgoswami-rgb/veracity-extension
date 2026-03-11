@@ -7,11 +7,9 @@ use axum::{
 };
 use serde::Deserialize;
 
-use crate::AppState;
 use super::{RouteError, RouteResult};
-use veracity_service::types::{
-    Workspace, WorkspaceDetail, WorkspaceNoteInfo, WorkspaceSourceInfo,
-};
+use crate::AppState;
+use veracity_service::types::{Workspace, WorkspaceDetail, WorkspaceNoteInfo, WorkspaceSourceInfo};
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -32,9 +30,7 @@ pub fn router() -> Router<AppState> {
         )
 }
 
-async fn get_workspaces(
-    State(state): State<AppState>,
-) -> RouteResult<Vec<Workspace>> {
+async fn get_workspaces(State(state): State<AppState>) -> RouteResult<Vec<Workspace>> {
     veracity_service::workspace::get_workspaces(&state.service, None)
         .await
         .map(Json)
@@ -51,15 +47,10 @@ async fn create_workspace(
     State(state): State<AppState>,
     Json(body): Json<CreateWorkspaceBody>,
 ) -> RouteResult<Workspace> {
-    veracity_service::workspace::create_workspace(
-        &state.service,
-        body.name,
-        body.description,
-        None,
-    )
-    .await
-    .map(Json)
-    .map_err(RouteError::from)
+    veracity_service::workspace::create_workspace(&state.service, body.name, body.description, None)
+        .await
+        .map(Json)
+        .map_err(RouteError::from)
 }
 
 async fn get_workspace_detail(
@@ -93,15 +84,10 @@ async fn update_workspace(
     Path(id): Path<String>,
     Json(body): Json<UpdateWorkspaceBody>,
 ) -> RouteResult<Workspace> {
-    veracity_service::workspace::update_workspace(
-        &state.service,
-        &id,
-        body.name,
-        body.description,
-    )
-    .await
-    .map(Json)
-    .map_err(RouteError::from)
+    veracity_service::workspace::update_workspace(&state.service, &id, body.name, body.description)
+        .await
+        .map(Json)
+        .map_err(RouteError::from)
 }
 
 #[derive(Deserialize)]

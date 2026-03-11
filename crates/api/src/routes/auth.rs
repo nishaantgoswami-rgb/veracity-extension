@@ -57,11 +57,12 @@ async fn proxy_gotrue(
 ) -> impl IntoResponse {
     let gotrue_url = &state.config.gotrue_url;
     // nest("/auth", ...) strips the "/auth" prefix, so the handler sees "/gotrue/..."
-    let path = req
+    let path = req.uri().path().trim_start_matches("/gotrue");
+    let query = req
         .uri()
-        .path()
-        .trim_start_matches("/gotrue");
-    let query = req.uri().query().map(|q| format!("?{q}")).unwrap_or_default();
+        .query()
+        .map(|q| format!("?{q}"))
+        .unwrap_or_default();
     let target = format!("{gotrue_url}{path}{query}");
 
     let method = req.method().clone();
@@ -82,8 +83,8 @@ async fn proxy_gotrue(
 
     match proxy_req.send().await {
         Ok(resp) => {
-            let status = StatusCode::from_u16(resp.status().as_u16())
-                .unwrap_or(StatusCode::BAD_GATEWAY);
+            let status =
+                StatusCode::from_u16(resp.status().as_u16()).unwrap_or(StatusCode::BAD_GATEWAY);
             let mut builder = Response::builder().status(status);
             // Forward all response headers (Location for redirects, Set-Cookie, etc.)
             for (name, value) in resp.headers() {
@@ -94,11 +95,7 @@ async fn proxy_gotrue(
                 .body(axum::body::Body::from(body))
                 .unwrap_or_else(|_| StatusCode::BAD_GATEWAY.into_response())
         }
-        Err(e) => (
-            StatusCode::BAD_GATEWAY,
-            format!("GoTrue proxy error: {e}"),
-        )
-            .into_response(),
+        Err(e) => (StatusCode::BAD_GATEWAY, format!("GoTrue proxy error: {e}")).into_response(),
     }
 }
 

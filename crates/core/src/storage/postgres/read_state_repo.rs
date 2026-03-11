@@ -53,14 +53,15 @@ impl ReadStateRepository for PgReadStateRepository {
     async fn mark_unread(&self, article_id: Uuid, user_id: Option<Uuid>) -> CoreResult<bool> {
         let uid = user_id.unwrap_or(ANON_USER);
 
-        let result = sqlx::query(
-            "DELETE FROM read_articles WHERE article_id = $1 AND user_id = $2",
-        )
-        .bind(article_id)
-        .bind(uid)
-        .execute(self.pool.pool())
-        .await
-        .map_err(|e| crate::CoreError::Storage(format!("Failed to mark article unread: {e}")))?;
+        let result =
+            sqlx::query("DELETE FROM read_articles WHERE article_id = $1 AND user_id = $2")
+                .bind(article_id)
+                .bind(uid)
+                .execute(self.pool.pool())
+                .await
+                .map_err(|e| {
+                    crate::CoreError::Storage(format!("Failed to mark article unread: {e}"))
+                })?;
 
         Ok(result.rows_affected() > 0)
     }
@@ -92,9 +93,7 @@ impl ReadStateRepository for PgReadStateRepository {
             .bind(uid)
             .execute(self.pool.pool())
             .await
-            .map_err(|e| {
-                crate::CoreError::Storage(format!("Failed to clear read history: {e}"))
-            })?;
+            .map_err(|e| crate::CoreError::Storage(format!("Failed to clear read history: {e}")))?;
 
         Ok(result.rows_affected() as usize)
     }

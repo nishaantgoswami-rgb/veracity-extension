@@ -11,7 +11,9 @@ const TEST_UUID: &str = "550e8400-e29b-41d4-a716-446655440000";
 #[ignore]
 async fn test_connect_and_health_check() {
     let config = TypeDbConfig::from_env();
-    let pool = TypeDbPool::connect(&config).await.expect("Failed to connect to TypeDB");
+    let pool = TypeDbPool::connect(&config)
+        .await
+        .expect("Failed to connect to TypeDB");
 
     let health = pool.health_check().await.expect("Health check failed");
     assert!(health.connected, "Should be connected");
@@ -24,15 +26,16 @@ async fn test_connect_and_health_check() {
 #[ignore]
 async fn test_simple_match_query() {
     let config = TypeDbConfig::from_env();
-    let pool = TypeDbPool::connect(&config).await.expect("Failed to connect to TypeDB");
+    let pool = TypeDbPool::connect(&config)
+        .await
+        .expect("Failed to connect to TypeDB");
 
     let tx = pool
         .read_transaction()
         .await
         .expect("Failed to start read transaction");
 
-    let query = QueryBuilder::for_user(TEST_UUID)
-        .match_query("$e isa entity;");
+    let query = QueryBuilder::for_user(TEST_UUID).match_query("$e isa entity;");
 
     let result = tx.execute(&query).await.expect("Query failed");
     assert!(!result.is_empty());
@@ -44,7 +47,9 @@ async fn test_simple_match_query() {
 #[ignore]
 async fn test_insert_and_read_back() {
     let config = TypeDbConfig::from_env();
-    let pool = TypeDbPool::connect(&config).await.expect("Failed to connect to TypeDB");
+    let pool = TypeDbPool::connect(&config)
+        .await
+        .expect("Failed to connect to TypeDB");
 
     let tx = pool
         .write_transaction()
@@ -81,7 +86,9 @@ async fn test_insert_and_read_back() {
 #[ignore]
 async fn test_schema_query() {
     let config = TypeDbConfig::from_env();
-    let pool = TypeDbPool::connect(&config).await.expect("Failed to connect to TypeDB");
+    let pool = TypeDbPool::connect(&config)
+        .await
+        .expect("Failed to connect to TypeDB");
 
     let tx = pool
         .schema_transaction()

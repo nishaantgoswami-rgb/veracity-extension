@@ -1,14 +1,13 @@
 //! Media forensics service operations.
 
-use url::Url;
-use uuid::Uuid;
-use veracity_core::media::{
-    extract_media_urls_from_html, MediaExtractor,
-    TimelineMismatch as CoreTimelineMismatch,
-};
 use crate::error::{ServiceError, ServiceResult};
 use crate::state::ServiceState;
 use crate::types::{MediaArtifactInfo, TimelineMismatchInfo, YtdlpStatus};
+use url::Url;
+use uuid::Uuid;
+use veracity_core::media::{
+    extract_media_urls_from_html, MediaExtractor, TimelineMismatch as CoreTimelineMismatch,
+};
 
 /// Extract video URLs from HTML content.
 pub async fn extract_media_from_html(html: &str, base_url: &str) -> ServiceResult<Vec<String>> {
@@ -99,7 +98,10 @@ pub async fn get_article_mismatches(
         .await
         .map_err(|e| ServiceError::Storage(format!("Failed to fetch mismatches: {}", e)))?;
 
-    Ok(mismatches.into_iter().map(TimelineMismatchInfo::from).collect())
+    Ok(mismatches
+        .into_iter()
+        .map(TimelineMismatchInfo::from)
+        .collect())
 }
 
 /// Check if yt-dlp is available on the system.

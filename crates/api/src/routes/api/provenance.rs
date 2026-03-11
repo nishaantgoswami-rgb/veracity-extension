@@ -1,13 +1,10 @@
 //! Provenance routes: /api/provenance/*
 
-use axum::{
-    routing::post,
-    Json, Router,
-};
+use axum::{routing::post, Json, Router};
 use serde::Deserialize;
 
-use crate::AppState;
 use super::{RouteError, RouteResult};
+use crate::AppState;
 use veracity_service::types::EvidenceChainInfo;
 
 pub fn router() -> Router<AppState> {
@@ -24,9 +21,7 @@ struct TraceProvenanceBody {
     claim: Option<String>,
 }
 
-async fn trace_provenance(
-    Json(body): Json<TraceProvenanceBody>,
-) -> RouteResult<EvidenceChainInfo> {
+async fn trace_provenance(Json(body): Json<TraceProvenanceBody>) -> RouteResult<EvidenceChainInfo> {
     veracity_service::provenance::trace_provenance(
         &body.article_url,
         &body.article_title,
@@ -44,9 +39,7 @@ struct QuickScoreBody {
     links: Vec<String>,
 }
 
-async fn quick_provenance_score(
-    Json(body): Json<QuickScoreBody>,
-) -> RouteResult<u8> {
+async fn quick_provenance_score(Json(body): Json<QuickScoreBody>) -> RouteResult<u8> {
     veracity_service::provenance::quick_provenance_score(&body.article_url, &body.links)
         .await
         .map(Json)

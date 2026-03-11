@@ -166,7 +166,10 @@ async fn create_subscription(
     );
 
     // Use email from JWT claims (GoTrue provides this)
-    let user_email = user.email.clone().unwrap_or_else(|| "user@veracity.life".to_string());
+    let user_email = user
+        .email
+        .clone()
+        .unwrap_or_else(|| "user@veracity.life".to_string());
     let customer = razorpay
         .find_customer_by_email(&user_email)
         .await
