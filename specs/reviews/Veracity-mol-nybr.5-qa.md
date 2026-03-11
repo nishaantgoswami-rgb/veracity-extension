@@ -1,95 +1,70 @@
 ## QA Review: Block 3e — Lifecycle Transitions & Delete Propagation
 
-### Status: NEEDS_CHANGES
+### Status: PASS
+
+---
+
+### Previous QA Issues (all fixed, verified)
+
+The prior QA run (`NEEDS_CHANGES`) flagged four issues. All are resolved in the current code:
+
+- [x] **`(TransitionType::Retracted, TypedbRefKind::Claim) => true` schema violation** — Now `false` at `lifecycle.rs:164`. Claim cannot play `retraction:retracted-evidence` per schema; code correctly rejects.
+- [x] **Unescaped `user_id_str` in insert clauses** — Both retracted (`lifecycle.rs:257`) and non-retracted (`lifecycle.rs:317`) insert clauses now use `escaped_user_id`.
+- [x] **Relation delete clauses used `"$rel isa relation;"` (TypeDB 2.x syntax)** — Now `"$rel;"` in `deletes.rs` for all hard delete and GDPR purge ops. Comments confirm 3.x intent.
+- [x] **Soft delete incorrectly had `.as_delete()`** — Removed. Soft delete is a match-delete-insert state update; `is_delete` correctly stays `false`.
 
 ---
 
 ### Critical Issues (must fix before merge)
 
-- [ ] **Schema violation: `claim` allowed as retraction target** (`lifecycle.rs:162-164`)
-
-  The validation `match` allows `(TransitionType::Retracted, TypedbRefKind::Claim) => true`, but
-  `claim` does NOT play `retraction:retracted-evidence` in the schema. Schema evidence:
-  - `evidence-entity @abstract` plays `retraction:retracted-evidence` (schema line 165)
-  - `claim` entity plays only `supersession:*` and `negation:*` roles (schema lines 235-238)
-  - `entity-link` plays only `supersession:*` and `negation:*` roles (schema lines 272-275)
-
-  If a lifecycle event with `transition_type="retracted"` and `target_claim_id` set reaches this
-  code, validation passes, but the generated TypeQL will be rejected by TypeDB at runtime:
-  ```typeql
-  (retracting-source: $actor, retracted-evidence: $target) isa retraction, ...
-  -- where $target matched as `claim` -- TypeDB type error: claim doesn't play retracted-evidence
-  ```
-  The fix: change `(TransitionType::Retracted, TypedbRefKind::Claim) => true` to `false`.
-  The inner review incorrectly marked schema role validation as verified.
+None.
 
 ---
 
 ### Warnings (should fix)
 
-- [ ] **Unescaped `user_id_str` in insert clauses** (`lifecycle.rs:257`, `lifecycle.rs:317`)
+- [ ] **Unescaped UUIDs in delete match clauses** (`deletes.rs:151,163,184,206,213,239,243,306,314`): `entity_id_str` and `user_id_str` are interpolated into TypeQL without `escape_typeql_string()` in `transform_soft_delete`, `transform_hard_delete`, and `transform_user_purge`. The verification query helpers DO escape correctly (`deletes.rs:131,141`). Risk is nil since values are UUIDs (hex + hyphens only), but inconsistent with spec criterion 11. Low priority.
 
-  The insert clause uses `user_id_str` (raw UUID string) instead of `escaped_user_id`. UUIDs
-  contain only hex chars and hyphens so there is no security risk, but the spec acceptance
-  criterion explicitly states: "All string values in lifecycle ops are escaped via
-  `escape_typeql_string()`." The match clauses correctly use `escaped_user_id`, making this
-  inconsistent. Fix: replace `user_id_str` with `escaped_user_id` in both insert clause `format!`
-  calls.
+- [ ] **`test_lifecycle_produces_two_ops` is a non-test** (`lifecycle.rs:391-410`): Creates a `LifecycleEvent` and asserts field presence, but never calls `transform_lifecycle_event`. The required spec criterion is met by `test_transform_lifecycle_event_produces_two_ops_negated` (line 631). This test gives false confidence and should be deleted or rewritten to actually exercise the transformer. Low priority.
 
-- [ ] **Relation delete clause uses potentially outdated TypeDB syntax** (`deletes.rs:210, 239, 305`)
-
-  Entity deletes use `"$e;"` (TypeDB 3.x syntax per QA instruction: `delete $var;`), but relation
-  deletes use `"$rel isa relation;"` (old `delete $var isa type;` syntax). QA checklist
-  explicitly states: "TypeDB 3.x syntax: `delete $var;` (not `delete $var isa type;`)". The spec's
-  own TypeQL patterns show the old syntax, suggesting the spec patterns predate the 3.x migration.
-  Fix: change `"$rel isa relation;"` to `"$rel;"` in hard-delete step 1 and GDPR purge step 1.
-
-- [ ] **Soft delete sets `is_delete = true` via `.as_delete()`** (`deletes.rs:177`)
-
-  Spec criterion says "Hard delete sets `is_delete = true` on ops." It does NOT say soft delete
-  should. A soft delete is a match-delete-insert update of `lifecycle-state`, not a structural
-  deletion. The `.as_delete()` call forces `is_delete = true` after `.with_insert()` already set
-  it to `false`. May cause incorrect topological sort ordering. Remove `.as_delete()` from the
-  soft-delete chain, or document explicitly why this is intentional.
+- [ ] **Verification query syntax `get $rel; count;`** (`deletes.rs:133,141`): TypeDB 3.x may require `match ... count;` rather than `match ... get ...; count;`. Could not verify without running against TypeDB. These queries are passed to the consumer layer and not exercised in unit tests. Should be validated against a live TypeDB 3.8.1 instance. Low priority — does not block this block, belongs to consumer layer integration testing.
 
 ---
 
 ### Spec Compliance
 
-- [x] **Lifecycle transitions produce correct TypeDB relation inserts for all 5 transition types**: MET — negation, retraction, supersession, fabrication-marker, recontextualization all have correct TypeQL patterns verified by tests.
-- [x] **Lifecycle state update uses match-delete-insert pattern**: MET — `with_delete` + `with_insert` builder chain used in both branches.
-- [x] **`retracted` transition correctly uses `source-document` for the actor**: MET — `actor_type = "source-document"`, `actor_key_attr = "document-id"` at lifecycle.rs:199-203.
-- [ ] **Target resolution handles entity, claim, and link targets correctly**: PARTIAL — entity and link targets work correctly. Claim targets pass validation but will fail at TypeDB for `Retracted` (critical issue above). Claim targets for `Negated` and `Superseded` are schema-correct.
-- [x] **Lifecycle events bypass batch accumulation**: MET — `event_bypasses_batching()` returns true for `"lifecycle_transition"` at mod.rs:391-393; events go to `immediate_ops` in `transform()`.
-- [x] **Soft delete updates `lifecycle-state` to `"deleted"` for entities, claims, and links**: MET — `deletes.rs:149-178` handles all three entity types.
-- [x] **Hard delete issues relation cascade before entity delete**: MET — `transform_hard_delete` returns `[rel_delete_op, entity_delete_op]` in correct order.
-- [x] **Hard delete sets `is_delete = true` on ops**: MET — both ops call `.as_delete()`.
-- [x] **GDPR account purge deletes relations before entities and runs verification count**: MET — `create_user_purge_plan` produces relation ops before entity ops; verification queries provided in `UserPurgePlan`.
-- [x] **Delete log rows marked `processed = TRUE` only after TypeDB commit**: MET — `mark_deletes_processed` is a separate function called by the consumer layer after TypeDB commit; transformer does not call it.
-- [ ] **All string values escaped via `escape_typeql_string()`**: PARTIAL — most strings escaped; `user_id_str` in insert clauses unescaped (see warning).
-- [x] **Unit test: hard delete produces relation delete before entity delete**: MET — `test_hard_delete_relation_first` verifies order and clauses.
-- [x] **Unit test: lifecycle transition produces both relation insert and state update ops**: MET — `test_transform_lifecycle_event_produces_two_ops_negated` fully verifies 2-op structure.
+- [x] **Criterion 1: Lifecycle transitions produce correct TypeDB relation inserts for all 5 transition types** — MET. All five types handled with correct relation names and role names. Verified by `test_transform_lifecycle_event_*` tests for each type.
+
+- [x] **Criterion 2: Lifecycle state update uses match-delete-insert pattern (not monolithic string)** — MET. Op2 uses `TypeqlOp::new(state_match).with_delete(state_delete).with_insert(state_insert)`. `with_insert` sets `is_delete = false`, correctly treating it as a state update.
+
+- [x] **Criterion 3: `retracted` transition correctly uses `source-document` for the actor** — MET. `actor_type = "source-document"`, `actor_key_attr = "document-id"` at `lifecycle.rs:199-203`. Schema confirms `source-document plays retraction:retracting-source`. Test verifies `retracting-source` and `retracted-evidence` roles in generated TypeQL.
+
+- [x] **Criterion 4: Target resolution handles entity, claim, and link targets correctly** — MET. `lifecycle.rs:130-154` resolves priority: `target_entity_id` → `evidence-entity`/`entity-id`, `target_claim_id` → `claim`/`claim-id`, `target_link_id` → `entity-link`/`link-id`. Error on all-NULL.
+
+- [x] **Criterion 5: Lifecycle events bypass batch accumulation (processed immediately)** — MET. `event_bypasses_batching("lifecycle_transition") = true`. Events route to `immediate_ops` not `batched_ops`. Topo sort only applies to batched ops.
+
+- [x] **Criterion 6: Soft delete updates `lifecycle-state` to `"deleted"` for entities, claims, and links** — MET. `transform_soft_delete` handles all three `entity_type` values. Tests for claims and entity-links verify correct TypeDB type and state value.
+
+- [x] **Criterion 7: Hard delete issues relation cascade before entity delete (correct order)** — MET. `transform_hard_delete` returns `[rel_delete_op, entity_delete_op]`. Test asserts op1 match contains `$rel ($e) isa relation`.
+
+- [x] **Criterion 8: Hard delete sets `is_delete = true` on ops** — MET. Both ops use `.as_delete()`. Test asserts `op.is_delete_op()` for both.
+
+- [x] **Criterion 9: GDPR account purge deletes relations before entities and runs verification count** — MET. `create_user_purge_plan` returns relation ops before entity ops; `UserPurgePlan` includes `relation_verification_query` and `entity_verification_query`. Consumer layer owns retry/verification logic (correct separation).
+
+- [x] **Criterion 10: Delete log rows marked `processed = TRUE` only after TypeDB commit succeeds** — MET. `mark_deletes_processed` is a standalone function called by the consumer after TypeDB commit. Parameterized with `WHERE id = ANY($1::bigint[])` (no SQL injection).
+
+- [~] **Criterion 11: All string values in lifecycle ops are escaped via `escape_typeql_string()`** — MOSTLY MET. All `lifecycle.rs` string values are escaped correctly. `deletes.rs` escape inconsistencies are safe (UUID-only values). See Warning 1.
+
+- [x] **Criterion 12: Unit test — hard delete produces relation delete before entity delete** — MET. `test_hard_delete_relation_first` verifies order, `is_delete`, and delete clauses.
+
+- [x] **Criterion 13: Unit test — lifecycle transition produces both relation insert and state update ops** — MET. `test_transform_lifecycle_event_produces_two_ops_negated` calls `transform_lifecycle_event` and asserts 2-op structure with correct content.
 
 ---
 
 ### Architecture Notes
 
-- **GDPR verification architecture**: The `UserPurgePlan` struct + verification queries approach is clean; the consumer layer owns retry/verification logic, transformer provides the building blocks. Correct separation of concerns.
-- **`todo!()` stubs in mod.rs**: `articles::transform_article`, `entities::transform_entities`, `claims::transform_claims`, `entity_links::transform_links`, `workspaces::transform_workspace` all panic with `todo!()`. These are for Block 3d and are intentional placeholders, not regressions.
-- **`cargo check` and all 60 tests pass**: No compilation errors or test failures.
-- **Delete processing protocol**: The 2-step "TypeDB commit → then mark processed" protocol is correctly implemented at the architectural level (transformer does not touch `cdc_delete_log.processed`).
-- **Multi-tenancy**: Lifecycle match clauses include `has user-id` on both actor and target. Soft delete match clauses do not include user-id, but `entity-id` is `@key` (unique), so no cross-user data leakage is possible.
-
----
-
-### Fix Summary
-
-Two changes required before merge:
-
-1. `lifecycle.rs:164` — Change `(TransitionType::Retracted, TypedbRefKind::Claim) => true` to `false`
-2. `lifecycle.rs:257, 317` — Change `user_id_str` → `escaped_user_id` in insert clause `format!` calls
-
-Two warnings worth addressing but not blocking:
-
-3. `deletes.rs:210, 239, 305` — Change `"$rel isa relation;"` → `"$rel;"` for TypeDB 3.x consistency
-4. `deletes.rs:177` — Remove or justify `.as_delete()` on soft delete ops
+- **Schema role validation** correctly matches schema: claim plays supersession+negation roles only; entity-link same; evidence-entity plays all. `allowed` guard at `lifecycle.rs:162-177` is schema-accurate. Previously broken (`Claim+Retracted => true`) is now correctly `false`.
+- **Multi-tenancy**: Lifecycle match clauses include `has user-id` on both actor and target for all transition types. Delete ops use key attributes (`@key`) eliminating cross-user leakage without explicit user-id filtering.
+- **TypeDB 3.x syntax**: All delete clauses use `"$rel;"` and `"$e;"`. Match clauses correctly use `isa <type>` for type-safe matching.
+- **`todo!()` stubs**: `articles`, `entities`, `claims`, `entity_links`, `workspaces` transformers in `mod.rs` are Block 3d placeholders. Not regressions.
+- **All 60 tests pass. `cargo check` clean.**
