@@ -15,6 +15,9 @@ pub enum MigrateError {
     #[error("Unsafe migration {version} missing required Data-migration header field")]
     MissingDataMigration { version: u32 }, // Validated in commands::apply
 
+    #[error("Migration aborted by user")]
+    Aborted,
+
     #[error("Migration file not found: {path}")]
     FileNotFound { path: String },
 
@@ -38,6 +41,18 @@ pub enum MigrateError {
         pg_version: u32,
         typedb_version: u32,
     },
+
+    #[error("Validation failed: schema mismatch")]
+    ValidationMismatch {
+        missing: Vec<String>,
+        extra: Vec<String>,
+    },
+
+    #[error("Validation error: {0}")]
+    ValidationError(String),
+
+    #[error("TypeDB unreachable")]
+    TypeDbUnreachable,
 }
 
 /// Result type alias for migration operations.

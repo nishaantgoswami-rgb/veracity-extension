@@ -34,6 +34,8 @@ pub struct MigrationFile {
     pub safety: Safety,
     /// Data migration script path, if declared in header
     pub data_migration: Option<String>,
+    /// Reason for unsafe migrations, if declared in header
+    pub reason: Option<String>,
 }
 
 /// Discover and parse all migration files from a directory.
@@ -115,7 +117,7 @@ pub fn parse_migration_file(path: &Path) -> Result<MigrationFile> {
     let (version, description) = parse_filename(filename)?;
 
     // Parse header comment block
-    let (safety, data_migration) = parse_header(&content);
+    let (safety, data_migration, reason) = parse_header(&content);
 
     Ok(MigrationFile {
         version,
@@ -125,6 +127,7 @@ pub fn parse_migration_file(path: &Path) -> Result<MigrationFile> {
         checksum,
         safety,
         data_migration,
+        reason,
     })
 }
 
@@ -158,7 +161,7 @@ fn parse_filename(filename: &str) -> Result<(u32, String)> {
     }
 }
 
-/// Parse header comment block to extract Safety and Data-migration fields.
+/// Parse header comment block to extract Safety, Reason and Data-migration fields.
 /// Expected format:
 /// # Migration NNNN: [description]
 /// # Safety: SAFE|UNSAFE
@@ -166,9 +169,10 @@ fn parse_filename(filename: &str) -> Result<(u32, String)> {
 /// # Data-migration: [path] (optional)
 /// # Rollback: [path] (optional)
 #[allow(dead_code)]
-fn parse_header(content: &str) -> (Safety, Option<String>) {
+fn parse_header(content: &str) -> (Safety, Option<String>, Option<String>) {
     let mut safety = Safety::Safe;
     let mut data_migration = None;
+    let mut reason = None;
     let mut found_safety = false;
 
     for line in content.lines() {
@@ -190,6 +194,19 @@ fn parse_header(content: &str) -> (Safety, Option<String>) {
             }
         }
 
+        // Check for Reason field
+        if trimmed.starts_with("# Reason:") {
+            let value = trimmed
+                .strip_prefix("# Reason:")
+                .unwrap_or("")
+                .trim()
+                .to_string();
+
+            if !value.is_empty() {
+                reason = Some(value);
+            }
+        }
+
         // Check for Data-migration field
         if trimmed.starts_with("# Data-migration:") {
             let value = trimmed
@@ -207,7 +224,7 @@ fn parse_header(content: &str) -> (Safety, Option<String>) {
         tracing::warn!("Migration file missing Safety header, defaulting to Safe");
     }
 
-    (safety, data_migration)
+    (safety, data_migration, reason)
 }
 
 /// Compute SHA-256 hex digest of a string.
@@ -264,9 +281,10 @@ mod tests {
 # Reason: Initial schema definition
 # Rollback: schemas/typedb/migrations/0001-undo-initial-schema.tql
 "#;
-        let (safety, data_mig) = parse_header(content);
+        let (safety, data_mig, reason) = parse_header(content);
         assert_eq!(safety, Safety::Safe);
         assert!(data_mig.is_none());
+        assert_eq!(reason, Some("Initial schema definition".to_string()));
     }
 
     #[test]
@@ -277,11 +295,15 @@ mod tests {
 # Data-migration: scripts/data-migrations/0002-add-field.sh
 # Rollback: schemas/typedb/migrations/0002-undo-add-field.tql
 "#;
-        let (safety, data_mig) = parse_header(content);
+        let (safety, data_mig, reason) = parse_header(content);
         assert_eq!(safety, Safety::Unsafe);
         assert_eq!(
             data_mig,
             Some("scripts/data-migrations/0002-add-field.sh".to_string())
+        );
+        assert_eq!(
+            reason,
+            Some("Adding required field to existing table".to_string())
         );
     }
 
@@ -290,8 +312,9 @@ mod tests {
         let content = r#"# Migration 0001: initial schema
 # Reason: Initial schema definition
 "#;
-        let (safety, _) = parse_header(content);
+        let (safety, _, reason) = parse_header(content);
         assert_eq!(safety, Safety::Safe);
+        assert_eq!(reason, Some("Initial schema definition".to_string()));
     }
 
     #[test]
@@ -388,6 +411,7 @@ define entity test;
             migration.data_migration,
             Some("scripts/test.sh".to_string())
         );
+        assert_eq!(migration.reason, Some("Testing parse".to_string()));
     }
 
     #[test]
@@ -409,5 +433,9 @@ define entity test;
         assert_eq!(migration.version, 1);
         assert_eq!(migration.description, "no-safety");
         assert_eq!(migration.safety, Safety::Safe);
+        assert_eq!(
+            migration.reason,
+            Some("Testing parse without safety header".to_string())
+        );
     }
 }

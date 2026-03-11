@@ -16,6 +16,12 @@ pub struct MigrateConfig {
     /// TypeDB database name (TYPEDB_DATABASE env var, default: "veracity")
     pub typedb_database: String,
 
+    /// TypeDB username (TYPEDB_USERNAME env var, default: "admin")
+    pub typedb_username: String,
+
+    /// TypeDB password (TYPEDB_PASSWORD env var, default: "password")
+    pub typedb_password: String,
+
     /// Path to migrations directory (default: "schemas/typedb/migrations")
     pub migrations_dir: String,
 
@@ -35,6 +41,10 @@ impl MigrateConfig {
                 .unwrap_or_else(|_| "localhost:1729".to_string()),
             typedb_database: std::env::var("TYPEDB_DATABASE")
                 .unwrap_or_else(|_| "veracity".to_string()),
+            typedb_username: std::env::var("TYPEDB_USERNAME")
+                .unwrap_or_else(|_| "admin".to_string()),
+            typedb_password: std::env::var("TYPEDB_PASSWORD")
+                .unwrap_or_else(|_| "password".to_string()),
             migrations_dir: std::env::var("MIGRATIONS_DIR")
                 .unwrap_or_else(|_| "schemas/typedb/migrations".to_string()),
             schema_file: std::env::var("SCHEMA_FILE")
@@ -69,5 +79,31 @@ impl MigrateConfig {
         }
 
         Ok(config)
+    }
+
+    /// Create a TypeDbConfig from this MigrateConfig.
+    #[allow(dead_code)]
+    pub fn make_typedb_config(&self, database: Option<&str>) -> veracity_typedb::TypeDbConfig {
+        veracity_typedb::TypeDbConfig {
+            host: self
+                .typedb_host
+                .split(':')
+                .next()
+                .unwrap_or("localhost")
+                .to_string(),
+            port: self
+                .typedb_host
+                .split(':')
+                .nth(1)
+                .and_then(|p| p.parse().ok())
+                .unwrap_or(1729),
+            database: database.unwrap_or(&self.typedb_database).to_string(),
+            username: self.typedb_username.clone(),
+            password: self.typedb_password.clone(),
+            read_pool_size: 1,
+            write_pool_size: 1,
+            connect_timeout_secs: 10,
+            query_timeout_secs: 30,
+        }
     }
 }

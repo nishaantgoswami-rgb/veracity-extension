@@ -94,12 +94,24 @@ async fn main() {
             dry_run,
             confirm,
         } => commands::apply::run(&config, version, dry_run, confirm).await,
-        Command::Validate { typedb_host } => commands::validate::run(&config, typedb_host).await,
+        Command::Validate { typedb_host } => {
+            commands::validate::run(&config, typedb_host.as_deref()).await
+        }
         Command::Fresh { force } => commands::fresh::run(&config, force).await,
     };
 
-    if let Err(e) = result {
-        eprintln!("Error: {}", e);
-        std::process::exit(1);
+    match result {
+        Ok(()) => {}
+        Err(e) => {
+            let exit_code = match &e {
+                error::MigrateError::TypeDbUnreachable => 2,
+                error::MigrateError::TypeDb(veracity_typedb::TypeDbError::Connection(_)) => 2,
+                error::MigrateError::ValidationMismatch { .. } => 1,
+                error::MigrateError::ValidationError(_) => 1,
+                _ => 1,
+            };
+            eprintln!("Error: {}", e);
+            std::process::exit(exit_code);
+        }
     }
 }
