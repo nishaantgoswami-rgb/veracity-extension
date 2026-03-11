@@ -36,8 +36,7 @@ WORKTREE_BASE="${PROJECT_DIR}/.swarm/worktrees"
 MAX_AGENTS="${MAX_AGENTS:-3}"
 POLL_INTERVAL="${POLL_INTERVAL:-30}"
 IMPLEMENT_MODEL="${IMPLEMENT_MODEL:-minimax-coding-plan/MiniMax-M2.5-highspeed}"
-ESCALATION_MODEL="${ESCALATION_MODEL:-sonnet}"
-ESCALATION_THRESHOLD="${ESCALATION_THRESHOLD:-3}"  # cycles before escalating to stronger model
+MAX_REVIEW_CYCLES="${MAX_REVIEW_CYCLES:-5}"  # stop retrying after N cycles — needs human re-evaluation
 REVIEW_MODEL="${REVIEW_MODEL:-sonnet}"
 DRY_RUN=false
 RUN_ONCE=false
@@ -154,17 +153,19 @@ count_review_cycles() {
   echo "$count"
 }
 
-# ── Pick model for implementation (escalate after N failed reviews) ──
-pick_implement_model() {
+# ── Check if bead has exceeded max review cycles (needs re-evaluation) ──
+should_retry() {
   local bead_id="$1"
   local cycles
   cycles=$(count_review_cycles "$bead_id")
-  if [[ "$cycles" -ge "$ESCALATION_THRESHOLD" ]]; then
-    log "  Escalating $bead_id to $ESCALATION_MODEL (after $cycles review cycles)"
-    echo "$ESCALATION_MODEL"
-  else
-    echo "$IMPLEMENT_MODEL"
+  if [[ "$cycles" -ge "$MAX_REVIEW_CYCLES" ]]; then
+    log "  STALLED: $bead_id has $cycles review cycles (max $MAX_REVIEW_CYCLES) — needs re-evaluation"
+    bd update "$bead_id" --status open \
+      --notes "STALLED after $cycles review cycles. Spec/review criteria need re-evaluation before retrying." \
+      2>/dev/null || true
+    return 1  # do NOT retry
   fi
+  return 0  # ok to retry
 }
 
 # ── Remove worktree ──
@@ -258,28 +259,29 @@ If you hit blockers:
 PROMPT
 )"
 
-  # Pick model — escalates to ESCALATION_MODEL after ESCALATION_THRESHOLD review cycles
-  local model
-  model=$(pick_implement_model "$bead_id")
+  # Circuit breaker — stop retrying after MAX_REVIEW_CYCLES
+  if ! should_retry "$bead_id"; then
+    return 1
+  fi
 
   if $DRY_RUN; then
-    log "  [DRY RUN] Would spawn implement agent for $bead_id (model: $model)"
+    log "  [DRY RUN] Would spawn implement agent for $bead_id"
     return 0
   fi
 
-  log "  Spawning implement agent (model: $model) → $log_file"
+  log "  Spawning implement agent → $log_file"
   bd update "$bead_id" --status in_progress 2>/dev/null || true
 
-  if is_claude_model "$model"; then
+  if is_claude_model "$IMPLEMENT_MODEL"; then
     (cd "$worktree_path" && unset CLAUDECODE && echo "$prompt" | claude -p \
-      --model "$model" \
+      --model "$IMPLEMENT_MODEL" \
       --output-format text \
       --permission-mode bypassPermissions \
       --allowedTools "Read Glob Grep Bash Write Edit") \
       > "$log_file" 2>&1 &
   else
     (cd "$worktree_path" && opencode run \
-      -m "$model" \
+      -m "$IMPLEMENT_MODEL" \
       --title "KG Implement: ${bead_id}" \
       "$prompt") \
       > "$log_file" 2>&1 &
@@ -533,7 +535,7 @@ main() {
   log "Project:        $PROJECT_DIR"
   log "Max agents:     $MAX_AGENTS"
   log "Implement:      $IMPLEMENT_MODEL"
-  log "Escalate to:    $ESCALATION_MODEL (after $ESCALATION_THRESHOLD review cycles)"
+  log "Max cycles:     $MAX_REVIEW_CYCLES (stalls after this)"
   log "Review:         $REVIEW_MODEL"
   log "Poll interval:  ${POLL_INTERVAL}s"
   log "Dry run:        $DRY_RUN"
@@ -614,9 +616,10 @@ main() {
         fi
       fi
 
-      # Spawn
-      spawn_implement "$bead_id" "$spec_file" "$worktree_path"
-      spawned=$((spawned + 1))
+      # Spawn (skip if circuit breaker tripped)
+      if spawn_implement "$bead_id" "$spec_file" "$worktree_path"; then
+        spawned=$((spawned + 1))
+      fi
 
     done <<< "$ready_beads"
 
