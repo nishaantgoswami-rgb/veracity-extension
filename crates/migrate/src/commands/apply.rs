@@ -1,5 +1,6 @@
 //! Apply command handler.
 
+use std::io::Write;
 use std::path::Path;
 use std::time::Instant;
 
@@ -89,7 +90,7 @@ pub async fn run(
 
             if !confirm {
                 print!("Apply this migration? [y/N]: ");
-                std::io::Write::flush(&mut std::io::stdout()).ok();
+                std::io::stdout().flush().ok();
 
                 let mut input = String::new();
                 let read_result = std::io::stdin().read_line(&mut input);
