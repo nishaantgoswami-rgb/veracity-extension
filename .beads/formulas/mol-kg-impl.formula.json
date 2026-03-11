@@ -17,7 +17,7 @@
       "labels": ["kg", "block-1", "foundation"],
       "spec_file": "specs/kg-implementation/block-1-typedb-client.md",
       "agent": "kg-implement",
-      "review_model": "anthropic/claude-sonnet-4-6"
+      "review_model": "sonnet"
     },
     {
       "id": "block-2",
@@ -29,7 +29,7 @@
       "depends_on": ["block-1"],
       "spec_file": "specs/kg-implementation/block-2-schema-cli.md",
       "agent": "kg-implement",
-      "review_model": "anthropic/claude-sonnet-4-6"
+      "review_model": "sonnet"
     },
     {
       "id": "block-3",
@@ -41,7 +41,7 @@
       "depends_on": ["block-1"],
       "spec_file": "specs/kg-implementation/block-3-cdc-pipeline.md",
       "agent": "kg-implement",
-      "review_model": "anthropic/claude-sonnet-4-6"
+      "review_model": "sonnet"
     },
     {
       "id": "block-4",
@@ -53,7 +53,7 @@
       "depends_on": ["block-1"],
       "spec_file": "specs/kg-implementation/block-4-query-router.md",
       "agent": "kg-implement",
-      "review_model": "anthropic/claude-sonnet-4-6"
+      "review_model": "sonnet"
     },
     {
       "id": "block-5",
@@ -65,7 +65,7 @@
       "depends_on": ["block-1", "block-3"],
       "spec_file": "specs/kg-implementation/block-5-extraction.md",
       "agent": "kg-implement",
-      "review_model": "anthropic/claude-sonnet-4-6"
+      "review_model": "sonnet"
     },
     {
       "id": "block-6",
@@ -77,7 +77,7 @@
       "depends_on": ["block-1", "block-4"],
       "spec_file": "specs/kg-implementation/block-6-research-api.md",
       "agent": "kg-implement",
-      "review_model": "anthropic/claude-sonnet-4-6"
+      "review_model": "sonnet"
     },
     {
       "id": "block-7",
@@ -89,7 +89,7 @@
       "depends_on": ["block-4", "block-6"],
       "spec_file": "specs/kg-implementation/block-7-frontend.md",
       "agent": "kg-implement",
-      "review_model": "minimax-coding-plan/MiniMax-M2.5-highspeed"
+      "review_model": "sonnet"
     }
   ]
 }

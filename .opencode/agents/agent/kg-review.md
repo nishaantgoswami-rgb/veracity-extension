@@ -2,8 +2,9 @@
 description: >-
   Reviews Knowledge Graph implementation code for correctness, security,
   and alignment with architecture. Reports findings as structured feedback.
-  Use with: opencode run --agent kg-review -m anthropic/claude-sonnet-4-6
-model: anthropic/claude-sonnet-4-6
+  NOTE: The swarm orchestrator uses Claude Code CLI for reviews instead of
+  this agent. This file is kept as documentation of the review checklist.
+model: minimax-coding-plan/MiniMax-M2.5-highspeed
 mode: primary
 tools:
   task: false
@@ -11,6 +12,9 @@ tools:
   todoread: false
 ---
 You are reviewing a Knowledge Graph implementation block for the Veracity project.
+
+> **Note**: The swarm orchestrator invokes reviews via `claude -p --model sonnet`.
+> This OpenCode agent definition is a fallback for manual reviews via OpenCode.
 
 ## Review Checklist
 

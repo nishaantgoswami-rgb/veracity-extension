@@ -5,12 +5,14 @@
 #
 # Spawns Minimax M2.5 agents via OpenCode to implement KG blocks,
 # tracks progress through Beads (bd), and coordinates review cycles.
+# Reviews use Claude Code CLI (claude -p --model sonnet).
 #
 # Usage:
 #   ./scripts/swarm/orchestrator.sh [--max-agents N] [--dry-run] [--once]
 #
 # Prerequisites:
 #   - opencode CLI installed and authenticated
+#   - claude CLI (Claude Code) installed and authenticated
 #   - bd (beads) CLI installed with .beads/ database
 #   - Spec files in specs/kg-implementation/
 #   - Formula poured: bd mol pour mol-kg-impl
@@ -18,7 +20,7 @@
 # Flow:
 #   1. Poll bd ready for unblocked KG issues
 #   2. For each ready issue, spawn opencode agent on a worktree branch
-#   3. On completion, spawn review agent (Sonnet)
+#   3. On completion, spawn review agent (Claude Code / Sonnet)
 #   4. If review passes → merge branch, close bead
 #   5. If review fails → re-queue with feedback for next cycle
 # ============================================================
@@ -34,7 +36,7 @@ WORKTREE_BASE="${PROJECT_DIR}/.swarm/worktrees"
 MAX_AGENTS="${MAX_AGENTS:-3}"
 POLL_INTERVAL="${POLL_INTERVAL:-30}"
 IMPLEMENT_MODEL="${IMPLEMENT_MODEL:-minimax-coding-plan/MiniMax-M2.5-highspeed}"
-REVIEW_MODEL="${REVIEW_MODEL:-anthropic/claude-sonnet-4-6}"
+REVIEW_MODEL="${REVIEW_MODEL:-sonnet}"
 DRY_RUN=false
 RUN_ONCE=false
 MAIN_BRANCH="main"
@@ -50,6 +52,11 @@ while [[ $# -gt 0 ]]; do
     *) echo "Unknown option: $1"; exit 1 ;;
   esac
 done
+
+# ── Check prerequisites ──
+command -v bd >/dev/null 2>&1 || { echo "ERROR: bd (beads) not found"; exit 1; }
+command -v opencode >/dev/null 2>&1 || { echo "ERROR: opencode not found"; exit 1; }
+command -v claude >/dev/null 2>&1 || { echo "ERROR: claude (Claude Code CLI) not found — needed for reviews"; exit 1; }
 
 # ── Setup ──
 mkdir -p "$LOG_DIR" "$REVIEW_DIR" "$WORKTREE_BASE"
@@ -197,7 +204,7 @@ PROMPT
   log "  Agent PID: $pid"
 }
 
-# ── Spawn review agent ──
+# ── Spawn review agent (Claude Code CLI) ──
 spawn_review() {
   local bead_id="$1"
   local spec_file="$2"
@@ -207,18 +214,58 @@ spawn_review() {
 
   local prompt
   prompt="$(cat <<PROMPT
+You are reviewing a Knowledge Graph implementation block for the Veracity project.
+
 # Code Review Task
 
 ## Bead ID: ${bead_id}
 ## Branch: kg/${bead_id}
+## Spec file: ${spec_file}
 
-Review the implementation on this branch against the spec at: ${spec_file}
+## Review Checklist
 
-Steps:
-1. Read the spec file to understand what was supposed to be built
+### 1. TypeDB Query Correctness
+- All queries use TypeDB 3.x syntax (NOT 2.x — \`define entity X\` not \`define X sub entity\`)
+- All queries include \`\\\$thing has user-id \\\$uid; \\\$uid == \\\$user_id;\` for multi-tenancy
+- Relation inserts include all required roles
+- Attribute ownership matches \`schemas/typedb/veracity-schema.tql\`
+- Functions called match signatures in \`schemas/typedb/veracity-functions.tql\`
+
+### 2. Security
+- No SQL/TypeQL injection — parameterized queries only
+- No hardcoded credentials
+- User isolation enforced at every query path
+- No information leakage between users
+
+### 3. Architecture Alignment
+- Read the spec file and design docs referenced — verify implementation matches
+- Rust patterns match existing codebase (check \`crates/core/\` and \`crates/api/\`)
+- Error types use \`thiserror\`, not string errors
+- Async patterns correct (no blocking in async context)
+- Connection pooling used (not per-request connections)
+
+### 4. Code Quality
+- No unwrap() on fallible operations (use \`?\` or explicit error handling)
+- No TODO/FIXME left unaddressed without explanation
+- Tests exist for critical paths
+- Logging uses \`tracing\` macros
+
+## Steps
+
+1. Read the spec file at \`${spec_file}\` to understand what was supposed to be built
 2. Read all changed files: \`git diff ${MAIN_BRANCH}...HEAD --name-only\`
-3. Review each changed file against the review checklist in your agent instructions
-4. Write your review to: ${review_file}
+3. Review each changed file against the review checklist above
+4. Write your review to: \`${review_file}\` in this format:
+   \`\`\`
+   ## Review: <block name>
+   ### Status: PASS | NEEDS_CHANGES
+   ### Critical Issues (must fix)
+   - [ ] Issue description with file:line reference
+   ### Warnings (should fix)
+   - [ ] Warning description
+   ### Notes (optional improvements)
+   - Observation
+   \`\`\`
 5. Based on your review:
    - If PASS: run \`bd update ${bead_id} --notes "Review PASSED"\`
    - If NEEDS_CHANGES: run \`bd update ${bead_id} --notes "Review: NEEDS_CHANGES — see ${review_file}"\`
@@ -226,18 +273,18 @@ PROMPT
 )"
 
   if $DRY_RUN; then
-    log "  [DRY RUN] Would spawn review: opencode run --agent kg-review -m $REVIEW_MODEL --dir $worktree_path"
+    log "  [DRY RUN] Would spawn review: claude -p --model $REVIEW_MODEL (dir: $worktree_path)"
     return 0
   fi
 
-  log "  Spawning review agent → $log_file"
+  log "  Spawning review agent (Claude Code / ${REVIEW_MODEL}) → $log_file"
 
-  opencode run \
-    --agent kg-review \
-    -m "$REVIEW_MODEL" \
-    --dir "$worktree_path" \
-    --title "KG Review: ${bead_id}" \
-    "$prompt" \
+  (cd "$worktree_path" && claude -p \
+    --model "$REVIEW_MODEL" \
+    --output-format text \
+    --permission-mode bypassPermissions \
+    --allowedTools "Read Glob Grep Bash(git:*) Bash(bd:*) Write Edit" \
+    "$prompt") \
     > "$log_file" 2>&1 &
 
   local pid=$!
