@@ -55,8 +55,19 @@ done
 
 # ── Check prerequisites ──
 command -v bd >/dev/null 2>&1 || { echo "ERROR: bd (beads) not found"; exit 1; }
-command -v opencode >/dev/null 2>&1 || { echo "ERROR: opencode not found"; exit 1; }
-command -v claude >/dev/null 2>&1 || { echo "ERROR: claude (Claude Code CLI) not found — needed for reviews"; exit 1; }
+command -v claude >/dev/null 2>&1 || { echo "ERROR: claude (Claude Code CLI) not found"; exit 1; }
+
+# Check if implement model is a Claude model (sonnet/opus/haiku) or an OpenCode model
+is_claude_model() {
+  case "$1" in
+    sonnet|opus|haiku|claude-*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+if ! is_claude_model "$IMPLEMENT_MODEL"; then
+  command -v opencode >/dev/null 2>&1 || { echo "ERROR: opencode not found (needed for model: $IMPLEMENT_MODEL)"; exit 1; }
+fi
 
 # ── Setup ──
 mkdir -p "$LOG_DIR" "$REVIEW_DIR" "$WORKTREE_BASE"
@@ -225,18 +236,27 @@ PROMPT
 )"
 
   if $DRY_RUN; then
-    log "  [DRY RUN] Would spawn: cd $worktree_path && opencode run -m $IMPLEMENT_MODEL"
+    log "  [DRY RUN] Would spawn implement agent for $bead_id"
     return 0
   fi
 
   log "  Spawning implement agent → $log_file"
   bd update "$bead_id" --status in_progress 2>/dev/null || true
 
-  (cd "$worktree_path" && opencode run \
-    -m "$IMPLEMENT_MODEL" \
-    --title "KG Implement: ${bead_id}" \
-    "$prompt") \
-    > "$log_file" 2>&1 &
+  if is_claude_model "$IMPLEMENT_MODEL"; then
+    (cd "$worktree_path" && unset CLAUDECODE && echo "$prompt" | claude -p \
+      --model "$IMPLEMENT_MODEL" \
+      --output-format text \
+      --permission-mode bypassPermissions \
+      --allowedTools "Read Glob Grep Bash Write Edit") \
+      > "$log_file" 2>&1 &
+  else
+    (cd "$worktree_path" && opencode run \
+      -m "$IMPLEMENT_MODEL" \
+      --title "KG Implement: ${bead_id}" \
+      "$prompt") \
+      > "$log_file" 2>&1 &
+  fi
 
   local pid=$!
   RUNNING_PIDS[$bead_id]=$pid
