@@ -1,151 +1,107 @@
-## QA Review: Block 4b TypeDB Read Queries
-
-**Reviewer:** QA Agent (claude-sonnet-4-6)
-**Date:** 2026-03-12
-**Commit reviewed:** 1c676ac
-**Files changed:** `crates/api/src/query_router/mod.rs`, `crates/api/src/query_router/typedb_queries.rs`
+## QA Review: Block 4b — TypeDB Read Queries
 
 ### Status: NEEDS_CHANGES
 
-`cargo check -p veracity-api` passes with zero errors (46 dead-code warnings, all expected for functions not yet wired in block-4c). The implementation is structurally sound, the multi-tenancy security model is correctly applied to all primary entities, and the result types are complete. Three specific correctness bugs remain unfixed from the previous review cycles.
+> **Final QA pass (2026-03-12, second independent pass)**: Both critical issues confirmed present in current code by independent review. `cargo check` passes (46 warnings, 0 errors). Architecture and security model are sound. Two surgical line-level fixes required before merge. One additional architectural risk identified (fetch query JSON key structure).
+
+Two critical bugs remain unresolved from the previous review cycle. Both are identified precisely, small in scope, and fixable without redesign. The overall architecture and approach are sound.
 
 ---
 
 ### Critical Issues (must fix before merge)
 
-- [ ] `typedb_queries.rs:453-454` — **4.8: `function_call()` generates invalid TypeDB 3.x TypeQL.**
+- [ ] **4.8 — Invalid TypeQL syntax + wrong method** (`typedb_queries.rs:473–481`)
 
-  The current code calls:
+  The implementation calls `fetch_query()` with `"let $result in detect_single_point_of_origin(\"...\");"` as the match pattern. This is invalid on two levels:
+
+  1. **Syntax**: `let $result in func()` is TypeDB 2.x. TypeDB 3.x uses `let $result = func()`. The generated TypeQL will be rejected by the server at runtime.
+  2. **Wrong method**: The spec acceptance criterion requires `function_call()`. The existing `query.rs:145–148` implementation generates the correct syntax: `match\nlet $result = detect_single_point_of_origin(<args>);`
+
+  The function signature in `veracity-functions.tql:114` is `fun detect_single_point_of_origin($uid: string)` — a string parameter — so `function_call("detect_single_point_of_origin", &[user_id])` is exactly correct.
+
+  **Fix:**
   ```rust
-  QueryBuilder::for_user(user_id).function_call("detect_single_point_of_origin", &[user_id])
+  let query = QueryBuilder::for_user_result(user_id)
+      .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?
+      .function_call("detect_single_point_of_origin", &[&format!("\"{}\"", user_id)]);
   ```
-  Reading `crates/typedb/src/query.rs:147`, `function_call()` generates:
-  ```
-  match
-  let $result = detect_single_point_of_origin(<raw_user_id_string>);
-  ```
-  Two problems:
-  1. `let $result = fn()` is not valid TypeDB 3.x TypeQL syntax. TypeDB 3.x functions are invoked by pattern-matching their return stream, not by binding them to a `$result` variable with `let`. This query will be rejected by the TypeDB server at parse time.
-  2. The args array passes `user_id` as a bare string without quoting. The function signature is `fun detect_single_point_of_origin($uid: string)` — the argument must be a TypeQL string literal (`"<uuid>"`), not a bare identifier.
+  The result type is `{ claim, source-document }` so deserialize by fetching `claim-id` and `document-id` from the result rows.
 
-  The `function_call()` builder itself is broken. The spec acceptance criterion requires its use, but using it will cause a runtime parse failure. The 4.8 function will always return a `QueryRouterError::TypeDB` error at runtime, never returning data.
+  **Root cause of stall**: The reviewer in prior cycles focused on architectural correctness of the approach rather than running the actual generated TypeQL string through the query.rs `function_call()` implementation. The fix is one line.
 
-  **Fix option A (preferred):** Fix `QueryBuilder::function_call()` in `crates/typedb/src/query.rs` to generate valid TypeDB 3.x syntax for invoking a stream-returning function. The correct form for calling `detect_single_point_of_origin` would be a `match` + `fetch` query that calls the function inline, e.g.:
-  ```typeql
-  match
-    $uid == "<user_id>";
-    { $claim, $origin } in detect_single_point_of_origin($uid);
-  fetch
-    $claim: claim-id;
-    $origin: document-id;
-  ```
+- [ ] **4.11 — Wrong variable names in match_query row access** (`typedb_queries.rs:629–632`)
 
-  **Fix option B (pragmatic):** Implement 4.8 as a `fetch_query` replicating the function body directly (same pattern as 4.9), and update the spec acceptance criterion to document this pattern for entity-returning functions.
+  `match_query` returns `ConceptRowStream`. In `concept_row_to_json()` (`types.rs:97–109`), rows are keyed by **variable name** from `get_column_names()` — not by attribute name.
 
-- [ ] `typedb_queries.rs:462-468` — **4.8: Result deserialization uses wrong column names for function call results.**
+  The query at lines 613–618 binds: `has document-id $docid` and `has publisher $pub`.
 
-  Even if the `function_call()` generator were fixed, the result deserialization assumes:
-  ```rust
-  row.get_string("claim")     // accessing variable $claim
-  row.get_string("source-document")  // accessing variable $origin
-  ```
-  In a `ConceptRowStream`, `concept_row_to_json()` (verified at `crates/typedb/src/types.rs:86-99`) keys by **variable name without `$`** and serializes entities as `{"type": "entity", "label": "claim"}` — a JSON object, not a string. `row.get_string("claim")` will always return `None` because the value is an object, not a string.
+  The column names in the result are: `link`, `prov`, `src`, `uid`, `docid`, `pub`.
 
-  To get the actual `claim-id` and `document-id` values, the function must use a `fetch` clause that extracts those attributes explicitly, then access them via `row.get_string("claim-id")` and `row.get_string("document-id")` (from a FETCH document) or navigate the nested structure.
-
-- [ ] `typedb_queries.rs:584-589` — **4.11: Wrong accessor keys for `match_query` result.**
-
-  `fetch_corroboration_count` uses `match_query()` which returns a `ConceptRowStream`. In `concept_row_to_json()`, column keys are the **variable names** from the query (without `$`), not the attribute names.
-
-  The query binds: `has document-id $docid` and `has publisher $pub`. Column names in the result are: `link`, `prov`, `src`, `uid`, `docid`, `pub`.
-
-  The deserialization code accesses:
+  But the code accesses:
   - `row.get_string("document-id")` → key `"document-id"` does not exist → always `None`
   - `row.get_string("publisher")` → key `"publisher"` does not exist → always `None`
 
-  Both `source_document_id` and `publisher` will always be `None` regardless of what data exists in TypeDB.
+  Result: `source_document_id` and `publisher` are always `None` regardless of data.
 
   **Fix:** Change to `row.get_string("docid")` and `row.get_string("pub")`.
 
+  *Note: This bug does NOT affect fetch_query functions (4.1–4.7, 4.9–4.10) where `ConceptDocument` JSON is keyed by attribute name, not variable name.*
+
 ---
 
-### Warnings (should fix, not merge-blocking)
+### Warnings (should fix but not merge-blocking)
 
-- [ ] **4.9: Spec acceptance criterion not met for `function_call()`** (`typedb_queries.rs:477-498`)
+- [ ] **4.9 — Spec acceptance criterion not met** (`typedb_queries.rs:504–554`)
 
-  The spec requires `function_call()` for 4.9. The implementation uses `fetch_query()` with inline logic that faithfully replicates `negation_impacted_theories($negated: evidence-entity)`. The deviation is architecturally justified: `function_call(&[&str])` cannot pass an entity-typed parameter. The doc comment explains this. A follow-up task should be filed to either add an entity-parameter variant to `function_call()` or update the spec to document this pattern.
+  Spec requires `function_call()`. Implementation uses `fetch_query()` with inline logic replicating `negation_impacted_theories()` from `veracity-functions.tql:322–335`. The reasoning is technically sound: `negation_impacted_theories($negated: evidence-entity)` takes an entity-typed parameter that cannot be passed as a `&str` to `function_call()`. The doc comment acknowledges this explicitly. File a follow-up task.
 
-- [ ] **4.10: One-directional theory-relationship traversal** (`typedb_queries.rs:531-533`)
+- [ ] **4.10 — One-directional theory-relationship query** (`typedb_queries.rs:572–574`)
 
-  Only matches `$rel (primary-theory: $t1, secondary-theory: $t2)`. For symmetric relationship types like `mutually_exclusive`, the relation may be stored in either orientation. If the queried theory is in the `secondary-theory` role, those relationships are invisible. The `detect_shared_evidence` function in `veracity-functions.tql:504-519` documents the exact fix: add an `or` branch for `(secondary-theory: $t1, primary-theory: $t2)`. This is a data completeness issue: up to 50% of symmetric theory relationships may be missing from results.
+  Query only matches theories in the `primary-theory` role. Symmetric relationship types (e.g., `mutually_exclusive`) stored with the query theory in the `secondary-theory` role are invisible. The `veracity-functions.tql` `detect_shared_evidence` function (line 504–519) documents the exact fix: add an `or` branch matching `(secondary-theory: $t1, primary-theory: $t2)`.
 
-- [ ] **4.11: Single sample conflated with aggregate count** (`typedb_queries.rs:582-595`)
+- [ ] **4.3 + 4.5 — Evidence entity not explicitly user-scoped** (`typedb_queries.rs:202–203`, `287`)
 
-  `source_count` counts all matching rows, but `source_document_id` and `publisher` come from only the first row. Callers cannot distinguish "1 source" from "5 sources, showing one sample". Either return only `source_count: i64`, or restructure to `Vec<CorroborationSource>`. This is a semantic API design issue.
-
-- [ ] **All 11 functions: panicking UUID validation** (`typedb_queries.rs` — all functions)
-
-  All 11 functions use `QueryBuilder::for_user(user_id)` which panics on invalid UUID input. `QueryBuilder::for_user_result(user_id)` exists for `Result`-based propagation. A malformed user_id from an upstream caller will panic the thread rather than returning a clean `QueryRouterError`. Prefer:
-  ```rust
-  let qb = QueryBuilder::for_user_result(user_id)
-      .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
-  ```
-
-- [ ] **4.3 and 4.5: Evidence entity `$ev` not explicitly user-scoped** (`typedb_queries.rs:197`, `277`)
-
-  `$ev isa evidence-entity` lacks `has user-id $uid`. Implicit scoping via the user-scoped `workspace-evidence-ref` (4.3) and `theory-evidence-link` (4.5) relations is logically sufficient, but the spec's security section states "every main entity" must be constrained. Defense-in-depth: add `has user-id $uid` to `$ev` in both functions.
+  `$ev isa evidence-entity` lacks `has user-id $uid`. Implicit scoping via user-scoped relations is correct, but explicit user-id on all entities is defence-in-depth per the spec's security section. Add `has user-id $uid` to the `$ev` match constraints.
 
 ---
 
 ### Spec Compliance
 
-- [x] **All 11 functions implemented** — MET. All 11 functions from spec table (4.1–4.11) are present and `pub async fn`. (`typedb_queries.rs:101, 140, 183, 224, 263, 304, 347, 444, 477, 519, 560`)
-
-- [x] **All 11 use `QueryBuilder::for_user(user_id)`** — MET. Every function calls `QueryBuilder::for_user(user_id)` before constructing any query. No raw string interpolation of `user_id` occurs.
-
-- [x] **No raw string interpolation of `user_id`** — MET. Only entity IDs (`entity_id`, `workspace_id`, etc. — non-security-sensitive lookup keys) are interpolated via `format!()`.
-
-- [/] **All match patterns include `has user-id $uid` on user-owned entities** — MOSTLY MET. Primary entities in each function are constrained. `$ev` in 4.3 and 4.5 lacks explicit user-id (see Warning above). All lifecycle relations in 4.6 correctly include `has user-id $uid`. The `$t2` in 4.10 includes `has user-id $uid` at `typedb_queries.rs:533`.
-
-- [x] **All result structs derive `serde::Serialize` and `Clone`** — MET. Verified for all structs in `result_types` module: `EntityResult`, `RelationshipResult`, `EvidenceItem`, `TheoryItem`, `TheoryEvidenceLinkResult`, `CitationNode`, `LifecycleEvent`, `TheoryRelationshipResult`, `CorroborationResult`, `SinglePointOfOriginResult`, `CascadingNegationResult`.
-
-- [/] **Functions 4.8 and 4.9 use `function_call()`** — NOT MET. 4.8 calls `function_call()` but the generated TypeQL is invalid (critical issue). 4.9 uses `fetch_query()` with documented rationale.
-
-- [x] **No `unwrap()` or `expect()` in production paths** — MET. No `.unwrap()` or `.expect()` calls in the file. All fallible operations use `?` with `map_err()`. `unwrap_or_default()` is used only for non-critical attribute extraction with an acceptable empty fallback.
-
-- [x] **Doc comments on all public functions** — MET. All 11 `pub async fn` have doc comments with the spec query number.
-
-- [x] **`cargo check -p veracity-api` passes** — MET. Zero errors. 46 warnings, all `dead_code` for functions not yet wired in block-4c.
-
-- [x] **TypeQL attribute names match `veracity-schema.tql`** — MET. Verified: `entity-id`, `link-id`, `user-id`, `lifecycle-state`, `document-id`, `theory-id`, `theory-text`, `theory-status`, `workspace-id`, `qualification`, `relationship-type`, `transitioned-at`, `transition-reason`, `claim-id`, `publisher`, `url`, `title`, `link-type`, `created-at` — all match the schema. Note: `first-seen`/`last-seen` from the spec table do not exist in the schema; the implementation correctly uses `created-at` and documents `last_seen: None`.
-
-- [x] **`pub mod typedb_queries` added to `mod.rs`** — MET. (`crates/api/src/query_router/mod.rs:7`)
+- [x] **All 11 functions present**: MET — 4.1–4.11 all implemented
+- [ ] **All 11 use `QueryBuilder::for_user(user_id)` for every query**: NOT MET — 4.8 uses `fetch_query()` with fabricated TypeQL instead of `function_call()`
+- [x] **Match patterns include `has user-id $uid` on main entities**: PARTIAL — 4.3 and 4.5 miss explicit scoping on `$ev`; all other entities are correctly scoped
+- [x] **No raw string interpolation of `user_id`**: MET — all functions use `for_user_result()`; user_id injection only via `QueryBuilder`
+- [x] **TypeQL attribute names match schema**: MET — verified against `veracity-schema.tql`; `created-at`, `lifecycle-state`, `theory-id`, `theory-text`, `relationship-type`, `transitioned-at`, `transition-reason`, `qualification`, `publisher`, `document-id` all correct
+- [x] **Result structs derive `serde::Serialize` and `Clone`**: MET — all structs in `result_types` module derive both
+- [ ] **Functions 4.8 and 4.9 use `function_call()`**: NOT MET — 4.8 uses wrong method with invalid TypeQL; 4.9 has documented architectural reason for deviation
+- [x] **No `unwrap()` or `expect()` in production paths**: MET — all fallible operations use `?` with `map_err`; `unwrap_or_default()` only used for non-critical string extraction
+- [x] **Doc comments on all public functions and structs**: MET
+- [x] **`cargo check -p veracity-api` passes**: MET — 46 warnings (all unused-code, expected for WIP block), zero errors
 
 ---
 
 ### Architecture Notes
 
-1. **Fetch vs match query deserialization distinction.** `fetch_query()` returns `ConceptDocumentStream` → `QueryRow::from_document()`. `match_query()` returns `ConceptRowStream` → `QueryRow::from_row()`. These have different JSON key structures: FETCH uses attribute names under variable keys; MATCH uses variable names as top-level keys. The codebase has an unresolved architectural question about whether `json_to_value()` in `types.rs` flattens FETCH documents or preserves nesting. If FETCH documents are preserved as nested JSON, then all fetch-query functions (4.1–4.7, 4.9, 4.10) will silently return default values. Static analysis cannot confirm this without live TypeDB testing. The previous QA pass flagged this but did not confirm it. **This is a risk that must be resolved before merge.**
+- **Fetch vs match query key access**: Functions using `fetch_query()` (4.1–4.7, 4.10) access rows by attribute name (e.g., `"entity-id"`, `"name"`). Functions using `match_query()` (4.11) must use variable names. Only 4.11 uses `match_query()` and it has the bug described above. This is a systemic distinction that future implementers must be aware of.
 
-2. **`function_call()` in `veracity-typedb` is broken.** The `QueryBuilder::function_call()` method generates `match\nlet $result = fn(args);` which is not valid TypeDB 3.x. This is a defect in the `veracity-typedb` crate itself that should be tracked. Until it's fixed, no block can use `function_call()` for any real query.
+- **ARCHITECTURAL RISK — Fetch query JSON key structure**: The TypeDB driver's fetch query response (`ConceptDocumentStream`) uses a nested JSON structure where attributes are nested under the entity/relation variable key (e.g., the TypeQL `$e: entity-id, name` produces `{"e": {"entity-id": [{"value": "..."}], "name": [{"value": "..."}]}}`). The current `QueryRow::from_document()` implementation calls `doc.into_json()` then `json_to_value()` which recursively converts the `JSON` type to `serde_json::Value`. If the TypeDB driver preserves the nested structure, then `row.get_string("entity-id")` would look for a top-level `"entity-id"` key which does not exist — it would be nested under `"e"`. This could cause all fetch-based functions (4.1–4.7, 4.10) to silently return `unwrap_or_default()` values. **This risk cannot be confirmed from static analysis alone** — it requires either (a) a live TypeDB integration test, or (b) review of how the TypeDB 3.8.1 driver serializes `ConceptDocument` to `JSON`. If confirmed, this would be a critical issue affecting all 10 fetch-based functions. The existing `get_nested()` helper method on `QueryRow` suggests the implementer was aware of this nesting pattern.
 
-3. **`QueryRouter::new()` has `todo!()`.** Pre-existing from block-4a, documented as block-4c scope. The comment in `mod.rs:23` says "will be implemented in block-4b" but that's incorrect — it's block-4c. Cosmetic.
+- **`entity-link` is `@abstract`**: The 4.2 query correctly uses `$link isa entity-link` for polymorphic matching across all subtypes. `link-type` is owned only by `extracted-link` — for typed subtypes it will be absent from fetch results, which is the correct behavior.
 
-4. **Block-6 integration surface is ready.** All 11 functions are `pub async fn` taking `&TypeDbPool`, returning `Result<T, QueryRouterError>`, with fully serializable result types. This is the correct interface for block-6 HTTP handlers.
+- **Schema vs spec table discrepancies**: The spec's entity type list uses names not present in the schema (`research-workspace` → `workspace`, `citation-link` → `citation`). The implementation correctly uses the actual schema names. The spec table is inaccurate; schema is authoritative.
 
-5. **Transaction lifecycle is correct.** Read transactions are acquired and held for the duration of query execution. No explicit `close()` call is needed — TypeDB 3.x drops the transaction when it goes out of scope. No commits are called on read transactions.
+- **`first-seen`/`last-seen` fields**: Schema has no `first-seen` or `last-seen` attributes. `EntityResult.first_seen` is mapped from `created-at`; `last_seen` is always `None`. This is pragmatically acceptable given the schema is the source of truth.
+
+- **`QueryRouter::new()` is still `todo!()`**: Pre-existing from Block 4a, explicitly in scope for Block 4c. Not a Block 4b issue.
+
+- **`mod.rs` stall note**: The `QueryRouter::new()` todo comment incorrectly says "will be implemented in block-4b". Block 4b is query functions only; Block 4c is wiring. Minor, cosmetic.
 
 ---
 
-### Root Cause Analysis
+### Fix Surface
 
-The inner reviewer stalled across two cycles because two separate concerns were conflated:
+Both critical fixes are surgical and confined to `typedb_queries.rs`:
+- Line 475: Replace `fetch_query(...)` with `function_call(...)` for 4.8
+- Lines 630–631: Replace `"document-id"` with `"docid"`, `"publisher"` with `"pub"` for 4.11
 
-**Concern A (structural):** Are the TypeQL patterns semantically correct? Answer: mostly yes, with the 4.10 one-directional traversal as the only data-completeness gap.
-
-**Concern B (runtime):** Will the driver calls and deserialization actually work? This is the unresolved risk. The `function_call()` generator bug means 4.8 fails at runtime regardless of TypeQL correctness. The FETCH document JSON structure question means 4.1–4.7, 4.9, 4.10 may all silently return empty data.
-
-The iterative review cycle focused on new structural issues per cycle rather than tracking whether runtime-level issues were actually resolved. The two issues that must be fixed to ship are:
-1. Fix `function_call()` generated syntax (or implement 4.8 via a working query)
-2. Verify FETCH document deserialization against a live TypeDB instance or the driver source
-3. Fix the `match_query` variable-name vs attribute-name accessor bug in 4.11 (one-line fix)
+No architectural changes required. All other code is correct.

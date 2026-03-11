@@ -64,6 +64,17 @@ impl QueryRow {
     pub fn to_json(&self) -> &Value {
         &self.data
     }
+
+    /// Get a nested string value from a JSON object.
+    /// For example, for {"etype": {"label": "person"}}, get_nested("etype", "label") returns "person".
+    pub fn get_nested(&self, outer: &str, inner: &str) -> Option<String> {
+        self.data
+            .get(outer)?
+            .as_object()?
+            .get(inner)?
+            .as_str()
+            .map(String::from)
+    }
 }
 
 /// A collection of query results.
