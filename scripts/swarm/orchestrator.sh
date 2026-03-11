@@ -73,6 +73,8 @@ log_err() { echo "[$(date '+%H:%M:%S')] ERROR: $*" >&2; }
 # ── Cleanup on exit ──
 cleanup() {
   log "Shutting down — killing remaining agents..."
+  set +u
+  local bead_id
   for bead_id in "${!RUNNING_PIDS[@]}"; do
     local pid="${RUNNING_PIDS[$bead_id]}"
     if kill -0 "$pid" 2>/dev/null; then
@@ -80,6 +82,7 @@ cleanup() {
       bd update "$bead_id" --notes "Agent interrupted by orchestrator shutdown" 2>/dev/null || true
     fi
   done
+  set -u
   wait 2>/dev/null || true
   log "Shutdown complete."
 }
@@ -88,34 +91,22 @@ trap cleanup EXIT INT TERM
 # ── Get spec file for a bead ──
 get_spec_file() {
   local bead_id="$1"
-  # Extract spec_file from bead metadata, or fall back to label-based lookup
-  local spec_file
-  spec_file=$(bd show "$bead_id" --json 2>/dev/null | grep -o '"spec_file":"[^"]*"' | cut -d'"' -f4)
+  local spec_file=""
 
-  if [[ -z "$spec_file" ]]; then
-    # Fall back: extract block number from labels and map to spec file
-    local block_label
-    block_label=$(bd show "$bead_id" --json 2>/dev/null | grep -oP '"block-\d+"' | tr -d '"' | head -1)
-    if [[ -n "$block_label" ]]; then
-      # Find spec file matching the block label
-      spec_file=$(find "$SPEC_DIR" -name "${block_label}-*" -type f | head -1)
-    fi
-  fi
+  # Extract title from bead JSON and map to spec file
+  local title
+  title=$(bd show "$bead_id" --json 2>/dev/null | \
+    python3 -c "import json,sys; d=json.load(sys.stdin); print(d[0]['title'] if d else '')" 2>/dev/null || echo "")
 
-  # If still empty, try matching by title keywords
-  if [[ -z "$spec_file" || ! -f "$spec_file" ]]; then
-    local title
-    title=$(bd show "$bead_id" --json 2>/dev/null | grep -o '"title":"[^"]*"' | cut -d'"' -f4)
-    case "$title" in
-      *"TypeDB Client"*)    spec_file="${SPEC_DIR}/block-1-typedb-client.md" ;;
-      *"Schema Deployment"*) spec_file="${SPEC_DIR}/block-2-schema-cli.md" ;;
-      *"CDC Pipeline"*)      spec_file="${SPEC_DIR}/block-3-cdc-pipeline.md" ;;
-      *"Query Router"*)      spec_file="${SPEC_DIR}/block-4-query-router.md" ;;
-      *"Extraction"*)        spec_file="${SPEC_DIR}/block-5-extraction.md" ;;
-      *"Research Graph"*)    spec_file="${SPEC_DIR}/block-6-research-api.md" ;;
-      *"Frontend"*)          spec_file="${SPEC_DIR}/block-7-frontend.md" ;;
-    esac
-  fi
+  case "$title" in
+    *"TypeDB Client"*)     spec_file="${SPEC_DIR}/block-1-typedb-client.md" ;;
+    *"Schema"*"CLI"*)      spec_file="${SPEC_DIR}/block-2-schema-cli.md" ;;
+    *"CDC Pipeline"*)      spec_file="${SPEC_DIR}/block-3-cdc-pipeline.md" ;;
+    *"Query Router"*)      spec_file="${SPEC_DIR}/block-4-query-router.md" ;;
+    *"Extraction"*)        spec_file="${SPEC_DIR}/block-5-extraction.md" ;;
+    *"Research Graph"*)    spec_file="${SPEC_DIR}/block-6-research-api.md" ;;
+    *"Frontend"*)          spec_file="${SPEC_DIR}/block-7-frontend.md" ;;
+  esac
 
   echo "$spec_file"
 }
@@ -307,6 +298,8 @@ merge_branch() {
 
 # ── Check completed agents ──
 check_completions() {
+  set +u
+  local bead_id
   for bead_id in "${!RUNNING_PIDS[@]}"; do
     local pid="${RUNNING_PIDS[$bead_id]}"
     local phase="${RUNNING_PHASES[$bead_id]}"
@@ -365,11 +358,13 @@ check_completions() {
       unset "RUNNING_PHASES[$bead_id]"
     fi
   done
+  set -u
 }
 
 # ── Count running agents ──
 count_running() {
-  echo "${#RUNNING_PIDS[@]}"
+  set +u; local n=${#RUNNING_PIDS[@]}; set -u
+  echo "$n"
 }
 
 # ── Get ready KG beads ──
@@ -380,7 +375,7 @@ get_ready_beads() {
 
   if [[ -z "$mol_root" ]]; then
     # Auto-discover: find the mol-kg-impl root bead
-    mol_root=$(bd list --title "mol-kg-impl" --type epic --json 2>/dev/null | \
+    mol_root=$(bd list --title "mol-kg-impl" --type epic --json --flat 2>/dev/null | \
       python3 -c "import json,sys; data=json.load(sys.stdin); print(data[0]['id'] if data else '')" 2>/dev/null || echo "")
   fi
 
@@ -397,7 +392,7 @@ try:
     if isinstance(data, list):
         for item in data:
             bead_id = item.get('id', '')
-            bead_type = item.get('type', '')
+            bead_type = item.get('issue_type', '')
             parent = item.get('parent', '')
             # Include items that are children of the mol root, exclude epics
             if bead_id and bead_type != 'epic' and parent == '${mol_root}':
@@ -449,9 +444,9 @@ main() {
         fi
         # Check if all KG beads are closed
         local open_count
-        open_count=$(bd list -l kg -s open --json 2>/dev/null | python3 -c "import json,sys; print(len(json.load(sys.stdin)))" 2>/dev/null || echo "0")
+        open_count=$(bd list -l kg -s open --json --flat 2>/dev/null | python3 -c "import json,sys; print(len(json.load(sys.stdin)))" 2>/dev/null || echo "0")
         local in_progress_count
-        in_progress_count=$(bd list -l kg -s in_progress --json 2>/dev/null | python3 -c "import json,sys; print(len(json.load(sys.stdin)))" 2>/dev/null || echo "0")
+        in_progress_count=$(bd list -l kg -s in_progress --json --flat 2>/dev/null | python3 -c "import json,sys; print(len(json.load(sys.stdin)))" 2>/dev/null || echo "0")
 
         if [[ "$open_count" == "0" && "$in_progress_count" == "0" ]]; then
           log "All KG beads closed — swarm complete!"
@@ -495,12 +490,14 @@ ${review_file}
 Read the review file FIRST and address all issues marked in 'Critical Issues' and 'Warnings'."
       fi
 
-      # Create worktree
-      local worktree_path
-      worktree_path=$(create_worktree "$bead_id")
-      if [[ -z "$worktree_path" ]]; then
-        log_err "  Failed to create worktree for $bead_id"
-        continue
+      # Create worktree (skip in dry-run)
+      local worktree_path="${WORKTREE_BASE}/${bead_id}"
+      if ! $DRY_RUN; then
+        worktree_path=$(create_worktree "$bead_id")
+        if [[ -z "$worktree_path" ]]; then
+          log_err "  Failed to create worktree for $bead_id"
+          continue
+        fi
       fi
 
       # Spawn
@@ -513,7 +510,8 @@ Read the review file FIRST and address all issues marked in 'Critical Issues' an
       log "Spawned $spawned agents ($((running + spawned))/$MAX_AGENTS active)"
     fi
 
-    if $RUN_ONCE && [[ $spawned -eq 0 ]] && [[ $running -eq 0 ]]; then
+    if $RUN_ONCE; then
+      log "Run-once mode — exiting after first pass."
       break
     fi
 
