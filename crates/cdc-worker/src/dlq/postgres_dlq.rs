@@ -12,6 +12,7 @@ use crate::transformer::CdcEvent;
 pub struct DlqManager {
     pool: PgPool,
     consumer_id: String,
+    alert_webhook_url: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -47,7 +48,24 @@ pub struct DlqRow {
 
 impl DlqManager {
     pub fn new(pool: PgPool, consumer_id: String) -> Self {
-        Self { pool, consumer_id }
+        let alert_webhook_url = std::env::var("CDC_ALERT_WEBHOOK_URL").ok();
+        Self {
+            pool,
+            consumer_id,
+            alert_webhook_url,
+        }
+    }
+
+    pub fn with_webhook(
+        pool: PgPool,
+        consumer_id: String,
+        alert_webhook_url: Option<String>,
+    ) -> Self {
+        Self {
+            pool,
+            consumer_id,
+            alert_webhook_url,
+        }
     }
 
     pub async fn write_entry(
@@ -58,7 +76,10 @@ impl DlqManager {
         error_message: &str,
         error_class: &str,
     ) -> Result<()> {
-        let event_type = events.first().map(|e| e.event_type.clone()).unwrap_or_default();
+        let event_type = events
+            .first()
+            .map(|e| e.event_type.clone())
+            .unwrap_or_default();
         let payload = serde_json::json!({
             "event_type": event_type,
             "source_table": source_table,
@@ -90,8 +111,10 @@ impl DlqManager {
         .execute(&self.pool)
         .await?;
 
+        // Trigger alert for data_integrity errors
         if error_class == "data_integrity" {
-            self.trigger_alert(&event_id, error_message, error_class).await?;
+            self.trigger_alert(&event_id, error_message, error_class)
+                .await?;
         }
 
         Ok(())
@@ -205,17 +228,56 @@ impl DlqManager {
         })
     }
 
+    /// Trigger an alert webhook for critical errors.
     async fn trigger_alert(
         &self,
         event_id: &str,
         error_message: &str,
         error_class: &str,
     ) -> Result<()> {
+        // Always log the critical error
         tracing::error!(
             "CRITICAL: Data integrity error in CDC pipeline - event_id: {}, error: {}",
             event_id,
             error_message
         );
+
+        // Send webhook POST if configured
+        if let Some(ref webhook_url) = self.alert_webhook_url {
+            let alert_payload = serde_json::json!({
+                "alert_type": "cdc_data_integrity",
+                "severity": "critical",
+                "event_id": event_id,
+                "error_message": error_message,
+                "error_class": error_class,
+                "timestamp": chrono::Utc::now().to_rfc3339(),
+                "consumer_id": self.consumer_id,
+            });
+
+            let client = reqwest::Client::new();
+            match client
+                .post(webhook_url)
+                .json(&alert_payload)
+                .timeout(std::time::Duration::from_secs(10))
+                .send()
+                .await
+            {
+                Ok(response) => {
+                    if response.status().is_success() {
+                        tracing::info!("Alert webhook sent successfully for event {}", event_id);
+                    } else {
+                        tracing::warn!(
+                            "Alert webhook returned non-success status: {}",
+                            response.status()
+                        );
+                    }
+                }
+                Err(e) => {
+                    tracing::error!("Failed to send alert webhook: {}", e);
+                }
+            }
+        }
+
         Ok(())
     }
 }

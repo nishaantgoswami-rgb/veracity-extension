@@ -6,6 +6,8 @@
 //! - Max attempts (default 3 for per-op, 5 for batch)
 //! - Retry schedule: 1s, 2s, 4s, 8s... capped at max_delay
 
+#![allow(dead_code)]
+
 use std::time::Duration;
 
 pub struct ExponentialBackoff {

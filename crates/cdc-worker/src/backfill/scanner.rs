@@ -11,10 +11,13 @@
 //! 5. entity_links
 //! 6. evidence_lifecycle_events
 
+use std::sync::Arc;
+
 use chrono::{DateTime, Utc};
 use redis::aio::MultiplexedConnection;
 use redis::AsyncCommands;
 use sqlx::{PgPool, Row};
+use tokio::sync::RwLock;
 
 use crate::config::CdcConfig;
 use crate::error::Result;
@@ -30,12 +33,16 @@ const BACKFILL_TABLES: &[&str] = &[
 
 pub struct BackfillScanner {
     pg_pool: PgPool,
-    redis_conn: MultiplexedConnection,
+    redis_conn: Arc<RwLock<MultiplexedConnection>>,
     config: CdcConfig,
 }
 
 impl BackfillScanner {
-    pub fn new(pg_pool: PgPool, redis_conn: MultiplexedConnection, config: CdcConfig) -> Self {
+    pub fn new(
+        pg_pool: PgPool,
+        redis_conn: Arc<RwLock<MultiplexedConnection>>,
+        config: CdcConfig,
+    ) -> Self {
         Self {
             pg_pool,
             redis_conn,
@@ -43,15 +50,15 @@ impl BackfillScanner {
         }
     }
 
-    pub async fn run_full_backfill(&mut self) -> Result<()> {
+    pub async fn run_full_backfill(&self) -> Result<()> {
         tracing::info!("Starting full backfill");
 
         for table in BACKFILL_TABLES {
             tracing::info!("Backfilling table: {}", table);
-            
+
             let last_cursor = self.get_last_cursor(table).await?;
-            let new_cursor = self.scan_table(table, last_cursor).await?;
-            
+            let new_cursor = self.scan_table_with_pagination(table, last_cursor).await?;
+
             self.save_cursor(table, new_cursor).await?;
         }
 
@@ -59,10 +66,39 @@ impl BackfillScanner {
         Ok(())
     }
 
+    /// Scan a table with cursor-based pagination until no more rows.
+    async fn scan_table_with_pagination(
+        &self,
+        table: &str,
+        mut last_cursor: Option<DateTime<Utc>>,
+    ) -> Result<DateTime<Utc>> {
+        let batch_size = self.config.backfill_batch_size as i64;
+
+        loop {
+            let new_cursor = self.scan_table(table, last_cursor, batch_size).await?;
+
+            // If we got fewer rows than batch size, we're done
+            if new_cursor == last_cursor.unwrap_or(DateTime::<Utc>::MIN_UTC) {
+                break;
+            }
+
+            last_cursor = Some(new_cursor);
+
+            tracing::debug!(
+                "Backfill table {}: processed up to cursor {:?}",
+                table,
+                last_cursor
+            );
+        }
+
+        Ok(last_cursor.unwrap_or(Utc::now()))
+    }
+
     pub async fn scan_table(
-        &mut self,
+        &self,
         table: &str,
         last_cursor: Option<DateTime<Utc>>,
+        batch_size: i64,
     ) -> Result<DateTime<Utc>> {
         let query = match table {
             "workspaces" => {
@@ -123,7 +159,6 @@ impl BackfillScanner {
         };
 
         let cursor = last_cursor.unwrap_or(chrono::DateTime::<Utc>::MIN_UTC);
-        let batch_size = self.config.backfill_batch_size as i64;
 
         let rows = sqlx::query(query)
             .bind(cursor)
@@ -132,7 +167,7 @@ impl BackfillScanner {
             .await?;
 
         if rows.is_empty() {
-            return Ok(Utc::now());
+            return Ok(cursor);
         }
 
         let mut last_time = cursor;
@@ -183,20 +218,48 @@ impl BackfillScanner {
         }))
     }
 
-    async fn publish_event(&mut self, event: serde_json::Value) -> Result<()> {
+    async fn publish_event(&self, event: serde_json::Value) -> Result<()> {
         let fields: Vec<(&str, String)> = vec![
-            ("event_type", event["event_type"].as_str().unwrap_or("").to_string()),
-            ("source_table", event["source_table"].as_str().unwrap_or("").to_string()),
-            ("batch_id", event["batch_id"].as_str().unwrap_or("").to_string()),
-            ("user_id", event["user_id"].as_str().unwrap_or("").to_string()),
-            ("workspace_id", event["workspace_id"].as_str().unwrap_or("").to_string()),
-            ("row_count", event["row_count"].as_i64().unwrap_or(0).to_string()),
-            ("min_created_at", event["min_created_at"].as_str().unwrap_or("").to_string()),
-            ("max_created_at", event["max_created_at"].as_str().unwrap_or("").to_string()),
-            ("staging_id", event["staging_id"].as_i64().unwrap_or(0).to_string()),
+            (
+                "event_type",
+                event["event_type"].as_str().unwrap_or("").to_string(),
+            ),
+            (
+                "source_table",
+                event["source_table"].as_str().unwrap_or("").to_string(),
+            ),
+            (
+                "batch_id",
+                event["batch_id"].as_str().unwrap_or("").to_string(),
+            ),
+            (
+                "user_id",
+                event["user_id"].as_str().unwrap_or("").to_string(),
+            ),
+            (
+                "workspace_id",
+                event["workspace_id"].as_str().unwrap_or("").to_string(),
+            ),
+            (
+                "row_count",
+                event["row_count"].as_i64().unwrap_or(0).to_string(),
+            ),
+            (
+                "min_created_at",
+                event["min_created_at"].as_str().unwrap_or("").to_string(),
+            ),
+            (
+                "max_created_at",
+                event["max_created_at"].as_str().unwrap_or("").to_string(),
+            ),
+            (
+                "staging_id",
+                event["staging_id"].as_i64().unwrap_or(0).to_string(),
+            ),
         ];
 
-        self.redis_conn
+        let mut redis = self.redis_conn.write().await;
+        redis
             .xadd(&self.config.redis_stream_key, "*", &fields)
             .await?;
 
@@ -204,12 +267,10 @@ impl BackfillScanner {
     }
 
     async fn get_last_cursor(&self, table: &str) -> Result<Option<DateTime<Utc>>> {
-        let row = sqlx::query(
-            "SELECT last_cursor FROM cdc_sync_cursors WHERE table_name = $1",
-        )
-        .bind(table)
-        .fetch_optional(&self.pg_pool)
-        .await?;
+        let row = sqlx::query("SELECT last_cursor FROM cdc_sync_cursors WHERE table_name = $1")
+            .bind(table)
+            .fetch_optional(&self.pg_pool)
+            .await?;
 
         Ok(row.and_then(|r| r.get("last_cursor")))
     }

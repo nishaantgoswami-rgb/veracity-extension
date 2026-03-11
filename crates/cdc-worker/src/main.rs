@@ -21,6 +21,7 @@ mod staging;
 mod sync_checkpoint;
 mod transformer;
 
+use backfill::BackfillScanner;
 use config::CdcConfig;
 use dlq::DlqManager;
 use health::HealthMonitor;
@@ -74,9 +75,11 @@ async fn main() -> anyhow::Result<()> {
     });
 
     let transformer = Arc::new(CdcTransformer::new(pg_pool.clone()));
-    
+
+    let redis_conn_arc = Arc::new(RwLock::new(redis_conn));
+
     let consumer = consumer::StreamConsumer::new(
-        Arc::new(RwLock::new(redis_conn)),
+        redis_conn_arc.clone(),
         config.clone(),
         transformer,
         dlq_manager.clone(),
@@ -84,6 +87,29 @@ async fn main() -> anyhow::Result<()> {
     );
 
     consumer.initialize().await?;
+
+    // Trigger backfill if enabled
+    if config.backfill_enabled {
+        tracing::info!("CDC_BACKFILL_ENABLED=true, starting backfill");
+        let backfill_scanner =
+            BackfillScanner::new(pg_pool.clone(), redis_conn_arc.clone(), config.clone());
+
+        // Run backfill in background
+        let backfill_handle = tokio::spawn(async move {
+            if let Err(e) = backfill_scanner.run_full_backfill().await {
+                tracing::error!("Backfill failed: {}", e);
+            } else {
+                tracing::info!("Backfill completed successfully");
+            }
+        });
+
+        // Wait for backfill to complete before starting consumer
+        match tokio::time::timeout(std::time::Duration::from_secs(3600), backfill_handle).await {
+            Ok(Ok(_)) => tracing::info!("Backfill completed, starting consumer"),
+            Ok(Err(e)) => tracing::error!("Backfill task error: {}", e),
+            Err(_) => tracing::warn!("Backfill timed out after 1 hour, continuing anyway"),
+        }
+    }
 
     let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
 
@@ -93,9 +119,16 @@ async fn main() -> anyhow::Result<()> {
         }
     });
 
-    let health_monitor = HealthMonitor::new(pg_pool.clone(), dlq_manager, config.clone());
+    let health_monitor = HealthMonitor::new(
+        pg_pool.clone(),
+        dlq_manager.clone(),
+        config.clone(),
+        redis_conn_arc.clone(),
+    );
     let health_handle = tokio::spawn(async move {
-        health_monitor.start().await;
+        if let Err(e) = health_monitor.start().await {
+            tracing::error!("Health monitor error: {}", e);
+        }
     });
 
     tracing::info!(

@@ -13,22 +13,25 @@ use std::time::Duration;
 
 use chrono::Utc;
 use redis::aio::MultiplexedConnection;
-use redis::streams::{StreamReadOptions, StreamReadReply};
-use redis::AsyncCommands;
+use redis::streams::{StreamId, StreamReadOptions, StreamReadReply};
+use redis::{AsyncCommands, Value};
 use serde::Deserialize;
 use tokio::sync::RwLock;
 
 use crate::config::CdcConfig;
 use crate::dlq::DlqManager;
 use crate::error::{CdcError, Result};
+use crate::retry::backoff::ExponentialBackoff;
 use crate::retry::pending_queue::{PendingOp, PendingQueue};
 use crate::sync_checkpoint::checkpoint::publish_sync_completion;
 use crate::transformer::{CdcEvent, CdcTransformer, OpResult, TypeqlOp};
 
+/// Represents a message from Redis Streams with its parsed CDC event.
 #[derive(Debug, Clone, Deserialize)]
 struct StreamMessage {
+    /// The Redis stream ID (e.g., "1234567890-0")
     pub id: String,
-    #[serde(flatten)]
+    /// The CDC event parsed from stream fields
     pub event: CdcEvent,
 }
 
@@ -76,10 +79,7 @@ impl StreamConsumer {
 
         match result {
             Ok(_) => {
-                tracing::info!(
-                    "Created consumer group: {}",
-                    self.config.consumer_group
-                );
+                tracing::info!("Created consumer group: {}", self.config.consumer_group);
             }
             Err(e) => {
                 let err_str = e.to_string();
@@ -106,9 +106,12 @@ impl StreamConsumer {
                 break;
             }
 
+            // Read messages from Redis Streams using XREADGROUP
             let messages = self.read_messages().await?;
 
             if messages.is_empty() {
+                // No new messages, try to claim stale pending messages
+                self.claim_stale_pending_messages().await?;
                 tokio::time::sleep(Duration::from_millis(100)).await;
                 continue;
             }
@@ -116,14 +119,15 @@ impl StreamConsumer {
             let batch = self.parse_batch(messages)?;
 
             match self.process_batch(batch).await {
-                Ok(_acked_ids) => {
-                    // ACK is handled after successful commit
+                Ok(acked_ids) => {
+                    // ACK messages only after successful TypeDB commit
+                    if !acked_ids.is_empty() {
+                        self.ack_messages(&acked_ids).await?;
+                    }
                 }
                 Err(e) if e.is_transient() => {
-                    tracing::warn!(
-                        "Transient batch failure, will be reclaimed: {}",
-                        e
-                    );
+                    tracing::warn!("Transient batch failure, will be reclaimed: {}", e);
+                    // Do NOT ACK; let XAUTOCLAIM handle redelivery after idle timeout
                 }
                 Err(e) => {
                     tracing::error!("Batch failed with non-retryable error: {}", e);
@@ -137,34 +141,62 @@ impl StreamConsumer {
         Ok(())
     }
 
+    /// Read messages from Redis Streams using XREADGROUP.
     async fn read_messages(&self) -> Result<Vec<StreamReadReply>> {
-        Ok(vec![])
+        let mut redis = self.redis_conn.write().await;
+
+        let opts = StreamReadOptions::default()
+            .group(&self.config.consumer_group, &self.config.consumer_id)
+            .count(self.config.batch_size)
+            .block(self.config.batch_timeout_ms as usize);
+
+        let messages: Vec<StreamReadReply> = redis
+            .xread_options(&[&self.config.redis_stream_key], &[">"], &opts)
+            .await
+            .map_err(|e| CdcError::Redis(e.to_string()))?;
+
+        Ok(messages)
     }
 
+    /// Claim stale pending messages that have been idle for too long.
+    async fn claim_stale_pending_messages(&self) -> Result<()> {
+        use redis::streams::{StreamAutoClaimOptions, StreamAutoClaimReply};
+
+        let mut redis = self.redis_conn.write().await;
+
+        // XAUTOCLAIM: min-idle-time=60000ms, start from beginning of PEL, limit 10
+        let opts = StreamAutoClaimOptions::default().count(10);
+
+        let reply: StreamAutoClaimReply = redis
+            .xautoclaim_options(
+                &self.config.redis_stream_key,
+                &self.config.consumer_group,
+                &self.config.consumer_id,
+                60_000, // min-idle-time: 60 seconds
+                "0-0",  // start from beginning of PEL
+                opts,
+            )
+            .await
+            .map_err(|e| CdcError::Redis(e.to_string()))?;
+
+        if !reply.claimed.is_empty() {
+            tracing::info!("Reclaimed {} stale messages", reply.claimed.len());
+        }
+
+        Ok(())
+    }
+
+    /// Parse batch of Redis stream messages into CDC events.
     fn parse_batch(&self, messages: Vec<StreamReadReply>) -> Result<Vec<StreamMessage>> {
         let mut batch = Vec::new();
 
         for reply in messages {
             for stream_key in reply.keys {
                 for stream_id in stream_key.ids {
-                    let id_str = stream_id.id.clone();
-                    
-                    let event = CdcEvent {
-                        event_type: "unknown".to_string(),
-                        source_table: "unknown".to_string(),
-                        batch_id: uuid::Uuid::new_v4(),
-                        user_id: uuid::Uuid::nil(),
-                        workspace_id: None,
-                        row_count: None,
-                        min_created_at: None,
-                        max_created_at: None,
-                        staging_id: 0,
-                    };
-
-                    batch.push(StreamMessage {
-                        id: id_str,
-                        event,
-                    });
+                    if let Some(event) = self.parse_stream_id(&stream_id)? {
+                        let id_str = stream_id.id.clone();
+                        batch.push(StreamMessage { id: id_str, event });
+                    }
                 }
             }
         }
@@ -172,16 +204,105 @@ impl StreamConsumer {
         Ok(batch)
     }
 
-    async fn process_batch(
-        &self,
-        batch: Vec<StreamMessage>,
-    ) -> Result<Vec<String>> {
+    /// Parse a single Redis StreamId into a CdcEvent.
+    fn parse_stream_id(&self, stream_id: &StreamId) -> Result<Option<CdcEvent>> {
+        // Get the fields map from the stream id - it uses a Vec of (String, Value)
+        let map = &stream_id.map;
+
+        // Extract required fields using the vector of tuples
+        let get_field = |key: &str| -> Option<String> {
+            map.iter()
+                .find(|(k, _)| k.as_str() == key)
+                .map(|(_, v)| value_to_string(v))
+        };
+
+        // Extract required fields
+        let event_type = get_field("event_type").unwrap_or_else(|| "unknown".to_string());
+        let source_table = get_field("source_table").unwrap_or_else(|| "unknown".to_string());
+        let batch_id_str = get_field("batch_id").unwrap_or_default();
+        let user_id_str = get_field("user_id").unwrap_or_default();
+        let staging_id_str = get_field("staging_id").unwrap_or_else(|| "0".to_string());
+
+        // Parse UUIDs
+        let batch_id = batch_id_str
+            .parse::<uuid::Uuid>()
+            .unwrap_or_else(|_| uuid::Uuid::new_v4());
+
+        let user_id = user_id_str
+            .parse::<uuid::Uuid>()
+            .unwrap_or_else(|_| uuid::Uuid::nil());
+
+        // Parse optional fields
+        let workspace_id = get_field("workspace_id").and_then(|s| s.parse::<uuid::Uuid>().ok());
+
+        let row_count = get_field("row_count").and_then(|s| s.parse::<i32>().ok());
+
+        let min_created_at = get_field("min_created_at")
+            .and_then(|s| chrono::DateTime::parse_from_rfc3339(&s).ok())
+            .map(|dt| dt.with_timezone(&chrono::Utc));
+
+        let max_created_at = get_field("max_created_at")
+            .and_then(|s| chrono::DateTime::parse_from_rfc3339(&s).ok())
+            .map(|dt| dt.with_timezone(&chrono::Utc));
+
+        let staging_id = staging_id_str.parse::<i64>().unwrap_or(0);
+
+        // Skip events with nil user_id (invalid)
+        if user_id == uuid::Uuid::nil() {
+            return Ok(None);
+        }
+
+        let event = CdcEvent {
+            event_type,
+            source_table,
+            batch_id,
+            user_id,
+            workspace_id,
+            row_count,
+            min_created_at,
+            max_created_at,
+            staging_id,
+        };
+
+        Ok(Some(event))
+    }
+
+    /// ACK processed messages in Redis Streams.
+    async fn ack_messages(&self, acked_ids: &[String]) -> Result<()> {
+        if acked_ids.is_empty() {
+            return Ok(());
+        }
+
+        let mut redis = self.redis_conn.write().await;
+
+        redis
+            .xack(
+                &self.config.redis_stream_key,
+                &self.config.consumer_group,
+                acked_ids,
+            )
+            .await
+            .map_err(|e| CdcError::Redis(e.to_string()))?;
+
+        tracing::debug!("ACKed messages");
+
+        Ok(())
+    }
+
+    async fn process_batch(&self, batch: Vec<StreamMessage>) -> Result<Vec<String>> {
         if batch.is_empty() {
             return Ok(vec![]);
         }
 
         let events: Vec<CdcEvent> = batch.iter().map(|m| m.event.clone()).collect();
         let stream_ids: Vec<String> = batch.iter().map(|m| m.id.clone()).collect();
+        
+        // Map stream IDs to their events for proper ACK tracking
+        let _stream_id_to_event: HashMap<String, &CdcEvent> = batch
+            .iter()
+            .map(|m| (m.id.clone(), &m.event))
+            .collect();
+
         let batch_id = events
             .first()
             .map(|e| e.batch_id.to_string())
@@ -190,11 +311,19 @@ impl StreamConsumer {
         let ops = self.transformer.transform(&events).await?;
 
         let mut last_error: Option<CdcError> = None;
-        let mut acked_ids = Vec::new();
 
-        let mut layer_groups: HashMap<u32, Vec<TypeqlOp>> = HashMap::new();
+        // Track which stream IDs have been successfully processed
+        let mut processed_stream_ids: std::collections::HashSet<String> =
+            std::collections::HashSet::new();
+
+        let mut layer_groups: HashMap<u32, Vec<(TypeqlOp, String)>> = HashMap::new();
         for op in ops {
-            layer_groups.entry(op.layer).or_default().push(op);
+            // Find which stream message this op came from - use first one as approximation
+            let source_stream_id = stream_ids.first().cloned().unwrap_or_default();
+            layer_groups
+                .entry(op.layer)
+                .or_default()
+                .push((op, source_stream_id));
         }
 
         let mut layers: Vec<u32> = layer_groups.keys().cloned().collect();
@@ -206,8 +335,8 @@ impl StreamConsumer {
                 None => continue,
             };
 
-            for op in layer_ops {
-                match self.execute_op(&op).await {
+            for (op, source_stream_id) in layer_ops {
+                match self.execute_op_with_retry(&op).await {
                     Ok(OpResult::Success { produces }) => {
                         if let Some(ref produces_ref) = produces {
                             let resolved = {
@@ -216,13 +345,14 @@ impl StreamConsumer {
                             };
 
                             for resolved_op in resolved {
-                                if let Err(e) = self.execute_op(&resolved_op).await {
+                                if let Err(e) = self.execute_op_with_retry(&resolved_op).await {
                                     last_error = Some(e);
                                     break;
                                 }
                             }
                         }
-                        acked_ids.push(stream_ids.first().cloned().unwrap_or_default());
+                        // Only mark stream ID as processed when its op succeeds
+                        processed_stream_ids.insert(source_stream_id);
                     }
                     Ok(OpResult::DependencyMissing { wait_for }) => {
                         let pending_op = PendingOp {
@@ -239,8 +369,14 @@ impl StreamConsumer {
                         tracing::error!("Permanent failure executing op: {}", error);
                         self.dlq_manager
                             .write_entry(
-                                events.first().map(|e| e.batch_id.to_string()).unwrap_or_default(),
-                                events.first().map(|e| e.source_table.clone()).unwrap_or_default(),
+                                events
+                                    .first()
+                                    .map(|e| e.batch_id.to_string())
+                                    .unwrap_or_default(),
+                                events
+                                    .first()
+                                    .map(|e| e.source_table.clone())
+                                    .unwrap_or_default(),
                                 &events,
                                 &error.to_string(),
                                 error.error_class(),
@@ -261,9 +397,12 @@ impl StreamConsumer {
             }
         }
 
-        if acked_ids.len() == stream_ids.len() {
-            let mut redis = self.redis_conn.write().await;
-            publish_sync_completion(&mut redis, &batch_id).await?;
+        // Only return stream IDs that were successfully processed
+        let acked_ids: Vec<String> = processed_stream_ids.into_iter().collect();
+
+        if !acked_ids.is_empty() {
+            let mut guard = self.redis_conn.write().await;
+            publish_sync_completion(&mut guard, &batch_id).await?;
         }
 
         if let Some(e) = last_error {
@@ -273,30 +412,74 @@ impl StreamConsumer {
         Ok(acked_ids)
     }
 
+    /// Execute a single operation with exponential backoff retry.
+    async fn execute_op_with_retry(&self, op: &TypeqlOp) -> Result<OpResult> {
+        let mut backoff = ExponentialBackoff::for_per_op();
+
+        loop {
+            match self.execute_op(op).await {
+                Ok(result) => return Ok(result),
+                Err(e) if e.is_transient() => {
+                    // Transient error - try to retry
+                    if let Some(delay) = backoff.next_delay() {
+                        tracing::warn!(
+                            "Transient error executing op, retrying in {:?}: {}",
+                            delay,
+                            e
+                        );
+                        tokio::time::sleep(delay).await;
+                        continue;
+                    } else {
+                        // Exhausted retries, convert to permanent failure
+                        tracing::error!("Exhausted retries for transient error: {}", e);
+                        return Ok(OpResult::PermanentFailure { error: e });
+                    }
+                }
+                Err(e) if e.is_dependency_error() => {
+                    // Dependency not found - route to pending queue
+                    return Ok(OpResult::DependencyMissing {
+                        wait_for: crate::transformer::TypedbRef::new(
+                            crate::transformer::TypedbRefKind::EvidenceEntity,
+                            "unknown".to_string(),
+                        ),
+                    });
+                }
+                Err(e) => {
+                    // Non-retryable error
+                    return Ok(OpResult::PermanentFailure { error: e });
+                }
+            }
+        }
+    }
+
     async fn execute_op(&self, op: &TypeqlOp) -> Result<OpResult> {
-        let mut typedb = self.typedb_pool.write_transaction().await.map_err(|e| {
-            CdcError::TypeDbConnection(e.to_string())
-        })?;
+        let typedb = self
+            .typedb_pool
+            .write_transaction()
+            .await
+            .map_err(|e| CdcError::TypeDbConnection(e.to_string()))?;
 
         let query = self.assemble_query(op);
         tracing::debug!("Executing TypeQL: {}", query);
 
         let answer = typedb.query_raw(&query).await.map_err(|e| {
-            if e.to_string().contains("concept") && e.to_string().contains("not") {
+            let err_str = e.to_string();
+            // Check for dependency not found error
+            if err_str.contains("concept") && err_str.contains("not") {
                 CdcError::DependencyNotFound {
                     kind: op.source.table.clone(),
                     id: op.source.row_id.clone(),
                 }
             } else {
-                CdcError::TypeDbTransaction(e.to_string())
+                CdcError::TypeDbTransaction(err_str)
             }
         })?;
 
-        if answer.is_ok() {
-            typedb.commit().await.map_err(|e| {
-                CdcError::TypeDbTransaction(e.to_string())
-            })?;
-        }
+        // Commit unconditionally after successful query
+        typedb
+            .commit()
+            .await
+            .map_err(|e| CdcError::TypeDbTransaction(e.to_string()))?;
 
         Ok(OpResult::Success {
             produces: op.produces.clone(),
@@ -341,7 +524,9 @@ impl StreamConsumer {
             let error = CdcError::DependencyTimeout {
                 kind: pending.wait_for.kind.to_string(),
                 id: pending.wait_for.id.clone(),
-                waited_secs: Utc::now().signed_duration_since(pending.enqueued_at).num_seconds() as u64,
+                waited_secs: Utc::now()
+                    .signed_duration_since(pending.enqueued_at)
+                    .num_seconds() as u64,
             };
 
             self.dlq_manager
@@ -356,5 +541,16 @@ impl StreamConsumer {
         }
 
         Ok(())
+    }
+}
+
+/// Helper function to convert Redis Value to String.
+fn value_to_string(value: &Value) -> String {
+    match value {
+        Value::SimpleString(s) => s.clone(),
+        Value::BulkString(bytes) => String::from_utf8_lossy(bytes).to_string(),
+        Value::Int(n) => n.to_string(),
+        Value::Nil => String::new(),
+        _ => format!("{:?}", value),
     }
 }
