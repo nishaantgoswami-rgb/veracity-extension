@@ -271,6 +271,7 @@ $$ LANGUAGE plpgsql;
 -- Trigger for DELETE events (claims)
 -- Claims table doesn't have user_id, workspace_id, or lifecycle_state columns
 -- We derive user_id from the articles table via article_id
+-- Note: Desktop-mode articles have user_id IS NULL - we skip CDC for these
 CREATE OR REPLACE FUNCTION cdc_notify_claims_delete() RETURNS TRIGGER AS $$
 DECLARE
     v_user_id UUID;
@@ -279,6 +280,12 @@ BEGIN
     SELECT a.user_id INTO v_user_id
     FROM articles a
     WHERE a.id = OLD.article_id;
+
+    -- Skip if article is desktop-mode (user_id IS NULL)
+    -- This prevents NOT NULL violations in cdc_delete_log
+    IF v_user_id IS NULL THEN
+        RETURN OLD;
+    END IF;
 
     -- Log the entity ID before the row disappears
     INSERT INTO cdc_delete_log (entity_id, entity_type, user_id, hard_delete)
