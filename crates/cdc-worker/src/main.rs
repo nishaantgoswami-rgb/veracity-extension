@@ -7,6 +7,7 @@ use tracing_subscriber::EnvFilter;
 
 mod config;
 mod error;
+mod transformer;
 
 use config::CdcConfig;
 
