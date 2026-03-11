@@ -318,12 +318,11 @@ PROMPT
 
   log "  Spawning review agent (Claude Code / ${REVIEW_MODEL}) → $log_file"
 
-  (cd "$worktree_path" && unset CLAUDECODE && claude -p \
+  (cd "$worktree_path" && unset CLAUDECODE && echo "$prompt" | claude -p \
     --model "$REVIEW_MODEL" \
     --output-format text \
     --permission-mode bypassPermissions \
-    --allowedTools "Read Glob Grep Bash(git:*) Bash(bd:*) Write Edit" \
-    "$prompt") \
+    --allowedTools "Read Glob Grep Bash(git:*) Bash(bd:*) Write Edit") \
     > "$log_file" 2>&1 &
 
   local pid=$!
