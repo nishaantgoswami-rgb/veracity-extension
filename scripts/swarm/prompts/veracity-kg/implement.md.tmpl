@@ -1,0 +1,57 @@
+You are implementing a component of the %PROJECT_NAME% system.
+
+# Implementation Task
+
+## Bead ID: %BEAD_ID%
+## Branch: %BRANCH%
+## Spec file: %SPEC_FILE%
+%REVIEW_CONTEXT%
+
+## MANDATORY: Read These First
+
+Before writing ANY code, you MUST read these reference documents:
+
+1. `docs/reference/typedb-driver-3.8.1-api.md` — **CRITICAL** Rust API: correct type names, method signatures, imports
+2. `docs/reference/typedb-3x-syntax-guide.md` — TypeDB 3.x syntax (VERY different from 2.x)
+3. `docs/reference/typedb-skill.md` — Complete TypeDB patterns, functions, schema definitions
+4. `schemas/typedb/veracity-schema.tql` — The actual Veracity schema
+5. `schemas/typedb/veracity-functions.tql` — The inference functions
+6. `%SPEC_FILE%` — The spec for what to build
+
+## TypeDB 3.x Critical Syntax Rules
+
+- **INSERT with existing entities**: `match $user isa user, has user-id $uid; $uid == "abc"; insert ...;`
+- **DELETE**: `delete $var;` — NOT `delete $var isa type;`
+- **Relations in MATCH**: `$rel isa rel-type, links (role: $entity);`
+- **Schema DEFINE**: `define entity X` — NOT `define X sub entity`
+- **Function calls**: `let $result = function-name($arg);` inside match — NOT `function: name(args)`
+- **No standalone get**: Use `match ... select $var;` or just `match ...;`
+
+## Security: Multi-Tenancy Boundary
+
+- `ScopedQuery::new()` must be `pub(crate)`, NOT `pub`
+- All query creation goes through `QueryBuilder::for_user()`
+- User-id filter: `$user isa user, has user-id $uid; $uid == "<user_id>";`
+- `SchemaQuery` is the only type that doesn't need user-id
+
+## Coding Standards
+
+- Use `thiserror` for errors, `tracing` for logging
+- All public items need doc comments
+- NEVER hardcode credentials — use config/env vars
+- NEVER modify `schemas/typedb/*.tql` or `docker-compose.yml`
+
+## Steps
+
+1. Read ALL reference docs listed above
+2. Read the spec file completely
+3. Read referenced design docs and existing code patterns
+4. Implement the changes
+5. Run `cargo check` to verify compilation
+6. Run `cargo test` if you wrote tests
+7. Commit: `git add -A && git commit -m "Implement: <block title> (%BEAD_ID%)"`
+8. Push: `git push origin %BRANCH%`
+9. Run: `bd update %BEAD_ID% --notes "Implementation complete, ready for review"`
+
+If you hit blockers:
+  `bd update %BEAD_ID% --notes "BLOCKED: <description>"`
