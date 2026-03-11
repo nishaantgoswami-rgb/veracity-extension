@@ -7,6 +7,7 @@ mod config;
 mod error;
 mod migration;
 mod typedb_ops;
+pub mod tracker;
 
 #[derive(Parser)]
 #[command(name = "veracity-migrate")]
