@@ -82,16 +82,6 @@ pub async fn create_research_question(
     }
 
     if let Some(parent_id) = parent_question_id {
-        let link_parent = builder.match_query(&format!(
-            "$q isa research-question, has question-id \"{}\", has user-id $uid; \
-             $parent isa research-question, has question-id \"{}\", has user-id $uid;",
-            question_id, parent_id
-        ));
-        if let Err(e) = tx.execute(&link_parent).await {
-            let _ = tx.rollback().await;
-            return Err(QueryRouterError::TypeDB(e.to_string()));
-        }
-
         let insert_rel = builder.match_query(&format!(
             "$q isa research-question, has question-id \"{}\", has user-id $uid; \
              $parent isa research-question, has question-id \"{}\", has user-id $uid; \
@@ -239,9 +229,9 @@ pub async fn link_theory_to_evidence(
         .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
 
     let query = builder.match_query(&format!(
-        "$t isa working-theory, has theory-id \"{}\", has user-id $uid; \
+        "$t isa working-theory, has theory-id \"{}\", has user-id $uid, has workspace-id $wid; \
          $e isa evidence-entity, has entity-id \"{}\", has user-id $uid; \
-         insert (theory: $t, evidence: $e) isa theory-evidence-link, has qualification \"{}\", has user-id $uid;",
+         insert (theory: $t, evidence: $e) isa theory-evidence-link, has qualification \"{}\", has user-id $uid, has workspace-id $wid;",
         theory_id, evidence_id, escaped_qual
     ));
     if let Err(e) = tx.execute(&query).await {
@@ -272,9 +262,9 @@ pub async fn link_theory_to_question(
         .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
 
     let query = builder.match_query(&format!(
-        "$t isa working-theory, has theory-id \"{}\", has user-id $uid; \
+        "$t isa working-theory, has theory-id \"{}\", has user-id $uid, has workspace-id $wid; \
          $q isa research-question, has question-id \"{}\", has user-id $uid; \
-         insert (addressing-theory: $t, addressed-question: $q) isa theory-addresses-question, has user-id $uid;",
+         insert (addressing-theory: $t, addressed-question: $q) isa theory-addresses-question, has user-id $uid, has workspace-id $wid;",
         theory_id, question_id
     ));
     if let Err(e) = tx.execute(&query).await {
@@ -308,9 +298,9 @@ pub async fn create_theory_relationship(
         .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
 
     let query = builder.match_query(&format!(
-        "$t1 isa working-theory, has theory-id \"{}\", has user-id $uid; \
+        "$t1 isa working-theory, has theory-id \"{}\", has user-id $uid, has workspace-id $wid; \
          $t2 isa working-theory, has theory-id \"{}\", has user-id $uid; \
-         insert (primary-theory: $t1, secondary-theory: $t2) isa theory-relationship, has relationship-type \"{}\", has user-id $uid;",
+         insert (primary-theory: $t1, secondary-theory: $t2) isa theory-relationship, has relationship-type \"{}\", has user-id $uid, has workspace-id $wid;",
         theory_id, related_theory_id, escaped_type
     ));
     if let Err(e) = tx.execute(&query).await {
