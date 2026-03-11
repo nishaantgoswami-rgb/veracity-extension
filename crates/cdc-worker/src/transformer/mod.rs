@@ -142,12 +142,22 @@ impl TypeqlOp {
 
     pub fn with_delete(mut self, delete_clause: impl Into<String>) -> Self {
         self.delete_clause = Some(delete_clause.into());
+        if self.insert_clause.is_none() {
+            self.is_delete = true;
+        }
+        self
+    }
+
+    pub fn as_delete(mut self) -> Self {
         self.is_delete = true;
         self
     }
 
     pub fn with_insert(mut self, insert_clause: impl Into<String>) -> Self {
         self.insert_clause = Some(insert_clause.into());
+        if self.delete_clause.is_some() {
+            self.is_delete = false;
+        }
         self
     }
 
@@ -337,6 +347,7 @@ mod tests {
 
 /// CDC Transformer that converts CDC events into TypeQL operations.
 pub struct CdcTransformer {
+    #[allow(dead_code)]
     pg_pool: sqlx::PgPool,
 }
 
@@ -473,8 +484,12 @@ mod deletes {
 
     pub async fn transform_delete(
         _transformer: &CdcTransformer,
-        _event: &CdcEvent,
+        event: &CdcEvent,
     ) -> Result<Vec<TypeqlOp>> {
-        todo!("deletes::transform_delete - Block 3e")
+        Err(CdcError::Transformation {
+            table: event.source_table.clone(),
+            id: event.batch_id.to_string(),
+            reason: "deletes::transform_delete not yet implemented (Block 3e)".to_string(),
+        })
     }
 }

@@ -58,8 +58,9 @@ fn topo_sort_insert(ops: &mut Vec<TypeqlOp>) {
     }
 
     let mut new_layers: Vec<u32> = vec![0; ops.len()];
+    let max_iterations = ops.len();
 
-    loop {
+    for _iteration in 0..max_iterations {
         let mut changed = false;
 
         for (idx, op) in ops.iter().enumerate() {
@@ -98,8 +99,9 @@ fn topo_sort_delete(ops: &mut Vec<TypeqlOp>) {
     }
 
     let mut new_layers: Vec<u32> = vec![0; ops.len()];
+    let max_iterations = ops.len();
 
-    loop {
+    for _iteration in 0..max_iterations {
         let mut changed = false;
 
         for (idx, op) in ops.iter().enumerate() {
@@ -247,6 +249,28 @@ mod tests {
 
         assert!(claim_source_layer > entity_layer);
         assert!(claim_source_layer > claim_layer);
+
+        let claim_source_pos = ops
+            .iter()
+            .position(|op| op.source.row_id == "claim-source")
+            .unwrap();
+        let entity_pos = ops
+            .iter()
+            .position(|op| op.source.row_id == "entity1")
+            .unwrap();
+        let claim_pos = ops
+            .iter()
+            .position(|op| op.source.row_id == "claim1")
+            .unwrap();
+
+        assert!(
+            claim_source_pos < entity_pos,
+            "claim-source should appear before entity1 in delete order"
+        );
+        assert!(
+            claim_source_pos < claim_pos,
+            "claim-source should appear before claim1 in delete order"
+        );
     }
 
     #[test]
