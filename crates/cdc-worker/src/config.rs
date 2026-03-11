@@ -58,6 +58,7 @@ fn parse_env_bool(var: &str, default: bool) -> Result<bool> {
 }
 
 #[allow(dead_code)]
+#[derive(Clone)]
 pub struct CdcConfig {
     pub database_url: String,
     pub redis_url: String,
