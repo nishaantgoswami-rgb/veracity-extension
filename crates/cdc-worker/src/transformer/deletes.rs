@@ -366,7 +366,10 @@ mod tests {
         assert_eq!(ops.len(), 1);
         // Soft delete is a match-delete-insert lifecycle-state update, not a structural deletion.
         // Only hard deletes set is_delete = true.
-        assert!(!ops[0].is_delete_op(), "soft delete should NOT be a delete op (it's a state update)");
+        assert!(
+            !ops[0].is_delete_op(),
+            "soft delete should NOT be a delete op (it's a state update)"
+        );
         // Should have both delete and insert clauses for the match-delete-insert pattern
         assert!(ops[0].delete_clause.is_some());
         assert!(ops[0].insert_clause.is_some());
@@ -393,11 +396,7 @@ mod tests {
 
         assert!(op1.typeql.contains("$rel ($e) isa relation"));
         // TypeDB 3.x: delete clause uses "$rel;" not "$rel isa relation;"
-        assert!(op1
-            .delete_clause
-            .as_ref()
-            .unwrap()
-            .contains("$rel;"));
+        assert!(op1.delete_clause.as_ref().unwrap().contains("$rel;"));
         assert!(op2.delete_clause.as_ref().unwrap().contains("$e;"));
     }
 
