@@ -7,7 +7,17 @@ use crate::error::{MigrateError, Result};
 use crate::migration::discover_migrations;
 use crate::typedb_ops;
 
-const INTERNAL_TYPES: &[&str] = &["schema-metadata", "schema-version", "schema-applied-at"];
+const INTERNAL_TYPES: &[&str] = &[
+    // Veracity schema management types
+    "schema-metadata",
+    "schema-version",
+    "schema-applied-at",
+    // TypeDB 3.x built-in abstract root types
+    "entity",
+    "relation",
+    "attribute",
+    "thing",
+];
 
 /// Validate migration files without applying (for CI).
 pub async fn run(config: &MigrateConfig, typedb_host_override: Option<&str>) -> Result<()> {

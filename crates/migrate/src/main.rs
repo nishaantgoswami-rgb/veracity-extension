@@ -105,6 +105,7 @@ async fn main() {
         Err(e) => {
             let exit_code = match &e {
                 error::MigrateError::TypeDbUnreachable => 2,
+                error::MigrateError::TypeDb(veracity_typedb::TypeDbError::Connection(_)) => 2,
                 error::MigrateError::ValidationMismatch { .. } => 1,
                 error::MigrateError::ValidationError(_) => 1,
                 _ => 1,

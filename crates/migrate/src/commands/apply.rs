@@ -75,6 +75,10 @@ pub async fn run(
                 "WARNING: Migration {:04} ({}) is UNSAFE",
                 migration.version, migration.description
             );
+            tracing::warn!(
+                "Migration {:04} is UNSAFE — operator must ensure backup exists before proceeding",
+                migration.version
+            );
 
             if let Some(reason) = &migration.reason {
                 println!("Reason: {}", reason);
@@ -82,10 +86,6 @@ pub async fn run(
 
             if let Some(data_mig) = &migration.data_migration {
                 println!("Data-migration: {}", data_mig);
-            } else {
-                return Err(MigrateError::MissingDataMigration {
-                    version: migration.version,
-                });
             }
 
             if !confirm {
@@ -108,6 +108,12 @@ pub async fn run(
                 }
             } else {
                 tracing::info!("Skipping confirmation for unsafe migration in CI mode");
+            }
+
+            if migration.data_migration.is_none() {
+                return Err(MigrateError::MissingDataMigration {
+                    version: migration.version,
+                });
             }
         }
 
@@ -170,8 +176,9 @@ pub async fn run(
             "\n{} migrations applied, current schema version: {}",
             applied_count, tracker_version
         );
+    } else if dry_run {
+        println!("\nDry run complete — {} migration(s) shown, none applied", pending.len());
     } else {
-        // This case should not be reached since we either apply or abort
         println!("\nNo migrations applied");
     }
 
