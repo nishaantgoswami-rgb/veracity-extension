@@ -356,42 +356,46 @@ impl StreamConsumer {
         // A simpler approach: rebuild ops annotated with their event's batch_id.
         // Because the transformer processes events in order and appends ops per
         // event, we rebuild the tag from the source event ordering.
+        // Build lookups from source table name → batch_id and user_id.
+        // Used below to map each op back to its originating Redis stream message ID
+        // and to the user_id needed for multi-tenancy query injection.
+        // When multiple events touch the same table we keep a VecDeque so each
+        // event is claimed FIFO as we walk ops in order.
+        let mut table_to_batch_ids: HashMap<String, std::collections::VecDeque<String>> =
+            HashMap::new();
+        let mut table_to_user_ids: HashMap<String, std::collections::VecDeque<String>> =
+            HashMap::new();
+        for event in &events {
+            table_to_batch_ids
+                .entry(event.source_table.clone())
+                .or_default()
+                .push_back(event.batch_id.to_string());
+            table_to_user_ids
+                .entry(event.source_table.clone())
+                .or_default()
+                .push_back(event.user_id.to_string());
+        }
+        // Build per-op annotation maps (op index → batch_id / user_id) by walking
+        // ops in order and claiming the next slot for each source table.
+        let mut op_batch_ids: Vec<String> = Vec::with_capacity(raw_ops.ops.len());
+        let mut op_user_ids: Vec<String> = Vec::with_capacity(raw_ops.ops.len());
         {
-            // Build a lookup from source table name → batch_id and user_id.
-            // When multiple events touch the same table we use a Vec so each event gets its
-            // own slot (FIFO).
-            let mut table_to_batch_ids: HashMap<String, std::collections::VecDeque<String>> =
-                HashMap::new();
-            let mut table_to_user_ids: HashMap<String, std::collections::VecDeque<String>> =
-                HashMap::new();
-            for event in &events {
-                table_to_batch_ids
-                    .entry(event.source_table.clone())
-                    .or_default()
-                    .push_back(event.batch_id.to_string());
-                table_to_user_ids
-                    .entry(event.source_table.clone())
-                    .or_default()
-                    .push_back(event.user_id.to_string());
-            }
-            // Walk ops in order; for each op claim the next batch_id and user_id for its
-            // source table.  This is best-effort when transformers are stubs —
-            // once real transformers are in place the batch_id will be exact.
             let mut table_idx: HashMap<String, usize> = HashMap::new();
-            for op in raw_ops.iter_mut() {
+            for op in raw_ops.ops.iter_mut() {
                 let idx = table_idx.entry(op.source.table.clone()).or_insert(0);
-                if let Some(deque) = table_to_batch_ids.get(&op.source.table) {
-                    if let Some(bid) = deque.get(*idx) {
-                        op.source.batch_id = bid.clone();
-                        *idx += 1;
-                    }
-                }
-                // Also set user_id from the same index
-                if let Some(deque) = table_to_user_ids.get(&op.source.table) {
-                    if let Some(uid) = deque.get(idx.saturating_sub(1)) {
-                        op.source.user_id = uid.clone();
-                    }
-                }
+                let batch_id_for_op = table_to_batch_ids
+                    .get(&op.source.table)
+                    .and_then(|dq| dq.get(*idx))
+                    .cloned()
+                    .unwrap_or_default();
+                let user_id_for_op = table_to_user_ids
+                    .get(&op.source.table)
+                    .and_then(|dq| dq.get(*idx))
+                    .cloned()
+                    .unwrap_or_default();
+                op_batch_ids.push(batch_id_for_op);
+                op_user_ids.push(user_id_for_op);
+                *idx += 1;
             }
         }
 
@@ -405,24 +409,28 @@ impl StreamConsumer {
         let mut stream_id_successes: HashMap<String, bool> =
             stream_ids.iter().map(|id| (id.clone(), true)).collect();
 
-        let mut layer_groups: HashMap<u32, Vec<(TypeqlOp, String)>> = HashMap::new();
-        for op in ops {
-            // C2 fix: look up by op.source.batch_id (which we just annotated).
-            // Fall back to the first stream ID only when annotation was not
-            // possible (e.g. transformer stub returned an empty batch_id).
-            let source_stream_id = if !op.source.batch_id.is_empty() {
+        // layer_groups stores (TypeqlOp, stream_id, user_id) tuples so that
+        // execute_op can inject the correct user-id filter for multi-tenancy.
+        let mut layer_groups: HashMap<u32, Vec<(TypeqlOp, String, String)>> = HashMap::new();
+        for (i, op) in ops.ops.into_iter().enumerate() {
+            // Look up the Redis stream message ID for this op via the batch_id
+            // annotation we computed above.  Fall back to the first stream ID when
+            // the table could not be mapped (e.g. transformer stubs).
+            let op_bid = op_batch_ids.get(i).cloned().unwrap_or_default();
+            let source_stream_id = if !op_bid.is_empty() {
                 event_to_stream_id
-                    .get(&op.source.batch_id)
+                    .get(&op_bid)
                     .cloned()
                     .or_else(|| stream_ids.first().cloned())
                     .unwrap_or_default()
             } else {
                 stream_ids.first().cloned().unwrap_or_default()
             };
+            let user_id = op_user_ids.get(i).cloned().unwrap_or_default();
             layer_groups
                 .entry(op.layer)
                 .or_default()
-                .push((op, source_stream_id));
+                .push((op, source_stream_id, user_id));
         }
 
         let mut layers: Vec<u32> = layer_groups.keys().cloned().collect();
@@ -434,8 +442,8 @@ impl StreamConsumer {
                 None => continue,
             };
 
-            for (op, source_stream_id) in layer_ops {
-                match self.execute_op_with_retry(&op).await {
+            for (op, source_stream_id, user_id) in layer_ops {
+                match self.execute_op_with_retry(&op, &user_id).await {
                     Ok(OpResult::Success { produces }) => {
                         if let Some(ref produces_ref) = produces {
                             let resolved = {
@@ -444,7 +452,9 @@ impl StreamConsumer {
                             };
 
                             for resolved_op in resolved {
-                                if let Err(e) = self.execute_op_with_retry(&resolved_op).await {
+                                // Resolved ops were enqueued without a user_id; pass empty
+                                // string — assemble_query will log a warning if truly empty.
+                                if let Err(e) = self.execute_op_with_retry(&resolved_op, "").await {
                                     last_error = Some(e);
                                     // Mark as failed - will need retry
                                     stream_id_successes.insert(source_stream_id.clone(), false);
@@ -521,13 +531,13 @@ impl StreamConsumer {
     }
 
     /// Execute a single operation with exponential backoff retry.
-    async fn execute_op_with_retry(&self, op: &TypeqlOp) -> Result<OpResult> {
+    async fn execute_op_with_retry(&self, op: &TypeqlOp, user_id: &str) -> Result<OpResult> {
         // C3 fix: honour CDC_MAX_OP_RETRIES config value.
         let mut backoff =
             ExponentialBackoff::for_per_op_with_config(self.config.max_per_op_retries);
 
         loop {
-            match self.execute_op(op).await {
+            match self.execute_op(op, user_id).await {
                 Ok(result) => return Ok(result),
                 Err(e) if e.is_transient() => {
                     // Transient error - try to retry
@@ -546,14 +556,17 @@ impl StreamConsumer {
                     }
                 }
                 Err(e) if e.is_dependency_error() => {
-                    // Dependency not found - route to pending queue
-                    // Use the actual dependency from the op if available, otherwise use the error info
-                    let wait_for = op.depends_on.clone().unwrap_or_else(|| {
+                    // Dependency not found - route to pending queue.
+                    // Use the first declared dependency if available; fall back to
+                    // constructing a ref from the op's own row_id.
+                    let wait_for = if !op.depends_on.is_empty() {
+                        op.depends_on[0].clone()
+                    } else {
                         crate::transformer::TypedbRef::new(
                             crate::transformer::TypedbRefKind::EvidenceEntity,
                             op.source.row_id.clone(),
                         )
-                    });
+                    };
                     return Ok(OpResult::DependencyMissing { wait_for });
                 }
                 Err(e) => {
@@ -564,14 +577,14 @@ impl StreamConsumer {
         }
     }
 
-    async fn execute_op(&self, op: &TypeqlOp) -> Result<OpResult> {
+    async fn execute_op(&self, op: &TypeqlOp, user_id: &str) -> Result<OpResult> {
         let typedb = self
             .typedb_pool
             .write_transaction()
             .await
             .map_err(|e| CdcError::TypeDbConnection(e.to_string()))?;
 
-        let query = self.assemble_query(op);
+        let query = self.assemble_query(op, user_id);
         tracing::debug!("Executing TypeQL: {}", query);
 
         let answer = typedb.query_raw(&query).await.map_err(|e| {
@@ -602,8 +615,8 @@ impl StreamConsumer {
     ///
     /// All queries MUST include user-id filtering to ensure data isolation between users.
     /// The pattern injected is: `$var has user-id $uid; $uid == "<user_id>";`
-    fn assemble_query(&self, op: &TypeqlOp) -> String {
-        let user_id = &op.source.user_id;
+    fn assemble_query(&self, op: &TypeqlOp, user_id: &str) -> String {
+        let user_id = user_id;
 
         // If no user_id is set (shouldn't happen in正常流程), we still need to handle it
         // by using a placeholder that will cause a clear error
