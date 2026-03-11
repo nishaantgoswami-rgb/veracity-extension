@@ -149,31 +149,80 @@ spawn_implement() {
   local worktree_path="$3"
   local log_file="${LOG_DIR}/${bead_id}-implement-$(date '+%Y%m%d-%H%M%S').log"
 
+  # Check for review feedback (re-queue cycle)
+  local review_file="specs/reviews/${bead_id}-review.md"
+  local review_context=""
+  if [[ -f "${worktree_path}/${review_file}" ]]; then
+    review_context="
+
+IMPORTANT: This is a re-implementation cycle. Previous review feedback is at:
+\`${review_file}\`
+Read the review file FIRST and address ALL issues marked in 'Critical Issues' before proceeding."
+  fi
+
   local prompt
   prompt="$(cat <<PROMPT
+You are implementing a component of the Veracity Knowledge Graph system.
+
 # Implementation Task
 
 ## Bead ID: ${bead_id}
 ## Branch: kg/${bead_id}
+## Spec file: ${spec_file}
+${review_context}
 
-Read the spec file at: ${spec_file}
+## MANDATORY: Read These First
 
-Then implement everything described in the spec. Follow these steps:
-1. Read the spec file completely
-2. Read all referenced design docs and existing code
-3. Implement the changes
-4. Run \`cargo check\` to verify compilation
-5. Run \`cargo test\` if you wrote tests
-6. Commit your changes to this branch with message: "Implement: <block title> (${bead_id})"
-7. Run: bd update ${bead_id} --status in_progress --notes "Implementation complete, ready for review"
+Before writing ANY code, you MUST read these reference documents:
 
-If you hit blockers, document them:
-  bd update ${bead_id} --notes "BLOCKED: <description of what's blocking>"
+1. \`docs/reference/typedb-3x-syntax-guide.md\` — TypeDB 3.x syntax (VERY different from 2.x)
+2. \`docs/reference/typedb-skill.md\` — Complete TypeDB patterns, functions, schema definitions
+3. \`schemas/typedb/veracity-schema.tql\` — The actual Veracity schema
+4. \`schemas/typedb/veracity-functions.tql\` — The inference functions
+5. \`${spec_file}\` — The spec for what to build
+
+## TypeDB 3.x Critical Syntax Rules
+
+- **INSERT with existing entities**: \`match \$user isa user, has user-id \$uid; \$uid == "abc"; insert ...;\`
+- **DELETE**: \`delete \$var;\` — NOT \`delete \$var isa type;\`
+- **Relations in MATCH**: \`\$rel isa rel-type, links (role: \$entity);\`
+- **Schema DEFINE**: \`define entity X\` — NOT \`define X sub entity\`
+- **Function calls**: \`let \$result = function-name(\$arg);\` inside match — NOT \`function: name(args)\`
+- **No standalone get**: Use \`match ... select \$var;\` or just \`match ...;\`
+
+## Security: Multi-Tenancy Boundary
+
+- \`ScopedQuery::new()\` must be \`pub(crate)\`, NOT \`pub\`
+- All query creation goes through \`QueryBuilder::for_user()\`
+- User-id filter: \`\$user isa user, has user-id \$uid; \$uid == "<user_id>";\`
+- \`SchemaQuery\` is the only type that doesn't need user-id
+
+## Coding Standards
+
+- Use \`thiserror\` for errors, \`tracing\` for logging
+- All public items need doc comments
+- NEVER hardcode credentials — use config/env vars
+- NEVER modify \`schemas/typedb/*.tql\` or \`docker-compose.yml\`
+
+## Steps
+
+1. Read ALL reference docs listed above
+2. Read the spec file completely
+3. Read referenced design docs and existing code patterns
+4. Implement the changes
+5. Run \`cargo check\` to verify compilation
+6. Run \`cargo test\` if you wrote tests
+7. Commit: \`git add -A && git commit -m "Implement: <block title> (${bead_id})"\`
+8. Push: \`git push origin kg/${bead_id}\`
+9. Run: \`bd update ${bead_id} --notes "Implementation complete, ready for review"\`
+
+If you hit blockers:
+  \`bd update ${bead_id} --notes "BLOCKED: <description>"\`
 PROMPT
 )"
 
   if $DRY_RUN; then
-    log "  [DRY RUN] Would spawn: cd $worktree_path && opencode run --agent kg-implement -m $IMPLEMENT_MODEL"
+    log "  [DRY RUN] Would spawn: cd $worktree_path && opencode run -m $IMPLEMENT_MODEL"
     return 0
   fi
 
@@ -181,7 +230,6 @@ PROMPT
   bd update "$bead_id" --status in_progress 2>/dev/null || true
 
   (cd "$worktree_path" && opencode run \
-    --agent kg-implement \
     -m "$IMPLEMENT_MODEL" \
     --title "KG Implement: ${bead_id}" \
     "$prompt") \
@@ -504,17 +552,6 @@ main() {
         log_err "  No spec file found for $bead_id — skipping"
         bd update "$bead_id" --notes "BLOCKED: No spec file found. Expected: $spec_file" 2>/dev/null || true
         continue
-      fi
-
-      # Check for review feedback (re-queue cycle)
-      local review_file="${REVIEW_DIR}/${bead_id}-review.md"
-      local extra_context=""
-      if [[ -f "$review_file" ]]; then
-        extra_context="
-
-IMPORTANT: This is a re-implementation cycle. Previous review feedback is at:
-${review_file}
-Read the review file FIRST and address all issues marked in 'Critical Issues' and 'Warnings'."
       fi
 
       # Create worktree (skip in dry-run)
