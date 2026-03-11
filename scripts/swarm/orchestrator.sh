@@ -33,7 +33,8 @@ SPEC_DIR="${PROJECT_DIR}/specs/kg-implementation"
 REVIEW_DIR="${PROJECT_DIR}/specs/reviews"
 LOG_DIR="${PROJECT_DIR}/.swarm/logs"
 WORKTREE_BASE="${PROJECT_DIR}/.swarm/worktrees"
-MAX_AGENTS="${MAX_AGENTS:-3}"
+MAX_IMPLEMENT_AGENTS="${MAX_IMPLEMENT_AGENTS:-10}"
+MAX_REVIEW_AGENTS="${MAX_REVIEW_AGENTS:-3}"
 POLL_INTERVAL="${POLL_INTERVAL:-30}"
 IMPLEMENT_MODEL="${IMPLEMENT_MODEL:-minimax-coding-plan/MiniMax-M2.5-highspeed}"
 MAX_REVIEW_CYCLES="${MAX_REVIEW_CYCLES:-5}"  # stop retrying after N cycles — needs human re-evaluation
@@ -45,7 +46,8 @@ MAIN_BRANCH="main"
 # ── Parse args ──
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --max-agents) MAX_AGENTS="$2"; shift 2 ;;
+    --max-agents) MAX_IMPLEMENT_AGENTS="$2"; shift 2 ;;
+    --max-review-agents) MAX_REVIEW_AGENTS="$2"; shift 2 ;;
     --dry-run)    DRY_RUN=true; shift ;;
     --once)       RUN_ONCE=true; shift ;;
     --model)      IMPLEMENT_MODEL="$2"; shift 2 ;;
@@ -83,6 +85,9 @@ declare -A RUNNING_START_TIMES  # epoch seconds when agent was spawned
 declare -A OUTCOME_LOG  # bead_id → "PASSED" | "NEEDS_CHANGES" | "STALLED" | "FAILED"
 ORCHESTRATOR_START=$(date +%s)
 
+# Review queue: beads waiting for a review slot
+declare -a REVIEW_QUEUE=()  # (bead_id spec_file worktree_path) triples stored as "bead_id|spec_file|worktree_path"
+
 # ── Logging ──
 log() { echo "[$(date '+%H:%M:%S')] $*" >&2; }
 log_err() { echo "[$(date '+%H:%M:%S')] ERROR: $*" >&2; }
@@ -111,7 +116,18 @@ get_spec_file() {
   local spec_file=""
   local rel_spec_dir="specs/kg-implementation"
 
-  # Extract title from bead JSON and map to spec file
+  # First, try to extract spec path from bead description (sub-tasks store it as "Spec: path/to/file.md")
+  local desc
+  desc=$(bd show "$bead_id" --json 2>/dev/null | \
+    python3 -c "import json,sys; d=json.load(sys.stdin); print(d[0].get('description','') if d else '')" 2>/dev/null || echo "")
+
+  spec_file=$(echo "$desc" | grep -oP 'Spec: \K\S+\.md' || true)
+  if [[ -n "$spec_file" ]]; then
+    echo "$spec_file"
+    return 0
+  fi
+
+  # Fallback: map by title (for parent beads / legacy)
   local title
   title=$(bd show "$bead_id" --json 2>/dev/null | \
     python3 -c "import json,sys; d=json.load(sys.stdin); print(d[0]['title'] if d else '')" 2>/dev/null || echo "")
@@ -405,6 +421,28 @@ merge_branch() {
   remove_worktree "$bead_id"
 }
 
+# ── Drain review queue (spawn queued reviews if slots are available) ──
+drain_review_queue() {
+  set +u
+  local new_queue=()
+  for entry in "${REVIEW_QUEUE[@]}"; do
+    local bid="${entry%%|*}"
+    local rest="${entry#*|}"
+    local spec="${rest%%|*}"
+    local wt="${rest#*|}"
+    local running_reviews
+    running_reviews=$(count_running_review)
+    if [[ $running_reviews -lt $MAX_REVIEW_AGENTS ]]; then
+      log "  Dequeuing review for $bid ($running_reviews/${MAX_REVIEW_AGENTS} review slots)"
+      spawn_review "$bid" "$spec" "$wt"
+    else
+      new_queue+=("$entry")
+    fi
+  done
+  REVIEW_QUEUE=("${new_queue[@]}")
+  set -u
+}
+
 # ── Check completed agents ──
 check_completions() {
   set +u
@@ -437,12 +475,23 @@ check_completions() {
 
     if [[ "$phase" == "implement" ]]; then
       if [[ $exit_code -eq 0 ]]; then
-        # Implementation done — spawn review
+        # Implementation done — spawn review (or queue if at capacity)
         local spec_file
         spec_file=$(get_spec_file "$bead_id")
         local worktree_path="${WORKTREE_BASE}/${bead_id}"
-        log "  Implementation succeeded, spawning review..."
-        spawn_review "$bead_id" "$spec_file" "$worktree_path"
+        local running_reviews
+        running_reviews=$(count_running_review)
+        if [[ $running_reviews -lt $MAX_REVIEW_AGENTS ]]; then
+          log "  Implementation succeeded, spawning review..."
+          spawn_review "$bead_id" "$spec_file" "$worktree_path"
+        else
+          log "  Implementation succeeded, queuing review (${running_reviews}/${MAX_REVIEW_AGENTS} review slots full)"
+          REVIEW_QUEUE+=("${bead_id}|${spec_file}|${worktree_path}")
+          # Free the PID slot so it doesn't block implement slots
+          unset "RUNNING_PIDS[$bead_id]"
+          unset "RUNNING_PHASES[$bead_id]"
+          unset "RUNNING_START_TIMES[$bead_id]"
+        fi
       else
         log_err "  Implementation failed (exit=$exit_code)"
         bd update "$bead_id" --notes "Implementation agent failed with exit code $exit_code" 2>/dev/null || true
@@ -483,9 +532,29 @@ check_completions() {
   set -u
 }
 
-# ── Count running agents ──
+# ── Count running agents (total, implement, review) ──
 count_running() {
   set +u; local n=${#RUNNING_PIDS[@]}; set -u
+  echo "$n"
+}
+
+count_running_implement() {
+  set +u
+  local n=0
+  for bid in "${!RUNNING_PHASES[@]}"; do
+    [[ "${RUNNING_PHASES[$bid]}" == "implement" ]] && n=$((n + 1))
+  done
+  set -u
+  echo "$n"
+}
+
+count_running_review() {
+  set +u
+  local n=0
+  for bid in "${!RUNNING_PHASES[@]}"; do
+    [[ "${RUNNING_PHASES[$bid]}" == "review" ]] && n=$((n + 1))
+  done
+  set -u
   echo "$n"
 }
 
@@ -504,19 +573,36 @@ discover_mol_root() {
 }
 
 # ── Helper: filter KG beads from JSON array on stdin ──
+# Includes both direct children of MOL_ROOT and grandchildren (sub-tasks)
 _filter_kg_beads() {
-  python3 -c "
+  python3 << PYEOF
 import json, sys
 try:
     data = json.load(sys.stdin)
+    mol_root = "${MOL_ROOT}"
+    # Collect direct children of mol root
+    direct_children = set()
+    for item in data:
+        if item.get('parent') == mol_root:
+            direct_children.add(item.get('id', ''))
+    # Output sub-tasks (grandchildren) first, then direct children without sub-tasks
+    has_subtasks = set()
     for item in data:
         bid = item.get('id', '')
-        if (bid and item.get('issue_type') != 'epic'
-            and item.get('parent') == '${MOL_ROOT}'):
+        parent = item.get('parent', '')
+        if bid and parent in direct_children and item.get('issue_type') != 'epic':
+            print(bid)
+            has_subtasks.add(parent)
+    # Direct children that have NO sub-tasks (legacy beads)
+    for item in data:
+        bid = item.get('id', '')
+        if (bid and bid in direct_children
+            and bid not in has_subtasks
+            and item.get('issue_type') != 'epic'):
             print(bid)
 except:
     pass
-" 2>/dev/null || true
+PYEOF
 }
 
 # ── Get actionable KG beads (ready + orphaned in_progress) ──
@@ -556,10 +642,9 @@ main() {
   log "Veracity KG Swarm Orchestrator"
   log "=========================================="
   log "Project:        $PROJECT_DIR"
-  log "Max agents:     $MAX_AGENTS"
-  log "Implement:      $IMPLEMENT_MODEL"
+  log "Implement:      $IMPLEMENT_MODEL (max $MAX_IMPLEMENT_AGENTS parallel)"
+  log "Review:         $REVIEW_MODEL (max $MAX_REVIEW_AGENTS parallel)"
   log "Max cycles:     $MAX_REVIEW_CYCLES (stalls after this)"
-  log "Review:         $REVIEW_MODEL"
   log "Poll interval:  ${POLL_INTERVAL}s"
   log "Dry run:        $DRY_RUN"
   log "=========================================="
@@ -567,16 +652,19 @@ main() {
   discover_mol_root
 
   while true; do
-    # Check for completed agents
+    # Check for completed agents and drain review queue
     check_completions
+    drain_review_queue
 
-    # Count running
-    local running
-    running=$(count_running)
-    local slots_available=$(( MAX_AGENTS - running ))
+    # Count running implement agents (reviews have their own cap)
+    local running_impl
+    running_impl=$(count_running_implement)
+    local impl_slots=$(( MAX_IMPLEMENT_AGENTS - running_impl ))
 
-    if [[ $slots_available -le 0 ]]; then
-      log "All $MAX_AGENTS slots occupied, waiting..."
+    if [[ $impl_slots -le 0 ]]; then
+      local running_rev
+      running_rev=$(count_running_review)
+      log "All implement slots full ($running_impl impl + $running_rev review), waiting..."
       sleep "$POLL_INTERVAL"
       continue
     fi
@@ -586,8 +674,11 @@ main() {
     ready_beads=$(get_ready_beads)
 
     if [[ -z "$ready_beads" ]]; then
-      # Check if anything is still running
-      if [[ $running -eq 0 ]]; then
+      # Check if anything is still running or queued
+      local running_total
+      running_total=$(count_running)
+      set +u; local queued=${#REVIEW_QUEUE[@]}; set -u
+      if [[ $running_total -eq 0 && $queued -eq 0 ]]; then
         log "No ready beads and no running agents."
         if $RUN_ONCE; then
           log "Run-once mode — exiting."
@@ -611,7 +702,7 @@ main() {
     local spawned=0
     while IFS= read -r bead_id; do
       [[ -z "$bead_id" ]] && continue
-      [[ $spawned -ge $slots_available ]] && break
+      [[ $spawned -ge $impl_slots ]] && break
 
       # Skip if already running
       if [[ -n "${RUNNING_PIDS[$bead_id]+x}" ]]; then
@@ -647,7 +738,9 @@ main() {
     done <<< "$ready_beads"
 
     if [[ $spawned -gt 0 ]]; then
-      log "Spawned $spawned agents ($((running + spawned))/$MAX_AGENTS active)"
+      local running_rev
+      running_rev=$(count_running_review)
+      log "Spawned $spawned implement agents ($((running_impl + spawned)) impl + $running_rev review active)"
     fi
 
     if $RUN_ONCE; then
@@ -656,9 +749,11 @@ main() {
         local poll_count=0
         while true; do
           check_completions
+          drain_review_queue
           local still_running
           still_running=$(count_running)
-          [[ $still_running -eq 0 ]] && break
+          set +u; local queued=${#REVIEW_QUEUE[@]}; set -u
+          [[ $still_running -eq 0 && $queued -eq 0 ]] && break
 
           # Progress report every 2 poll intervals
           poll_count=$((poll_count + 1))

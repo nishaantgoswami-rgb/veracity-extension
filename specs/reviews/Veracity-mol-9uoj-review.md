@@ -4,78 +4,109 @@
 
 Branch: `kg/Veracity-mol-9uoj`
 Spec: `specs/kg-implementation/block-2-schema-cli.md`
-Review date: 2026-03-11
+Review date: 2026-03-11 (cycle 3 — post "round 2" fixes)
 
 ---
 
 ### Critical Issues (must fix)
 
-- [ ] **`schema-metadata` entity type not in schema — runtime failure on every metadata call**
-  `crates/migrate/src/typedb_ops.rs:49–79` — `create_schema_metadata`, `update_schema_metadata`, and `schema_metadata_exists` all reference a `schema-metadata` entity type with `schema-version` and `schema-applied-at` attributes. None of these are defined in `schemas/typedb/veracity-schema.tql`. Migration 0007 that would define them does not exist yet in `schemas/typedb/migrations/`. Worse, `schema_metadata_exists` is called unconditionally before the migration loop in `apply.rs:89` — if the entity type is undefined, this query will error (not return false), causing the entire `apply` command to fail on a fresh database before a single migration is applied.
-  **Fix:** Add error handling around `schema_metadata_exists` that maps a TypeDB "type not found" error to `false`, and create the migration 0007 file that defines these types.
+- [ ] **TypeQL delete syntax uses wrong `of` keyword — will produce runtime errors**
+  `crates/migrate/src/typedb_ops.rs:81`
 
-- [ ] **`create_schema_metadata` and `update_schema_metadata` use schema transaction for DML — TypeDB will reject `insert`/`match-delete-insert` in a DDL transaction**
-  `crates/migrate/src/typedb_ops.rs:58–79` — Both functions call `apply_schema_tql`, which opens a `TransactionType::Schema` transaction and calls `execute_schema`. TypeDB 3.x schema transactions only accept `define`/`redefine`/`undefine`. Passing `insert` or `match/delete/insert` statements through `execute_schema` will be rejected by TypeDB at runtime.
-  **Fix:** Change both functions to use a write transaction (`pool.write_transaction()`) and issue the DML through `tx.execute(...)`.
+  The `update_schema_metadata` function generates:
+  ```
+  delete
+    $v of $m;
+    $t of $m;
+  ```
+  TypeDB 3.x delete syntax for removing an attribute from an entity is `$m has $v;`. The `$v of $m` form is 2.x syntax and will be rejected by TypeDB 3.8.1 at runtime. The spec's section 8 shows the correct pattern:
+  ```typeql
+  delete
+    $m has $old_v, has $old_ts;
+  ```
+  Every migration after schema-metadata entity type is defined will fail on the update path.
 
-- [ ] **`schema_metadata_exists` and `read_schema_version` inject a hardcoded fake UUID via `QueryBuilder::for_user` — will error if `schema-metadata` doesn't own `user-id`**
-  `crates/migrate/src/typedb_ops.rs:41–44, 87–88` — Both functions pass `"00000000-0000-0000-0000-000000000001"` to `QueryBuilder::for_user(...)`. The `schema-metadata` singleton has no `user-id` attribute, so the injected `$uid == "..."` pattern has no binding in the query and TypeDB will reject it. The spec explicitly states these operations use `SchemaQuery` (not `ScopedQuery`), as schema operations are not user-scoped.
-  **Fix:** Drop `QueryBuilder::for_user(...)`. Issue `match $m isa schema-metadata;` directly through a raw read transaction without user-id injection.
+- [ ] **Transaction leak — read transactions never committed or rolled back**
+  `crates/migrate/src/typedb_ops.rs:41–51`, `101–118`, `123–127`
 
-- [ ] **`is_undo` stored as `migration.safety == Safety::Unsafe` — incorrect semantics**
-  `crates/migrate/src/tracker.rs:95` — `is_undo` tracks whether a migration was applied as a rollback, not whether it is unsafe. For forward applies it must always be `false`. Every unsafe forward migration is currently recorded as an undo in the audit log.
-  **Fix:** Change the bind to `.bind(false)`.
+  `schema_metadata_exists`, `read_schema_version`, and `is_database_empty` all open a read transaction via `pool.read_transaction()` but never call `.rollback().await`. `TypeDbTransaction` has no `Drop` impl that closes the transaction. This holds server-side resources indefinitely. All three read transaction callers must call `tx.rollback().await` (or equivalent cleanup) after use.
 
-- [ ] **`schema_metadata_exists` captured once before migration loop — `create_schema_metadata` called for all migrations after 0007, inserting singleton multiple times**
-  `crates/migrate/src/commands/apply.rs:89, 147–153` — The boolean is computed once before the loop. After migration 0007 defines the entity type, the stale `false` causes `create_schema_metadata` (gated by `migration.version >= 7`) to fire for every subsequent migration, attempting to insert the singleton repeatedly. The hardcoded `>= 7` magic number also ties the tool to internal migration numbering.
-  **Fix:** Re-check `schema_metadata_exists` after each migration application (at minimum after the schema-defining migration), or remove the version-number heuristic.
+- [ ] **`execute_schema` does not consume `QueryAnswer` stream — schema DDL may not be fully applied**
+  `crates/migrate/src/transaction.rs:118–130`
+
+  `execute_schema` calls `self.inner.query(typeql).await` but returns `Ok(())` immediately without consuming the resulting `ConceptRowStream`. TypeDB 3.x server-side processing may only complete upon stream consumption. The function must drain the answer stream (or check the answer variant) before returning success.
+
+- [ ] **`hostname` crate version mismatch — potential compile failure**
+  `Cargo.toml:58`
+
+  Workspace declares `hostname = "0.4"` but `tracker.rs:184` pattern-matches on `Ok(h)` / `Err(_)` — the 0.3-style `Result`-returning API. Verify which API `hostname 0.4` exposes or pin to `"0.3"` as the spec specifies. If the `get()` signature changed to return `OsString` directly in 0.4, this is a compile error.
+
+- [ ] **`validate` command does not implement type-name comparison — acceptance criterion unmet**
+  `crates/migrate/src/commands/validate.rs`
+
+  The spec (section 11, steps 5–7) requires comparing the set of defined TypeDB types after applying migrations against an expected baseline. The current implementation only applies migrations and prints "All migrations applied successfully" — the type-name comparison step is absent entirely. The `validate` command cannot satisfy the acceptance criterion "exits non-zero when schema drift is detected."
 
 ---
 
 ### Warnings (should fix)
 
-- [ ] **`is_database_empty` uses `QueryBuilder::for_user` with fake UUID — incorrectly filters to sentinel user's entities only**
-  `crates/migrate/src/typedb_ops.rs:107–110` — `$e isa entity` wrapped in `QueryBuilder::for_user("00000000-...")` injects a user-id filter with no binding in the pattern. The function will incorrectly report the database empty even when other users' entities are present.
-  **Fix:** Use a raw read transaction and issue `match $e isa entity;` directly without user-id injection.
+- [ ] **`update_schema_metadata` query structure — verify stage separators**
+  `crates/migrate/src/typedb_ops.rs:80–84`
 
-- [ ] **`validate.rs` calls `std::process::exit` inside async function — bypasses `Result` propagation and resource cleanup**
-  `crates/migrate/src/commands/validate.rs:63–67, 84–86` — Spec §13 requires all errors propagate via `Result<T, MigrateError>` to `main()`. `exit()` inside an async function skips `Drop` on open connections and prevents structured error logging. All other commands (`apply`, `status`, `fresh`) correctly return `Err(...)`.
-  **Fix:** Return `Err(MigrateError::...)` variants; handle exit codes in `main()`.
+  After fixing the `of` syntax above, verify the concatenated `match/delete/insert` string uses correct separator formatting for the TypeDB 3.x parser. Each clause must be properly delimited per the spec's section 8 example.
 
-- [ ] **`crates/migrate/Cargo.toml` — workspace dependencies duplicated inline with version strings instead of `{ workspace = true }`**
-  `crates/migrate/Cargo.toml:14–36` — `clap`, `sqlx`, `sha2`, `hex`, `tracing-subscriber`, `hostname`, and `regex` are all in the workspace manifest but specified inline, defeating workspace version pinning.
-  **Fix:** Use `{ workspace = true }` for all dependencies already in `[workspace.dependencies]`.
+- [ ] **`tracker.rs` DDL uses `BIGINT` for `duration_ms` but spec specifies `INTEGER`**
+  `crates/migrate/src/tracker.rs:36`
 
-- [ ] **`hostname` crate version mismatch with spec — spec requires `"0.3"`, both `Cargo.toml` files use `"0.4"`**
-  `crates/migrate/Cargo.toml:34`, root `Cargo.toml` — If the upgrade to 0.4 was intentional, update the spec to match; otherwise revert to 0.3.
+  The spec PostgreSQL DDL specifies `duration_ms INTEGER`. The implementation creates `duration_ms BIGINT` and maps to `i64`. If another system creates the table using the spec DDL with `INTEGER`, binding an `i64` may be rejected. Either change DDL to `BIGINT` and update the spec, or cast to `i32` with overflow protection.
 
-- [ ] **`duration_ms` type mismatch — bound as `i64` but DDL column is `INTEGER` (32-bit)**
-  `crates/migrate/src/tracker.rs:94` — Cast chain `u64 → i64 → PostgreSQL INTEGER → i32` contains two silent truncations. PostgreSQL may reject a `BIGINT` value for an `INTEGER` column via sqlx.
-  **Fix:** Store as `BIGINT` in DDL, or cast to `i32` with overflow protection to match existing DDL.
+- [ ] **`discover_migrations` returns misleading `FileNotFound` error for invalid filenames**
+  `crates/migrate/src/migration.rs:82–86`
+
+  When a `.tql` file does not match the `NNNN-*.tql` pattern, the error message says "Migration file not found: {path}" — but the file exists; it just has an invalid name. A dedicated `InvalidFilename` variant would give operators a clear diagnostic.
+
+- [ ] **Checksum verification silently skips deleted applied migration files**
+  `crates/migrate/src/commands/apply.rs:50–59`
+
+  The spec (section 9, step 6) requires verifying no checksum mismatches on applied migrations. The check uses `migrations.iter().find(...)` — if an applied migration's file has been deleted from `migrations_dir`, the check is silently skipped. A deleted applied migration file should be flagged as an error.
+
+- [ ] **`parse_migration_file` is private — breaks public API contract in spec**
+  `crates/migrate/src/migration.rs:130`
+
+  The spec (section 6) declares `pub fn parse_migration_file(path: &Path) -> Result<MigrationFile>`. The implementation makes it private and changes the signature. Tests pass because they are in the same module, but the public API contract is broken for external callers.
+
+- [ ] **Migration file `0007-define-schema-metadata.tql` uses `# Safety: safe` (lowercase)**
+  `schemas/typedb/migrations/0007-define-schema-metadata.tql:3`
+
+  The spec mandates `# Safety: SAFE` (uppercase). The code normalises to uppercase before comparing so behavior is correct, but this deviates from the spec's documented format.
 
 ---
 
 ### Notes (optional improvements)
 
-- `migration.rs:82–86` — `MigrateError::FileNotFound` is returned for files that exist but don't match the naming pattern. Message "Migration file not found: /path/to/existing-file.tql" is misleading. A dedicated `InvalidFilename` variant would be clearer.
+- The `apply` command's "dynamic schema-metadata detection" pattern (checking existence after each migration rather than hardcoding version 7) is a good implementation of the spec's critical requirement.
 
-- `main.rs:105–114` — Spec §13 requires exit code 2 for configuration/connection errors vs exit code 1 for migration failures. `main()` only emits 0 or 1. CI cannot distinguish "TypeDB unavailable" from "schema invalid."
+- The `fresh` command relies on `TypeDbPool::connect` auto-creating the TypeDB database rather than explicitly creating it. The spec step 3 says "If database does not exist: create it via the TypeDB driver." This works implicitly but could be confusing if `connect` behavior changes.
 
-- `error.rs:6`, `tracker.rs:103, 114, 160` — `#[allow(dead_code)]` suppresses compiler warnings on unused variants/methods. Replace by using or removing those items before merge.
+- `tracker.rs` correctly handles the CI environment for `applied_by` by checking `CI` env var and falling back to `CI_APPLIED_BY`, matching the spec exactly.
 
-- `fresh.rs` — one warning-level log uses `println!` instead of `tracing::warn!`. Spec §13 requires structured tracing events throughout.
+- Host/port parsing logic is duplicated between `config.rs` and `validate.rs`. Deduplication would improve maintainability.
 
 ---
 
-### What is Correct
+### What is Correct (post round-2 fixes)
 
 - Error types in `error.rs` use `thiserror` and match the spec.
-- PostgreSQL DDL in `tracker::ensure_table` matches spec DDL exactly.
 - All SQL queries use parameterized binds — no string interpolation.
 - `migration.rs` correctly detects sequence gaps, sorts by version, skips undo files, and computes SHA-256 checksums.
 - Unit tests for checksum, gap detection, and header parsing are present and correct.
 - `apply` command correctly halts on failure and does not record a failed migration.
 - `MigrateConfig::from_env` makes `DATABASE_URL` required and other fields optional with defaults.
-- `get_hostname` correctly checks `CI`/`CI_APPLIED_BY` env vars.
-- `schemas/typedb/migrations/.gitkeep` present as required.
-- Root `Cargo.toml` correctly includes `"crates/migrate"` in workspace members.
+- `schema-metadata` entity type is now defined in `0007-define-schema-metadata.tql` migration.
+- DML operations (create/update schema-metadata) now use write transactions, not schema transactions.
+- User-id injection removed from schema operations that don't require multi-tenancy.
+- `is_undo` bind fixed to `false` for forward migrations.
+- `schema_metadata_exists` re-checked inside migration loop (not stale boolean).
+- Datetime literals use `datetime("...")` TypeDB 3.x function syntax.
+- `validate.rs` exit-via-`process::exit` removed in favor of `Err(...)` propagation.
+- `tracker::remove` and `tracker::repair` methods implemented.

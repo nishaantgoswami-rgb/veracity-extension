@@ -4,63 +4,100 @@
 
 ---
 
-> **Review History**: Wave 3 critical issues (TypeDB 2.x syntax, wrong QueryBuilder method,
-> panic on invalid UUID, backfill not publishing to Redis) were fixed in the last commit.
-> This review covers the remaining issues in the current code.
+> **Review History**:
+> - Wave 3: Fixed TypeDB 2.x syntax, wrong QueryBuilder method, panic on invalid UUID, backfill not publishing to Redis
+> - Wave 4: Fixed `cdc_delete_log` not marked processed, `claims.user_id`/`batch_id` schema mismatch, TypeQL injection via hand-rolled escape, `split_typeql_delete` substring split, inverted `drain_timed_out`, health monitor spawned after backfill, backfill endpoint stub
+> - Wave 5: Consumer group creation, article batch_id mismatch, hard-delete subject-only, lifecycle incomplete, XAUTOCLAIM type panic, PendingQueue not wired, SyncCheckpoint not called
+> - Wave 6 (current): QueryBuilder destroys idempotency guards, missing PostgreSQL trigger DDL, advisory_lock magic number, datetime Z suffix
 
 ---
 
 ### Critical Issues (must fix)
 
-- [ ] **`cdc_delete_log` rows never marked `processed = TRUE`** — `transformer/mod.rs:549–637`:
-  `transform_delete` queries `WHERE processed = FALSE` but never calls `UPDATE cdc_delete_log SET processed = TRUE, processed_at = NOW() WHERE id = $1` after processing. Every invocation for a user will re-process all their unprocessed deletes. On the next CDC event for that user, the same deletes are picked up again, causing repeated deletion attempts against TypeDB. The `processed_at` column in the schema DDL confirms this was intended to be updated.
+- [ ] **Consumer group not created on startup — stream reads fail permanently** — `src/consumer/handler.rs:50–73`:
+  The spec (Component 7) mandates an `XGROUP CREATE ... MKSTREAM` call on startup with `BUSYGROUP` error suppressed. Without this, XREADGROUP returns "NOGROUP No such consumer group" on every poll iteration. The consumer loop starts but silently fails every iteration, processing zero events. Fix: call `XGROUP CREATE <stream_key> <consumer_group> $ MKSTREAM` before entering the run loop and suppress `BUSYGROUP` errors. Confidence: 92.
 
-- [ ] **`claims.user_id` and `claims.batch_id` do not exist in schema** — `transformer/mod.rs:277–291` vs `crates/core/src/storage/postgres/schema.sql:29–45`:
-  `transform_claims` queries `SELECT c.id, c.user_id, ... FROM claims c WHERE c.batch_id = $1`. The existing `claims` table has neither a `user_id` nor a `batch_id` column. This will fail with a PostgreSQL column-not-found error for every `claims_inserted` event. All claims will fail to sync to TypeDB.
+- [ ] **Article transformer binds `batch_id` string to UUID article ID column — query always returns empty** — `src/transformer/mod.rs:54–64`:
+  `transform_article` binds `&event.batch_id` to `WHERE a.id = $1`. The staging trigger writes `gen_random_uuid()` as `batch_id` per Component 2, not the article's actual UUID. So the lookup never matches and articles are never synced to TypeDB. The backfill passes the actual article `id` correctly. Fix: the trigger must write the article's actual `id` as `batch_id`, or the transformer must look up via `staging_id` rather than `batch_id`. Confidence: 80.
 
-- [ ] **TypeQL injection via hand-rolled `escape_typeql_string`** — `transformer/mod.rs:742–744`, used at lines 69–96, 217–253, 307–308, 457–503, 671–692:
-  User-controlled strings from PostgreSQL rows (title, url, author, name, description, claim text, link_type, transition_reason, etc.) are interpolated into TypeQL query strings via `format!()` after only escaping `\` and `"`. This is the wrong architectural pattern — the `veracity-typedb` `QueryBuilder` is the designated security boundary and should be generating queries, not receiving pre-built strings. The current `escape_typeql_string` does not handle TypeQL newline sequences or other special contexts. If `QueryBuilder` does not support typed parameter binding, at minimum the escape function must cover all TypeQL string special characters and be audited against the TypeDB 3.8.1 parser spec.
+- [ ] **Hard-delete only removes `entity-link` relations where entity is in `subject` role** — `src/transformer/mod.rs:617–635`:
+  The match clause `$rel (subject: $e) isa entity-link` leaves intact all relations where the deleted entity is in the `object` role. TypeDB refuses to delete an entity that still participates in a relation, so the subsequent entity delete op fails and the event routes to DLQ. Fix: add a second delete op covering `(object: $e) isa entity-link`, or use a disjunction in the match clause. Confidence: 95.
 
-- [ ] **`split_typeql_delete` splits on substring `"delete"`, not keyword** — `consumer/handler.rs:218`:
-  `typeql.splitn(2, "delete")` splits on the first occurrence of the four characters `d-e-l-e-t-e` anywhere in the string. If any attribute value in the match clause happens to contain the substring "delete" (e.g., a workspace name, transition reason, or any other text field), the split occurs at the wrong position, misrouting the match and delete portions and producing a malformed query. Fix: store match and delete strings separately in `TypeqlOp` rather than concatenating and re-splitting.
+- [ ] **Hard-delete runs entity and relation deletes in a single TypeDB transaction** — `src/transformer/mod.rs:622–655`:
+  The spec (Component 14) requires relation deletion and entity deletion in **separate** TypeDB write transactions in that order. The current code runs both in one `tx.commit()` call, which TypeDB 3.x may reject due to within-transaction consistency requirements when deleting relations that reference the same entity being deleted. Confidence: 85.
+
+- [ ] **`transform_lifecycle()` only implements `"negated"` — four relation types are silently dropped** — `src/transformer/mod.rs:717–778`:
+  The spec and schema define five lifecycle transition types: `supersession`, `negation`, `retraction`, `fabrication-marker`, `recontextualization`. Only `negated` produces TypeQL ops; all others log a warning and produce nothing. Those TypeDB relations are never written. Confidence: 90.
+
+- [ ] **`XAUTOCLAIM` return type will panic on deserialization** — `src/consumer/handler.rs:150–160`:
+  Redis Streams `XAUTOCLAIM` returns `[next-id, claimed-entries, deleted-ids]` where `claimed-entries` is a list of full stream entries (`[id, [field, value, ...]]`), not a flat `Vec<String>`. The type annotation `(String, Vec<String>, Vec<String>)` will panic on every empty-poll cycle. Fix: use `redis::Value` or the `redis::streams` typed `XAUTOCLAIM` support. Confidence: 85.
+
+- [ ] **`PendingQueue` is constructed but `enqueue()`/`resolve()` are never called** — `src/consumer/handler.rs`, `src/retry/pending_queue.rs`:
+  The dependency-wait logic from the spec is entirely absent. Events with unsatisfied TypeDB dependencies fail and route to DLQ rather than being held for retry. Confidence: 88.
+
+- [ ] **`SyncCheckpoint::publish_completion()` is defined but never called** — `src/sync_checkpoint/checkpoint.rs`:
+  The sync-complete signal that downstream extraction consumers rely on to know when TypeDB has accepted their data never fires. This is a complete omission of the sync checkpoint protocol from the spec. Confidence: 88.
+
+- [ ] **`QueryBuilder::convert_to_match_insert` destroys embedded `not{...}` idempotency guards** — `src/transformer/mod.rs:87-115`, `crates/typedb/src/query.rs:171-218`:
+  The transformer passes full compound TypeQL strings (with embedded `match`/`not{}`/`insert` keywords) to `insert_query`. `QueryBuilder` then wraps the entire string inside another `match...insert` envelope, producing invalid TypeQL and losing the `not { ... }` idempotency guards that prevent duplicate TypeDB nodes. The transformer must pass only the match body and insert body separately, not the full combined statement. Confidence: 88.
+
+- [ ] **PostgreSQL trigger DDL entirely missing** — `schema.sql`, migrations:
+  The `cdc_notify_insert()` trigger function and all associated per-table triggers (articles, claims, entities, etc.) are absent from `schema.sql` and every migration file. Without these triggers, `cdc_staging_events` is never populated by normal application writes. The staging publisher has nothing to publish, making the entire CDC pipeline inoperative in production. Confidence: 95.
 
 ---
 
 ### Warnings (should fix)
 
-- [ ] **`drain_timed_out` partition predicate is inverted** — `retry/pending_queue.rs:52–54`:
-  The predicate `d <= timeout` returns `true` for items that have NOT yet timed out. These are assigned to `timed` and extended into `timed_out`. Items that have actually exceeded the timeout (where `d > timeout`) go into `remaining` and stay in the queue. The function returns fresh items as "timed out" and retains genuinely timed-out items indefinitely. Fix: invert to `d > timeout`.
+- [ ] **Hardcoded default password `"password"` for TypeDB** — `src/config.rs:49`:
+  `TYPEDB_PASSWORD` silently falls back to `"password"` if unset. Fix: return a config error if `TYPEDB_PASSWORD` is not set, consistent with how `DATABASE_URL` and `REDIS_URL` are required. Confidence: 85.
 
-- [ ] **Health monitor spawned AFTER synchronous backfill** — `main.rs:94–106`:
-  `scanner.run_full_backfill().await` is awaited directly on the main task. `tokio::spawn(health_monitor.serve())` is not called until after backfill returns. For large tables, a full backfill can take minutes or hours — during which the health endpoint at `config.health_port` is not reachable. Kubernetes liveness/readiness probes will observe the pod as unhealthy and may restart it. Fix: spawn backfill as a task alongside the health monitor.
+- [ ] **Insert ops not topologically sorted before execution** — `src/consumer/handler.rs:184–198`:
+  `topological_sort()` is only called from `transform_delete()`. Insert ops from `transform_extraction_batch` are executed in return order without sorting by `layer`. If entity-link ops (layer 1) precede entity ops (layer 0), the match finds nothing and the insert silently skips. Fix: call `topological_sort()` on all ops in `process_event()` before execution. Confidence: 82.
 
-- [ ] **No unit tests for any critical path** — entire `crates/cdc-worker/src/`:
-  The transformer (TypeQL generation, delete orchestration), the retry queue, and the checkpoint module have no unit tests. The inverted `drain_timed_out` predicate and the `processed = FALSE` update gap would both have been caught by tests. The spec review checklist requires tests for critical paths.
+- [ ] **`advisory_lock(42)` is a magic number with no documentation** — `src/staging/publisher.rs:35-44`:
+  If any other PostgreSQL client uses `pg_advisory_lock(42)`, the CDC publisher silently waits, mistaking another lock holder for a running publisher instance. Should be a named constant with a comment documenting the convention and collision risk. Confidence: 82.
 
-- [ ] **`/internal/cdc/backfill/start` endpoint is a non-functional stub** — `health/monitor.rs:262–267`:
-  The handler accepts requests and returns `202 Accepted` but ignores all query parameters (`table`, `since`) and does not trigger a backfill. This deviates from the spec's intent for this endpoint.
+- [ ] **`format_datetime` includes `Z` suffix — TypeDB may reject** — `src/transformer/mod.rs:739`:
+  TypeDB 3.8.1 datetime literals use ISO 8601 without timezone (`2026-03-11T09:00:00`). The `Z` suffix may cause parse errors. Verify or strip the suffix and confirm sub-second precision requirements. Confidence: 78.
 
-- [ ] **`source-document` idempotency guard checks `document-id` but `@key` is on `entity-id`** — `transformer/mod.rs:72–98`:
-  The idempotency pattern `not { $doc isa source-document, has document-id "..."; }` uses `document-id` as the uniqueness check, but `entity-id` is the `@key` attribute on `evidence-entity` (per `veracity-schema.tql`). If TypeDB enforces the `@key` constraint before evaluating `not { }`, a duplicate insert with the same `entity-id` will raise a key constraint error rather than being gracefully skipped. Fix: guard on `entity-id` since that is the declared identity key.
+- [ ] **`POST /internal/cdc/backfill/start` is unauthenticated** — `src/health/monitor.rs:262–286`:
+  Any process reaching the health port (default 9090) can trigger a full backfill. Should be gated with a shared secret or explicitly documented as intentionally open. Confidence: 82.
+
+- [ ] **`ExponentialBackoff` defined but unused — transient errors immediately drop events** — `src/retry/backoff.rs`, `src/consumer/handler.rs`:
+  The spec (Component 7) mandates exponential backoff for transient errors and DLQ routing for non-retryable errors. `ExponentialBackoff` is injected into `CdcConsumer` but never called in `process_event`. Confidence: 88.
+
+- [ ] **Backfill `run_full_backfill` ignores persisted cursors — floods stream on every startup** — `src/backfill/scanner.rs:29–48`:
+  Uses `DateTime::UNIX_EPOCH` unconditionally; never calls `get_cursor` to resume from a checkpoint. Enabling `CDC_BACKFILL_ENABLED=true` re-publishes every row from the beginning of time on every restart, causing Redis stream memory issues and unnecessary TypeDB load. Confidence: 88.
+
+- [ ] **`data.unwrap()` called after explicit `is_none()` check** — `src/consumer/handler.rs:113`:
+  `data` is checked with `if data.is_none()` at line 107, then `data.unwrap()` is called at line 113. Use `if let Some(d) = data` to eliminate the unwrap. Confidence: 82.
+
+- [ ] **Shutdown logic inverted — 30-second sleep fires before `notify_waiters()`** — `src/main.rs:115–129`:
+  The sleep fires before shutdown signals are sent, providing no drain benefit. Spawned tasks are never joined after `notify_waiters()`, so the process may exit before tasks finish. Fix: send shutdown signals first, then await `JoinHandle`s or use a `CancellationToken` from `tokio-util`. Confidence: 82.
+
+- [ ] **`user_id` typed as `Option<UUID>` despite `NOT NULL` DB constraint** — `src/staging/publisher.rs:100, 106–142`:
+  `cdc_staging_events.user_id` is `UUID NOT NULL` per schema DDL. The `None` branch marks the event as `published = TRUE` while routing to DLQ — permanently hiding an event that can never actually be null. Fix: read as `uuid::Uuid` directly and remove the `is_none()` guard. Confidence: 90.
 
 ---
 
 ### Notes (optional improvements)
 
-- `format_datetime` at `transformer/mod.rs:739` formats as `%Y-%m-%dT%H:%M:%SZ` (second precision, literal `Z`). Verify this satisfies TypeDB 3.8.1's ISO-8601 datetime requirements — sub-second precision (`%.3f`) may be required for some attribute types.
-- `transformer/mod.rs:675`: `let transition_type = transition_type;` is a no-op rebinding; remove it.
-- Sub-transformer files (`transformer/articles.rs`, `transformer/claims.rs`, etc.) contain only `// Placeholder - core logic in mod.rs`. The spec intended logic split across these files; the current layout diverges from spec structure but is not a correctness issue.
-- `staging/publisher.rs:100,106–147`: `user_id` is modeled as `Option<uuid::Uuid>` despite `NOT NULL` in the schema DDL. The `user_id.is_none()` DLQ path at line 106 is unreachable dead code given the DB constraint.
+- `HealthResponse` struct (`health/monitor.rs:33–40`) is dead code — only `HealthResponseV2` is used.
+- `health/monitor.rs` `serve()` returns `Box<dyn Error>` while the rest of the crate returns `crate::error::Result<()>` — minor inconsistency.
+- `topological_sort()` in `topo_sort.rs` sorts non-delete ops by descending layer, which would put entity-links (layer 1) before entities (layer 0) if called on a mixed insert batch. Currently safe because it is only called on delete-only batches.
+- Workspace and article insert ops discard `user_id` from the DB row; the entity gets tagged with the CDC event's `user_id` instead. Equivalent today but diverges if events are reprocessed with a different user context.
+- `format_datetime` at `transformer/mod.rs:739` formats as `%Y-%m-%dT%H:%M:%SZ` (second precision, literal `Z`). Verify this satisfies TypeDB 3.8.1 ISO-8601 datetime requirements — sub-second precision (`%.3f`) may be required.
+- `transform_delete` batches all unprocessed deletions for a user in one sweep. If two simultaneous delete events arrive for the same user, both pull the same `cdc_delete_log` rows. TypeQL idempotent guards prevent corruption but waste work; a row-level lock on `cdc_delete_log` would prevent this.
 
 ---
 
-### Resolved Since Last Review (Wave 3)
+### Resolved Since Last Review (Wave 4)
 
-The following issues from the prior review wave were fixed in commit `770e8f9`:
-
-- ~~`isa relation, links (subject: $e)` — TypeDB 2.x `links` keyword~~ — **FIXED**: now `$rel (subject: $e) isa entity-link`
-- ~~`$s of $e` delete syntax — TypeDB 2.x~~ — **FIXED**: now `delete $e has lifecycle-state $s;`
-- ~~`QueryBuilder::for_user()` panicking on invalid UUID~~ — **FIXED**: now uses `for_user_result()`
-- ~~Delete ops routed through `insert_query()`~~ — **FIXED**: `delete_query()` used for delete ops
-- ~~`has user-id "literal"` hardcoded in queries~~ — **FIXED**: now uses `has user-id $uid`
-- ~~Backfill scanner not publishing to Redis~~ — **FIXED**: all table scanners now call `xadd()`
+- ~~`cdc_delete_log` rows never marked `processed = TRUE`~~ — **FIXED**
+- ~~`claims.user_id` and `claims.batch_id` don't exist in schema~~ — **FIXED**
+- ~~TypeQL injection via hand-rolled `escape_typeql_string`~~ — **FIXED**
+- ~~`split_typeql_delete` splits on substring `"delete"` not keyword~~ — **FIXED**
+- ~~`drain_timed_out` partition predicate inverted~~ — **FIXED**
+- ~~Health monitor spawned after synchronous backfill~~ — **FIXED**
+- ~~`/internal/cdc/backfill/start` is a non-functional stub~~ — **FIXED**
+- ~~`source-document` idempotency guard checks `document-id` not `@key`~~ — **FIXED**
