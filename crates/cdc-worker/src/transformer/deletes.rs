@@ -94,13 +94,13 @@ pub async fn mark_deletes_processed(pg_pool: &sqlx::PgPool, ids: &[i64]) -> Resu
         return Ok(());
     }
 
-    let ids_str: Vec<String> = ids.iter().map(|id| id.to_string()).collect();
-    let query = format!(
-        r#"UPDATE cdc_delete_log SET processed = TRUE, processed_at = NOW() WHERE id IN ({})"#,
-        ids_str.join(",")
-    );
-
-    sqlx::query(&query).execute(pg_pool).await?;
+    // Use parameterized query with array bind to prevent SQL injection
+    sqlx::query(
+        r#"UPDATE cdc_delete_log SET processed = TRUE, processed_at = NOW() WHERE id = ANY($1::bigint[])"#,
+    )
+    .bind(ids)
+    .execute(pg_pool)
+    .await?;
     Ok(())
 }
 
@@ -128,10 +128,11 @@ fn transform_soft_delete(event: &DeleteEvent) -> Vec<TypeqlOp> {
 
     let target_ref = TypedbRef::new(type_ref_kind, entity_id_str.clone());
 
+    // Use with_dependency since this is an update operation, not a creation
     vec![TypeqlOp::new(typeql, source)
         .with_delete(delete_clause)
         .with_insert(insert_clause)
-        .with_produces(target_ref)
+        .with_dependency(target_ref)
         .as_delete()]
 }
 
@@ -171,6 +172,7 @@ fn transform_hard_delete(event: &DeleteEvent) -> Vec<TypeqlOp> {
         "$e isa {}, has {} \"{}\";",
         entity_type, key_attr, entity_id_str
     );
+    // TypeDB 3.x: delete clause uses bare variable, not "$e isa type;"
     let delete_clause2 = "$e;";
 
     vec![

@@ -214,6 +214,10 @@ pub struct CdcEvent {
 #[derive(Debug, Clone)]
 pub struct TransformedBatch {
     pub events: Vec<CdcEvent>,
+    /// Operations that bypass batch accumulation (e.g., lifecycle events).
+    /// These are processed immediately as single-operation transactions.
+    pub immediate_ops: Vec<TypeqlOp>,
+    /// Operations that go through topological sorting (regular batched events).
     pub ops: Vec<TypeqlOp>,
     pub stream_ids: Vec<String>,
 }
@@ -380,19 +384,61 @@ impl CdcTransformer {
         Self { pg_pool }
     }
 
+    /// Check if an event type should bypass batch accumulation.
+    /// Lifecycle events are processed immediately as single-operation transactions.
+    pub fn event_bypasses_batching(event_type: &str) -> bool {
+        matches!(event_type, "lifecycle_transition")
+    }
+
     /// Transform a batch of CDC events into topologically sorted TypeqlOps.
-    /// Dispatches to per-table transformers based on event_type/source_table.
-    pub async fn transform(&self, events: &[CdcEvent]) -> Result<Vec<TypeqlOp>> {
-        let mut all_ops = Vec::new();
+    /// Returns a struct containing:
+    /// - immediate_ops: Lifecycle events that bypass batching (processed separately)
+    /// - batched_ops: Regular events that go through topological sort
+    ///
+    /// IMPORTANT: Lifecycle events must NOT be added to the batch accumulator.
+    /// They should be executed immediately as single-operation transactions.
+    pub async fn transform(&self, events: &[CdcEvent]) -> Result<TransformedBatch> {
+        let mut batched_ops = Vec::new();
+        let mut immediate_ops = Vec::new();
+        let mut stream_ids = Vec::new();
 
         for event in events {
-            let ops = self.transform_event(event).await?;
-            all_ops.extend(ops);
+            // Lifecycle events bypass batch accumulation - process immediately
+            if Self::event_bypasses_batching(&event.event_type) {
+                let ops = self.transform_event(event).await?;
+                immediate_ops.extend(ops);
+                stream_ids.push(event.batch_id.to_string());
+            } else {
+                let ops = self.transform_event(event).await?;
+                batched_ops.extend(ops);
+                stream_ids.push(event.batch_id.to_string());
+            }
         }
 
-        topo_sort(&mut all_ops);
+        // Only apply topological sort to batched ops, not lifecycle events
+        topo_sort(&mut batched_ops);
 
-        Ok(all_ops)
+        Ok(TransformedBatch {
+            events: events.to_vec(),
+            immediate_ops,
+            ops: batched_ops,
+            stream_ids,
+        })
+    }
+
+    /// Transform only the immediate/bypass events (e.g., lifecycle events).
+    /// These are NOT processed through topological sort.
+    pub async fn transform_immediate(&self, events: &[CdcEvent]) -> Result<Vec<TypeqlOp>> {
+        let mut immediate_ops = Vec::new();
+
+        for event in events {
+            if Self::event_bypasses_batching(&event.event_type) {
+                let ops = self.transform_event(event).await?;
+                immediate_ops.extend(ops);
+            }
+        }
+
+        Ok(immediate_ops)
     }
 
     async fn transform_event(&self, event: &CdcEvent) -> Result<Vec<TypeqlOp>> {
