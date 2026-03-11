@@ -42,7 +42,7 @@ typedb-driver = "3.8.1"
 redis = { version = "0.27", features = ["tokio-comp", "streams", "aio"] }
 
 # PostgreSQL
-sqlx = { version = "0.8", features = ["runtime-tokio-native-tls", "postgres", "uuid", "chrono", "json", "macros"] }
+sqlx = { version = "0.8", features = ["runtime-tokio-native-tls", "postgres", "uuid", "chrono", "json"] }
 
 # HTTP
 axum = "0.7"
@@ -51,7 +51,7 @@ axum = "0.7"
 prometheus = "0.13"
 
 # Logging
-tracing-subscriber = { version = "0.3", features = ["env-filter", "json", "fmt"] }
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 
 # Utilities
 tokio-util = { version = "0.7", features = ["rt"] }
@@ -60,12 +60,8 @@ tokio-util = { version = "0.7", features = ["rt"] }
 futures = "0.3"
 regex = "1"
 
-# CLI
+# Migration crate dependencies
 clap = { version = "4", features = ["derive", "env"] }
-
-# Crypto/hashing
 sha2 = "0.10"
 hex = "0.4"
-
-# System
 hostname = "0.3"

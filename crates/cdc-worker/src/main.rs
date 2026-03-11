@@ -1,6 +1,8 @@
 //! CDC Worker entry point.
 
 #![allow(unused_variables)]
+#![allow(clippy::double_ended_iterator_last)]
+#![allow(clippy::needless_borrow)]
 
 use tokio::signal::unix::{signal, SignalKind};
 use tracing_subscriber::EnvFilter;
@@ -8,6 +10,7 @@ use tracing_subscriber::EnvFilter;
 mod config;
 mod error;
 mod staging;
+mod transformer;
 
 use config::CdcConfig;
 use staging::StagingPublisher;

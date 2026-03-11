@@ -12,10 +12,10 @@ pub enum CdcError {
     TypeDbTransaction(String),
 
     #[error("Redis error: {0}")]
-    Redis(#[from] redis::RedisError),
+    Redis(String),
 
     #[error("PostgreSQL error: {0}")]
-    Postgres(#[from] sqlx::Error),
+    Postgres(String),
 
     #[error("Network timeout: {0}")]
     Timeout(String),
@@ -55,6 +55,62 @@ pub enum CdcError {
 
     #[error("Missing required env var: {0}")]
     Config(String),
+}
+
+impl Clone for CdcError {
+    fn clone(&self) -> Self {
+        match self {
+            CdcError::TypeDbConnection(s) => CdcError::TypeDbConnection(s.clone()),
+            CdcError::TypeDbTransaction(s) => CdcError::TypeDbTransaction(s.clone()),
+            CdcError::Redis(s) => CdcError::Redis(s.clone()),
+            CdcError::Postgres(s) => CdcError::Postgres(s.clone()),
+            CdcError::Timeout(s) => CdcError::Timeout(s.clone()),
+            CdcError::DependencyNotFound { kind, id } => CdcError::DependencyNotFound {
+                kind: kind.clone(),
+                id: id.clone(),
+            },
+            CdcError::DependencyTimeout {
+                kind,
+                id,
+                waited_secs,
+            } => CdcError::DependencyTimeout {
+                kind: kind.clone(),
+                id: id.clone(),
+                waited_secs: *waited_secs,
+            },
+            CdcError::Transformation { table, id, reason } => CdcError::Transformation {
+                table: table.clone(),
+                id: id.clone(),
+                reason: reason.clone(),
+            },
+            CdcError::MissingField { table, id, field } => CdcError::MissingField {
+                table: table.clone(),
+                id: id.clone(),
+                field: field.clone(),
+            },
+            CdcError::SchemaViolation(s) => CdcError::SchemaViolation(s.clone()),
+            CdcError::MissingUserId {
+                source_table,
+                batch_id,
+            } => CdcError::MissingUserId {
+                source_table: source_table.clone(),
+                batch_id: batch_id.clone(),
+            },
+            CdcError::Config(s) => CdcError::Config(s.clone()),
+        }
+    }
+}
+
+impl From<sqlx::Error> for CdcError {
+    fn from(err: sqlx::Error) -> Self {
+        CdcError::Postgres(err.to_string())
+    }
+}
+
+impl From<redis::RedisError> for CdcError {
+    fn from(err: redis::RedisError) -> Self {
+        CdcError::Redis(err.to_string())
+    }
 }
 
 impl CdcError {
@@ -114,16 +170,13 @@ mod tests {
 
     #[test]
     fn test_is_transient_returns_true_for_redis_error() {
-        let err = CdcError::Redis(redis::RedisError::from((
-            redis::ErrorKind::IoError,
-            "connection refused",
-        )));
+        let err = CdcError::Redis("connection refused".to_string());
         assert!(err.is_transient());
     }
 
     #[test]
     fn test_is_transient_returns_true_for_postgres_error() {
-        let err = CdcError::Postgres(sqlx::Error::PoolClosed);
+        let err = CdcError::Postgres("pool closed".to_string());
         assert!(err.is_transient());
     }
 
