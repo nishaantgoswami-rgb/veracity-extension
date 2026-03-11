@@ -154,7 +154,7 @@ mod tests {
         let match_clause = format!("not {{ $c isa claim, has claim-id \"{}\"; }};", claim_id);
 
         let insert_clause = format!(
-            "$c isa claim,\n    has user-id \"{}\",\n    has claim-id \"{}\",\n    has claim-text \"{}\",\n    has claim-type \"{}\",\n    has lifecycle-state \"active\",\n    has extracted-at {},\n    has created-at {};",
+            "$c isa claim,\n    has user-id \"{}\",\n    has claim-id \"{}\",\n    has claim-text \"{}\",\n    has claim-type \"{}\",\n    has lifecycle-state \"active\",\n    has extracted-at {},\n    has created-at {}",
             escape_typeql_string(user_id),
             claim_id,
             escape_typeql_string(claim_text),
@@ -197,7 +197,7 @@ mod tests {
         );
 
         let claim_source_insert = format!(
-            "(asserted-claim: $c, source-doc: $doc) isa claim-source,\n    has source-location \"extracted\",\n    has extraction-method \"llm\",\n    has extracted-at {},\n    has user-id \"{}\";",
+            "(asserted-claim: $c, source-doc: $doc) isa claim-source,\n    has source-location \"extracted\",\n    has extraction-method \"llm\",\n    has extracted-at {},\n    has user-id \"{}\"",
             format_typedb_datetime(&created_at),
             escape_typeql_string(user_id)
         );
@@ -221,7 +221,7 @@ mod tests {
         );
 
         let claim_about_insert = format!(
-            "(asserting-claim: $c, about-entity: $e) isa claim-about,\n    has user-id \"{}\";",
+            "(asserting-claim: $c, about-entity: $e) isa claim-about,\n    has user-id \"{}\"",
             escape_typeql_string(user_id)
         );
 

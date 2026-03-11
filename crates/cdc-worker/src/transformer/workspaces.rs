@@ -42,7 +42,7 @@ pub async fn transform_workspace(
     );
 
     let insert_clause = format!(
-        "$w isa workspace,\n    has workspace-id \"{}\",\n    has user-id \"{}\";",
+        "$w isa workspace,\n    has workspace-id \"{}\",\n    has user-id \"{}\"",
         workspace_id,
         escape_typeql_string(&user_id)
     );
@@ -74,7 +74,7 @@ mod tests {
         );
 
         let insert_clause = format!(
-            "$w isa workspace,\n    has workspace-id \"{}\",\n    has user-id \"{}\";",
+            "$w isa workspace,\n    has workspace-id \"{}\",\n    has user-id \"{}\"",
             workspace_id,
             escape_typeql_string(user_id)
         );

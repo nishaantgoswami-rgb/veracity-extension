@@ -359,7 +359,7 @@ mod tests {
         );
 
         let provenance_insert = format!(
-            "(evidenced-claim: $l, source: $doc) isa provenance,\n    has source-location \"paragraph 3\",\n    has extraction-method \"{}\",\n    has extracted-at {},\n    has confidence {},\n    has user-id \"{}\";",
+            "(evidenced-claim: $l, source: $doc) isa provenance,\n    has source-location \"paragraph 3\",\n    has extraction-method \"{}\",\n    has extracted-at {},\n    has confidence {},\n    has user-id \"{}\"",
             escape_typeql_string(extraction_method),
             format_typedb_datetime(&extracted_at),
             confidence,
