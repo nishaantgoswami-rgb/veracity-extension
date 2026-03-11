@@ -200,7 +200,7 @@ pub async fn fetch_workspace_evidence(
             &format!(
                 "$w isa workspace, has workspace-id \"{}\", has user-id $uid; \
                  $ref (workspace: $w, referenced-evidence: $ev) isa workspace-evidence-ref, has user-id $uid; \
-                 $ev isa evidence-entity, has entity-id $eid, has name $ename, has lifecycle-state $state;",
+                 $ev isa evidence-entity, has user-id $uid, has entity-id $eid, has name $ename, has lifecycle-state $state;",
                 workspace_id
             ),
             "$ev: entity-id, name, lifecycle-state;",
@@ -284,7 +284,7 @@ pub async fn fetch_theory_evidence_links(
             &format!(
                 "$t isa working-theory, has theory-id \"{}\", has user-id $uid; \
                  $link (theory: $t, evidence: $ev) isa theory-evidence-link, has user-id $uid, has qualification $qual; \
-                 $ev isa evidence-entity, has entity-id $eid, has name $ename;",
+                 $ev isa evidence-entity, has user-id $uid, has entity-id $eid, has name $ename;",
                 theory_id
             ),
             "$ev: entity-id, name; \
@@ -564,7 +564,8 @@ pub async fn fetch_theory_relationships(
         .fetch_query(
             &format!(
                 "$t1 isa working-theory, has theory-id \"{}\", has user-id $uid; \
-                 $rel (primary-theory: $t1, secondary-theory: $t2) isa theory-relationship, has user-id $uid, has relationship-type $rtype; \
+                 {{ $rel (primary-theory: $t1, secondary-theory: $t2) isa theory-relationship, has user-id $uid, has relationship-type $rtype; }} or \
+                  {{ $rel (secondary-theory: $t1, primary-theory: $t2) isa theory-relationship, has user-id $uid, has relationship-type $rtype; }}; \
                  $t2 isa working-theory, has user-id $uid, has theory-id $t2id, has theory-text $t2text;",
                 theory_id
             ),
