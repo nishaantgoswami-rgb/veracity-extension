@@ -24,8 +24,8 @@ const TARGET_TYPE_TO_KEY_ATTR: &[(&str, &str)] = &[
     ("reasoning-step", "step-id"),
     ("evidence-entity", "entity-id"),
     ("claim", "claim-id"),
-    ("source-document", "document-id"),
-    ("event", "event-id"),
+    ("source-document", "entity-id"),
+    ("event", "entity-id"),
 ];
 
 fn escape_text(text: &str) -> String {
@@ -501,7 +501,7 @@ pub async fn delete_working_theory(
     let del_evidence = builder.delete_query(
         &format!(
             "$t isa working-theory, has theory-id \"{}\", has user-id $uid; \
-             $link isa theory-evidence-link (theory: $t);",
+             $link isa theory-evidence-link, links (theory: $t);",
             theory_id
         ),
         "$link;",
@@ -514,7 +514,7 @@ pub async fn delete_working_theory(
     let del_question = builder.delete_query(
         &format!(
             "$t isa working-theory, has theory-id \"{}\", has user-id $uid; \
-             $q isa theory-addresses-question (addressing-theory: $t);",
+             $q isa theory-addresses-question, links (addressing-theory: $t);",
             theory_id
         ),
         "$q;",
@@ -527,7 +527,7 @@ pub async fn delete_working_theory(
     let del_rel_primary = builder.delete_query(
         &format!(
             "$t isa working-theory, has theory-id \"{}\", has user-id $uid; \
-             $rel isa theory-relationship (primary-theory: $t);",
+             $rel isa theory-relationship, links (primary-theory: $t);",
             theory_id
         ),
         "$rel;",
@@ -540,7 +540,7 @@ pub async fn delete_working_theory(
     let del_rel_secondary = builder.delete_query(
         &format!(
             "$t isa working-theory, has theory-id \"{}\", has user-id $uid; \
-             $rel isa theory-relationship (secondary-theory: $t);",
+             $rel isa theory-relationship, links (secondary-theory: $t);",
             theory_id
         ),
         "$rel;",
@@ -553,7 +553,7 @@ pub async fn delete_working_theory(
     let del_step_anchored = builder.delete_query(
         &format!(
             "$t isa working-theory, has theory-id \"{}\", has user-id $uid; \
-             $rel isa step-anchored-by (anchor: $t);",
+             $rel isa step-anchored-by, links (anchor: $t);",
             theory_id
         ),
         "$rel;",
@@ -566,7 +566,7 @@ pub async fn delete_working_theory(
     let del_annotation = builder.delete_query(
         &format!(
             "$t isa working-theory, has theory-id \"{}\", has user-id $uid; \
-             $rel isa annotation-on (target: $t);",
+             $rel isa annotation-on, links (target: $t);",
             theory_id
         ),
         "$rel;",
@@ -579,7 +579,7 @@ pub async fn delete_working_theory(
     let del_interaction = builder.delete_query(
         &format!(
             "$t isa working-theory, has theory-id \"{}\", has user-id $uid; \
-             $rel isa interaction-produced (produced-artifact: $t);",
+             $rel isa interaction-produced, links (produced-artifact: $t);",
             theory_id
         ),
         "$rel;",
