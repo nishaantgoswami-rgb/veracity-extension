@@ -44,5 +44,11 @@ axum = { workspace = true }
 # Prometheus metrics
 prometheus = { workspace = true }
 
+# HTTP client for alerts webhook
+reqwest = { version = "0.12", features = ["json"] }
+
 # Hostname for consumer ID
 hostname = "0.4"
+
+# Itertools for group_by
+itertools = "0.13"
