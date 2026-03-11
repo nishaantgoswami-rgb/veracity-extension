@@ -5,6 +5,11 @@
 # Usage:
 #   ./deploy.sh [--initial]   # First-time setup
 #   ./deploy.sh               # Update deployment
+#
+# NOTE: This script predates the Docker Compose architecture and targets the
+# legacy bare-metal Community Notes (VCN) service on mahakalp.dev.
+# It needs to be updated or replaced for the current Docker Compose deployment.
+# See docker-compose.yml for the current architecture.
 
 set -euo pipefail
 

@@ -1,11 +1,11 @@
 # ADR-0004: Local LLM inference by default
 
-- **Status:** Proposed
+- **Status:** Superseded
 - **Date:** 2026-01-13
 - **Deciders:** Core team
 - **Technical Story:** De-fluffing and claim extraction without cloud dependency
 - **Supersedes:** None
-- **Superseded by:** None
+- **Superseded by:** ADR-0012 (LLM Cost Routing — architecture is now server-side with provider routing)
 
 ## Context
 The app must help users extract factual assertions, identify rhetorical manipulation, and summarize evidence.

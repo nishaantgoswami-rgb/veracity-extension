@@ -1,0 +1,594 @@
+# ============================================================
+# VERACITY KNOWLEDGE GRAPH SCHEMA
+# TypeDB 3.x (v3.8+)
+# ============================================================
+#
+# Architecture: ADR-0008
+#
+# Two interlinked graphs:
+#   Evidence Graph — entities, documents, claims, lifecycle
+#   Research Graph — questions, theories, reasoning chains
+#
+# Multi-tenancy: user-id on all entities and relations
+# Workspace: metadata in PostgreSQL, anchor node in TypeDB
+# Evidence ↔ Workspace: relation, not attribute (Option C)
+#
+# Loading: apply as single define block to a fresh database
+# ============================================================
+#
+# Schema revision log:
+#   S-01 Add theory-addresses-question relation
+#   S-02 Make entity-link abstract; typed subtypes + extracted-link catch-all
+#   S-03 source-document promoted to sub evidence-entity
+#   S-05 user-id on all relation types
+#   S-06 Recursive provenance (provenance plays provenance:evidenced-claim)
+#   D-09 document-version entity and version-history relation
+#   O-01 lifecycle-state @card(1..1) on evidence-entity and entity-link
+# ============================================================
+
+define
+
+
+# ============================================================
+# ATTRIBUTE TYPES
+# ============================================================
+
+# --- Identity & Multi-Tenancy ---
+attribute user-id value string;
+attribute workspace-id value string;
+
+# --- Evidence Graph IDs ---
+attribute entity-id value string;
+attribute document-id value string;
+attribute claim-id value string;
+attribute link-id value string;
+
+# --- Research Graph IDs ---
+attribute question-id value string;
+attribute theory-id value string;
+attribute step-id value string;
+attribute annotation-id value string;
+attribute interaction-id value string;
+
+# --- Common ---
+attribute name value string;
+attribute description value string;
+attribute created-at value datetime;
+
+# --- Evidence Entity ---
+attribute entity-type value string;
+attribute alias value string;
+
+# --- Source Document ---
+attribute url value string;
+attribute title value string;
+attribute author value string;
+attribute published-at value datetime;
+attribute ingested-at value datetime;
+attribute content-hash value string;
+attribute publisher value string;
+attribute document-type value string;
+
+# --- Claim ---
+attribute claim-text value string;
+attribute claim-type value string;
+
+# --- Event ---
+attribute occurred-at value datetime;
+
+# --- Evidence Lifecycle ---
+attribute lifecycle-state value string;
+attribute transitioned-at value datetime;
+attribute transition-reason value string;
+
+# --- Entity Link ---
+# link-type is now only owned by extracted-link (the catch-all subtype).
+# Typed subtypes of entity-link use TypeDB's type system instead.
+attribute link-type value string;
+
+# --- Extraction Metadata ---
+attribute confidence value double;
+attribute extraction-method value string;
+
+# --- Provenance ---
+attribute source-location value string;
+attribute extracted-at value datetime;
+
+# --- Document Mention ---
+attribute mention-context value string;
+attribute mention-location value string;
+
+# --- Citation ---
+attribute citation-context value string;
+
+# --- Research Question ---
+attribute question-text value string;
+attribute asked-at value datetime;
+
+# --- Working Theory ---
+attribute theory-text value string;
+attribute theory-status value string;
+
+# --- Theory-Evidence Qualification ---
+attribute qualification value string;
+
+# --- Theory-Theory Relationship ---
+attribute relationship-type value string;
+
+# --- Reasoning Step ---
+attribute step-text value string;
+attribute step-order value integer;
+attribute step-source value string;
+
+# --- User Annotation ---
+attribute annotation-text value string;
+
+# --- LLM Interaction ---
+attribute interaction-type value string;
+attribute model-used value string;
+
+# --- Workspace Reference ---
+attribute referenced-at value datetime;
+
+# --- Document Version Tracking (D-09) ---
+attribute version-id value string;
+attribute captured-at value datetime;
+
+
+# ============================================================
+# EVIDENCE GRAPH — ENTITY TYPES
+# ============================================================
+
+# Abstract base for all extracted real-world entities.
+# Subtypes inherit all attribute ownership and role plays.
+# lifecycle-state is required (@card(1..1)) — O-01.
+entity evidence-entity @abstract,
+    owns user-id,
+    owns entity-id @key,
+    owns name,
+    owns alias @card(0..),
+    owns description,
+    owns lifecycle-state @card(1..1),
+    owns created-at,
+    plays entity-link:subject,
+    plays entity-link:object,
+    plays document-mentions:mentioned,
+    plays claim-about:about-entity,
+    plays workspace-evidence-ref:referenced-evidence,
+    plays theory-evidence-link:evidence,
+    plays step-evidence-ref:cited-evidence,
+    plays annotation-on:target,
+    plays supersession:superseding-evidence,
+    plays supersession:superseded-evidence,
+    plays negation:negating-evidence,
+    plays negation:negated-evidence,
+    plays retraction:retracted-evidence,
+    plays fabrication-marker:fabricated-evidence,
+    plays fabrication-marker:marker-evidence,
+    plays recontextualization:recontextualized-evidence,
+    plays recontextualization:new-context-evidence;
+
+entity person sub evidence-entity;
+
+entity organization sub evidence-entity;
+
+entity geo-location sub evidence-entity;
+
+entity event sub evidence-entity,
+    owns occurred-at;
+
+entity concept sub evidence-entity;
+
+# Catch-all for LLM-extracted entity types not yet modeled
+# as dedicated subtypes (weapon, legislation, technology, etc.).
+# entity-type attribute stores the specific kind.
+entity extracted-entity sub evidence-entity,
+    owns entity-type;
+
+
+# Source document: ingested articles, reports, filings, social posts.
+# S-03: Promoted to sub evidence-entity — documents are evidence too.
+# Inherits from evidence-entity: user-id, entity-id @key,
+#   lifecycle-state @card(1..1), created-at, and all role plays for
+#   theory-evidence-link:evidence, step-evidence-ref:cited-evidence,
+#   annotation-on:target, supersession, negation, retraction,
+#   fabrication-marker, recontextualization.
+# document-id is kept as a non-key secondary identifier for
+#   backwards compatibility with the PostgreSQL CDC path.
+entity source-document sub evidence-entity,
+    owns document-id,
+    owns url,
+    owns title,
+    owns author @card(0..),
+    owns published-at,
+    owns ingested-at,
+    owns content-hash,
+    owns publisher,
+    owns document-type,
+    plays document-mentions:mentioning-document,
+    plays claim-source:source-doc,
+    plays citation:citing-document,
+    plays citation:cited-document,
+    plays provenance:source,
+    plays workspace-evidence-ref:referenced-evidence,
+    plays retraction:retracting-source,
+    plays version-history:versioned-document;
+
+
+# A textual assertion extracted from a document.
+# Separate from entity-link: claims are raw assertions,
+# entity-links are structured relationships.
+entity claim,
+    owns user-id,
+    owns claim-id @key,
+    owns claim-text,
+    owns claim-type,
+    owns lifecycle-state,
+    owns extracted-at,
+    owns created-at,
+    plays claim-source:asserted-claim,
+    plays claim-about:asserting-claim,
+    plays workspace-evidence-ref:referenced-evidence,
+    plays theory-evidence-link:evidence,
+    plays step-evidence-ref:cited-evidence,
+    plays annotation-on:target,
+    plays supersession:superseding-evidence,
+    plays supersession:superseded-evidence,
+    plays negation:negating-evidence,
+    plays negation:negated-evidence;
+
+
+# D-09: Document version tracking.
+# Records a snapshot of a source-document at a point in time.
+# Linked to its parent document via version-history relation.
+entity document-version,
+    owns version-id @key,
+    owns user-id,
+    owns content-hash,
+    owns captured-at,
+    owns created-at,
+    plays version-history:version-record;
+
+
+# ============================================================
+# EVIDENCE GRAPH — RELATIONS
+# ============================================================
+
+# Structural relationship between evidence entities.
+# S-02: Now abstract. Typed subtypes carry enforced role semantics.
+# Polymorphic queries on `isa entity-link` match all subtypes.
+# lifecycle-state is required (@card(1..1)) — O-01.
+relation entity-link @abstract,
+    relates subject,
+    relates object,
+    owns link-id @key,
+    owns user-id,
+    owns lifecycle-state @card(1..1),
+    owns created-at,
+    plays provenance:evidenced-claim,
+    plays theory-evidence-link:evidence,
+    plays step-evidence-ref:cited-evidence,
+    plays annotation-on:target,
+    plays supersession:superseding-evidence,
+    plays supersession:superseded-evidence,
+    plays negation:negating-evidence,
+    plays negation:negated-evidence;
+
+# --- Typed entity-link subtypes (S-02) ---
+# Each subtype shares entity-link's subject/object roles.
+# TypeDB's type-theoretic query planner optimizes on these types.
+# Add more subtypes as the domain is better understood.
+
+# Two entities are affiliated (organisation membership, employment, etc.)
+relation affiliation sub entity-link;
+
+# One entity provides funding to another.
+relation funding sub entity-link;
+
+# An entity participated in an event or activity.
+relation participation sub entity-link;
+
+# An entity is spatially associated with a geo-location.
+relation location-link sub entity-link;
+
+# An entity authored a document or statement.
+relation authorship sub entity-link;
+
+# One entity owns another entity or asset.
+relation ownership sub entity-link;
+
+# Two entities communicated with each other.
+relation communication sub entity-link;
+
+# Catch-all for LLM-extracted relationships not yet promoted to
+# typed subtypes. link-type stores the raw relationship label.
+relation extracted-link sub entity-link,
+    owns link-type;
+
+# A source document mentions an evidence entity.
+relation document-mentions,
+    relates mentioning-document,
+    relates mentioned,
+    owns mention-context,
+    owns mention-location,
+    owns extraction-method,
+    owns extracted-at,
+    owns confidence,
+    owns user-id;
+
+# A claim was extracted from a source document.
+relation claim-source,
+    relates asserted-claim,
+    relates source-doc,
+    owns source-location,
+    owns extraction-method,
+    owns extracted-at,
+    owns user-id;
+
+# A claim asserts something about an evidence entity.
+relation claim-about,
+    relates asserting-claim,
+    relates about-entity,
+    owns user-id;
+
+# One document references another.
+# Foundation for citation-structure inference:
+# single-point-of-origin, circular citation, citation cascade.
+relation citation,
+    relates citing-document,
+    relates cited-document,
+    owns citation-context,
+    owns user-id;
+
+# Hyper-relation: WHERE an entity-link was found.
+# Source document, location within it, extraction method,
+# and confidence. Multiple provenance per entity-link
+# models independent corroboration naturally.
+# S-06: provenance itself can play evidenced-claim, enabling
+#   multi-hop attribution chains (recursive hyper-relations).
+# S-05: owns user-id added.
+relation provenance,
+    relates evidenced-claim,
+    relates source,
+    owns source-location,
+    owns extraction-method,
+    owns extracted-at,
+    owns confidence,
+    owns user-id,
+    plays provenance:evidenced-claim;
+
+
+# ============================================================
+# EVIDENCE LIFECYCLE — RELATIONS
+# ============================================================
+#
+# State transitions are first-class graph relationships.
+# lifecycle-state attribute on entities tracks CURRENT state.
+# These relations capture the full transition HISTORY.
+# Historical states are never deleted.
+
+# New evidence replaces older evidence.
+relation supersession,
+    relates superseding-evidence,
+    relates superseded-evidence,
+    owns transitioned-at,
+    owns transition-reason,
+    owns user-id;
+
+# Evidence negated by contrary evidence.
+relation negation,
+    relates negating-evidence,
+    relates negated-evidence,
+    owns transitioned-at,
+    owns transition-reason,
+    owns user-id;
+
+# A source retracts previously published evidence.
+relation retraction,
+    relates retracting-source,
+    relates retracted-evidence,
+    owns transitioned-at,
+    owns transition-reason,
+    owns user-id;
+
+# Evidence determined to be fabricated, with supporting proof.
+relation fabrication-marker,
+    relates marker-evidence,
+    relates fabricated-evidence,
+    owns transitioned-at,
+    owns transition-reason,
+    owns user-id;
+
+# New information changes the meaning of existing evidence.
+relation recontextualization,
+    relates new-context-evidence,
+    relates recontextualized-evidence,
+    owns transitioned-at,
+    owns transition-reason,
+    owns user-id;
+
+# D-09: Links a source-document to its version records.
+# Each version-record captures a snapshot at a point in time.
+relation version-history,
+    relates versioned-document,
+    relates version-record,
+    owns user-id;
+
+
+# ============================================================
+# WORKSPACE — GRAPH ANCHOR
+# ============================================================
+#
+# Operational metadata (name, description, settings) lives
+# in PostgreSQL. TypeDB holds only the structural anchor node
+# for graph connectivity.
+
+entity workspace,
+    owns workspace-id @key,
+    owns user-id,
+    plays workspace-evidence-ref:workspace,
+    plays workspace-anchored-by:anchored-workspace;
+
+# Evidence exists once in the user's evidence library.
+# Workspaces REFERENCE evidence — they don't OWN it.
+# referenced-at captures when evidence entered an investigation.
+relation workspace-evidence-ref,
+    relates workspace,
+    relates referenced-evidence,
+    owns referenced-at,
+    owns user-id;
+
+# Every workspace is anchored by a research question.
+relation workspace-anchored-by,
+    relates anchored-workspace,
+    relates anchor-question,
+    owns user-id;
+
+
+# ============================================================
+# RESEARCH GRAPH — ENTITY TYPES
+# ============================================================
+
+# The user's inquiry that anchors an investigation.
+# Recursive: questions decompose into sub-questions.
+# S-01: Plays addressed-question in theory-addresses-question.
+entity research-question,
+    owns question-id @key,
+    owns user-id,
+    owns workspace-id,
+    owns question-text,
+    owns asked-at,
+    owns created-at,
+    plays workspace-anchored-by:anchor-question,
+    plays question-decomposition:parent-question,
+    plays question-decomposition:sub-question,
+    plays step-anchored-by:anchor,
+    plays annotation-on:target,
+    plays theory-addresses-question:addressed-question;
+
+# A hypothesis with equal standing among parallel theories.
+# The system never collapses theories — the user decides.
+# S-01: Plays addressing-theory in theory-addresses-question.
+entity working-theory,
+    owns theory-id @key,
+    owns user-id,
+    owns workspace-id,
+    owns theory-text,
+    owns theory-status,
+    owns created-at,
+    plays theory-evidence-link:theory,
+    plays theory-relationship:primary-theory,
+    plays theory-relationship:secondary-theory,
+    plays step-anchored-by:anchor,
+    plays annotation-on:target,
+    plays interaction-produced:produced-artifact,
+    plays theory-addresses-question:addressing-theory;
+
+# A single step in a reasoning chain.
+# Steps link sequentially and can cite evidence.
+entity reasoning-step,
+    owns step-id @key,
+    owns user-id,
+    owns workspace-id,
+    owns step-text,
+    owns step-order,
+    owns step-source,
+    owns created-at,
+    plays reasoning-chain:prior-step,
+    plays reasoning-chain:next-step,
+    plays step-evidence-ref:referencing-step,
+    plays step-anchored-by:anchored-step,
+    plays annotation-on:target,
+    plays interaction-produced:produced-artifact;
+
+# Free-form user notes on any entity or relation.
+entity user-annotation,
+    owns annotation-id @key,
+    owns user-id,
+    owns workspace-id,
+    owns annotation-text,
+    owns created-at,
+    plays annotation-on:annotation;
+
+# Lightweight graph reference to an LLM exchange.
+# Full prompt/response text stored in PostgreSQL.
+# Graph captures what the interaction PRODUCED.
+entity llm-interaction,
+    owns interaction-id @key,
+    owns user-id,
+    owns workspace-id,
+    owns interaction-type,
+    owns model-used,
+    owns created-at,
+    plays interaction-produced:interaction;
+
+
+# ============================================================
+# RESEARCH GRAPH — RELATIONS
+# ============================================================
+
+# S-01: Explicit connection between a theory and the research
+# question it addresses. Required by question_has_evidence and
+# detect_abandoned_subquestions inference functions.
+relation theory-addresses-question,
+    relates addressing-theory,
+    relates addressed-question,
+    owns user-id,
+    owns workspace-id;
+
+# A research question decomposes into sub-questions (recursive).
+relation question-decomposition,
+    relates parent-question,
+    relates sub-question,
+    owns user-id;
+
+# How evidence relates to a theory.
+# qualification: supports | weakens | inconclusive
+relation theory-evidence-link,
+    relates theory,
+    relates evidence,
+    owns qualification,
+    owns user-id,
+    owns workspace-id,
+    owns created-at;
+
+# How theories relate to each other.
+# relationship-type: mutually_exclusive | overlaps | subsumes
+# For asymmetric types (subsumes), primary acts on secondary.
+relation theory-relationship,
+    relates primary-theory,
+    relates secondary-theory,
+    owns relationship-type,
+    owns user-id,
+    owns workspace-id;
+
+# Sequential steps in a reasoning process.
+relation reasoning-chain,
+    relates prior-step,
+    relates next-step,
+    owns user-id;
+
+# A reasoning step cites specific evidence.
+relation step-evidence-ref,
+    relates referencing-step,
+    relates cited-evidence,
+    owns user-id;
+
+# A reasoning chain is anchored by a question or theory.
+relation step-anchored-by,
+    relates anchored-step,
+    relates anchor,
+    owns user-id;
+
+# User annotation targets any entity or relation.
+relation annotation-on,
+    relates annotation,
+    relates target,
+    owns user-id;
+
+# An LLM interaction produced a knowledge artifact
+# (theory, reasoning step, etc.).
+relation interaction-produced,
+    relates interaction,
+    relates produced-artifact,
+    owns user-id;

@@ -1,11 +1,11 @@
 # ADR-0003: Local-first storage via SQLite
 
-- **Status:** Accepted
+- **Status:** Superseded
 - **Date:** 2026-01-13
 - **Deciders:** Core team
 - **Technical Story:** Privacy-first provenance DB and offline mode
 - **Supersedes:** None
-- **Superseded by:** None
+- **Superseded by:** ADR-0008 (Knowledge Graph Architecture with TypeDB — server-side only)
 
 ## Context
 Veracity stores structured claims, evidence chains, annotations, model outputs, and user subscriptions.

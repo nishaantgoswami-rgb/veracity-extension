@@ -1,3 +1,8 @@
+# NOTE: This systemd unit is for the legacy bare-metal VCN deployment.
+# It references the old VCN_* environment variables and veracity-api binary path.
+# It needs to be updated or replaced for the current Docker Compose architecture.
+# See docker-compose.yml for the current service configuration.
+
 [Unit]
 Description=Veracity Community Notes API Server
 Documentation=https://github.com/nishantg/veracity

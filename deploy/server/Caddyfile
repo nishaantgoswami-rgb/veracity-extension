@@ -1,5 +1,9 @@
 # Caddy configuration for Veracity Community Notes API
-# Domain: vcn.mahakalp.dev
+# Domain: vcn.mahakalp.dev (legacy — service renamed to notes.veracity.life)
+#
+# NOTE: This Caddyfile is for the legacy bare-metal VCN deployment on mahakalp.dev.
+# It needs to be updated for the current Docker Compose architecture.
+# The active Caddyfile for the containerised stack is at deploy/Caddyfile.
 
 vcn.mahakalp.dev {
     # Enable automatic HTTPS with Let's Encrypt

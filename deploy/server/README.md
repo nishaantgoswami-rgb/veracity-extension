@@ -1,5 +1,11 @@
 # Veracity Community Notes API Server Deployment
 
+> **LEGACY** — This directory contains deployment scripts for the old bare-metal
+> Community Notes (VCN) service previously hosted at `vcn.mahakalp.dev`
+> (now `notes.veracity.life`). The service has been consolidated into the main
+> `api` container in `docker-compose.yml`. These scripts need to be updated or
+> replaced before reuse.
+
 Deployment configuration for hosting the Community Notes API on a VPS.
 
 ## Prerequisites
