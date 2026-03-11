@@ -15,9 +15,7 @@ use crate::error::{MigrateError, Result};
 
 /// Check if an error message indicates a "type does not exist" condition.
 fn is_type_not_found_error(error: &str) -> bool {
-    error.contains("type does not exist")
-        || error.contains("Type does not exist")
-        || error.contains("Type '")
+    error.contains("type does not exist") || error.contains("Type does not exist")
 }
 
 /// Apply a TypeQL schema statement (define/redefine/undefine) to the database.
@@ -152,10 +150,17 @@ pub async fn create_schema_metadata(pool: &TypeDbPool, version: u32) -> Result<(
         version, now
     );
 
-    tx.query_raw(&typeql).await.map_err(|e| {
-        let err_msg = e.to_string();
-        MigrateError::TypeDb(veracity_typedb::TypeDbError::Query(err_msg))
-    })?;
+    let answer = tx.query_raw(&typeql).await.map_err(MigrateError::TypeDb)?;
+
+    match answer {
+        QueryAnswer::Ok(_) => {}
+        _ => {
+            tx.rollback().await.ok();
+            return Err(MigrateError::TypeDb(veracity_typedb::TypeDbError::Query(
+                "Expected Ok response from DML insert".into(),
+            )));
+        }
+    }
 
     tx.commit().await.map_err(|e| {
         MigrateError::TypeDb(veracity_typedb::TypeDbError::Transaction(e.to_string()))
@@ -191,10 +196,17 @@ insert
         version, now
     );
 
-    tx.query_raw(&typeql).await.map_err(|e| {
-        let err_msg = e.to_string();
-        MigrateError::TypeDb(veracity_typedb::TypeDbError::Query(err_msg))
-    })?;
+    let answer = tx.query_raw(&typeql).await.map_err(MigrateError::TypeDb)?;
+
+    match answer {
+        QueryAnswer::Ok(_) => {}
+        _ => {
+            tx.rollback().await.ok();
+            return Err(MigrateError::TypeDb(veracity_typedb::TypeDbError::Query(
+                "Expected Ok response from DML update".into(),
+            )));
+        }
+    }
 
     tx.commit().await.map_err(|e| {
         MigrateError::TypeDb(veracity_typedb::TypeDbError::Transaction(e.to_string()))
@@ -300,8 +312,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_is_type_not_found_error_exact_match() {
-        let error = "Type 'schema-metadata' does not exist";
+    fn test_is_type_not_found_error_capitalized() {
+        let error = "Type does not exist: schema-metadata";
         assert!(is_type_not_found_error(error));
     }
 
