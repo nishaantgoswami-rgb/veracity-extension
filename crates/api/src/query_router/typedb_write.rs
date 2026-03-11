@@ -69,7 +69,10 @@ pub async fn create_research_question(
         .await
         .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
 
-    let insert_question = QueryBuilder::for_user(user_id).insert_query(&format!(
+    let builder = QueryBuilder::for_user_result(user_id)
+        .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
+
+    let insert_question = builder.insert_query(&format!(
         "$q isa research-question, has question-id \"{}\", has question-text \"{}\", has workspace-id \"{}\", has user-id $uid;",
         question_id, escaped_text, workspace_id
     ));
@@ -79,7 +82,7 @@ pub async fn create_research_question(
     }
 
     if let Some(parent_id) = parent_question_id {
-        let link_parent = QueryBuilder::for_user(user_id).insert_query(&format!(
+        let link_parent = builder.match_query(&format!(
             "$q isa research-question, has question-id \"{}\", has user-id $uid; \
              $parent isa research-question, has question-id \"{}\", has user-id $uid;",
             question_id, parent_id
@@ -89,10 +92,10 @@ pub async fn create_research_question(
             return Err(QueryRouterError::TypeDB(e.to_string()));
         }
 
-        let insert_rel = QueryBuilder::for_user(user_id).insert_query(&format!(
+        let insert_rel = builder.match_query(&format!(
             "$q isa research-question, has question-id \"{}\", has user-id $uid; \
              $parent isa research-question, has question-id \"{}\", has user-id $uid; \
-             (parent-question: $parent, sub-question: $q) isa question-decomposition, has user-id $uid;",
+             insert (parent-question: $parent, sub-question: $q) isa question-decomposition, has user-id $uid;",
             question_id, parent_id
         ));
         if let Err(e) = tx.execute(&insert_rel).await {
@@ -123,7 +126,10 @@ pub async fn create_working_theory(
         .await
         .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
 
-    let insert_theory = QueryBuilder::for_user(user_id).insert_query(&format!(
+    let builder = QueryBuilder::for_user_result(user_id)
+        .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
+
+    let insert_theory = builder.insert_query(&format!(
         "$t isa working-theory, has theory-id \"{}\", has theory-text \"{}\", has theory-status \"active\", has workspace-id \"{}\", has user-id $uid;",
         theory_id, escaped_text, workspace_id
     ));
@@ -154,10 +160,13 @@ pub async fn update_working_theory(
         .await
         .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
 
+    let builder = QueryBuilder::for_user_result(user_id)
+        .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
+
     if let Some(new_text) = theory_text {
         let escaped_text = escape_text(new_text);
 
-        let del_text = QueryBuilder::for_user(user_id).delete_query(
+        let del_text = builder.delete_query(
             &format!(
                 "$t isa working-theory, has theory-id \"{}\", has user-id $uid, has theory-text $old;",
                 theory_id
@@ -169,8 +178,8 @@ pub async fn update_working_theory(
             return Err(QueryRouterError::TypeDB(e.to_string()));
         }
 
-        let ins_text = QueryBuilder::for_user(user_id).insert_query(&format!(
-            "$t isa working-theory, has theory-id \"{}\", has user-id $uid; $t has theory-text \"{}\";",
+        let ins_text = builder.match_query(&format!(
+            "$t isa working-theory, has theory-id \"{}\", has user-id $uid; insert $t has theory-text \"{}\";",
             theory_id, escaped_text
         ));
         if let Err(e) = tx.execute(&ins_text).await {
@@ -182,7 +191,7 @@ pub async fn update_working_theory(
     if let Some(new_status) = status {
         let escaped_status = escape_text(new_status);
 
-        let del_status = QueryBuilder::for_user(user_id).delete_query(
+        let del_status = builder.delete_query(
             &format!(
                 "$t isa working-theory, has theory-id \"{}\", has user-id $uid, has theory-status $old;",
                 theory_id
@@ -194,8 +203,8 @@ pub async fn update_working_theory(
             return Err(QueryRouterError::TypeDB(e.to_string()));
         }
 
-        let ins_status = QueryBuilder::for_user(user_id).insert_query(&format!(
-            "$t isa working-theory, has theory-id \"{}\", has user-id $uid; $t has theory-status \"{}\";",
+        let ins_status = builder.match_query(&format!(
+            "$t isa working-theory, has theory-id \"{}\", has user-id $uid; insert $t has theory-status \"{}\";",
             theory_id, escaped_status
         ));
         if let Err(e) = tx.execute(&ins_status).await {
@@ -226,7 +235,10 @@ pub async fn link_theory_to_evidence(
         .await
         .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
 
-    let query = QueryBuilder::for_user(user_id).insert_query(&format!(
+    let builder = QueryBuilder::for_user_result(user_id)
+        .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
+
+    let query = builder.match_query(&format!(
         "$t isa working-theory, has theory-id \"{}\", has user-id $uid; \
          $e isa evidence-entity, has entity-id \"{}\", has user-id $uid; \
          insert (theory: $t, evidence: $e) isa theory-evidence-link, has qualification \"{}\", has user-id $uid;",
@@ -256,7 +268,10 @@ pub async fn link_theory_to_question(
         .await
         .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
 
-    let query = QueryBuilder::for_user(user_id).insert_query(&format!(
+    let builder = QueryBuilder::for_user_result(user_id)
+        .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
+
+    let query = builder.match_query(&format!(
         "$t isa working-theory, has theory-id \"{}\", has user-id $uid; \
          $q isa research-question, has question-id \"{}\", has user-id $uid; \
          insert (addressing-theory: $t, addressed-question: $q) isa theory-addresses-question, has user-id $uid;",
@@ -289,7 +304,10 @@ pub async fn create_theory_relationship(
         .await
         .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
 
-    let query = QueryBuilder::for_user(user_id).insert_query(&format!(
+    let builder = QueryBuilder::for_user_result(user_id)
+        .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
+
+    let query = builder.match_query(&format!(
         "$t1 isa working-theory, has theory-id \"{}\", has user-id $uid; \
          $t2 isa working-theory, has theory-id \"{}\", has user-id $uid; \
          insert (primary-theory: $t1, secondary-theory: $t2) isa theory-relationship, has relationship-type \"{}\", has user-id $uid;",
@@ -324,7 +342,10 @@ pub async fn add_reasoning_step(
         .await
         .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
 
-    let insert_step = QueryBuilder::for_user(user_id).insert_query(&format!(
+    let builder = QueryBuilder::for_user_result(user_id)
+        .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
+
+    let insert_step = builder.insert_query(&format!(
         "$s isa reasoning-step, has step-id \"{}\", has step-text \"{}\", has step-order {}, has workspace-id \"{}\", has user-id $uid;",
         step_id, escaped_text, chain_position, workspace_id
     ));
@@ -333,7 +354,7 @@ pub async fn add_reasoning_step(
         return Err(QueryRouterError::TypeDB(e.to_string()));
     }
 
-    let insert_rel = QueryBuilder::for_user(user_id).insert_query(&format!(
+    let insert_rel = builder.match_query(&format!(
         "$s isa reasoning-step, has step-id \"{}\", has user-id $uid; \
          $t isa working-theory, has theory-id \"{}\", has user-id $uid; \
          insert (anchor: $t, anchored-step: $s) isa step-anchored-by, has user-id $uid;",
@@ -374,7 +395,10 @@ pub async fn create_annotation(
         .await
         .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
 
-    let insert_annotation = QueryBuilder::for_user(user_id).insert_query(&format!(
+    let builder = QueryBuilder::for_user_result(user_id)
+        .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
+
+    let insert_annotation = builder.insert_query(&format!(
         "$a isa user-annotation, has annotation-id \"{}\", has annotation-text \"{}\", has workspace-id \"{}\", has user-id $uid;",
         annotation_id, escaped_text, workspace_id
     ));
@@ -383,7 +407,7 @@ pub async fn create_annotation(
         return Err(QueryRouterError::TypeDB(e.to_string()));
     }
 
-    let insert_rel = QueryBuilder::for_user(user_id).insert_query(&format!(
+    let insert_rel = builder.match_query(&format!(
         "$a isa user-annotation, has annotation-id \"{}\", has user-id $uid; \
          $t isa {}, has {} \"{}\", has user-id $uid; \
          insert (annotation: $a, target: $t) isa annotation-on, has user-id $uid;",
@@ -419,7 +443,10 @@ pub async fn record_llm_interaction(
         .await
         .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
 
-    let interaction_query = QueryBuilder::for_user(user_id).insert_query(&format!(
+    let builder = QueryBuilder::for_user_result(user_id)
+        .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
+
+    let interaction_query = builder.insert_query(&format!(
         "$i isa llm-interaction, has interaction-id \"{}\", has workspace-id \"{}\", has user-id $uid;",
         interaction_id, workspace_id
     ));
@@ -429,7 +456,7 @@ pub async fn record_llm_interaction(
     }
 
     for theory_id in produced_theory_ids {
-        let theory_link = QueryBuilder::for_user(user_id).insert_query(&format!(
+        let theory_link = builder.match_query(&format!(
             "$i isa llm-interaction, has interaction-id \"{}\", has user-id $uid; \
              $t isa working-theory, has theory-id \"{}\", has user-id $uid; \
              insert (interaction: $i, produced-artifact: $t) isa interaction-produced, has user-id $uid;",
@@ -465,7 +492,10 @@ pub async fn delete_working_theory(
         .await
         .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
 
-    let del_evidence = QueryBuilder::for_user(user_id).delete_query(
+    let builder = QueryBuilder::for_user_result(user_id)
+        .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
+
+    let del_evidence = builder.delete_query(
         &format!(
             "$t isa working-theory, has theory-id \"{}\", has user-id $uid; \
              $link isa theory-evidence-link (theory: $t);",
@@ -478,7 +508,7 @@ pub async fn delete_working_theory(
         return Err(QueryRouterError::TypeDB(e.to_string()));
     }
 
-    let del_question = QueryBuilder::for_user(user_id).delete_query(
+    let del_question = builder.delete_query(
         &format!(
             "$t isa working-theory, has theory-id \"{}\", has user-id $uid; \
              $q isa theory-addresses-question (addressing-theory: $t);",
@@ -491,7 +521,7 @@ pub async fn delete_working_theory(
         return Err(QueryRouterError::TypeDB(e.to_string()));
     }
 
-    let del_rel_primary = QueryBuilder::for_user(user_id).delete_query(
+    let del_rel_primary = builder.delete_query(
         &format!(
             "$t isa working-theory, has theory-id \"{}\", has user-id $uid; \
              $rel isa theory-relationship (primary-theory: $t);",
@@ -504,7 +534,7 @@ pub async fn delete_working_theory(
         return Err(QueryRouterError::TypeDB(e.to_string()));
     }
 
-    let del_rel_secondary = QueryBuilder::for_user(user_id).delete_query(
+    let del_rel_secondary = builder.delete_query(
         &format!(
             "$t isa working-theory, has theory-id \"{}\", has user-id $uid; \
              $rel isa theory-relationship (secondary-theory: $t);",
@@ -517,7 +547,7 @@ pub async fn delete_working_theory(
         return Err(QueryRouterError::TypeDB(e.to_string()));
     }
 
-    let del_theory = QueryBuilder::for_user(user_id).delete_query(
+    let del_theory = builder.delete_query(
         &format!(
             "$t isa working-theory, has theory-id \"{}\", has user-id $uid;",
             theory_id
