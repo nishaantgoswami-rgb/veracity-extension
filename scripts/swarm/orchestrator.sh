@@ -125,7 +125,7 @@ create_worktree() {
 
   cd "$PROJECT_DIR"
   git branch "$branch_name" "$MAIN_BRANCH" 2>/dev/null || true
-  git worktree add "$worktree_path" "$branch_name" 2>/dev/null
+  git worktree add "$worktree_path" "$branch_name" >/dev/null 2>&1
 
   echo "$worktree_path"
 }
@@ -367,23 +367,22 @@ count_running() {
   echo "$n"
 }
 
-# ── Get ready KG beads ──
-get_ready_beads() {
-  # Get ready beads from the KG molecule that aren't already running.
-  # Uses --parent to scope to mol-kg-impl children, excludes epics.
-  local mol_root="${KG_MOL_ROOT:-}"
-
-  if [[ -z "$mol_root" ]]; then
-    # Auto-discover: find the mol-kg-impl root bead
-    mol_root=$(bd list --title "mol-kg-impl" --type epic --json --flat 2>/dev/null | \
+# ── Discover molecule root (called once at startup) ──
+discover_mol_root() {
+  MOL_ROOT="${KG_MOL_ROOT:-}"
+  if [[ -z "$MOL_ROOT" ]]; then
+    MOL_ROOT=$(bd list --title "mol-kg-impl" --type epic --json --flat 2>/dev/null | \
       python3 -c "import json,sys; data=json.load(sys.stdin); print(data[0]['id'] if data else '')" 2>/dev/null || echo "")
   fi
-
-  if [[ -z "$mol_root" ]]; then
+  if [[ -z "$MOL_ROOT" ]]; then
     log_err "Cannot find mol-kg-impl root bead. Run setup.sh first."
-    return
+    exit 1
   fi
+  log "Molecule root:  $MOL_ROOT"
+}
 
+# ── Get ready KG beads ──
+get_ready_beads() {
   bd ready --json 2>/dev/null | \
     python3 -c "
 import json, sys
@@ -394,12 +393,28 @@ try:
             bead_id = item.get('id', '')
             bead_type = item.get('issue_type', '')
             parent = item.get('parent', '')
-            # Include items that are children of the mol root, exclude epics
-            if bead_id and bead_type != 'epic' and parent == '${mol_root}':
+            if bead_id and bead_type != 'epic' and parent == '${MOL_ROOT}':
                 print(bead_id)
 except:
     pass
 " 2>/dev/null || true
+}
+
+# ── Count non-closed KG beads (children of molecule root) ──
+count_open_kg_beads() {
+  bd list --all --json --flat 2>/dev/null | \
+    python3 -c "
+import json, sys
+try:
+    data = json.load(sys.stdin)
+    count = sum(1 for item in data
+                if item.get('parent') == '${MOL_ROOT}'
+                and item.get('issue_type') != 'epic'
+                and item.get('status') not in ('closed',))
+    print(count)
+except:
+    print(0)
+" 2>/dev/null || echo "0"
 }
 
 # ── Main loop ──
@@ -414,6 +429,8 @@ main() {
   log "Poll interval:  ${POLL_INTERVAL}s"
   log "Dry run:        $DRY_RUN"
   log "=========================================="
+
+  discover_mol_root
 
   while true; do
     # Check for completed agents
@@ -442,15 +459,14 @@ main() {
           log "Run-once mode — exiting."
           break
         fi
-        # Check if all KG beads are closed
-        local open_count
-        open_count=$(bd list -l kg -s open --json --flat 2>/dev/null | python3 -c "import json,sys; print(len(json.load(sys.stdin)))" 2>/dev/null || echo "0")
-        local in_progress_count
-        in_progress_count=$(bd list -l kg -s in_progress --json --flat 2>/dev/null | python3 -c "import json,sys; print(len(json.load(sys.stdin)))" 2>/dev/null || echo "0")
-
-        if [[ "$open_count" == "0" && "$in_progress_count" == "0" ]]; then
+        # Check if all KG beads are closed (using molecule parent, not labels)
+        local remaining
+        remaining=$(count_open_kg_beads)
+        if [[ "$remaining" == "0" ]]; then
           log "All KG beads closed — swarm complete!"
           break
+        else
+          log "  $remaining KG beads still open/in-progress, waiting..."
         fi
       fi
       sleep "$POLL_INTERVAL"
