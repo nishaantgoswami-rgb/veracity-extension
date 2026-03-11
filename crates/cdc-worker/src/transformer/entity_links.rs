@@ -116,12 +116,16 @@ pub async fn transform_links(
                 article_id_str
             );
 
-            // W2: Only include source_location if not None
+            // W2: Only include source_location if not None AND not empty
             let source_location_attr = if let Some(ref source_location) = row.source_location {
-                format!(
-                    "has source-location \"{}\",\n    ",
-                    escape_typeql_string(source_location)
-                )
+                if source_location.is_empty() {
+                    String::new()
+                } else {
+                    format!(
+                        "has source-location \"{}\",\n    ",
+                        escape_typeql_string(source_location)
+                    )
+                }
             } else {
                 String::new()
             };
