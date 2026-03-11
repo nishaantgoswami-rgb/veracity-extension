@@ -1,9 +1,4 @@
-use typedb_driver::{
-    credentials::Credentials,
-    database::Database,
-    transaction::TransactionType,
-    TypeDB,
-};
+use typedb_driver::{Credentials, DriverOptions, TransactionType, TypeDBDriver};
 
 use crate::config::TypeDbConfig;
 use crate::error::{Result, TypeDbError};
@@ -11,7 +6,7 @@ use crate::health::HealthStatus;
 use crate::transaction::TypeDbTransaction;
 
 pub struct TypeDbPool {
-    driver: TypeDB,
+    driver: TypeDBDriver,
     database: String,
 }
 
@@ -19,14 +14,23 @@ impl TypeDbPool {
     pub async fn connect(config: &TypeDbConfig) -> Result<Self> {
         let address = config.address();
         let credentials = Credentials::new(&config.username, &config.password);
+        let driver_options =
+            DriverOptions::new(false, None).map_err(|e| TypeDbError::Connection(e.to_string()))?;
 
-        let driver = TypeDB::new(&address, Some(credentials))
+        let driver = TypeDBDriver::new(&address, credentials, driver_options)
             .await
             .map_err(|e| TypeDbError::Connection(e.to_string()))?;
 
         let databases = driver.databases();
-        if !databases.get(&config.database).await.map_err(|e| TypeDbError::Connection(e.to_string()))?.exists().await {
-            databases.create(&config.database).await.map_err(|e| TypeDbError::Connection(e.to_string()))?;
+        if !databases
+            .contains(&config.database)
+            .await
+            .map_err(|e| TypeDbError::Connection(e.to_string()))?
+        {
+            databases
+                .create(&config.database)
+                .await
+                .map_err(|e| TypeDbError::Connection(e.to_string()))?;
         }
 
         Ok(Self {
@@ -69,11 +73,9 @@ impl TypeDbPool {
         let databases = driver.databases();
 
         let database_exists = databases
-            .get(&self.database)
+            .contains(&self.database)
             .await
-            .map_err(|e| TypeDbError::HealthCheck(e.to_string()))?
-            .exists()
-            .await;
+            .map_err(|e| TypeDbError::HealthCheck(e.to_string()))?;
 
         let schema_loaded = if database_exists {
             let db = databases
@@ -82,10 +84,7 @@ impl TypeDbPool {
                 .map_err(|e| TypeDbError::HealthCheck(e.to_string()))?;
             let schema = db.schema().await;
             match schema {
-                Ok(schema) => {
-                    let entity_types = schema.get_entity_types().await.unwrap_or_default();
-                    !entity_types.is_empty()
-                }
+                Ok(schema_text) => !schema_text.is_empty(),
                 Err(_) => false,
             }
         } else {

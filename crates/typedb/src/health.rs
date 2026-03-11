@@ -11,12 +11,10 @@ pub struct HealthStatus {
 }
 
 pub async fn check_health(pool: &TypeDbPool) -> HealthStatus {
-    pool.health_check()
-        .await
-        .unwrap_or_else(|e| HealthStatus {
-            connected: false,
-            database_exists: false,
-            schema_loaded: false,
-            latency_ms: 0,
-        })
+    pool.health_check().await.unwrap_or(HealthStatus {
+        connected: false,
+        database_exists: false,
+        schema_loaded: false,
+        latency_ms: 0,
+    })
 }

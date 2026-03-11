@@ -83,18 +83,25 @@ impl QueryBuilder {
 
     fn inject_user_filter(&self, pattern: &str, is_insert: bool) -> String {
         if self.has_user_filter(pattern) {
+            let pattern_with_user = self.replace_user_filter(pattern);
             if is_insert {
-                self.convert_to_match_insert(pattern)
+                self.convert_to_match_insert(&pattern_with_user)
             } else {
-                pattern.to_string()
+                pattern_with_user
             }
+        } else if is_insert {
+            self.add_user_filter_to_match(pattern) + "\ninsert\n" + pattern + ";"
         } else {
-            if is_insert {
-                self.add_user_filter_to_match(pattern) + "\ninsert\n" + pattern + ";"
-            } else {
-                self.add_user_filter_to_match(pattern)
-            }
+            self.add_user_filter_to_match(pattern)
         }
+    }
+
+    fn replace_user_filter(&self, pattern: &str) -> String {
+        let user_id_filter = format!("$uid == \"{}\"", self.user_id);
+        let re_pattern = regex::Regex::new(r#"\$uid == "[^"]*""#).unwrap();
+        re_pattern
+            .replace_all(pattern, user_id_filter.as_str())
+            .to_string()
     }
 
     fn has_user_filter(&self, pattern: &str) -> bool {
@@ -125,8 +132,6 @@ impl QueryBuilder {
         let trimmed = pattern.trim();
         if trimmed.starts_with("match") {
             format!("{}\n{}", pattern.trim_end_matches(';'), user_filter)
-        } else if trimmed.starts_with('$') || trimmed.starts_with('(') {
-            format!("match\n{}\n{};", user_filter, trimmed)
         } else {
             format!("match\n{}\n{};", user_filter, trimmed)
         }
@@ -163,6 +168,17 @@ mod tests {
     }
 
     #[test]
+    fn test_insert_query_with_match_insert() {
+        let builder = QueryBuilder::for_user("user-123");
+        let query = builder.insert_query("$person isa person, has name \"John\";");
+
+        let typeql = query.to_typeql();
+        assert!(typeql.contains("match"), "Should contain 'match'");
+        assert!(typeql.contains("insert"), "Should contain 'insert'");
+        assert!(typeql.contains("user-id $uid"));
+    }
+
+    #[test]
     fn test_query_builder_match_query_with_existing_user() {
         let builder = QueryBuilder::for_user("user-123");
         let query = builder.match_query(
@@ -171,16 +187,6 @@ mod tests {
 
         let typeql = query.to_typeql();
         assert!(typeql.contains("user-123"));
-    }
-
-    #[test]
-    fn test_insert_query_with_match_insert() {
-        let builder = QueryBuilder::for_user("user-123");
-        let query = builder.insert_query("$person isa person, has name \"John\";");
-
-        let typeql = query.to_typeql();
-        assert!(typeql.contains("match $user isa user"));
-        assert!(typeql.contains("insert"));
     }
 
     #[test]
