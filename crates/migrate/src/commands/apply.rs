@@ -9,9 +9,6 @@ use crate::migration::{discover_migrations, Safety};
 use crate::tracker::Tracker;
 use crate::typedb_ops;
 
-const TYPEDB_USERNAME: &str = "admin";
-const TYPEDB_PASSWORD: &str = "password";
-
 /// Apply pending migrations to the database.
 pub async fn run(
     config: &MigrateConfig,
@@ -31,7 +28,7 @@ pub async fn run(
     let applied_versions: std::collections::HashSet<u32> =
         applied.iter().map(|m| m.version).collect();
 
-    let pending: Vec<_> = discovered
+    let mut pending: Vec<_> = discovered
         .iter()
         .filter(|m| !applied_versions.contains(&m.version))
         .cloned()
@@ -42,11 +39,9 @@ pub async fn run(
         return Ok(());
     }
 
-    let pending = if let Some(v) = version {
-        pending.into_iter().filter(|m| m.version <= v).collect()
-    } else {
-        pending
-    };
+    if let Some(v) = version {
+        pending.retain(|m| m.version <= v);
+    }
 
     for applied_migration in &applied {
         if let Some(disk_migration) = discovered
@@ -62,7 +57,15 @@ pub async fn run(
         }
     }
 
+    let typedb_config = config.make_typedb_config(None);
+    let pool = veracity_typedb::TypeDbPool::connect(&typedb_config)
+        .await
+        .map_err(|e| {
+            MigrateError::TypeDb(veracity_typedb::TypeDbError::Connection(e.to_string()))
+        })?;
+
     let mut applied_count = 0;
+    let mut skipped_unsafe = false;
 
     for migration in &pending {
         if migration.safety == Safety::Unsafe {
@@ -70,6 +73,11 @@ pub async fn run(
                 "WARNING: Migration {:04} ({}) is UNSAFE",
                 migration.version, migration.description
             );
+
+            if let Some(reason) = &migration.reason {
+                println!("Reason: {}", reason);
+            }
+
             if let Some(data_mig) = &migration.data_migration {
                 println!("Data-migration: {}", data_mig);
             } else {
@@ -89,7 +97,8 @@ pub async fn run(
 
                 if !input.trim().eq_ignore_ascii_case("y") {
                     println!("Aborted.");
-                    return Ok(());
+                    skipped_unsafe = true;
+                    continue;
                 }
             } else {
                 tracing::warn!("Skipping confirmation for unsafe migration in CI mode");
@@ -106,34 +115,6 @@ pub async fn run(
         }
 
         let start = Instant::now();
-
-        let typedb_config = veracity_typedb::TypeDbConfig {
-            host: config
-                .typedb_host
-                .split(':')
-                .next()
-                .unwrap_or("localhost")
-                .to_string(),
-            port: config
-                .typedb_host
-                .split(':')
-                .nth(1)
-                .and_then(|p| p.parse().ok())
-                .unwrap_or(1729),
-            database: config.typedb_database.clone(),
-            username: TYPEDB_USERNAME.to_string(),
-            password: TYPEDB_PASSWORD.to_string(),
-            read_pool_size: 1,
-            write_pool_size: 1,
-            connect_timeout_secs: 10,
-            query_timeout_secs: 30,
-        };
-
-        let pool = veracity_typedb::TypeDbPool::connect(&typedb_config)
-            .await
-            .map_err(|e| {
-                MigrateError::TypeDb(veracity_typedb::TypeDbError::Connection(e.to_string()))
-            })?;
 
         let apply_result = typedb_ops::apply_schema_tql(&pool, &migration.content).await;
 
@@ -169,17 +150,22 @@ pub async fn run(
                     migration.version, migration.description
                 );
                 eprintln!("{}", e);
-                std::process::exit(1);
+                return Err(MigrateError::ValidationError(format!(
+                    "Failed to apply migration {:04}: {}",
+                    migration.version, e
+                )));
             }
         }
     }
 
-    if applied_count > 0 || !pending.is_empty() {
+    if applied_count > 0 {
         let tracker_version = tracker.current_version().await?;
         println!(
             "\n{} migrations applied, current schema version: {}",
             applied_count, tracker_version
         );
+    } else if skipped_unsafe {
+        println!("\nNo migrations applied (unsafe migration skipped)");
     } else {
         println!("Already up to date");
     }

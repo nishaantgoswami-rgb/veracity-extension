@@ -38,6 +38,18 @@ pub enum MigrateError {
         pg_version: u32,
         typedb_version: u32,
     },
+
+    #[error("Validation failed: schema mismatch")]
+    ValidationMismatch {
+        missing: Vec<String>,
+        extra: Vec<String>,
+    },
+
+    #[error("Validation error: {0}")]
+    ValidationError(String),
+
+    #[error("TypeDB unreachable")]
+    TypeDbUnreachable,
 }
 
 /// Result type alias for migration operations.

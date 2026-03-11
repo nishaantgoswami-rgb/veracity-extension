@@ -6,9 +6,6 @@ use crate::migration::discover_migrations;
 use crate::tracker::Tracker;
 use crate::typedb_ops;
 
-const TYPEDB_USERNAME: &str = "admin";
-const TYPEDB_PASSWORD: &str = "password";
-
 /// Show applied and pending migrations.
 pub async fn run(config: &MigrateConfig) -> Result<()> {
     tracing::info!("Fetching migration status");
@@ -17,6 +14,7 @@ pub async fn run(config: &MigrateConfig) -> Result<()> {
     let discovered = discover_migrations(migrations_path)?;
 
     let tracker = Tracker::connect(&config.pg_url).await?;
+    tracker.ensure_table().await?;
     let applied = tracker.applied().await?;
 
     let applied_versions: std::collections::HashSet<u32> =
@@ -27,28 +25,7 @@ pub async fn run(config: &MigrateConfig) -> Result<()> {
         .filter(|m| !applied_versions.contains(&m.version))
         .collect();
 
-    let typedb_config = veracity_typedb::TypeDbConfig {
-        host: config
-            .typedb_host
-            .split(':')
-            .next()
-            .unwrap_or("localhost")
-            .to_string(),
-        port: config
-            .typedb_host
-            .split(':')
-            .nth(1)
-            .and_then(|p| p.parse().ok())
-            .unwrap_or(1729),
-        database: config.typedb_database.clone(),
-        username: TYPEDB_USERNAME.to_string(),
-        password: TYPEDB_PASSWORD.to_string(),
-        read_pool_size: 1,
-        write_pool_size: 1,
-        connect_timeout_secs: 10,
-        query_timeout_secs: 30,
-    };
-
+    let typedb_config = config.make_typedb_config(None);
     let pool = veracity_typedb::TypeDbPool::connect(&typedb_config)
         .await
         .map_err(|e| {

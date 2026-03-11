@@ -7,12 +7,11 @@ use crate::error::{MigrateError, Result};
 use crate::migration::discover_migrations;
 use crate::typedb_ops;
 
-const TYPEDB_USERNAME: &str = "admin";
-const TYPEDB_PASSWORD: &str = "password";
+const INTERNAL_TYPES: &[&str] = &["schema-metadata", "schema-version", "schema-applied-at"];
 
 /// Validate migration files without applying (for CI).
-pub async fn run(config: &MigrateConfig, typedb_host_override: Option<String>) -> Result<()> {
-    let host = typedb_host_override.unwrap_or_else(|| config.typedb_host.clone());
+pub async fn run(config: &MigrateConfig, typedb_host_override: Option<&str>) -> Result<()> {
+    let _host = typedb_host_override.unwrap_or(&config.typedb_host);
     let db_name = format!(
         "veracity-validate-{}",
         chrono::Utc::now().format("%Y%m%d%H%M%S")
@@ -39,28 +38,13 @@ pub async fn run(config: &MigrateConfig, typedb_host_override: Option<String>) -
         last_version = migration.version;
     }
 
-    let typedb_config = veracity_typedb::TypeDbConfig {
-        host: host.split(':').next().unwrap_or("localhost").to_string(),
-        port: host
-            .split(':')
-            .nth(1)
-            .and_then(|p| p.parse().ok())
-            .unwrap_or(1729),
-        database: db_name.clone(),
-        username: TYPEDB_USERNAME.to_string(),
-        password: TYPEDB_PASSWORD.to_string(),
-        read_pool_size: 1,
-        write_pool_size: 1,
-        connect_timeout_secs: 10,
-        query_timeout_secs: 30,
-    };
-
+    let typedb_config = config.make_typedb_config(Some(&db_name));
     let pool = match veracity_typedb::TypeDbPool::connect(&typedb_config).await {
         Ok(p) => p,
         Err(e) => {
             eprintln!("Error: TypeDB unreachable");
             eprintln!("{}", e);
-            std::process::exit(2);
+            return Err(MigrateError::TypeDbUnreachable);
         }
     };
 
@@ -72,24 +56,30 @@ pub async fn run(config: &MigrateConfig, typedb_host_override: Option<String>) -
             eprintln!("{}", e);
 
             let _ = delete_database(&typedb_config).await;
-            std::process::exit(1);
+            return Err(MigrateError::ValidationError(format!(
+                "Migration {:04} failed: {}",
+                migration.version, e
+            )));
         }
     }
 
     let defined_types = get_defined_types(&pool).await?;
 
-    let schema_content =
-        std::fs::read_to_string(&config.schema_file).map_err(MigrateError::Io)?;
+    let schema_content = std::fs::read_to_string(&config.schema_file).map_err(MigrateError::Io)?;
     let canonical_types = extract_type_names(&schema_content);
 
-    let missing: Vec<_> = canonical_types
-        .iter()
-        .filter(|t| !defined_types.contains(*t))
+    let internal_types: std::collections::HashSet<String> =
+        INTERNAL_TYPES.iter().map(|s| s.to_string()).collect();
+
+    let defined_filtered: std::collections::HashSet<String> =
+        defined_types.difference(&internal_types).cloned().collect();
+
+    let missing: Vec<String> = canonical_types
+        .difference(&defined_filtered)
         .cloned()
         .collect();
-    let extra: Vec<_> = defined_types
-        .iter()
-        .filter(|t| !canonical_types.contains(*t))
+    let extra: Vec<String> = defined_filtered
+        .difference(&canonical_types)
         .cloned()
         .collect();
 
@@ -97,7 +87,7 @@ pub async fn run(config: &MigrateConfig, typedb_host_override: Option<String>) -
 
     if missing.is_empty() && extra.is_empty() {
         println!("PASSED");
-        std::process::exit(0);
+        Ok(())
     } else {
         eprintln!("FAILED: Schema mismatch");
         if !missing.is_empty() {
@@ -106,7 +96,7 @@ pub async fn run(config: &MigrateConfig, typedb_host_override: Option<String>) -
         if !extra.is_empty() {
             eprintln!("Extra types: {:?}", extra);
         }
-        std::process::exit(1);
+        Err(MigrateError::ValidationMismatch { missing, extra })
     }
 }
 
@@ -146,7 +136,7 @@ async fn get_defined_types(
         crate::error::MigrateError::TypeDb(veracity_typedb::TypeDbError::Transaction(e.to_string()))
     })?;
 
-    let typeql = "match $t type $type_label;";
+    let typeql = "match $t type $type_label; select $type_label;";
     let answer = tx.query_raw(typeql).await.map_err(|e| {
         crate::error::MigrateError::TypeDb(veracity_typedb::TypeDbError::Query(e.to_string()))
     })?;
