@@ -175,11 +175,12 @@ ${review_context}
 
 Before writing ANY code, you MUST read these reference documents:
 
-1. \`docs/reference/typedb-3x-syntax-guide.md\` — TypeDB 3.x syntax (VERY different from 2.x)
-2. \`docs/reference/typedb-skill.md\` — Complete TypeDB patterns, functions, schema definitions
-3. \`schemas/typedb/veracity-schema.tql\` — The actual Veracity schema
-4. \`schemas/typedb/veracity-functions.tql\` — The inference functions
-5. \`${spec_file}\` — The spec for what to build
+1. \`docs/reference/typedb-driver-3.8.1-api.md\` — **CRITICAL** Rust API: correct type names, method signatures, imports
+2. \`docs/reference/typedb-3x-syntax-guide.md\` — TypeDB 3.x syntax (VERY different from 2.x)
+3. \`docs/reference/typedb-skill.md\` — Complete TypeDB patterns, functions, schema definitions
+4. \`schemas/typedb/veracity-schema.tql\` — The actual Veracity schema
+5. \`schemas/typedb/veracity-functions.tql\` — The inference functions
+6. \`${spec_file}\` — The spec for what to build
 
 ## TypeDB 3.x Critical Syntax Rules
 
