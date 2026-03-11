@@ -88,10 +88,11 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
-# ── Get spec file for a bead ──
+# ── Get spec file for a bead (returns relative path) ──
 get_spec_file() {
   local bead_id="$1"
   local spec_file=""
+  local rel_spec_dir="specs/kg-implementation"
 
   # Extract title from bead JSON and map to spec file
   local title
@@ -99,13 +100,13 @@ get_spec_file() {
     python3 -c "import json,sys; d=json.load(sys.stdin); print(d[0]['title'] if d else '')" 2>/dev/null || echo "")
 
   case "$title" in
-    *"TypeDB Client"*)     spec_file="${SPEC_DIR}/block-1-typedb-client.md" ;;
-    *"Schema"*"CLI"*)      spec_file="${SPEC_DIR}/block-2-schema-cli.md" ;;
-    *"CDC Pipeline"*)      spec_file="${SPEC_DIR}/block-3-cdc-pipeline.md" ;;
-    *"Query Router"*)      spec_file="${SPEC_DIR}/block-4-query-router.md" ;;
-    *"Extraction"*)        spec_file="${SPEC_DIR}/block-5-extraction.md" ;;
-    *"Research Graph"*)    spec_file="${SPEC_DIR}/block-6-research-api.md" ;;
-    *"Frontend"*)          spec_file="${SPEC_DIR}/block-7-frontend.md" ;;
+    *"TypeDB Client"*)     spec_file="${rel_spec_dir}/block-1-typedb-client.md" ;;
+    *"Schema"*"CLI"*)      spec_file="${rel_spec_dir}/block-2-schema-cli.md" ;;
+    *"CDC Pipeline"*)      spec_file="${rel_spec_dir}/block-3-cdc-pipeline.md" ;;
+    *"Query Router"*)      spec_file="${rel_spec_dir}/block-4-query-router.md" ;;
+    *"Extraction"*)        spec_file="${rel_spec_dir}/block-5-extraction.md" ;;
+    *"Research Graph"*)    spec_file="${rel_spec_dir}/block-6-research-api.md" ;;
+    *"Frontend"*)          spec_file="${rel_spec_dir}/block-7-frontend.md" ;;
   esac
 
   echo "$spec_file"
@@ -172,19 +173,18 @@ PROMPT
 )"
 
   if $DRY_RUN; then
-    log "  [DRY RUN] Would spawn: opencode run --agent kg-implement -m $IMPLEMENT_MODEL --dir $worktree_path"
+    log "  [DRY RUN] Would spawn: cd $worktree_path && opencode run --agent kg-implement -m $IMPLEMENT_MODEL"
     return 0
   fi
 
   log "  Spawning implement agent → $log_file"
   bd update "$bead_id" --status in_progress 2>/dev/null || true
 
-  opencode run \
+  (cd "$worktree_path" && opencode run \
     --agent kg-implement \
     -m "$IMPLEMENT_MODEL" \
-    --dir "$worktree_path" \
     --title "KG Implement: ${bead_id}" \
-    "$prompt" \
+    "$prompt") \
     > "$log_file" 2>&1 &
 
   local pid=$!
@@ -497,12 +497,12 @@ main() {
 
       log "Processing: $bead_id"
 
-      # Get spec file
+      # Get spec file (relative path — works in both main checkout and worktrees)
       local spec_file
       spec_file=$(get_spec_file "$bead_id")
-      if [[ -z "$spec_file" || ! -f "$spec_file" ]]; then
+      if [[ -z "$spec_file" || ! -f "${PROJECT_DIR}/${spec_file}" ]]; then
         log_err "  No spec file found for $bead_id — skipping"
-        bd update "$bead_id" --notes "BLOCKED: No spec file found. Expected in $SPEC_DIR" 2>/dev/null || true
+        bd update "$bead_id" --notes "BLOCKED: No spec file found. Expected: $spec_file" 2>/dev/null || true
         continue
       fi
 
