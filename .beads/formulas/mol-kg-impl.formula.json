@@ -1,0 +1,95 @@
+{
+  "formula": "mol-kg-impl",
+  "description": "Knowledge Graph implementation — 7 blocks from design to integration",
+  "variables": {
+    "project_dir": {
+      "description": "Project root directory",
+      "default": "."
+    }
+  },
+  "steps": [
+    {
+      "id": "block-1",
+      "title": "TypeDB Client Foundation (crates/typedb)",
+      "description": "Create shared TypeDB client crate with connection pool, typed query builder with mandatory user-id injection, transaction helpers, and health check. This is the prerequisite for ALL other blocks.",
+      "type": "feature",
+      "priority": 0,
+      "labels": ["kg", "block-1", "foundation"],
+      "spec_file": "specs/kg-implementation/block-1-typedb-client.md",
+      "agent": "kg-implement",
+      "review_model": "anthropic/claude-sonnet-4-6"
+    },
+    {
+      "id": "block-2",
+      "title": "Schema Deployment CLI",
+      "description": "CLI tool to apply veracity-schema.tql and veracity-functions.tql to TypeDB, track migration versions, validate schema consistency.",
+      "type": "task",
+      "priority": 1,
+      "labels": ["kg", "block-2", "tooling"],
+      "depends_on": ["block-1"],
+      "spec_file": "specs/kg-implementation/block-2-schema-cli.md",
+      "agent": "kg-implement",
+      "review_model": "anthropic/claude-sonnet-4-6"
+    },
+    {
+      "id": "block-3",
+      "title": "CDC Pipeline (PG → Redis → TypeDB)",
+      "description": "CDC worker: PG staging table, Redis Streams consumer, transformer (PG rows → TypeDB inserts), DLQ in PG. See docs/design/cdc-pipeline.md.",
+      "type": "feature",
+      "priority": 0,
+      "labels": ["kg", "block-3", "pipeline"],
+      "depends_on": ["block-1"],
+      "spec_file": "specs/kg-implementation/block-3-cdc-pipeline.md",
+      "agent": "kg-implement",
+      "review_model": "anthropic/claude-sonnet-4-6"
+    },
+    {
+      "id": "block-4",
+      "title": "Query Router (PG vs TypeDB)",
+      "description": "Route handler middleware directing queries to PG or TypeDB based on type. Graceful degradation when TypeDB is down. See docs/design/query-router.md.",
+      "type": "feature",
+      "priority": 1,
+      "labels": ["kg", "block-4", "api"],
+      "depends_on": ["block-1"],
+      "spec_file": "specs/kg-implementation/block-4-query-router.md",
+      "agent": "kg-implement",
+      "review_model": "anthropic/claude-sonnet-4-6"
+    },
+    {
+      "id": "block-5",
+      "title": "Extraction Pipeline Enhancement",
+      "description": "Upgrade core extraction to produce TypeDB-ready entity/relation structures. Wire existing ExtractedFact → TypeDB entity-link inserts.",
+      "type": "feature",
+      "priority": 1,
+      "labels": ["kg", "block-5", "extraction"],
+      "depends_on": ["block-1", "block-3"],
+      "spec_file": "specs/kg-implementation/block-5-extraction.md",
+      "agent": "kg-implement",
+      "review_model": "anthropic/claude-sonnet-4-6"
+    },
+    {
+      "id": "block-6",
+      "title": "Research Graph Write API",
+      "description": "Direct TypeDB write endpoints for theories, reasoning steps, annotations, question decomposition. Bypasses CDC — needs immediate consistency.",
+      "type": "feature",
+      "priority": 1,
+      "labels": ["kg", "block-6", "api"],
+      "depends_on": ["block-1", "block-4"],
+      "spec_file": "specs/kg-implementation/block-6-research-api.md",
+      "agent": "kg-implement",
+      "review_model": "anthropic/claude-sonnet-4-6"
+    },
+    {
+      "id": "block-7",
+      "title": "Frontend KG Integration",
+      "description": "Wire graph data into Svelte UI — workspace evidence views, theory management, evidence lifecycle display.",
+      "type": "feature",
+      "priority": 2,
+      "labels": ["kg", "block-7", "frontend"],
+      "depends_on": ["block-4", "block-6"],
+      "spec_file": "specs/kg-implementation/block-7-frontend.md",
+      "agent": "kg-implement",
+      "review_model": "minimax-coding-plan/MiniMax-M2.5-highspeed"
+    }
+  ]
+}

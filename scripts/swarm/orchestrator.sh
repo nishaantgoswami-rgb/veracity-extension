@@ -1,0 +1,479 @@
+#!/usr/bin/env bash
+# ============================================================
+# Veracity KG Implementation Swarm Orchestrator
+# ============================================================
+#
+# Spawns Minimax M2.5 agents via OpenCode to implement KG blocks,
+# tracks progress through Beads (bd), and coordinates review cycles.
+#
+# Usage:
+#   ./scripts/swarm/orchestrator.sh [--max-agents N] [--dry-run] [--once]
+#
+# Prerequisites:
+#   - opencode CLI installed and authenticated
+#   - bd (beads) CLI installed with .beads/ database
+#   - Spec files in specs/kg-implementation/
+#   - Formula poured: bd mol pour mol-kg-impl
+#
+# Flow:
+#   1. Poll bd ready for unblocked KG issues
+#   2. For each ready issue, spawn opencode agent on a worktree branch
+#   3. On completion, spawn review agent (Sonnet)
+#   4. If review passes → merge branch, close bead
+#   5. If review fails → re-queue with feedback for next cycle
+# ============================================================
+
+set -euo pipefail
+
+# ── Configuration ──
+PROJECT_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
+SPEC_DIR="${PROJECT_DIR}/specs/kg-implementation"
+REVIEW_DIR="${PROJECT_DIR}/specs/reviews"
+LOG_DIR="${PROJECT_DIR}/.swarm/logs"
+WORKTREE_BASE="${PROJECT_DIR}/.swarm/worktrees"
+MAX_AGENTS="${MAX_AGENTS:-3}"
+POLL_INTERVAL="${POLL_INTERVAL:-30}"
+IMPLEMENT_MODEL="${IMPLEMENT_MODEL:-minimax-coding-plan/MiniMax-M2.5-highspeed}"
+REVIEW_MODEL="${REVIEW_MODEL:-anthropic/claude-sonnet-4-6}"
+DRY_RUN=false
+RUN_ONCE=false
+MAIN_BRANCH="main"
+
+# ── Parse args ──
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --max-agents) MAX_AGENTS="$2"; shift 2 ;;
+    --dry-run)    DRY_RUN=true; shift ;;
+    --once)       RUN_ONCE=true; shift ;;
+    --model)      IMPLEMENT_MODEL="$2"; shift 2 ;;
+    --review-model) REVIEW_MODEL="$2"; shift 2 ;;
+    *) echo "Unknown option: $1"; exit 1 ;;
+  esac
+done
+
+# ── Setup ──
+mkdir -p "$LOG_DIR" "$REVIEW_DIR" "$WORKTREE_BASE"
+
+# Track running agents: associative array of bead_id → PID
+declare -A RUNNING_PIDS
+declare -A RUNNING_PHASES  # "implement" or "review"
+declare -A RUNNING_BRANCHES
+
+# ── Logging ──
+log() { echo "[$(date '+%H:%M:%S')] $*"; }
+log_err() { echo "[$(date '+%H:%M:%S')] ERROR: $*" >&2; }
+
+# ── Cleanup on exit ──
+cleanup() {
+  log "Shutting down — killing remaining agents..."
+  for bead_id in "${!RUNNING_PIDS[@]}"; do
+    local pid="${RUNNING_PIDS[$bead_id]}"
+    if kill -0 "$pid" 2>/dev/null; then
+      kill "$pid" 2>/dev/null || true
+      bd update "$bead_id" --notes "Agent interrupted by orchestrator shutdown" 2>/dev/null || true
+    fi
+  done
+  wait 2>/dev/null || true
+  log "Shutdown complete."
+}
+trap cleanup EXIT INT TERM
+
+# ── Get spec file for a bead ──
+get_spec_file() {
+  local bead_id="$1"
+  # Extract spec_file from bead metadata, or fall back to label-based lookup
+  local spec_file
+  spec_file=$(bd show "$bead_id" --json 2>/dev/null | grep -o '"spec_file":"[^"]*"' | cut -d'"' -f4)
+
+  if [[ -z "$spec_file" ]]; then
+    # Fall back: extract block number from labels and map to spec file
+    local block_label
+    block_label=$(bd show "$bead_id" --json 2>/dev/null | grep -oP '"block-\d+"' | tr -d '"' | head -1)
+    if [[ -n "$block_label" ]]; then
+      # Find spec file matching the block label
+      spec_file=$(find "$SPEC_DIR" -name "${block_label}-*" -type f | head -1)
+    fi
+  fi
+
+  # If still empty, try matching by title keywords
+  if [[ -z "$spec_file" || ! -f "$spec_file" ]]; then
+    local title
+    title=$(bd show "$bead_id" --json 2>/dev/null | grep -o '"title":"[^"]*"' | cut -d'"' -f4)
+    case "$title" in
+      *"TypeDB Client"*)    spec_file="${SPEC_DIR}/block-1-typedb-client.md" ;;
+      *"Schema Deployment"*) spec_file="${SPEC_DIR}/block-2-schema-cli.md" ;;
+      *"CDC Pipeline"*)      spec_file="${SPEC_DIR}/block-3-cdc-pipeline.md" ;;
+      *"Query Router"*)      spec_file="${SPEC_DIR}/block-4-query-router.md" ;;
+      *"Extraction"*)        spec_file="${SPEC_DIR}/block-5-extraction.md" ;;
+      *"Research Graph"*)    spec_file="${SPEC_DIR}/block-6-research-api.md" ;;
+      *"Frontend"*)          spec_file="${SPEC_DIR}/block-7-frontend.md" ;;
+    esac
+  fi
+
+  echo "$spec_file"
+}
+
+# ── Create worktree branch for a block ──
+create_worktree() {
+  local bead_id="$1"
+  local branch_name="kg/${bead_id}"
+  local worktree_path="${WORKTREE_BASE}/${bead_id}"
+
+  if [[ -d "$worktree_path" ]]; then
+    log "  Worktree already exists: $worktree_path"
+    echo "$worktree_path"
+    return 0
+  fi
+
+  cd "$PROJECT_DIR"
+  git branch "$branch_name" "$MAIN_BRANCH" 2>/dev/null || true
+  git worktree add "$worktree_path" "$branch_name" 2>/dev/null
+
+  echo "$worktree_path"
+}
+
+# ── Remove worktree ──
+remove_worktree() {
+  local bead_id="$1"
+  local worktree_path="${WORKTREE_BASE}/${bead_id}"
+  local branch_name="kg/${bead_id}"
+
+  cd "$PROJECT_DIR"
+  git worktree remove "$worktree_path" --force 2>/dev/null || true
+  git branch -d "$branch_name" 2>/dev/null || true
+}
+
+# ── Spawn implementation agent ──
+spawn_implement() {
+  local bead_id="$1"
+  local spec_file="$2"
+  local worktree_path="$3"
+  local log_file="${LOG_DIR}/${bead_id}-implement-$(date '+%Y%m%d-%H%M%S').log"
+
+  local prompt
+  prompt="$(cat <<PROMPT
+# Implementation Task
+
+## Bead ID: ${bead_id}
+## Branch: kg/${bead_id}
+
+Read the spec file at: ${spec_file}
+
+Then implement everything described in the spec. Follow these steps:
+1. Read the spec file completely
+2. Read all referenced design docs and existing code
+3. Implement the changes
+4. Run \`cargo check\` to verify compilation
+5. Run \`cargo test\` if you wrote tests
+6. Commit your changes to this branch with message: "Implement: <block title> (${bead_id})"
+7. Run: bd update ${bead_id} --status in_progress --notes "Implementation complete, ready for review"
+
+If you hit blockers, document them:
+  bd update ${bead_id} --notes "BLOCKED: <description of what's blocking>"
+PROMPT
+)"
+
+  if $DRY_RUN; then
+    log "  [DRY RUN] Would spawn: opencode run --agent kg-implement -m $IMPLEMENT_MODEL --dir $worktree_path"
+    return 0
+  fi
+
+  log "  Spawning implement agent → $log_file"
+  bd update "$bead_id" --status in_progress 2>/dev/null || true
+
+  opencode run \
+    --agent kg-implement \
+    -m "$IMPLEMENT_MODEL" \
+    --dir "$worktree_path" \
+    --title "KG Implement: ${bead_id}" \
+    "$prompt" \
+    > "$log_file" 2>&1 &
+
+  local pid=$!
+  RUNNING_PIDS[$bead_id]=$pid
+  RUNNING_PHASES[$bead_id]="implement"
+  RUNNING_BRANCHES[$bead_id]="kg/${bead_id}"
+
+  log "  Agent PID: $pid"
+}
+
+# ── Spawn review agent ──
+spawn_review() {
+  local bead_id="$1"
+  local spec_file="$2"
+  local worktree_path="$3"
+  local log_file="${LOG_DIR}/${bead_id}-review-$(date '+%Y%m%d-%H%M%S').log"
+  local review_file="${REVIEW_DIR}/${bead_id}-review.md"
+
+  local prompt
+  prompt="$(cat <<PROMPT
+# Code Review Task
+
+## Bead ID: ${bead_id}
+## Branch: kg/${bead_id}
+
+Review the implementation on this branch against the spec at: ${spec_file}
+
+Steps:
+1. Read the spec file to understand what was supposed to be built
+2. Read all changed files: \`git diff ${MAIN_BRANCH}...HEAD --name-only\`
+3. Review each changed file against the review checklist in your agent instructions
+4. Write your review to: ${review_file}
+5. Based on your review:
+   - If PASS: run \`bd update ${bead_id} --notes "Review PASSED"\`
+   - If NEEDS_CHANGES: run \`bd update ${bead_id} --notes "Review: NEEDS_CHANGES — see ${review_file}"\`
+PROMPT
+)"
+
+  if $DRY_RUN; then
+    log "  [DRY RUN] Would spawn review: opencode run --agent kg-review -m $REVIEW_MODEL --dir $worktree_path"
+    return 0
+  fi
+
+  log "  Spawning review agent → $log_file"
+
+  opencode run \
+    --agent kg-review \
+    -m "$REVIEW_MODEL" \
+    --dir "$worktree_path" \
+    --title "KG Review: ${bead_id}" \
+    "$prompt" \
+    > "$log_file" 2>&1 &
+
+  local pid=$!
+  RUNNING_PIDS[$bead_id]=$pid
+  RUNNING_PHASES[$bead_id]="review"
+
+  log "  Review PID: $pid"
+}
+
+# ── Merge branch back to main ──
+merge_branch() {
+  local bead_id="$1"
+  local branch_name="kg/${bead_id}"
+
+  cd "$PROJECT_DIR"
+  log "  Merging $branch_name → $MAIN_BRANCH"
+  git merge "$branch_name" --no-ff -m "Merge: ${branch_name} — KG implementation block"
+  remove_worktree "$bead_id"
+}
+
+# ── Check completed agents ──
+check_completions() {
+  for bead_id in "${!RUNNING_PIDS[@]}"; do
+    local pid="${RUNNING_PIDS[$bead_id]}"
+    local phase="${RUNNING_PHASES[$bead_id]}"
+
+    # Check if process is still running
+    if kill -0 "$pid" 2>/dev/null; then
+      continue
+    fi
+
+    # Process completed — check exit code
+    if wait "$pid" 2>/dev/null; then
+      local exit_code=0
+    else
+      local exit_code=$?
+    fi
+
+    log "Agent completed: $bead_id (phase=$phase, exit=$exit_code)"
+
+    if [[ "$phase" == "implement" ]]; then
+      if [[ $exit_code -eq 0 ]]; then
+        # Implementation done — spawn review
+        local spec_file
+        spec_file=$(get_spec_file "$bead_id")
+        local worktree_path="${WORKTREE_BASE}/${bead_id}"
+        log "  Implementation succeeded, spawning review..."
+        spawn_review "$bead_id" "$spec_file" "$worktree_path"
+      else
+        log_err "  Implementation failed (exit=$exit_code)"
+        bd update "$bead_id" --notes "Implementation agent failed with exit code $exit_code" 2>/dev/null || true
+        unset "RUNNING_PIDS[$bead_id]"
+        unset "RUNNING_PHASES[$bead_id]"
+      fi
+
+    elif [[ "$phase" == "review" ]]; then
+      local review_file="${REVIEW_DIR}/${bead_id}-review.md"
+      local review_status="UNKNOWN"
+
+      if [[ -f "$review_file" ]]; then
+        review_status=$(grep -oP '### Status: \K\w+' "$review_file" 2>/dev/null || echo "UNKNOWN")
+      fi
+
+      if [[ "$review_status" == "PASS" ]]; then
+        log "  Review PASSED — merging and closing"
+        merge_branch "$bead_id"
+        bd close "$bead_id" --reason "Implementation complete, review passed" 2>/dev/null || true
+      elif [[ "$review_status" == "NEEDS_CHANGES" ]]; then
+        log "  Review NEEDS_CHANGES — re-queuing for fix cycle"
+        bd update "$bead_id" --status open --notes "Re-queued: review feedback at $review_file" 2>/dev/null || true
+        # Will be picked up in next poll cycle with review feedback
+      else
+        log "  Review status unclear ($review_status) — manual intervention needed"
+        bd update "$bead_id" --notes "Review completed but status unclear — check $review_file" 2>/dev/null || true
+      fi
+
+      unset "RUNNING_PIDS[$bead_id]"
+      unset "RUNNING_PHASES[$bead_id]"
+    fi
+  done
+}
+
+# ── Count running agents ──
+count_running() {
+  echo "${#RUNNING_PIDS[@]}"
+}
+
+# ── Get ready KG beads ──
+get_ready_beads() {
+  # Get ready beads from the KG molecule that aren't already running.
+  # Uses --parent to scope to mol-kg-impl children, excludes epics.
+  local mol_root="${KG_MOL_ROOT:-}"
+
+  if [[ -z "$mol_root" ]]; then
+    # Auto-discover: find the mol-kg-impl root bead
+    mol_root=$(bd list --title "mol-kg-impl" --type epic --json 2>/dev/null | \
+      python3 -c "import json,sys; data=json.load(sys.stdin); print(data[0]['id'] if data else '')" 2>/dev/null || echo "")
+  fi
+
+  if [[ -z "$mol_root" ]]; then
+    log_err "Cannot find mol-kg-impl root bead. Run setup.sh first."
+    return
+  fi
+
+  bd ready --json 2>/dev/null | \
+    python3 -c "
+import json, sys
+try:
+    data = json.load(sys.stdin)
+    if isinstance(data, list):
+        for item in data:
+            bead_id = item.get('id', '')
+            bead_type = item.get('type', '')
+            parent = item.get('parent', '')
+            # Include items that are children of the mol root, exclude epics
+            if bead_id and bead_type != 'epic' and parent == '${mol_root}':
+                print(bead_id)
+except:
+    pass
+" 2>/dev/null || true
+}
+
+# ── Main loop ──
+main() {
+  log "=========================================="
+  log "Veracity KG Swarm Orchestrator"
+  log "=========================================="
+  log "Project:        $PROJECT_DIR"
+  log "Max agents:     $MAX_AGENTS"
+  log "Implement:      $IMPLEMENT_MODEL"
+  log "Review:         $REVIEW_MODEL"
+  log "Poll interval:  ${POLL_INTERVAL}s"
+  log "Dry run:        $DRY_RUN"
+  log "=========================================="
+
+  while true; do
+    # Check for completed agents
+    check_completions
+
+    # Count running
+    local running
+    running=$(count_running)
+    local slots_available=$(( MAX_AGENTS - running ))
+
+    if [[ $slots_available -le 0 ]]; then
+      log "All $MAX_AGENTS slots occupied, waiting..."
+      sleep "$POLL_INTERVAL"
+      continue
+    fi
+
+    # Get ready beads
+    local ready_beads
+    ready_beads=$(get_ready_beads)
+
+    if [[ -z "$ready_beads" ]]; then
+      # Check if anything is still running
+      if [[ $running -eq 0 ]]; then
+        log "No ready beads and no running agents."
+        if $RUN_ONCE; then
+          log "Run-once mode — exiting."
+          break
+        fi
+        # Check if all KG beads are closed
+        local open_count
+        open_count=$(bd list -l kg -s open --json 2>/dev/null | python3 -c "import json,sys; print(len(json.load(sys.stdin)))" 2>/dev/null || echo "0")
+        local in_progress_count
+        in_progress_count=$(bd list -l kg -s in_progress --json 2>/dev/null | python3 -c "import json,sys; print(len(json.load(sys.stdin)))" 2>/dev/null || echo "0")
+
+        if [[ "$open_count" == "0" && "$in_progress_count" == "0" ]]; then
+          log "All KG beads closed — swarm complete!"
+          break
+        fi
+      fi
+      sleep "$POLL_INTERVAL"
+      continue
+    fi
+
+    # Spawn agents for ready beads (up to available slots)
+    local spawned=0
+    while IFS= read -r bead_id; do
+      [[ -z "$bead_id" ]] && continue
+      [[ $spawned -ge $slots_available ]] && break
+
+      # Skip if already running
+      if [[ -n "${RUNNING_PIDS[$bead_id]+x}" ]]; then
+        continue
+      fi
+
+      log "Processing: $bead_id"
+
+      # Get spec file
+      local spec_file
+      spec_file=$(get_spec_file "$bead_id")
+      if [[ -z "$spec_file" || ! -f "$spec_file" ]]; then
+        log_err "  No spec file found for $bead_id — skipping"
+        bd update "$bead_id" --notes "BLOCKED: No spec file found. Expected in $SPEC_DIR" 2>/dev/null || true
+        continue
+      fi
+
+      # Check for review feedback (re-queue cycle)
+      local review_file="${REVIEW_DIR}/${bead_id}-review.md"
+      local extra_context=""
+      if [[ -f "$review_file" ]]; then
+        extra_context="
+
+IMPORTANT: This is a re-implementation cycle. Previous review feedback is at:
+${review_file}
+Read the review file FIRST and address all issues marked in 'Critical Issues' and 'Warnings'."
+      fi
+
+      # Create worktree
+      local worktree_path
+      worktree_path=$(create_worktree "$bead_id")
+      if [[ -z "$worktree_path" ]]; then
+        log_err "  Failed to create worktree for $bead_id"
+        continue
+      fi
+
+      # Spawn
+      spawn_implement "$bead_id" "$spec_file" "$worktree_path"
+      spawned=$((spawned + 1))
+
+    done <<< "$ready_beads"
+
+    if [[ $spawned -gt 0 ]]; then
+      log "Spawned $spawned agents ($((running + spawned))/$MAX_AGENTS active)"
+    fi
+
+    if $RUN_ONCE && [[ $spawned -eq 0 ]] && [[ $running -eq 0 ]]; then
+      break
+    fi
+
+    sleep "$POLL_INTERVAL"
+  done
+
+  log "Orchestrator finished."
+}
+
+main
