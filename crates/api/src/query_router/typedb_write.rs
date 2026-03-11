@@ -1,0 +1,456 @@
+//! TypeDB Write Operations
+//!
+//! Provides write operations for the Research Graph in TypeDB.
+//! Each function acquires a write transaction, constructs TypeQL insert/delete
+//! via QueryBuilder, commits on success, and rolls back on error.
+
+use veracity_typedb::{QueryBuilder, TypeDbPool};
+
+use super::QueryRouterError;
+
+fn escape_text(text: &str) -> String {
+    text.replace('"', "\\\"")
+}
+
+/// Create a new research question in a workspace.
+///
+/// Links the question to the workspace and optionally to a parent question
+/// for recursive question decomposition.
+pub async fn create_research_question(
+    typedb: &TypeDbPool,
+    workspace_id: &str,
+    user_id: &str,
+    question_text: &str,
+    parent_question_id: Option<&str>,
+) -> Result<String, QueryRouterError> {
+    let question_id = uuid::Uuid::new_v4().to_string();
+    let escaped_text = escape_text(question_text);
+
+    let tx = typedb
+        .write_transaction()
+        .await
+        .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
+
+    let insert_question = QueryBuilder::for_user(user_id).insert_query(&format!(
+        "$q isa research-question, has question-id \"{}\", has question-text \"{}\", has workspace-id \"{}\", has user-id $uid;",
+        question_id, escaped_text, workspace_id
+    ));
+    tx.execute(&insert_question)
+        .await
+        .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
+
+    if let Some(parent_id) = parent_question_id {
+        let link_parent = QueryBuilder::for_user(user_id).insert_query(&format!(
+            "$q isa research-question, has question-id \"{}\", has user-id $uid; \
+             $parent isa research-question, has question-id \"{}\", has user-id $uid; \
+             insert (parent-question: $parent, sub-question: $q) isa question-decomposition, has user-id $uid;",
+            question_id, parent_id
+        ));
+        tx.execute(&link_parent)
+            .await
+            .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
+    }
+
+    tx.commit()
+        .await
+        .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
+
+    Ok(question_id)
+}
+
+/// Create a new working theory in a workspace.
+pub async fn create_working_theory(
+    typedb: &TypeDbPool,
+    workspace_id: &str,
+    user_id: &str,
+    theory_text: &str,
+) -> Result<String, QueryRouterError> {
+    let theory_id = uuid::Uuid::new_v4().to_string();
+    let escaped_text = escape_text(theory_text);
+
+    let tx = typedb
+        .write_transaction()
+        .await
+        .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
+
+    let insert_theory = QueryBuilder::for_user(user_id).insert_query(&format!(
+        "$t isa working-theory, has theory-id \"{}\", has theory-text \"{}\", has theory-status \"active\", has workspace-id \"{}\", has user-id $uid;",
+        theory_id, escaped_text, workspace_id
+    ));
+    tx.execute(&insert_theory)
+        .await
+        .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
+
+    tx.commit()
+        .await
+        .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
+
+    Ok(theory_id)
+}
+
+/// Update an existing working theory's text and/or status.
+///
+/// Uses DELETE + INSERT pattern since TypeDB 3.x doesn't have update_query.
+pub async fn update_working_theory(
+    typedb: &TypeDbPool,
+    theory_id: &str,
+    user_id: &str,
+    theory_text: Option<&str>,
+    status: Option<&str>,
+) -> Result<(), QueryRouterError> {
+    let tx = typedb
+        .write_transaction()
+        .await
+        .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
+
+    if let Some(new_text) = theory_text {
+        let escaped_text = escape_text(new_text);
+
+        let del_text = QueryBuilder::for_user(user_id).delete_query(
+            &format!(
+                "$t isa working-theory, has theory-id \"{}\", has user-id $uid, has theory-text $old;",
+                theory_id
+            ),
+            "$t has $old;",
+        );
+        tx.execute(&del_text)
+            .await
+            .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
+
+        let ins_text = QueryBuilder::for_user(user_id).insert_query(&format!(
+            "$t isa working-theory, has theory-id \"{}\", has user-id $uid; insert $t has theory-text \"{}\";",
+            theory_id, escaped_text
+        ));
+        tx.execute(&ins_text)
+            .await
+            .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
+    }
+
+    if let Some(new_status) = status {
+        let del_status = QueryBuilder::for_user(user_id).delete_query(
+            &format!(
+                "$t isa working-theory, has theory-id \"{}\", has user-id $uid, has theory-status $old;",
+                theory_id
+            ),
+            "$t has $old;",
+        );
+        tx.execute(&del_status)
+            .await
+            .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
+
+        let ins_status = QueryBuilder::for_user(user_id).insert_query(&format!(
+            "$t isa working-theory, has theory-id \"{}\", has user-id $uid; insert $t has theory-status \"{}\";",
+            theory_id, new_status
+        ));
+        tx.execute(&ins_status)
+            .await
+            .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
+    }
+
+    tx.commit()
+        .await
+        .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
+
+    Ok(())
+}
+
+/// Link a theory to a piece of evidence with a qualification.
+pub async fn link_theory_to_evidence(
+    typedb: &TypeDbPool,
+    theory_id: &str,
+    evidence_id: &str,
+    user_id: &str,
+    qualification: &str,
+) -> Result<(), QueryRouterError> {
+    let escaped_qual = escape_text(qualification);
+
+    let tx = typedb
+        .write_transaction()
+        .await
+        .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
+
+    let query = QueryBuilder::for_user(user_id).insert_query(&format!(
+        "$t isa working-theory, has theory-id \"{}\", has user-id $uid; \
+         $e isa evidence-entity, has entity-id \"{}\", has user-id $uid; \
+         insert (theory: $t, evidence: $e) isa theory-evidence-link, has qualification \"{}\", has user-id $uid;",
+        theory_id, evidence_id, escaped_qual
+    ));
+    tx.execute(&query)
+        .await
+        .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
+
+    tx.commit()
+        .await
+        .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
+
+    Ok(())
+}
+
+/// Link a theory to a research question it addresses.
+pub async fn link_theory_to_question(
+    typedb: &TypeDbPool,
+    theory_id: &str,
+    question_id: &str,
+    user_id: &str,
+) -> Result<(), QueryRouterError> {
+    let tx = typedb
+        .write_transaction()
+        .await
+        .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
+
+    let query = QueryBuilder::for_user(user_id).insert_query(&format!(
+        "$t isa working-theory, has theory-id \"{}\", has user-id $uid; \
+         $q isa research-question, has question-id \"{}\", has user-id $uid; \
+         insert (addressing-theory: $t, addressed-question: $q) isa theory-addresses-question, has user-id $uid;",
+        theory_id, question_id
+    ));
+    tx.execute(&query)
+        .await
+        .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
+
+    tx.commit()
+        .await
+        .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
+
+    Ok(())
+}
+
+/// Create a relationship between two theories.
+pub async fn create_theory_relationship(
+    typedb: &TypeDbPool,
+    theory_id: &str,
+    related_theory_id: &str,
+    user_id: &str,
+    relationship_type: &str,
+) -> Result<(), QueryRouterError> {
+    let escaped_type = escape_text(relationship_type);
+
+    let tx = typedb
+        .write_transaction()
+        .await
+        .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
+
+    let query = QueryBuilder::for_user(user_id).insert_query(&format!(
+        "$t1 isa working-theory, has theory-id \"{}\", has user-id $uid; \
+         $t2 isa working-theory, has theory-id \"{}\", has user-id $uid; \
+         insert (primary-theory: $t1, secondary-theory: $t2) isa theory-relationship, has relationship-type \"{}\", has user-id $uid;",
+        theory_id, related_theory_id, escaped_type
+    ));
+    tx.execute(&query)
+        .await
+        .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
+
+    tx.commit()
+        .await
+        .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
+
+    Ok(())
+}
+
+/// Add a reasoning step to a theory's reasoning chain.
+pub async fn add_reasoning_step(
+    typedb: &TypeDbPool,
+    theory_id: &str,
+    user_id: &str,
+    step_text: &str,
+    chain_position: i64,
+) -> Result<String, QueryRouterError> {
+    let step_id = uuid::Uuid::new_v4().to_string();
+    let escaped_text = escape_text(step_text);
+
+    let tx = typedb
+        .write_transaction()
+        .await
+        .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
+
+    let query = QueryBuilder::for_user(user_id).insert_query(&format!(
+        "$s isa reasoning-step, has step-id \"{}\", has step-text \"{}\", has step-order {}, has user-id $uid; \
+         $t isa working-theory, has theory-id \"{}\", has user-id $uid; \
+         insert (anchor: $t, anchored-step: $s) isa step-anchored-by, has user-id $uid;",
+        step_id, escaped_text, chain_position, theory_id
+    ));
+    tx.execute(&query)
+        .await
+        .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
+
+    tx.commit()
+        .await
+        .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
+
+    Ok(step_id)
+}
+
+/// Create a user annotation on any target entity.
+pub async fn create_annotation(
+    typedb: &TypeDbPool,
+    workspace_id: &str,
+    user_id: &str,
+    target_id: &str,
+    target_type: &str,
+    annotation_text: &str,
+) -> Result<String, QueryRouterError> {
+    let annotation_id = uuid::Uuid::new_v4().to_string();
+    let escaped_text = escape_text(annotation_text);
+    let attr_name = target_type.to_lowercase();
+
+    let tx = typedb
+        .write_transaction()
+        .await
+        .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
+
+    let query = QueryBuilder::for_user(user_id).insert_query(&format!(
+        "$a isa user-annotation, has annotation-id \"{}\", has annotation-text \"{}\", has workspace-id \"{}\", has user-id $uid; \
+         $t isa {}, has {} \"{}\", has user-id $uid; \
+         insert (annotation: $a, target: $t) isa annotation-on, has user-id $uid;",
+        annotation_id, escaped_text, workspace_id, target_type, attr_name, target_id
+    ));
+    tx.execute(&query)
+        .await
+        .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
+
+    tx.commit()
+        .await
+        .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
+
+    Ok(annotation_id)
+}
+
+/// Record an LLM interaction and its produced artifacts in a single transaction.
+pub async fn record_llm_interaction(
+    typedb: &TypeDbPool,
+    interaction_id: &str,
+    workspace_id: &str,
+    user_id: &str,
+    produced_theory_ids: &[String],
+    produced_question_ids: &[String],
+) -> Result<(), QueryRouterError> {
+    let tx = typedb
+        .write_transaction()
+        .await
+        .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
+
+    let interaction_query = QueryBuilder::for_user(user_id).insert_query(&format!(
+        "$i isa llm-interaction, has interaction-id \"{}\", has workspace-id \"{}\", has user-id $uid;",
+        interaction_id, workspace_id
+    ));
+    tx.execute(&interaction_query)
+        .await
+        .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
+
+    for theory_id in produced_theory_ids {
+        let theory_link = QueryBuilder::for_user(user_id).insert_query(&format!(
+            "$i isa llm-interaction, has interaction-id \"{}\", has user-id $uid; \
+             $t isa working-theory, has theory-id \"{}\", has user-id $uid; \
+             insert (interaction: $i, produced-artifact: $t) isa interaction-produced, has user-id $uid;",
+            interaction_id, theory_id
+        ));
+        tx.execute(&theory_link)
+            .await
+            .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
+    }
+
+    for question_id in produced_question_ids {
+        let question_link = QueryBuilder::for_user(user_id).insert_query(&format!(
+            "$i isa llm-interaction, has interaction-id \"{}\", has user-id $uid; \
+             $q isa research-question, has question-id \"{}\", has user-id $uid; \
+             insert (interaction: $i, produced-artifact: $q) isa interaction-produced, has user-id $uid;",
+            interaction_id, question_id
+        ));
+        tx.execute(&question_link)
+            .await
+            .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
+    }
+
+    tx.commit()
+        .await
+        .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
+
+    Ok(())
+}
+
+/// Delete a working theory and all its associated relations.
+///
+/// Uses 3 separate delete queries in one transaction:
+/// 1. Delete evidence links
+/// 2. Delete question links
+/// 3. Delete the theory entity
+pub async fn delete_working_theory(
+    typedb: &TypeDbPool,
+    theory_id: &str,
+    user_id: &str,
+) -> Result<(), QueryRouterError> {
+    let tx = typedb
+        .write_transaction()
+        .await
+        .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
+
+    let del_evidence = QueryBuilder::for_user(user_id).delete_query(
+        &format!(
+            "$t isa working-theory, has theory-id \"{}\", has user-id $uid; \
+             $link isa theory-evidence-link (theory: $t);",
+            theory_id
+        ),
+        "$link;",
+    );
+    tx.execute(&del_evidence)
+        .await
+        .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
+
+    let del_question = QueryBuilder::for_user(user_id).delete_query(
+        &format!(
+            "$t isa working-theory, has theory-id \"{}\", has user-id $uid; \
+             $q isa theory-addresses-question (addressing-theory: $t);",
+            theory_id
+        ),
+        "$q;",
+    );
+    tx.execute(&del_question)
+        .await
+        .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
+
+    let del_theory = QueryBuilder::for_user(user_id).delete_query(
+        &format!(
+            "$t isa working-theory, has theory-id \"{}\", has user-id $uid;",
+            theory_id
+        ),
+        "$t;",
+    );
+    tx.execute(&del_theory)
+        .await
+        .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
+
+    tx.commit()
+        .await
+        .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
+
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const TEST_UUID: &str = "550e8400-e29b-41d4-a716-446655440000";
+    const TEST_WORKSPACE: &str = "workspace-123";
+
+    #[test]
+    fn test_escape_text_escapes_quotes() {
+        let input = "Hello \"World\"";
+        let result = escape_text(input);
+        assert_eq!(result, "Hello \\\"World\\\"");
+    }
+
+    #[test]
+    fn test_escape_text_preserves_normal_text() {
+        let input = "Hello World";
+        let result = escape_text(input);
+        assert_eq!(result, "Hello World");
+    }
+
+    #[test]
+    fn test_escape_text_handles_multiple_quotes() {
+        let input = "He said \"hello\" and \"goodbye\"";
+        let result = escape_text(input);
+        assert_eq!(result, "He said \\\"hello\\\" and \\\"goodbye\\\"");
+    }
+}
