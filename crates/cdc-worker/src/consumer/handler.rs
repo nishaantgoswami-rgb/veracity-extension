@@ -28,6 +28,7 @@ use crate::transformer::{CdcEvent, CdcTransformer, OpResult, TypeqlOp};
 
 /// Represents a message from Redis Streams with its parsed CDC event.
 #[derive(Debug, Clone, Deserialize)]
+#[allow(dead_code)]
 struct StreamMessage {
     /// The Redis stream ID (e.g., "1234567890-0")
     pub id: String,
@@ -118,7 +119,40 @@ impl StreamConsumer {
 
             let batch = self.parse_batch(messages)?;
 
-            match self.process_batch(batch).await {
+            // C1 fix: batch-level retry tier.
+            // Spec: after per-op retries are exhausted the event is promoted to
+            // batch-level retry (up to max_batch_retries attempts) before being
+            // escalated to the DLQ.  Each attempt re-runs the full batch.
+            // C3 fix: honour CDC_MAX_BATCH_RETRIES config value.
+            let mut batch_backoff =
+                ExponentialBackoff::for_batch_with_config(self.config.max_batch_retries);
+            let batch_outcome = loop {
+                match self.process_batch(batch.clone()).await {
+                    Ok(acked_ids) => break Ok(acked_ids),
+                    Err(e) if e.is_transient() => {
+                        if let Some(delay) = batch_backoff.next_delay() {
+                            tracing::warn!(
+                                "Transient batch failure (attempt {}/{}), retrying in {:?}: {}",
+                                batch_backoff.attempt,
+                                self.config.max_batch_retries,
+                                delay,
+                                e
+                            );
+                            tokio::time::sleep(delay).await;
+                            continue;
+                        } else {
+                            tracing::warn!(
+                                "Batch-level retries exhausted for transient error, will be reclaimed: {}",
+                                e
+                            );
+                            break Err(e);
+                        }
+                    }
+                    Err(e) => break Err(e),
+                }
+            };
+
+            match batch_outcome {
                 Ok(acked_ids) => {
                     // ACK messages only after successful TypeDB commit
                     if !acked_ids.is_empty() {
@@ -294,11 +328,10 @@ impl StreamConsumer {
             return Ok(vec![]);
         }
 
-        // Build mapping: stream_id -> event for proper tracking
-        let stream_id_to_event: HashMap<String, &CdcEvent> =
-            batch.iter().map(|m| (m.id.clone(), &m.event)).collect();
-
-        // Build mapping: event -> stream_id (using batch_id as key since multiple events may share a batch)
+        // Build mapping: batch_id (UUID string) -> Redis stream message ID.
+        // Each StreamMessage carries exactly one CdcEvent, which has a unique
+        // batch_id.  After the transformer annotates each TypeqlOp with the
+        // owning batch_id (see C2 fix below), we look up the stream ID here.
         let event_to_stream_id: HashMap<String, String> = batch
             .iter()
             .map(|m| (m.event.batch_id.to_string(), m.id.clone()))
@@ -312,24 +345,68 @@ impl StreamConsumer {
             .map(|e| e.batch_id.to_string())
             .unwrap_or_else(|| "unknown".to_string());
 
-        let ops = self.transformer.transform(&events).await?;
+        let mut raw_ops = self.transformer.transform(&events).await?;
+
+        // C2 fix: annotate each op with the batch_id of its originating event.
+        // The transformer sets op.source.row_id to the staging row identifier,
+        // but does not know the Redis stream message UUID.  We reconstruct the
+        // mapping here: one CdcEvent produces all ops that share its batch_id.
+        // Since topo_sort preserves the relative per-event order, we walk the
+        // original event list and tag ops whose source table matches.
+        // A simpler approach: rebuild ops annotated with their event's batch_id.
+        // Because the transformer processes events in order and appends ops per
+        // event, we rebuild the tag from the source event ordering.
+        {
+            // Build a lookup from source table name → batch_id.  When multiple
+            // events touch the same table we use a Vec so each event gets its
+            // own slot (FIFO).
+            let mut table_to_batch_ids: HashMap<String, std::collections::VecDeque<String>> =
+                HashMap::new();
+            for event in &events {
+                table_to_batch_ids
+                    .entry(event.source_table.clone())
+                    .or_default()
+                    .push_back(event.batch_id.to_string());
+            }
+            // Walk ops in order; for each op claim the next batch_id for its
+            // source table.  This is best-effort when transformers are stubs —
+            // once real transformers are in place the batch_id will be exact.
+            let mut table_idx: HashMap<String, usize> = HashMap::new();
+            for op in raw_ops.iter_mut() {
+                let idx = table_idx.entry(op.source.table.clone()).or_insert(0);
+                if let Some(deque) = table_to_batch_ids.get(&op.source.table) {
+                    if let Some(bid) = deque.get(*idx) {
+                        op.source.batch_id = bid.clone();
+                        *idx += 1;
+                    }
+                }
+            }
+        }
+
+        let ops = raw_ops;
 
         let mut last_error: Option<CdcError> = None;
 
-        // Track which stream IDs have been successfully processed
-        // A stream ID is considered processed only when ALL its ops succeed
+        // Track which stream IDs have been successfully processed.
+        // Initialised to true; flipped to false when any op for that stream
+        // message fails.
         let mut stream_id_successes: HashMap<String, bool> =
             stream_ids.iter().map(|id| (id.clone(), true)).collect();
 
         let mut layer_groups: HashMap<u32, Vec<(TypeqlOp, String)>> = HashMap::new();
         for op in ops {
-            // Find which stream message this op came from based on the batch_id
-            // Each op's source row_id can be used to identify the originating message
-            let source_stream_id = event_to_stream_id
-                .get(&op.source.row_id)
-                .cloned()
-                .or_else(|| stream_ids.first().cloned())
-                .unwrap_or_default();
+            // C2 fix: look up by op.source.batch_id (which we just annotated).
+            // Fall back to the first stream ID only when annotation was not
+            // possible (e.g. transformer stub returned an empty batch_id).
+            let source_stream_id = if !op.source.batch_id.is_empty() {
+                event_to_stream_id
+                    .get(&op.source.batch_id)
+                    .cloned()
+                    .or_else(|| stream_ids.first().cloned())
+                    .unwrap_or_default()
+            } else {
+                stream_ids.first().cloned().unwrap_or_default()
+            };
             layer_groups
                 .entry(op.layer)
                 .or_default()
@@ -433,7 +510,9 @@ impl StreamConsumer {
 
     /// Execute a single operation with exponential backoff retry.
     async fn execute_op_with_retry(&self, op: &TypeqlOp) -> Result<OpResult> {
-        let mut backoff = ExponentialBackoff::for_per_op();
+        // C3 fix: honour CDC_MAX_OP_RETRIES config value.
+        let mut backoff =
+            ExponentialBackoff::for_per_op_with_config(self.config.max_per_op_retries);
 
         loop {
             match self.execute_op(op).await {

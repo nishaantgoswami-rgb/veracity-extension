@@ -94,6 +94,9 @@ impl std::fmt::Display for TypedbRefKind {
 pub struct OpSource {
     pub table: String,
     pub row_id: String,
+    /// The batch UUID of the originating CDC event.  Populated by the consumer
+    /// so that the handler can map each op back to its Redis stream message.
+    pub batch_id: String,
 }
 
 impl OpSource {
@@ -101,7 +104,15 @@ impl OpSource {
         Self {
             table: table.into(),
             row_id: row_id.into(),
+            batch_id: String::new(),
         }
+    }
+
+    /// Attach the batch UUID that owns this op.  Called by the consumer after
+    /// the transformer returns ops, so transformers don't need to set it.
+    pub fn with_batch_id(mut self, batch_id: impl Into<String>) -> Self {
+        self.batch_id = batch_id.into();
+        self
     }
 }
 

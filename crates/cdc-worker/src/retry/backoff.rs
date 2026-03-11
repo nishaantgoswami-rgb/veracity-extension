@@ -31,8 +31,16 @@ impl ExponentialBackoff {
         Self::new(1000, 300_000, 3)
     }
 
+    pub fn for_per_op_with_config(max_attempts: u32) -> Self {
+        Self::new(1000, 300_000, max_attempts)
+    }
+
     pub fn for_batch() -> Self {
         Self::new(1000, 300_000, 5)
+    }
+
+    pub fn for_batch_with_config(max_attempts: u32) -> Self {
+        Self::new(1000, 300_000, max_attempts)
     }
 
     pub fn next_delay(&mut self) -> Option<Duration> {
