@@ -1,9 +1,10 @@
 //! CDC Worker error types.
 
+#![allow(dead_code)]
+
 use thiserror::Error;
 
 #[derive(Error, Debug)]
-#[allow(dead_code)]
 pub enum CdcError {
     #[error("TypeDB connection failed: {0}")]
     TypeDbConnection(String),
@@ -58,7 +59,6 @@ pub enum CdcError {
 }
 
 impl CdcError {
-    #[allow(dead_code)]
     pub fn is_transient(&self) -> bool {
         matches!(
             self,
@@ -70,12 +70,10 @@ impl CdcError {
         )
     }
 
-    #[allow(dead_code)]
     pub fn is_dependency_error(&self) -> bool {
         matches!(self, CdcError::DependencyNotFound { .. })
     }
 
-    #[allow(dead_code)]
     pub fn error_class(&self) -> &'static str {
         match self {
             CdcError::TypeDbConnection(_) => "transient",
