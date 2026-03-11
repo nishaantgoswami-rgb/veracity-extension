@@ -294,14 +294,18 @@ impl StreamConsumer {
             return Ok(vec![]);
         }
 
+        // Build mapping: stream_id -> event for proper tracking
+        let stream_id_to_event: HashMap<String, &CdcEvent> =
+            batch.iter().map(|m| (m.id.clone(), &m.event)).collect();
+
+        // Build mapping: event -> stream_id (using batch_id as key since multiple events may share a batch)
+        let event_to_stream_id: HashMap<String, String> = batch
+            .iter()
+            .map(|m| (m.event.batch_id.to_string(), m.id.clone()))
+            .collect();
+
         let events: Vec<CdcEvent> = batch.iter().map(|m| m.event.clone()).collect();
         let stream_ids: Vec<String> = batch.iter().map(|m| m.id.clone()).collect();
-        
-        // Map stream IDs to their events for proper ACK tracking
-        let _stream_id_to_event: HashMap<String, &CdcEvent> = batch
-            .iter()
-            .map(|m| (m.id.clone(), &m.event))
-            .collect();
 
         let batch_id = events
             .first()
@@ -313,13 +317,19 @@ impl StreamConsumer {
         let mut last_error: Option<CdcError> = None;
 
         // Track which stream IDs have been successfully processed
-        let mut processed_stream_ids: std::collections::HashSet<String> =
-            std::collections::HashSet::new();
+        // A stream ID is considered processed only when ALL its ops succeed
+        let mut stream_id_successes: HashMap<String, bool> =
+            stream_ids.iter().map(|id| (id.clone(), true)).collect();
 
         let mut layer_groups: HashMap<u32, Vec<(TypeqlOp, String)>> = HashMap::new();
         for op in ops {
-            // Find which stream message this op came from - use first one as approximation
-            let source_stream_id = stream_ids.first().cloned().unwrap_or_default();
+            // Find which stream message this op came from based on the batch_id
+            // Each op's source row_id can be used to identify the originating message
+            let source_stream_id = event_to_stream_id
+                .get(&op.source.row_id)
+                .cloned()
+                .or_else(|| stream_ids.first().cloned())
+                .unwrap_or_default();
             layer_groups
                 .entry(op.layer)
                 .or_default()
@@ -347,12 +357,13 @@ impl StreamConsumer {
                             for resolved_op in resolved {
                                 if let Err(e) = self.execute_op_with_retry(&resolved_op).await {
                                     last_error = Some(e);
+                                    // Mark as failed - will need retry
+                                    stream_id_successes.insert(source_stream_id.clone(), false);
                                     break;
                                 }
                             }
                         }
-                        // Only mark stream ID as processed when its op succeeds
-                        processed_stream_ids.insert(source_stream_id);
+                        // Success - stream ID already marked as true (initialized to true)
                     }
                     Ok(OpResult::DependencyMissing { wait_for }) => {
                         let pending_op = PendingOp {
@@ -364,6 +375,7 @@ impl StreamConsumer {
                             let mut queue = self.pending_queue.write().await;
                             queue.enqueue(pending_op);
                         }
+                        // Dependency missing - don't mark as failed, just pending
                     }
                     Ok(OpResult::PermanentFailure { error }) => {
                         tracing::error!("Permanent failure executing op: {}", error);
@@ -383,10 +395,13 @@ impl StreamConsumer {
                             )
                             .await?;
                         last_error = Some(error);
+                        // Mark this stream ID as failed
+                        stream_id_successes.insert(source_stream_id.clone(), false);
                         break;
                     }
                     Err(e) => {
                         last_error = Some(e);
+                        stream_id_successes.insert(source_stream_id.clone(), false);
                         break;
                     }
                 }
@@ -397,8 +412,12 @@ impl StreamConsumer {
             }
         }
 
-        // Only return stream IDs that were successfully processed
-        let acked_ids: Vec<String> = processed_stream_ids.into_iter().collect();
+        // Only return stream IDs where ALL ops succeeded
+        let acked_ids: Vec<String> = stream_id_successes
+            .into_iter()
+            .filter(|(_, success)| *success)
+            .map(|(id, _)| id)
+            .collect();
 
         if !acked_ids.is_empty() {
             let mut guard = self.redis_conn.write().await;
@@ -437,12 +456,14 @@ impl StreamConsumer {
                 }
                 Err(e) if e.is_dependency_error() => {
                     // Dependency not found - route to pending queue
-                    return Ok(OpResult::DependencyMissing {
-                        wait_for: crate::transformer::TypedbRef::new(
+                    // Use the actual dependency from the op if available, otherwise use the error info
+                    let wait_for = op.depends_on.clone().unwrap_or_else(|| {
+                        crate::transformer::TypedbRef::new(
                             crate::transformer::TypedbRefKind::EvidenceEntity,
-                            "unknown".to_string(),
-                        ),
+                            op.source.row_id.clone(),
+                        )
                     });
+                    return Ok(OpResult::DependencyMissing { wait_for });
                 }
                 Err(e) => {
                     // Non-retryable error
