@@ -92,7 +92,7 @@ pub async fn create_research_question(
         let insert_rel = QueryBuilder::for_user(user_id).insert_query(&format!(
             "$q isa research-question, has question-id \"{}\", has user-id $uid; \
              $parent isa research-question, has question-id \"{}\", has user-id $uid; \
-             insert (parent-question: $parent, sub-question: $q) isa question-decomposition, has user-id $uid;",
+             (parent-question: $parent, sub-question: $q) isa question-decomposition, has user-id $uid;",
             question_id, parent_id
         ));
         if let Err(e) = tx.execute(&insert_rel).await {
@@ -170,7 +170,7 @@ pub async fn update_working_theory(
         }
 
         let ins_text = QueryBuilder::for_user(user_id).insert_query(&format!(
-            "$t isa working-theory, has theory-id \"{}\", has user-id $uid; insert $t has theory-text \"{}\";",
+            "$t isa working-theory, has theory-id \"{}\", has user-id $uid; $t has theory-text \"{}\";",
             theory_id, escaped_text
         ));
         if let Err(e) = tx.execute(&ins_text).await {
@@ -195,7 +195,7 @@ pub async fn update_working_theory(
         }
 
         let ins_status = QueryBuilder::for_user(user_id).insert_query(&format!(
-            "$t isa working-theory, has theory-id \"{}\", has user-id $uid; insert $t has theory-status \"{}\";",
+            "$t isa working-theory, has theory-id \"{}\", has user-id $uid; $t has theory-status \"{}\";",
             theory_id, escaped_status
         ));
         if let Err(e) = tx.execute(&ins_status).await {
