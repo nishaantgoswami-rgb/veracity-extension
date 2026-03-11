@@ -10,10 +10,103 @@
 
   let { mode, onModeChange, onPromoteToWorkspace }: Props = $props();
 
-  // Research modes
   const modes: ResearchMode[] = ['research', 'deep', 'defluff', 'primary', 'compare', 'corpus'];
 
-  // Messages state
+  // ── Mode configs ──
+  interface ModeConfig {
+    label: string;
+    description: string;
+    placeholder: string;
+    starters: string[];
+    icon: string;
+    accent: string;
+    accentBg: string;
+  }
+
+  const modeConfigs: Record<ResearchMode, ModeConfig> = {
+    research: {
+      label: 'Research',
+      description: 'Sourced answers with cited evidence from across the web',
+      placeholder: 'Ask any question — we\'ll find and cite real sources...',
+      icon: '\u{1F50D}',
+      accent: 'var(--accent-primary)',
+      accentBg: 'rgba(122, 184, 230, 0.12)',
+      starters: [
+        'What happened with the latest policy change?',
+        'Who are the key players in this situation?',
+        'What does the evidence say about this claim?',
+      ],
+    },
+    deep: {
+      label: 'Deep Research',
+      description: 'Multi-step investigation \u2014 follows citation chains and cross-references sources recursively',
+      placeholder: 'Enter a complex topic for deep investigation...',
+      icon: '\u{1F9EC}',
+      accent: '#a78bfa',
+      accentBg: 'rgba(167, 139, 250, 0.12)',
+      starters: [
+        'Trace the origins and funding of this organization',
+        'Map the timeline of events leading to this decision',
+        'Who benefits from this narrative and why?',
+      ],
+    },
+    defluff: {
+      label: 'De-Fluff',
+      description: 'Strips opinion, emotional language, and spin \u2014 leaves only verifiable facts',
+      placeholder: 'Paste an article URL or text to extract just the facts...',
+      icon: '\u2702\uFE0F',
+      accent: '#f59e0b',
+      accentBg: 'rgba(245, 158, 11, 0.12)',
+      starters: [
+        'Strip emotional language from this report',
+        'What are the verifiable claims in this piece?',
+        'Separate fact from opinion in this article',
+      ],
+    },
+    primary: {
+      label: 'Primary Source',
+      description: 'Bypasses commentary \u2014 retrieves origin documents, court filings, and official records',
+      placeholder: 'What topic needs primary source verification?',
+      icon: '\u{1F3DB}\uFE0F',
+      accent: '#34d399',
+      accentBg: 'rgba(52, 211, 153, 0.12)',
+      starters: [
+        'Find the original government documents on this policy',
+        'Locate the court filings related to this case',
+        'What do official statistics say about this trend?',
+      ],
+    },
+    compare: {
+      label: 'Compare Narratives',
+      description: 'Side-by-side analysis of how different outlets frame the same story',
+      placeholder: 'Enter a topic to compare how outlets frame it...',
+      icon: '\u{1F504}',
+      accent: '#f472b6',
+      accentBg: 'rgba(244, 114, 182, 0.12)',
+      starters: [
+        'How do left vs right media cover this story?',
+        'Compare international vs domestic reporting on this',
+        'What facts are each side omitting?',
+      ],
+    },
+    corpus: {
+      label: 'Corpus',
+      description: 'Combine your saved sources with web research for deeper synthesis',
+      placeholder: 'Search across your saved sources and the web...',
+      icon: '\u{1F4DA}',
+      accent: '#fb923c',
+      accentBg: 'rgba(251, 146, 60, 0.12)',
+      starters: [
+        'Cross-reference my saved sources on this topic',
+        'What do my sources say vs current web results?',
+        'Synthesize everything I have on this subject',
+      ],
+    },
+  };
+
+  let currentConfig = $derived(modeConfigs[mode]);
+
+  // ── Messages state ──
   interface ResearchMessage {
     id: string;
     role: 'user' | 'assistant';
@@ -24,53 +117,89 @@
     isComplete?: boolean;
   }
 
-  let messages: ResearchMessage[] = $state([]);
+  const SESSION_KEY = 'veracity:research-session';
+
+  function loadSession(): ResearchMessage[] {
+    try {
+      const raw = localStorage.getItem(SESSION_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed.filter((m: ResearchMessage) => !m.isStreaming) : [];
+    } catch { return []; }
+  }
+
+  function saveSession(msgs: ResearchMessage[]) {
+    try {
+      localStorage.setItem(SESSION_KEY, JSON.stringify(msgs.filter(m => !m.isStreaming)));
+    } catch {}
+  }
+
+  let messages: ResearchMessage[] = $state(loadSession());
   let inputValue = $state('');
   let isLoading = $state(false);
-  let streamingContent = $state('');
   let cancelled = $state(false);
-  let currentController: AbortController | null = $state(null);
   let currentStreamAbort: (() => void) | null = $state(null);
+  let searchStatus = $state('');
+  let showSourcesPanel = $state(false);
 
-  // Cleanup on unmount to prevent memory leaks during streaming
+  // Progressive reveal state
+  let revealTimer: ReturnType<typeof setInterval> | null = null;
+
+  $effect(() => { saveSession(messages); });
+  $effect(() => { return () => { cancelled = true; clearReveal(); }; });
+
+  let latestAssistantSources = $derived(([...messages].reverse().find(m => m.role === 'assistant')?.sources) ?? []);
+  let primarySourceCount = $derived(latestAssistantSources.filter(s => s.is_primary).length);
+  let hasMessages = $derived(messages.length > 0);
+  let hasSources = $derived(latestAssistantSources.length > 0);
+
+  // Show sources panel with a delay so it slides in after content starts
   $effect(() => {
-    return () => { cancelled = true; };
+    if (hasSources && hasMessages) {
+      showSourcesPanel = true;
+    } else {
+      showSourcesPanel = false;
+    }
   });
 
-  // Source panel state
-  let showSourcePanel = $state(true);
-  let latestAssistantSources = $derived((([ ...messages ].reverse().find((message) => message.role === 'assistant')?.sources) ?? []));
-  let primarySourceCount = $derived(latestAssistantSources.filter((source) => source.is_primary).length);
-
-  function getModeLabel(m: ResearchMode): string {
-    const labels: Record<ResearchMode, string> = {
-      research: 'Research',
-      deep: 'Deep Research',
-      defluff: 'De-Fluff',
-      primary: 'Primary Source',
-      compare: 'Compare Narratives',
-      corpus: 'Corpus',
-    };
-    return labels[m];
+  // ── Progressive text reveal ──
+  function clearReveal() {
+    if (revealTimer) { clearInterval(revealTimer); revealTimer = null; }
   }
 
-  function getModeDescription(m: ResearchMode): string {
-    const descriptions: Record<ResearchMode, string> = {
-      research: 'Standard sourced answers for broad questions',
-      deep: 'Recursive retrieval, tracing, and synthesis',
-      defluff: 'Extract factual assertions from noisy content',
-      primary: 'Prioritize origin documents and strongest evidence',
-      compare: 'Inspect differing frames and missing support',
-      corpus: 'Combine web research with uploads and saved sources',
-    };
-    return descriptions[m];
+  function revealProgressively(fullText: string, sources: ResearchSource[]) {
+    clearReveal();
+    const words = fullText.split(/(\s+)/);
+    let idx = 0;
+    const BATCH = 4;
+    const TICK = 25;
+
+    revealTimer = setInterval(() => {
+      if (idx >= words.length || cancelled) {
+        clearReveal();
+        messages = messages.map((m, i) =>
+          i === messages.length - 1
+            ? { ...m, content: fullText, sources, isStreaming: false, isComplete: true }
+            : m
+        );
+        isLoading = false;
+        return;
+      }
+      const end = Math.min(idx + BATCH, words.length);
+      const revealed = words.slice(0, end).join('');
+      idx = end;
+      messages = messages.map((m, i) =>
+        i === messages.length - 1 ? { ...m, content: revealed } : m
+      );
+    }, TICK);
   }
 
+  // ── Submit ──
   async function handleSubmit() {
     if (!inputValue.trim() || isLoading) return;
 
     cancelled = false;
-    currentController = new AbortController();
+    searchStatus = 'Searching the web...';
 
     const userMessage: ResearchMessage = {
       id: crypto.randomUUID(),
@@ -83,9 +212,7 @@
     messages = [...messages, userMessage];
     inputValue = '';
     isLoading = true;
-    streamingContent = '';
 
-    // Create placeholder for assistant response
     const assistantMessage: ResearchMessage = {
       id: crypto.randomUUID(),
       role: 'assistant',
@@ -94,140 +221,104 @@
       created_at: new Date().toISOString(),
       isStreaming: true,
     };
-
     messages = [...messages, assistantMessage];
 
     try {
       if (mode === 'deep') {
-        // Deep research uses the blocking endpoint (no SSE variant yet).
+        searchStatus = 'Running deep investigation...';
         const result = await deepResearch(userMessage.content);
-
-        // Simulate streaming the answer character-by-character.
-        const response = result.answer;
-        for (let i = 0; i < response.length; i++) {
-          if (cancelled) break;
-          await new Promise(r => setTimeout(r, 15));
-          streamingContent = response.slice(0, i + 1);
-          messages = messages.map((m, idx) =>
-            idx === messages.length - 1
-              ? { ...m, content: streamingContent }
-              : m
-          );
-        }
-
-        messages = messages.map((m, idx) =>
-          idx === messages.length - 1
-            ? { ...m, sources: result.sources, isStreaming: false, isComplete: true }
-            : m
+        searchStatus = 'Synthesizing findings...';
+        // Store sources first so panel slides in
+        messages = messages.map((m, i) =>
+          i === messages.length - 1 ? { ...m, sources: result.sources } : m
         );
+        revealProgressively(result.answer, result.sources);
       } else {
-        // Use SSE streaming for all other research modes.
+        let pendingSources: ResearchSource[] = [];
+        let fullAnswer = '';
+
         const { abort, done } = streamResearchQuerySSE(
           { query: userMessage.content, mode },
           {
             onStatus(status) {
               if (cancelled) return;
-              streamingContent = status === 'searching' ? 'Searching...' : status;
-              messages = messages.map((m, idx) =>
-                idx === messages.length - 1
-                  ? { ...m, content: streamingContent }
-                  : m
-              );
+              if (status === 'searching') searchStatus = 'Searching the web...';
+              else if (status === 'reading') searchStatus = 'Reading sources...';
+              else if (status === 'synthesizing') searchStatus = 'Synthesizing answer...';
+              else searchStatus = status;
             },
             onSources(sources) {
               if (cancelled) return;
-              messages = messages.map((m, idx) =>
-                idx === messages.length - 1
-                  ? { ...m, sources }
-                  : m
+              pendingSources = sources;
+              searchStatus = `Found ${sources.length} sources — synthesizing...`;
+              messages = messages.map((m, i) =>
+                i === messages.length - 1 ? { ...m, sources } : m
               );
             },
             onAnswer(answer) {
               if (cancelled) return;
-              streamingContent = answer;
-              messages = messages.map((m, idx) =>
-                idx === messages.length - 1
-                  ? { ...m, content: answer }
-                  : m
-              );
+              fullAnswer = answer;
+              searchStatus = '';
             },
             onDone(result) {
               if (cancelled) return;
-              messages = messages.map((m, idx) =>
-                idx === messages.length - 1
-                  ? { ...m, content: result.answer, sources: result.sources, isStreaming: false, isComplete: true }
-                  : m
-              );
+              searchStatus = '';
+              const finalSources = result.sources.length > 0 ? result.sources : pendingSources;
+              revealProgressively(result.answer, finalSources);
             },
             onError(error) {
               console.error('Research stream error:', error);
-              messages = messages.map((m, idx) =>
-                idx === messages.length - 1
-                  ? {
-                      ...m,
-                      content: `Sorry, I encountered an error while researching: ${error}. Make sure Ollama is running for full functionality.`,
-                      isStreaming: false,
-                      isComplete: true,
-                    }
+              messages = messages.map((m, i) =>
+                i === messages.length - 1
+                  ? { ...m, content: `Error: ${error}`, isStreaming: false, isComplete: true }
                   : m
               );
+              isLoading = false;
+              searchStatus = '';
             },
           },
         );
-
         currentStreamAbort = abort;
         await done;
         currentStreamAbort = null;
+        // If onDone wasn't called but we have an answer from onAnswer
+        if (fullAnswer && isLoading) {
+          revealProgressively(fullAnswer, pendingSources);
+        }
       }
     } catch (error) {
       console.error('Research failed:', error);
-      messages = messages.map((m, idx) =>
-        idx === messages.length - 1
-          ? {
-              ...m,
-              content: `Sorry, I encountered an error while researching: ${error instanceof Error ? error.message : 'Unknown error'}. Make sure Ollama is running for full functionality.`,
-              isStreaming: false,
-              isComplete: true,
-            }
+      messages = messages.map((m, i) =>
+        i === messages.length - 1
+          ? { ...m, content: `Error: ${error instanceof Error ? error.message : 'Unknown error'}`, isStreaming: false, isComplete: true }
           : m
       );
+      isLoading = false;
+      searchStatus = '';
     }
-
-    isLoading = false;
-    currentController = null;
-    currentStreamAbort = null;
   }
 
   function cancelGeneration() {
     cancelled = true;
-    currentController?.abort();
-    currentController = null;
+    clearReveal();
     currentStreamAbort?.();
     currentStreamAbort = null;
-    messages = messages.map((m, idx) =>
-      idx === messages.length - 1
-        ? { ...m, isStreaming: false, isComplete: true }
-        : m
+    messages = messages.map((m, i) =>
+      i === messages.length - 1 ? { ...m, isStreaming: false, isComplete: true } : m
     );
     isLoading = false;
+    searchStatus = '';
   }
 
   async function regenerateResponse() {
-    // Find the last user message
-    const lastUserIdx = [...messages].reverse().findIndex(m => m.role === 'user');
-    if (lastUserIdx === -1) return;
-
-    const userMessage = [...messages].reverse()[lastUserIdx];
-    if (!userMessage) return;
-
-    // Remove the last assistant message
-    const lastAssistantIdx = messages.findIndex(m => m.role === 'assistant' && m.isComplete);
-    if (lastAssistantIdx !== -1) {
-      messages = messages.filter((_, idx) => idx !== lastAssistantIdx);
+    let lastUserIdx = -1;
+    for (let i = messages.length - 1; i >= 0; i--) {
+      if (messages[i].role === 'user') { lastUserIdx = i; break; }
     }
-
-    // Re-submit
-    inputValue = userMessage.content;
+    if (lastUserIdx === -1) return;
+    const query = messages[lastUserIdx].content;
+    messages = messages.slice(0, lastUserIdx);
+    inputValue = query;
     await handleSubmit();
   }
 
@@ -239,23 +330,21 @@
   }
 
   function clearConversation() {
+    clearReveal();
     messages = [];
-    streamingContent = '';
+    searchStatus = '';
+    localStorage.removeItem(SESSION_KEY);
   }
 
   function promoteToWorkspace() {
     if (!onPromoteToWorkspace || messages.length === 0) return;
-    // Find the first user query as the workspace name
     const firstUserMsg = messages.find(m => m.role === 'user');
     const query = firstUserMsg?.content ?? 'Research Session';
-    // Collect all unique sources from assistant messages
     const sourceMap = new Map<string, { url: string; title: string }>();
     for (const m of messages) {
       if (m.role === 'assistant') {
         for (const s of m.sources) {
-          if (!sourceMap.has(s.url)) {
-            sourceMap.set(s.url, { url: s.url, title: s.title });
-          }
+          if (!sourceMap.has(s.url)) sourceMap.set(s.url, { url: s.url, title: s.title });
         }
       }
     }
@@ -264,967 +353,796 @@
 
   let canPromote = $derived(messages.length > 0 && messages.some(m => m.role === 'assistant' && m.isComplete));
 
-  // Helper to extract answer from content that may contain thinking/reasoning
+  // ── Markdown ──
   function extractAnswer(content: string): string {
-    // Check if content contains thinking section (MiniMax and some other models)
-    // Format: "Thinking: ... --- Answer: ..." or "Thinking: ... ---"
-    const thinkingMatch = content.match(/Thinking:[\s\S]*?---\s*(.*)/i);
-    if (thinkingMatch && thinkingMatch[1]) {
-      return thinkingMatch[1].trim();
-    }
-    return content;
+    let text = content;
+    const thinkingMatch = text.match(/Thinking:[\s\S]*?---\s*(.*)/i);
+    if (thinkingMatch) text = thinkingMatch[1]?.trim() ?? text;
+    text = text.replace(/\n*#{0,3}\s*Sources:\s*[\s\S]*$/i, '').trimEnd();
+    text = text.replace(/^(?:#{0,3}\s*)?Research Results:.*\n*/i, '');
+    text = text.replace(/^Found \d+ sources?\.?\s*\n*/i, '');
+    text = text.replace(/^(?:#{0,3}\s*)?Summary:\s*\n*/i, '');
+    return text.trim();
   }
 
-  // Helper to group message lines by type (unordered list, ordered list, or text)
-  interface LineGroup {
-    type: 'unordered' | 'ordered' | 'text';
-    items: string[];
+  function renderInline(text: string): string {
+    return text
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+      .replace(/\*(.+?)\*/g, '<em>$1</em>')
+      .replace(/`(.+?)`/g, '<code>$1</code>')
+      .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
   }
 
-  function groupMessageLines(content: string): LineGroup[] {
+  function renderMarkdown(content: string): string {
     const lines = content.split('\n');
-    const groups: LineGroup[] = [];
-    let current: LineGroup | null = null;
+    const html: string[] = [];
+    let inList: 'ul' | 'ol' | null = null;
 
     for (const line of lines) {
-      if (line.startsWith('- ')) {
-        if (current?.type !== 'unordered') {
-          current = { type: 'unordered', items: [] };
-          groups.push(current);
-        }
-        current.items.push(line.slice(2));
-      } else if (/^\d+\./.test(line)) {
-        if (current?.type !== 'ordered') {
-          current = { type: 'ordered', items: [] };
-          groups.push(current);
-        }
-        current.items.push(line.replace(/^\d+\.\s*/, ''));
-      } else {
-        if (current?.type !== 'text') {
-          current = { type: 'text', items: [] };
-          groups.push(current);
-        }
-        current.items.push(line);
+      const trimmed = line.trim();
+      const hMatch = trimmed.match(/^(#{1,3})\s+(.+)/);
+      if (hMatch) {
+        if (inList) { html.push(`</${inList}>`); inList = null; }
+        html.push(`<h${hMatch[1].length + 2}>${renderInline(hMatch[2])}</h${hMatch[1].length + 2}>`);
+        continue;
       }
+      if (trimmed.startsWith('- ') || trimmed.startsWith('* ')) {
+        if (inList !== 'ul') { if (inList) html.push(`</${inList}>`); html.push('<ul>'); inList = 'ul'; }
+        html.push(`<li>${renderInline(trimmed.slice(2))}</li>`);
+        continue;
+      }
+      const olMatch = trimmed.match(/^\d+\.\s+(.*)/);
+      if (olMatch) {
+        if (inList !== 'ol') { if (inList) html.push(`</${inList}>`); html.push('<ol>'); inList = 'ol'; }
+        html.push(`<li>${renderInline(olMatch[1])}</li>`);
+        continue;
+      }
+      if (inList) { html.push(`</${inList}>`); inList = null; }
+      if (!trimmed) continue;
+      html.push(`<p>${renderInline(trimmed)}</p>`);
     }
-    return groups;
+    if (inList) html.push(`</${inList}>`);
+    return html.join('\n');
   }
 </script>
 
-<div class="research-workspace">
-  <!-- Left Sidebar: Mode Selector & Sessions -->
-  <aside class="research-sidebar">
-    <div class="mode-selector">
-      <h3 class="sidebar-title">Investigation Modes</h3>
-      <p class="sidebar-copy">Choose how aggressively Veracity should retrieve, clean, and compare evidence.</p>
-      <div class="mode-buttons">
+<div class="rw">
+  <div class="rw-main">
+    <!-- ── Top bar: mode pills + actions ── -->
+    <div class="rw-topbar">
+      <div class="rw-topbar-modes">
         {#each modes as m}
           <button
-            class="mode-btn"
+            class="rw-pill"
             class:active={mode === m}
             onclick={() => onModeChange(m)}
-            title={getModeDescription(m)}
+            style={mode === m ? `--pill-accent: ${modeConfigs[m].accent}; --pill-bg: ${modeConfigs[m].accentBg}` : ''}
           >
-            {getModeLabel(m)}
+            <span class="rw-pill-icon">{modeConfigs[m].icon}</span>
+            {modeConfigs[m].label}
           </button>
         {/each}
       </div>
-    </div>
-
-    <div class="sessions-section">
-      <div class="section-header">
-        <h3 class="sidebar-title">Current Session</h3>
-        <button class="icon-btn" aria-label="New Session" title="New Session" onclick={clearConversation}>
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M12 5v14M5 12h14"/>
-          </svg>
-        </button>
-      </div>
-      {#if canPromote && onPromoteToWorkspace}
-        <button class="promote-btn" onclick={promoteToWorkspace}>
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M3 7v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-6l-2-2H5a2 2 0 0 0-2 2z"/>
-          </svg>
-          Promote to Casefile
-        </button>
-      {/if}
-      <div class="sessions-list">
-        {#if messages.length === 0}
-          <p class="empty-state">No active session yet. Start with a research question, a claim, or a source to audit.</p>
-        {:else}
-          <div class="session-item active">
-            <span class="session-title">Active Investigation</span>
-            <span class="session-mode">{getModeLabel(mode)}</span>
-          </div>
+      <div class="rw-topbar-right">
+        {#if canPromote && onPromoteToWorkspace}
+          <button class="rw-action" onclick={promoteToWorkspace}>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-6l-2-2H5a2 2 0 0 0-2 2z"/></svg>
+            Casefile
+          </button>
+        {/if}
+        {#if hasMessages}
+          <button class="rw-action" onclick={clearConversation} title="New session">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+          </button>
         {/if}
       </div>
     </div>
-  </aside>
 
-  <!-- Main Canvas: Chat Interface -->
-  <main class="research-main">
-    <div class="chat-container">
-      {#if messages.length === 0}
-        <!-- Welcome state -->
-        <div class="welcome-state">
-          <div class="welcome-card">
-            <p class="welcome-kicker">{getModeLabel(mode)}</p>
-            <h2>Build an evidence trail, not just an answer</h2>
-            <p class="mode-desc">{getModeDescription(mode)}</p>
+    {#if !hasMessages}
+      <!-- ── Empty state ── -->
+      <div class="rw-empty">
+        <div class="rw-empty-inner">
+          <div class="rw-empty-header">
+            <span class="rw-mode-badge" style="background: {currentConfig.accentBg}; color: {currentConfig.accent}">
+              <span class="rw-mode-icon">{currentConfig.icon}</span>
+              {currentConfig.label}
+            </span>
+            <h1 class="rw-headline">What do you want to investigate?</h1>
+            <p class="rw-sub">{currentConfig.description}</p>
           </div>
-          <div class="suggestions">
-            <p>Start with one of these prompts:</p>
-            <button onclick={() => { inputValue = 'What are the primary sources about the recent policy change?'; }}>
-              "What are the primary sources about the recent policy change?"
-            </button>
-            <button onclick={() => { inputValue = 'Compare narratives on this topic'; }}>
-              "Compare narratives on this topic"
-            </button>
-            <button onclick={() => { inputValue = 'Extract facts from this article'; }}>
-              "Extract facts from this article"
-            </button>
+
+          <div class="rw-input-wrap rw-input-wrap--hero">
+            <textarea
+              bind:value={inputValue}
+              onkeydown={handleKeydown}
+              placeholder={currentConfig.placeholder}
+              rows="3"
+              disabled={isLoading}
+            ></textarea>
+            <div class="rw-input-footer">
+              <div style="flex:1"></div>
+              <button class="rw-submit" onclick={handleSubmit} disabled={isLoading || !inputValue.trim()} aria-label="Submit">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="rw-starters">
+            {#each currentConfig.starters as starter}
+              <button onclick={() => { inputValue = starter; }}>
+                {starter}
+              </button>
+            {/each}
           </div>
         </div>
-      {:else}
-        <!-- Messages -->
-        <div class="messages" role="log" aria-live="polite" aria-label="Research conversation" aria-relevant="additions">
+      </div>
+    {:else}
+      <!-- ── Conversation ── -->
+      <div class="rw-conversation">
+        <div class="rw-thread">
           {#each messages as message (message.id)}
-            <div class="message" class:user={message.role === 'user'} class:assistant={message.role === 'assistant'}>
-              <div class="message-avatar">
-                {#if message.role === 'user'}
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
-                    <path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/>
-                  </svg>
-                {:else}
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
-                    <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/>
-                  </svg>
-                {/if}
-              </div>
-              <div class="message-content">
-                <div class="message-text">
-                  {#each groupMessageLines(extractAnswer(message.content)) as group}
-                    {#if group.type === 'unordered'}
-                      <ul>
-                        {#each group.items as item}<li>{item}</li>{/each}
-                      </ul>
-                    {:else if group.type === 'ordered'}
-                      <ol>
-                        {#each group.items as item}<li>{item}</li>{/each}
-                      </ol>
-                    {:else}
-                      {#each group.items as item}{#if item.trim()}<p>{item}</p>{/if}{/each}
-                    {/if}
-                  {/each}
+            <div class="rw-msg" class:rw-msg--user={message.role === 'user'} class:rw-msg--ai={message.role === 'assistant'}>
+              {#if message.role === 'user'}
+                <div class="rw-query">
+                  <p>{message.content}</p>
                 </div>
-                {#if message.role === 'assistant' && message.sources.length > 0}
-                  <div class="message-sources">
-                    <span class="sources-label">Sources:</span>
-                    {#each message.sources as source}
-                      <a href={source.url} target="_blank" rel="noopener" class="source-badge" class:primary={source.is_primary}>
-                        {source.title}
-                      </a>
-                    {/each}
-                  </div>
-                {/if}
-                {#if message.isStreaming}
-                  <div class="message-actions">
-                    <button class="action-btn cancel-btn" onclick={cancelGeneration}>
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
-                        <rect x="6" y="6" width="12" height="12" rx="2"/>
-                      </svg>
-                      Stop
-                    </button>
-                    <span class="streaming-indicator">Thinking...</span>
-                  </div>
-                {:else if message.role === 'assistant' && message.isComplete}
-                  <div class="message-actions">
-                    <button class="action-btn regenerate-btn" onclick={regenerateResponse}>
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <path d="M1 4v6h6M23 20v-6h-6"/>
-                        <path d="M20.49 9A9 9 0 0 0 5.64 5.64L1 10m22 4l-4.64 4.36A9 9 0 0 1 3.51 15"/>
-                      </svg>
-                      Regenerate
-                    </button>
-                  </div>
-                {/if}
-              </div>
+              {:else}
+                <div class="rw-answer">
+                  {#if message.isStreaming && !message.content}
+                    <!-- Loading state with animated stages -->
+                    <div class="rw-loading">
+                      <div class="rw-loading-indicator">
+                        <span class="rw-loading-dot"></span>
+                        <span class="rw-loading-dot"></span>
+                        <span class="rw-loading-dot"></span>
+                      </div>
+                      <span class="rw-loading-text">{searchStatus || 'Researching...'}</span>
+                    </div>
+                  {:else}
+                    <div class="rw-answer-text">
+                      {@html renderMarkdown(extractAnswer(message.content))}
+                    </div>
+                  {/if}
+
+                  {#if message.isStreaming && message.content}
+                    <div class="rw-msg-actions">
+                      <button class="rw-action rw-action--stop" onclick={cancelGeneration}>
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+                        Stop
+                      </button>
+                      {#if searchStatus}
+                        <span class="rw-status-text">{searchStatus}</span>
+                      {/if}
+                    </div>
+                  {:else if message.isComplete}
+                    <div class="rw-msg-actions">
+                      <button class="rw-action" onclick={regenerateResponse}>
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 4v6h6M23 20v-6h-6"/><path d="M20.49 9A9 9 0 0 0 5.64 5.64L1 10m22 4l-4.64 4.36A9 9 0 0 1 3.51 15"/></svg>
+                        Retry
+                      </button>
+                    </div>
+                  {/if}
+                </div>
+              {/if}
             </div>
           {/each}
         </div>
+
+        <div class="rw-input-dock">
+          <div class="rw-input-wrap rw-input-wrap--dock">
+            <textarea
+              bind:value={inputValue}
+              onkeydown={handleKeydown}
+              placeholder="Follow up..."
+              rows="1"
+              disabled={isLoading}
+            ></textarea>
+            <button class="rw-submit rw-submit--sm" onclick={handleSubmit} disabled={isLoading || !inputValue.trim()} aria-label="Send">
+              {#if isLoading}
+                <svg width="16" height="16" viewBox="0 0 24 24" class="rw-spin"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="2.5" fill="none" stroke-dasharray="32" stroke-dashoffset="12"/></svg>
+              {:else}
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+              {/if}
+            </button>
+          </div>
+        </div>
+      </div>
+    {/if}
+  </div>
+
+  <!-- ── Sources panel (slides in) ── -->
+  <aside class="rw-sources" class:rw-sources--visible={showSourcesPanel}>
+    <div class="rw-sources-head">
+      <span class="rw-sources-title">Sources</span>
+      <span class="rw-sources-count">{latestAssistantSources.length}</span>
+      {#if primarySourceCount > 0}
+        <span class="rw-sources-primary">{primarySourceCount} primary</span>
       {/if}
-
-      <!-- Input Area -->
-      <div class="input-area">
-        <div class="input-container">
-          <textarea
-            bind:value={inputValue}
-            onkeydown={handleKeydown}
-            placeholder="Ask a research question..."
-            rows="2"
-            disabled={isLoading}
-          ></textarea>
-          <button
-            class="send-btn"
-            onclick={handleSubmit}
-            disabled={isLoading || !inputValue.trim()}
-            aria-label={isLoading ? "Sending..." : "Send message"}
-          >
-            {#if isLoading}
-              <svg width="20" height="20" viewBox="0 0 24 24" class="spinning">
-                <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="2" fill="none" stroke-dasharray="32" stroke-dashoffset="12"/>
-              </svg>
-            {:else}
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
-                <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/>
-              </svg>
-            {/if}
-          </button>
-        </div>
-        <p class="input-hint">Press Enter to send, Shift+Enter for new line</p>
-      </div>
     </div>
-  </main>
-
-  <!-- Right Sidebar: Sources & Evidence -->
-  {#if showSourcePanel}
-    <aside class="research-panel">
-      <div class="panel-header">
-        <h3>Sources & Evidence</h3>
-        <button class="icon-btn" aria-label="Close source panel" onclick={() => showSourcePanel = false}>
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M18 6L6 18M6 6l12 12"/>
-          </svg>
-        </button>
-      </div>
-      
-      <div class="panel-content">
-        {#if messages.length > 0}
-          <section class="panel-metrics">
-            <div class="panel-metric">
-              <span class="panel-metric-value">{latestAssistantSources.length}</span>
-              <span class="panel-metric-label">sources cited</span>
+    <div class="rw-sources-list">
+      {#each latestAssistantSources as source, i}
+        <a href={source.url} target="_blank" rel="noopener" class="rw-source" class:primary={source.is_primary}>
+          <span class="rw-source-idx">{i + 1}</span>
+          <div class="rw-source-info">
+            <span class="rw-source-name">{source.title}</span>
+            <div class="rw-source-meta">
+              <span class="rw-source-type">{source.source_type}</span>
+              <div class="rw-source-bar"><div class="rw-source-fill" style="width:{source.relevance_score}%"></div></div>
+              <span class="rw-source-pct">{source.relevance_score}%</span>
             </div>
-            <div class="panel-metric">
-              <span class="panel-metric-value">{primarySourceCount}</span>
-              <span class="panel-metric-label">primary sources</span>
-            </div>
-          </section>
-          {#if latestAssistantSources.length > 0}
-            <div class="sources-list" aria-live="polite" aria-label="Sources">
-              {#each latestAssistantSources as source}
-                <div class="source-card" class:primary={source.is_primary}>
-                  <div class="source-header">
-                    <span class="source-type">{source.source_type}</span>
-                    {#if source.is_primary}
-                      <span class="primary-badge">Primary</span>
-                    {/if}
-                  </div>
-                  <a href={source.url} target="_blank" class="source-title">{source.title}</a>
-                  <div class="source-score">
-                    <span>Relevance:</span>
-                    <div class="score-bar">
-                      <div class="score-fill" style="width: {source.relevance_score}%"></div>
-                    </div>
-                    <span>{source.relevance_score}%</span>
-                  </div>
-                </div>
-              {/each}
-            </div>
-          {:else}
-            <p class="empty-panel">Ask a question to see sources and evidence here.</p>
-          {/if}
-        {:else}
-          <p class="empty-panel">Sources will appear here as you research.</p>
-        {/if}
-
-        <div class="panel-section">
-          <h4>Research Context</h4>
-          <div class="context-item">
-            <span class="context-label">Mode:</span>
-            <span class="context-value">{getModeLabel(mode)}</span>
           </div>
-          <div class="context-item">
-            <span class="context-label">Messages:</span>
-            <span class="context-value">{messages.length}</span>
-          </div>
-        </div>
-      </div>
-    </aside>
-  {/if}
+        </a>
+      {/each}
+    </div>
+  </aside>
 </div>
 
 <style>
-  .research-workspace {
+  /* ── Layout shell ── */
+  .rw {
     display: flex;
     height: 100%;
-    background:
-      radial-gradient(circle at top, rgba(122, 184, 230, 0.08), transparent 28%),
-      linear-gradient(180deg, #101923 0%, #0f1720 100%);
+    overflow: hidden;
   }
 
-  /* Left Sidebar */
-  .research-sidebar {
-    width: 240px;
-    background: rgba(18, 29, 40, 0.92);
-    border-right: 1px solid var(--glass-border);
-    display: flex;
-    flex-direction: column;
-    padding: 16px;
-    gap: 24px;
-    flex-shrink: 0;
-  }
-
-  .sidebar-title {
-    font-size: 0.75rem;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: var(--text-tertiary);
-    margin: 0 0 12px 0;
-  }
-
-  .sidebar-copy {
-    margin: -6px 0 14px;
-    font-size: 0.82rem;
-    line-height: 1.5;
-    color: var(--text-secondary);
-  }
-
-  .mode-buttons {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-
-  .mode-btn {
-    padding: 10px 12px;
-    border: 1px solid transparent;
-    border-radius: 10px;
-    background: rgba(255, 255, 255, 0.025);
-    color: var(--text-secondary);
-    font-size: 0.875rem;
-    text-align: left;
-    cursor: pointer;
-    transition: all 0.15s ease;
-  }
-
-  .mode-btn:hover {
-    background: rgba(255, 255, 255, 0.05);
-    color: var(--text-primary);
-  }
-
-  .mode-btn.active {
-    background: linear-gradient(135deg, rgba(122, 184, 230, 0.2), rgba(122, 184, 230, 0.08));
-    border-color: rgba(122, 184, 230, 0.26);
-    color: white;
-  }
-
-  .sessions-section {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    min-height: 0;
-  }
-
-  .section-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 12px;
-  }
-
-  .section-header .sidebar-title {
-    margin: 0;
-  }
-
-  .icon-btn {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 28px;
-    height: 28px;
-    border: none;
-    border-radius: 6px;
-    background: transparent;
-    color: var(--text-tertiary);
-    cursor: pointer;
-    transition: all 0.15s;
-  }
-
-  .icon-btn:hover {
-    background: var(--bg-tertiary);
-    color: var(--text-primary);
-  }
-
-  .promote-btn {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    width: 100%;
-    padding: 8px 12px;
-    margin-bottom: 8px;
-    border: 1px solid rgba(227, 177, 91, 0.3);
-    border-radius: 8px;
-    background: rgba(227, 177, 91, 0.1);
-    color: #e3b15b;
-    font-size: 0.8rem;
-    cursor: pointer;
-    transition: all 0.15s;
-  }
-
-  .promote-btn:hover {
-    background: rgba(227, 177, 91, 0.2);
-    border-color: rgba(227, 177, 91, 0.5);
-  }
-
-  .sessions-list {
-    flex: 1;
-    overflow-y: auto;
-  }
-
-  .empty-state {
-    font-size: 0.8rem;
-    color: var(--text-tertiary);
-    padding: 8px;
-  }
-
-  .session-item {
-    display: flex;
-    flex-direction: column;
-    padding: 10px 12px;
-    border-radius: 6px;
-    cursor: pointer;
-    transition: background 0.15s;
-  }
-
-  .session-item:hover {
-    background: var(--bg-tertiary);
-  }
-
-  .session-item.active {
-    background: rgba(88, 166, 255, 0.1);
-    border: 1px solid var(--accent-primary);
-  }
-
-  .session-title {
-    font-size: 0.875rem;
-    color: var(--text-primary);
-  }
-
-  .session-mode {
-    font-size: 0.75rem;
-    color: var(--text-tertiary);
-  }
-
-  /* Main Chat Area */
-  .research-main {
+  .rw-main {
     flex: 1;
     display: flex;
     flex-direction: column;
     min-width: 0;
+    overflow: hidden;
+  }
+
+  /* ── Top bar ── */
+  .rw-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 16px;
+    border-bottom: 1px solid var(--glass-border);
+    flex-shrink: 0;
+    gap: 12px;
+    height: var(--header-height, 42px);
+    background: var(--bg-primary);
+  }
+
+  .rw-topbar-modes {
+    display: flex;
+    gap: 2px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .rw-topbar-modes::-webkit-scrollbar { display: none; }
+
+  .rw-topbar-right {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+    margin-left: auto;
+  }
+
+  /* ── Mode pills ── */
+  .rw-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 5px 12px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    cursor: pointer;
+    transition: all 0.15s;
+    white-space: nowrap;
+  }
+  .rw-pill-icon {
+    font-size: 0.8rem;
+    line-height: 1;
+  }
+  .rw-pill:hover {
+    color: var(--text-secondary);
+    background: var(--bg-hover);
+  }
+  .rw-pill.active {
+    background: var(--pill-bg, rgba(122, 184, 230, 0.12));
+    border-color: color-mix(in srgb, var(--pill-accent, var(--accent-primary)) 30%, transparent);
+    color: var(--pill-accent, var(--accent-primary));
+    font-weight: 500;
+  }
+
+  /* ── Actions ── */
+  .rw-action {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 10px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-tertiary);
+    font-size: 0.75rem;
+    cursor: pointer;
+    transition: all 0.12s;
+    white-space: nowrap;
+  }
+  .rw-action:hover {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+  }
+  .rw-action--stop:hover {
+    background: rgba(224, 109, 95, 0.15);
+    color: var(--accent-danger);
+  }
+
+  /* ── Empty state ── */
+  .rw-empty {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+  }
+
+  .rw-empty-inner {
+    width: 100%;
+    max-width: 640px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+
+  .rw-empty-header {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .rw-mode-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    width: fit-content;
+    font-size: 0.68rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    padding: 4px 12px;
+    border-radius: 4px;
+  }
+  .rw-mode-icon {
+    font-size: 0.85rem;
+    line-height: 1;
+  }
+
+  .rw-headline {
+    font-family: var(--font-serif, Georgia, serif);
+    font-size: 1.5rem;
+    font-weight: 600;
+    line-height: 1.25;
+    color: var(--text-primary);
+    margin: 0;
+  }
+
+  .rw-sub {
+    font-size: 0.875rem;
+    color: var(--text-tertiary);
+    margin: 0;
+    line-height: 1.5;
+  }
+
+  /* ── Input ── */
+  .rw-input-wrap {
+    background: var(--bg-secondary);
+    border: 1px solid var(--glass-border);
+    border-radius: 12px;
+    overflow: hidden;
+    transition: border-color 0.15s;
+  }
+  .rw-input-wrap:focus-within {
+    border-color: var(--glass-border-hover);
+    box-shadow: 0 0 0 1px var(--glass-border-hover);
+  }
+
+  .rw-input-wrap textarea {
+    width: 100%;
+    border: none;
+    background: transparent;
+    color: var(--text-primary);
+    font-size: 0.875rem;
+    line-height: 1.6;
+    resize: none;
+    outline: none;
+    padding: 14px 16px 8px;
+    font-family: inherit;
+  }
+  .rw-input-wrap textarea::placeholder {
+    color: var(--text-muted);
+  }
+
+  .rw-input-footer {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    padding: 6px 8px 8px;
+    gap: 8px;
+  }
+
+  .rw-submit {
+    width: 36px;
+    height: 36px;
+    border: none;
+    border-radius: 8px;
+    background: var(--accent-primary);
+    color: var(--bg-primary);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    transition: opacity 0.15s, background 0.15s;
+    padding: 0;
+  }
+  .rw-submit:hover:not(:disabled) { background: var(--accent-primary-hover); }
+  .rw-submit:disabled { opacity: 0.35; cursor: not-allowed; }
+  .rw-submit--sm { width: 32px; height: 32px; }
+
+  /* ── Starters ── */
+  .rw-starters {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .rw-starters button {
+    padding: 8px 14px;
+    border: 1px solid var(--glass-border);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 0.8rem;
+    cursor: pointer;
+    transition: all 0.12s;
+  }
+  .rw-starters button:hover {
+    border-color: var(--accent-primary);
+    color: var(--text-primary);
+    background: rgba(122, 184, 230, 0.04);
+  }
+
+  /* ── Conversation ── */
+  .rw-conversation {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
     min-height: 0;
     overflow: hidden;
   }
 
-  .chat-container {
+  .rw-thread {
     flex: 1;
-    display: flex;
-    flex-direction: column;
-    max-width: 920px;
-    width: 100%;
+    overflow-y: auto;
+    padding: 20px 0;
+  }
+
+  .rw-msg {
+    max-width: 760px;
     margin: 0 auto;
-    padding: 24px;
+    padding: 0 24px;
   }
+  .rw-msg + .rw-msg { margin-top: 4px; }
 
-  .welcome-state {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    text-align: center;
-    gap: 20px;
+  /* User query */
+  .rw-query {
+    padding: 12px 0 16px;
+    border-bottom: 1px solid var(--border-color-muted);
   }
-
-  .welcome-card {
-    max-width: 680px;
-    padding: 28px;
-    border: 1px solid rgba(122, 184, 230, 0.16);
-    border-radius: 24px;
-    background:
-      linear-gradient(135deg, rgba(122, 184, 230, 0.12), rgba(227, 177, 91, 0.05)),
-      rgba(18, 28, 39, 0.96);
-    box-shadow: 0 24px 80px rgba(0, 0, 0, 0.18);
-  }
-
-  .welcome-kicker {
-    margin: 0 0 10px;
-    font-size: 0.75rem;
-    text-transform: uppercase;
-    letter-spacing: 0.14em;
-    color: var(--text-tertiary);
-  }
-
-  .welcome-state h2 {
-    font-size: 2rem;
-    font-family: var(--font-serif, Georgia, serif);
+  .rw-query p {
+    font-size: 0.92rem;
     font-weight: 600;
     color: var(--text-primary);
+    line-height: 1.5;
     margin: 0;
   }
 
-  .mode-desc {
-    font-size: 0.9rem;
-    color: var(--text-secondary);
-    margin: 0;
+  /* AI answer */
+  .rw-answer {
+    padding: 16px 0 24px;
   }
 
-  .suggestions {
-    width: 100%;
-    max-width: 680px;
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 10px;
-  }
-
-  .suggestions p {
-    grid-column: 1 / -1;
-    font-size: 0.8rem;
-    color: var(--text-tertiary);
-    margin: 0 0 8px 0;
-  }
-
-  .suggestions button {
-    min-height: 100%;
-    padding: 14px 16px;
-    border: 1px solid rgba(133, 165, 194, 0.16);
-    border-radius: 14px;
-    background: rgba(18, 28, 39, 0.92);
-    color: var(--text-secondary);
+  .rw-answer-text {
     font-size: 0.875rem;
-    cursor: pointer;
-    transition: all 0.15s;
-    text-align: left;
-  }
-
-  .suggestions button:hover {
-    border-color: var(--accent-primary);
-    color: var(--text-primary);
-    background: var(--bg-tertiary);
-  }
-
-  .messages {
-    flex: 1;
-    min-height: 0;
-    overflow-y: auto;
-    display: flex;
-    flex-direction: column;
-    gap: 18px;
-    padding-bottom: 16px;
-  }
-
-  .message {
-    display: flex;
-    gap: 12px;
-    padding: 18px;
-    border-radius: 18px;
-    max-height: 70vh;
-    overflow-y: auto;
-    flex-shrink: 0;
-    border: 1px solid rgba(133, 165, 194, 0.1);
-  }
-
-  .message.user {
-    background: linear-gradient(135deg, rgba(122, 184, 230, 0.16), rgba(122, 184, 230, 0.06));
-  }
-
-  .message.assistant {
-    background: rgba(18, 29, 40, 0.95);
-  }
-
-  .message-avatar {
-    width: 32px;
-    height: 32px;
-    border-radius: 50%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-  }
-
-  .message.user .message-avatar {
-    background: var(--accent-primary);
-    color: white;
-  }
-
-  .message.assistant .message-avatar {
-    background: var(--bg-tertiary);
+    line-height: 1.75;
     color: var(--text-secondary);
+    animation: rw-fadein 0.3s ease;
   }
 
-  .message-content {
-    flex: 1;
-    min-width: 0;
+  @keyframes rw-fadein {
+    from { opacity: 0.4; }
+    to { opacity: 1; }
   }
 
-  .message-text {
-    font-size: 0.9rem;
-    line-height: 1.6;
-    color: var(--text-primary);
-    max-height: 60vh;
-    overflow-y: auto;
-  }
+  .rw-answer-text :global(p) { margin: 0 0 12px; }
+  .rw-answer-text :global(p:last-child) { margin-bottom: 0; }
 
-  .message-text :global(strong) {
-    color: var(--text-primary);
+  .rw-answer-text :global(ul),
+  .rw-answer-text :global(ol) {
+    margin: 8px 0;
+    padding-left: 20px;
   }
-
-  .message-text :global(li) {
-    margin-left: 16px;
+  .rw-answer-text :global(li) {
+    margin-bottom: 6px;
     color: var(--text-secondary);
+    line-height: 1.65;
   }
 
-  .message-sources {
-    margin-top: 12px;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    max-height: 150px;
-    overflow-y: auto;
-    flex-shrink: 0;
+  .rw-answer-text :global(strong) {
+    color: var(--text-primary);
+    font-weight: 600;
   }
-
-  .sources-label {
-    font-size: 0.75rem;
-    color: var(--text-tertiary);
-  }
-
-  .source-badge {
-    font-size: 0.75rem;
-    padding: 4px 8px;
-    border-radius: 4px;
-    background: var(--bg-tertiary);
-    color: var(--text-secondary);
-    text-decoration: none;
-    transition: all 0.15s;
-  }
-
-  .source-badge:hover {
-    background: var(--accent-primary);
-    color: white;
-  }
-
-  .source-badge.primary {
-    background: rgba(46, 160, 67, 0.2);
-    color: #2ea043;
-  }
-
-  .streaming-indicator {
-    font-size: 0.75rem;
-    color: var(--text-tertiary);
+  .rw-answer-text :global(em) {
     font-style: italic;
-    margin-top: 8px;
-    display: block;
   }
-
-  .message-actions {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-top: 8px;
-  }
-
-  .action-btn {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    padding: 4px 8px;
-    border: none;
+  .rw-answer-text :global(code) {
+    font-family: var(--font-mono, monospace);
+    font-size: 0.85em;
+    padding: 2px 6px;
     border-radius: 4px;
-    background: var(--bg-tertiary);
-    color: var(--text-secondary);
-    font-size: 0.75rem;
-    cursor: pointer;
-    transition: all 0.15s;
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--accent-primary);
+  }
+  .rw-answer-text :global(a) {
+    color: var(--accent-primary);
+    text-decoration: none;
+    border-bottom: 1px solid rgba(122, 184, 230, 0.3);
+    transition: border-color 0.12s;
+  }
+  .rw-answer-text :global(a:hover) {
+    border-color: var(--accent-primary);
   }
 
-  .action-btn:hover {
-    background: var(--accent-primary);
-    color: white;
-  }
-
-  .cancel-btn:hover {
-    background: var(--accent-danger, #dc2626);
-  }
-
-  .regenerate-btn:hover {
-    background: var(--accent-primary);
-  }
-
-  /* Input Area */
-  .input-area {
-    border-top: 1px solid rgba(133, 165, 194, 0.12);
-    padding-top: 18px;
-  }
-
-  .input-container {
-    display: flex;
-    gap: 8px;
-    background: rgba(18, 29, 40, 0.96);
-    border: 1px solid rgba(133, 165, 194, 0.18);
-    border-radius: 18px;
-    padding: 10px;
-  }
-
-  .input-container textarea {
-    flex: 1;
-    border: none;
-    background: transparent;
+  .rw-answer-text :global(h3),
+  .rw-answer-text :global(h4),
+  .rw-answer-text :global(h5) {
     color: var(--text-primary);
+    font-weight: 600;
+    margin: 20px 0 8px;
     font-size: 0.9rem;
-    resize: none;
-    outline: none;
-    padding: 8px;
-    font-family: inherit;
+  }
+  .rw-answer-text :global(h3) { font-size: 0.95rem; }
+
+  /* ── Loading state ── */
+  .rw-loading {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 0;
   }
 
-  .input-container textarea::placeholder {
+  .rw-loading-indicator {
+    display: flex;
+    gap: 4px;
+    align-items: center;
+  }
+
+  .rw-loading-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent-primary);
+    animation: rw-pulse 1.4s ease-in-out infinite;
+  }
+  .rw-loading-dot:nth-child(2) { animation-delay: 0.2s; }
+  .rw-loading-dot:nth-child(3) { animation-delay: 0.4s; }
+
+  @keyframes rw-pulse {
+    0%, 80%, 100% { opacity: 0.25; transform: scale(0.8); }
+    40% { opacity: 1; transform: scale(1); }
+  }
+
+  .rw-loading-text {
+    font-size: 0.8rem;
+    color: var(--text-muted);
+    animation: rw-fadein 0.3s ease;
+  }
+
+  .rw-status-text {
+    font-size: 0.72rem;
+    color: var(--text-muted);
+  }
+
+  .rw-msg-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 12px;
+  }
+
+  /* ── Input dock ── */
+  .rw-input-dock {
+    padding: 8px 24px 16px;
+    max-width: 760px;
+    width: 100%;
+    margin: 0 auto;
+  }
+
+  .rw-input-wrap--dock {
+    display: flex;
+    align-items: flex-end;
+    gap: 6px;
+    padding: 4px 6px 4px 0;
+    border-radius: 12px;
+  }
+
+  .rw-input-wrap--dock textarea {
+    padding: 10px 14px;
+    font-size: 0.85rem;
+    min-height: unset;
+  }
+
+  /* ── Sources panel — always in DOM, animated via class ── */
+  .rw-sources {
+    width: 0;
+    opacity: 0;
+    border-left: none;
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+    overflow: hidden;
+    transition: width 0.35s ease, opacity 0.3s ease 0.1s;
+  }
+
+  .rw-sources--visible {
+    width: 280px;
+    opacity: 1;
+    border-left: 1px solid var(--glass-border);
+  }
+
+  .rw-sources-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--glass-border);
+    flex-shrink: 0;
+  }
+
+  .rw-sources-title {
+    font-size: 0.72rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
     color: var(--text-tertiary);
   }
 
-  .send-btn {
-    width: 40px;
-    height: 40px;
-    border: none;
+  .rw-sources-count {
+    font-size: 0.7rem;
+    font-weight: 700;
+    color: var(--accent-primary);
+    background: rgba(122, 184, 230, 0.12);
+    padding: 2px 7px;
+    border-radius: 4px;
+  }
+
+  .rw-sources-primary {
+    font-size: 0.65rem;
+    color: var(--provenance-high);
+    margin-left: auto;
+  }
+
+  .rw-sources-list {
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px;
+  }
+
+  .rw-source {
+    display: flex;
+    gap: 10px;
+    padding: 10px;
     border-radius: 8px;
-    background: var(--accent-primary);
-    color: white;
-    cursor: pointer;
+    text-decoration: none;
+    transition: background 0.12s;
+    align-items: flex-start;
+  }
+  .rw-source:hover { background: var(--bg-hover); }
+  .rw-source + .rw-source { margin-top: 2px; }
+
+  .rw-source-idx {
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    background: rgba(122, 184, 230, 0.1);
+    color: var(--accent-primary);
+    font-size: 0.65rem;
+    font-weight: 700;
     display: flex;
     align-items: center;
     justify-content: center;
-    transition: all 0.15s;
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
+  .rw-source.primary .rw-source-idx {
+    background: rgba(63, 185, 80, 0.1);
+    color: var(--provenance-high);
   }
 
-  .send-btn:hover:not(:disabled) {
+  .rw-source-info { flex: 1; min-width: 0; }
+
+  .rw-source-name {
+    font-size: 0.78rem;
+    color: var(--text-secondary);
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    line-height: 1.3;
+  }
+  .rw-source:hover .rw-source-name { color: var(--text-primary); }
+
+  .rw-source-meta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 4px;
+  }
+
+  .rw-source-type {
+    font-size: 0.62rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-muted);
+    flex-shrink: 0;
+  }
+
+  .rw-source-bar {
+    flex: 1;
+    height: 3px;
+    background: rgba(133, 165, 194, 0.12);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+  .rw-source-fill {
+    height: 100%;
     background: var(--accent-primary);
+    border-radius: 2px;
+    transition: width 0.4s ease;
+  }
+  .rw-source.primary .rw-source-fill { background: var(--provenance-high); }
+
+  .rw-source-pct {
+    font-size: 0.62rem;
+    color: var(--text-muted);
+    flex-shrink: 0;
+    min-width: 28px;
+    text-align: right;
   }
 
-  .send-btn:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
+  /* ── Animations ── */
+  .rw-spin {
+    animation: rw-rotate 1s linear infinite;
   }
-
-  .input-hint {
-    font-size: 0.75rem;
-    color: var(--text-tertiary);
-    margin: 8px 0 0 0;
-    text-align: center;
-  }
-
-  .spinning {
-    animation: spin 1s linear infinite;
-  }
-
-  @keyframes spin {
+  @keyframes rw-rotate {
     from { transform: rotate(0deg); }
     to { transform: rotate(360deg); }
   }
 
-  /* Right Panel */
-  .research-panel {
-    width: 280px;
-    background: rgba(17, 28, 39, 0.94);
-    border-left: 1px solid var(--glass-border);
-    display: flex;
-    flex-direction: column;
-    flex-shrink: 0;
+  /* ── Responsive ── */
+  @media (max-width: 1100px) {
+    .rw-sources { display: none; }
+    .rw-sources--visible { display: none; }
   }
 
-  .panel-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 16px;
-    border-bottom: 1px solid var(--glass-border);
+  @media (max-width: 768px) {
+    .rw-topbar-modes { display: none; }
   }
 
-  .panel-header h3 {
-    font-size: 0.875rem;
-    font-weight: 600;
-    color: var(--text-primary);
-    margin: 0;
-  }
-
-  .panel-content {
-    flex: 1;
-    overflow-y: auto;
-    padding: 16px;
-  }
-
-  .panel-metrics {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
-    margin-bottom: 14px;
-  }
-
-  .panel-metric {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    padding: 12px;
-    border-radius: 12px;
-    background: rgba(255, 255, 255, 0.035);
-  }
-
-  .panel-metric-value {
-    font-size: 1.1rem;
-    font-weight: 700;
-    color: var(--text-primary);
-  }
-
-  .panel-metric-label {
-    font-size: 0.7rem;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    color: var(--text-tertiary);
-  }
-
-  .empty-panel {
-    font-size: 0.8rem;
-    color: var(--text-tertiary);
-    text-align: center;
-    padding: 24px;
-  }
-
-  .sources-list {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-  }
-
-  .source-card {
-    padding: 12px;
-    border-radius: 12px;
-    background: rgba(255, 255, 255, 0.03);
-    border: 1px solid var(--glass-border);
-  }
-
-  .source-card.primary {
-    border-color: rgba(46, 160, 67, 0.3);
-  }
-
-  .source-header {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-bottom: 8px;
-  }
-
-  .source-type {
-    font-size: 0.7rem;
-    text-transform: uppercase;
-    color: var(--text-tertiary);
-  }
-
-  .primary-badge {
-    font-size: 0.65rem;
-    padding: 2px 6px;
-    border-radius: 4px;
-    background: rgba(46, 160, 67, 0.2);
-    color: #2ea043;
-  }
-
-  .source-title {
-    font-size: 0.8rem;
-    color: var(--accent-primary);
-    text-decoration: none;
-    display: block;
-    margin-bottom: 8px;
-  }
-
-  .source-title:hover {
-    text-decoration: underline;
-  }
-
-  .source-score {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 0.75rem;
-    color: var(--text-tertiary);
-  }
-
-  .score-bar {
-    flex: 1;
-    height: 4px;
-    background: var(--glass-border);
-    border-radius: 2px;
-    overflow: hidden;
-  }
-
-  .score-fill {
-    height: 100%;
-    background: var(--accent-primary);
-    border-radius: 2px;
-  }
-
-  .panel-section {
-    margin-top: 24px;
-    padding-top: 16px;
-    border-top: 1px solid var(--glass-border);
-  }
-
-  .panel-section h4 {
-    font-size: 0.75rem;
-    font-weight: 600;
-    color: var(--text-tertiary);
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    margin: 0 0 12px 0;
-  }
-
-  .context-item {
-    display: flex;
-    justify-content: space-between;
-    font-size: 0.8rem;
-    padding: 6px 0;
-  }
-
-  .context-label {
-    color: var(--text-tertiary);
-  }
-
-  .context-value {
-    color: var(--text-secondary);
-  }
-
-  @media (max-width: 1200px) {
-    .research-panel {
-      display: none;
-    }
-  }
-
-  @media (max-width: 900px) {
-    .research-workspace {
-      flex-direction: column;
-    }
-
-    .research-sidebar {
-      width: 100%;
-      padding: 14px;
-      border-right: none;
-      border-bottom: 1px solid var(--glass-border);
-    }
-
-    .suggestions {
-      grid-template-columns: 1fr;
-    }
-
-    .chat-container {
-      padding: 16px;
-    }
+  @media (max-width: 640px) {
+    .rw-empty { padding: 20px; }
+    .rw-headline { font-size: 1.3rem; }
+    .rw-starters { flex-direction: column; }
+    .rw-msg { padding: 0 16px; }
+    .rw-input-dock { padding: 8px 16px 12px; }
   }
 </style>

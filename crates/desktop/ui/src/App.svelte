@@ -88,16 +88,18 @@
   let isLoadingAnalysis = $state(false);
   let showFeedDiscovery = $state(false);
   let showLoginModal = $state(false);
-  let showSettingsModal = $state(false);
   let showMobileMenu = $state(false);
 
   // View navigation state
   let currentView: 'feed' | 'research' | 'library' | 'workspace_detail' | 'sources' | 'discover' | 'exports' | 'settings' | 'monitor' = $state('research');
-  let researchMode: ResearchMode = $state('research');
+  let researchMode: ResearchMode = $state(
+    (localStorage.getItem('veracity:research-mode') as ResearchMode) || 'research'
+  );
   let selectedWorkspaceId: string | null = $state(null);
 
   function handleResearchModeChange(mode: ResearchMode) {
     researchMode = mode;
+    localStorage.setItem('veracity:research-mode', mode);
   }
 
   async function handlePromoteToWorkspace(data: { query: string; sources: Array<{ url: string; title: string }> }) {
@@ -121,8 +123,8 @@
   // LLM status
   let llmStatus: OllamaStatus | null = $state(null);
   
-  // Sidebar collapse state
-  let sidebarCollapsed = $state(false);
+  // Sidebar collapse state — auto-collapse on web
+  let sidebarCollapsed = $state(!isTauri());
 
   // Monitor update count for sidebar badge
   let monitorUpdateCount = $state(0);
@@ -615,7 +617,8 @@
   }
 </script>
 
-<!-- Custom Title Bar -->
+{#if isTauri()}
+<!-- Custom Title Bar (Tauri desktop only) -->
 <header class="titlebar" data-tauri-drag-region>
   <div class="titlebar-left" data-tauri-drag-region>
     <div class="titlebar-brand" data-tauri-drag-region>
@@ -651,6 +654,7 @@
     </button>
   </div>
 </header>
+{/if}
 
 <div class="app">
   <Sidebar
@@ -664,7 +668,7 @@
     onUnsubscribe={handleUnsubscribe}
     onUnfollowTopic={handleUnfollowTopic}
     onShowLogin={() => (showLoginModal = true)}
-    onShowSettings={() => (showSettingsModal = true)}
+    onShowSettings={() => { currentView = 'settings'; }}
     onToggleCollapse={toggleSidebar}
     onSwitchView={(view) => { currentView = view; }}
   />
@@ -772,6 +776,8 @@
       </div>
     {:else if currentView === 'exports'}
       <ExportsView />
+    {:else if currentView === 'settings'}
+      <SettingsModal />
     {:else if showFeedDiscovery}
       <header class="content-header">
         <div class="header-left">
@@ -852,10 +858,6 @@
   <LoginModal onClose={() => { showLoginModal = false; void loadInitialData(); }} />
 {/if}
 
-<!-- Settings Modal -->
-{#if showSettingsModal || currentView === 'settings'}
-  <SettingsModal onClose={() => { showSettingsModal = false; currentView = 'feed'; checkLlm(); }} />
-{/if}
 
 <!-- Mobile Menu Overlay -->
 {#if showMobileMenu}
@@ -1055,8 +1057,12 @@
 
   .app {
     display: flex;
-    height: calc(100% - 38px);
+    height: 100%;
     overflow: hidden;
+  }
+
+  :global(body.tauri) .app {
+    height: calc(100% - 38px);
   }
 
   /* Main content area (everything except left sidebar) */

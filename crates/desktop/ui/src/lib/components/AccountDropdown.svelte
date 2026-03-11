@@ -230,14 +230,14 @@
 
   .dropdown-menu {
     position: absolute;
-    top: calc(100% + var(--spacing-sm));
+    top: calc(100% + 4px);
     left: 0;
-    background: var(--bg-primary);
-    border: 1px solid var(--border-color);
+    background: var(--bg-secondary);
+    border: 1px solid var(--glass-border);
     border-radius: var(--border-radius);
-    box-shadow: var(--shadow-md);
-    min-width: 220px;
-    z-index: 100;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+    min-width: 200px;
+    z-index: var(--z-dropdown);
     overflow: hidden;
   }
 

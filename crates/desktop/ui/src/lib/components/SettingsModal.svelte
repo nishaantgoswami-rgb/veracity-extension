@@ -9,20 +9,22 @@
     clearReadHistory, 
   } from '../api';
   import { onMount } from 'svelte';
-  import { trapFocus } from "../utils/focusTrap";
   import { showSuccess, showError } from "../stores/notifications";
-
-  interface Props {
-    onClose: () => void;
-  }
-
-  let { onClose }: Props = $props();
+  import { user, userPlan, logout, updateDisplayName } from '../stores/auth';
+  import { subscriptions } from '../stores/subscriptions';
 
   // Settings state
-  let activeSection: 'general' | 'llm' | 'data' | 'about' = $state('general');
-  
+  let activeSection: 'account' | 'general' | 'llm' | 'data' | 'about' = $state('account');
+
   // Font size setting
   let fontSize: 'small' | 'medium' | 'large' = $state('medium');
+
+  // Font family setting
+  let fontFamily: 'ibm-plex' | 'system' | 'inter' | 'source-sans' = $state('ibm-plex');
+
+  // Account: edit name
+  let isEditingName = $state(false);
+  let editNameValue = $state('');
   
   // LLM section state
   let llmProvider: string = $state('openai');
@@ -83,13 +85,21 @@
   ];
 
   // App info
-  const appVersion = '0.1.0';
-  const buildDate = '2026-01-18';
+  const appVersion = '0.2.0';
+  const buildDate = '2026-03-10';
+
+  const fontFamilies = [
+    { id: 'ibm-plex', name: 'IBM Plex Sans', value: "'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" },
+    { id: 'system', name: 'System Default', value: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" },
+    { id: 'inter', name: 'Inter', value: "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" },
+    { id: 'source-sans', name: 'Source Sans 3', value: "'Source Sans 3', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" },
+  ];
 
   onMount(() => {
     loadLlmSettings();
     loadSearxngUrl();
     loadFontSize();
+    loadFontFamily();
   });
 
   function loadFontSize() {
@@ -102,6 +112,33 @@
   function onFontSizeChange() {
     localStorage.setItem('veracity_font_size', fontSize);
     document.documentElement.setAttribute('data-font-size', fontSize);
+  }
+
+  function loadFontFamily() {
+    const saved = localStorage.getItem('veracity_font_family');
+    if (saved && fontFamilies.some(f => f.id === saved)) {
+      fontFamily = saved as typeof fontFamily;
+    }
+  }
+
+  function onFontFamilyChange() {
+    localStorage.setItem('veracity_font_family', fontFamily);
+    const ff = fontFamilies.find(f => f.id === fontFamily);
+    if (ff) {
+      document.documentElement.style.setProperty('--font-sans', ff.value);
+    }
+  }
+
+  async function saveDisplayName() {
+    const trimmed = editNameValue.trim();
+    if (!trimmed) return;
+    try {
+      await updateDisplayName(trimmed);
+      isEditingName = false;
+      showSuccess('Display name updated');
+    } catch (e) {
+      showError('Failed to update name');
+    }
   }
 
   async function loadLlmSettings() {
@@ -255,106 +292,127 @@
     }
   }
 
-  function handleBackdropClick(e: MouseEvent) {
-    if (e.target === e.currentTarget) {
-      onClose();
-    }
-  }
-
-  // Handle Escape key
-  function handleKeydown(e: KeyboardEvent) {
-    if (e.key === 'Escape') {
-      onClose();
-    }
-  }
-
-  // Focus trap state
-  let modalPanelEl: HTMLElement;
-  let previouslyFocused: HTMLElement | null = null;
-
-  // Focus trap effect
-  $effect(() => {
-    if (modalPanelEl) {
-      previouslyFocused = document.activeElement as HTMLElement;
-      const cleanup = trapFocus(modalPanelEl);
-      return () => {
-        cleanup();
-        previouslyFocused?.focus();
-      };
-    }
-  });
 </script>
 
-<svelte:window onkeydown={handleKeydown} />
+<div class="settings-page">
+    <!-- Tab navigation — horizontal, matches app header pattern -->
+    <div class="settings-tabs">
+      <button class="settings-tab" class:active={activeSection === 'account'} onclick={() => activeSection = 'account'}>Account</button>
+      <button class="settings-tab" class:active={activeSection === 'general'} onclick={() => activeSection = 'general'}>General</button>
+      <button class="settings-tab" class:active={activeSection === 'llm'} onclick={() => activeSection = 'llm'}>LLM / Analysis</button>
+      <button class="settings-tab" class:active={activeSection === 'data'} onclick={() => activeSection = 'data'}>Data & Storage</button>
+      <button class="settings-tab" class:active={activeSection === 'about'} onclick={() => activeSection = 'about'}>About</button>
+    </div>
 
-<!-- svelte-ignore a11y_click_events_have_key_events a11y_interactive_supports_focus -->
-<div class="modal-backdrop" onclick={handleBackdropClick}>
-  <div class="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title" bind:this={modalPanelEl} onclick={(e) => e.stopPropagation()}>
-    <header class="modal-header">
-      <h2 id="settings-modal-title">Settings</h2>
-      <button class="close-btn" onclick={onClose} aria-label="Close settings">
-        <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor">
-          <path d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z"/>
-        </svg>
-      </button>
-    </header>
-
-    <div class="modal-content">
-      <!-- Sidebar navigation -->
-      <nav class="settings-nav" aria-label="Settings sections">
-        <button
-          class="nav-item"
-          class:active={activeSection === 'general'}
-          onclick={() => activeSection = 'general'}
-        >
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
-            <path d="M9.405 1.05c-.413-1.4-2.397-1.4-2.81 0l-.1.34a1.464 1.464 0 0 1-2.105.872l-.31-.17c-1.283-.698-2.686.705-1.987 1.987l.169.311c.446.82.023 1.841-.872 2.105l-.34.1c-1.4.413-1.4 2.397 0 2.81l.34.1a1.464 1.464 0 0 1 .872 2.105l-.17.31c-.698 1.283.705 2.686 1.987 1.987l.311-.169a1.464 1.464 0 0 1 2.105.872l.1.34c.413 1.4 2.397 1.4 2.81 0l.1-.34a1.464 1.464 0 0 1 2.105-.872l.31.17c1.283.698 2.686-.705 1.987-1.987l-.169-.311a1.464 1.464 0 0 1 .872-2.105l.34-.1c1.4-.413 1.4-2.397 0-2.81l-.34-.1a1.464 1.464 0 0 1-.872-2.105l.17-.31c.698-1.283-.705-2.686-1.987-1.987l-.311.169a1.464 1.464 0 0 1-2.105-.872l-.1-.34zM8 10.93a2.929 2.929 0 1 1 0-5.858 2.929 2.929 0 0 1 0 5.858z"/>
-          </svg>
-          General
-        </button>
-        <button
-          class="nav-item"
-          class:active={activeSection === 'llm'}
-          onclick={() => activeSection = 'llm'}
-        >
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
-            <path d="M6 12.5a.5.5 0 0 1 .5-.5h3a.5.5 0 0 1 0 1h-3a.5.5 0 0 1-.5-.5ZM3 8.062C3 6.76 4.235 5.765 5.53 5.886a26.58 26.58 0 0 0 4.94 0C11.765 5.765 13 6.76 13 8.062v1.157a.933.933 0 0 1-.765.935c-.845.147-2.34.346-4.235.346-1.895 0-3.39-.2-4.235-.346A.933.933 0 0 1 3 9.219V8.062Zm4.542-.827a.25.25 0 0 0-.217.068l-.92.9a24.767 24.767 0 0 1-1.871-.183.25.25 0 0 0-.068.495c.55.076 1.232.149 2.02.193a.25.25 0 0 0 .189-.071l.754-.736.847 1.71a.25.25 0 0 0 .404.062l.932-.97a25.286 25.286 0 0 0 1.922-.188.25.25 0 0 0-.068-.495c-.538.074-1.207.145-1.98.189a.25.25 0 0 0-.166.076l-.754.785-.842-1.7a.25.25 0 0 0-.182-.135Z"/>
-            <path d="M8.5 1.866a1 1 0 1 0-1 0V3h-2A4.5 4.5 0 0 0 1 7.5V8a1 1 0 0 0-1 1v2a1 1 0 0 0 1 1v1a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-1a1 1 0 0 0 1-1V9a1 1 0 0 0-1-1v-.5A4.5 4.5 0 0 0 10.5 3h-2V1.866ZM14 7.5V13a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7.5A3.5 3.5 0 0 1 5.5 4h5A3.5 3.5 0 0 1 14 7.5Z"/>
-          </svg>
-          LLM / Analysis
-        </button>
-        <button
-          class="nav-item"
-          class:active={activeSection === 'data'}
-          onclick={() => activeSection = 'data'}
-        >
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
-            <path d="M1 2.5A1.5 1.5 0 0 1 2.5 1h3A1.5 1.5 0 0 1 7 2.5v3A1.5 1.5 0 0 1 5.5 7h-3A1.5 1.5 0 0 1 1 5.5v-3zM2.5 2a.5.5 0 0 0-.5.5v3a.5.5 0 0 0 .5.5h3a.5.5 0 0 0 .5-.5v-3a.5.5 0 0 0-.5-.5h-3zm6.5.5A1.5 1.5 0 0 1 10.5 1h3A1.5 1.5 0 0 1 15 2.5v3A1.5 1.5 0 0 1 13.5 7h-3A1.5 1.5 0 0 1 9 5.5v-3zm1.5-.5a.5.5 0 0 0-.5.5v3a.5.5 0 0 0 .5.5h3a.5.5 0 0 0 .5-.5v-3a.5.5 0 0 0-.5-.5h-3zM1 10.5A1.5 1.5 0 0 1 2.5 9h3A1.5 1.5 0 0 1 7 10.5v3A1.5 1.5 0 0 1 5.5 15h-3A1.5 1.5 0 0 1 1 13.5v-3zm1.5-.5a.5.5 0 0 0-.5.5v3a.5.5 0 0 0 .5.5h3a.5.5 0 0 0 .5-.5v-3a.5.5 0 0 0-.5-.5h-3zm6.5.5A1.5 1.5 0 0 1 10.5 9h3a1.5 1.5 0 0 1 1.5 1.5v3a1.5 1.5 0 0 1-1.5 1.5h-3A1.5 1.5 0 0 1 9 13.5v-3zm1.5-.5a.5.5 0 0 0-.5.5v3a.5.5 0 0 0 .5.5h3a.5.5 0 0 0 .5-.5v-3a.5.5 0 0 0-.5-.5h-3z"/>
-          </svg>
-          Data & Storage
-        </button>
-        <button
-          class="nav-item"
-          class:active={activeSection === 'about'}
-          onclick={() => activeSection = 'about'}
-        >
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
-            <path d="M8 15A7 7 0 1 1 8 1a7 7 0 0 1 0 14zm0 1A8 8 0 1 0 8 0a8 8 0 0 0 0 16z"/>
-            <path d="m8.93 6.588-2.29.287-.082.38.45.083c.294.07.352.176.288.469l-.738 3.468c-.194.897.105 1.319.808 1.319.545 0 1.178-.252 1.465-.598l.088-.416c-.2.176-.492.246-.686.246-.275 0-.375-.193-.304-.533L8.93 6.588zM9 4.5a1 1 0 1 1-2 0 1 1 0 0 1 2 0z"/>
-          </svg>
-          About
-        </button>
-      </nav>
-
-      <!-- Settings content -->
-      <div class="settings-content">
-        {#if activeSection === 'general'}
+    <!-- Settings content — single scrollable column -->
+    <div class="settings-scroll">
+      <div class="settings-inner">
+        {#if activeSection === 'account'}
           <section class="settings-section">
-            <h3>General Settings</h3>
-            
+            {#if $user}
+              <!-- Profile row -->
+              <div class="profile-row">
+                <div class="profile-avatar">
+                  {#if $user.avatar_url}
+                    <img src={$user.avatar_url} alt="" />
+                  {:else}
+                    <div class="avatar-placeholder-lg">
+                      {$user.name?.[0] || $user.email?.[0]?.toUpperCase() || '?'}
+                    </div>
+                  {/if}
+                </div>
+                <div class="profile-info">
+                  <h3 class="profile-name">{$user.name || 'Veracity User'}</h3>
+                  <p class="profile-email">{$user.email}</p>
+                </div>
+                <span class="plan-tag plan-tag--{$userPlan}">{$userPlan}</span>
+              </div>
+
+              <!-- Account settings rows -->
+              <div class="setting-row">
+                <div class="setting-row-left">
+                  <span class="setting-row-label">Display Name</span>
+                  {#if isEditingName}
+                    <div class="inline-edit">
+                      <input
+                        type="text"
+                        class="inline-edit-input"
+                        bind:value={editNameValue}
+                        onkeydown={(e) => { if (e.key === 'Enter') saveDisplayName(); if (e.key === 'Escape') isEditingName = false; }}
+                      />
+                      <button class="btn-small" onclick={saveDisplayName}>Save</button>
+                      <button class="btn-small" onclick={() => isEditingName = false}>Cancel</button>
+                    </div>
+                  {:else}
+                    <span class="setting-row-value">{$user.name || 'Not set'}</span>
+                  {/if}
+                </div>
+                {#if !isEditingName}
+                  <button class="btn-outline" onclick={() => { editNameValue = $user?.name || ''; isEditingName = true; }}>Edit</button>
+                {/if}
+              </div>
+
+              <div class="setting-row">
+                <div class="setting-row-left">
+                  <span class="setting-row-label">Email</span>
+                  <span class="setting-row-value">{$user.email}</span>
+                </div>
+              </div>
+
+              <div class="setting-row">
+                <div class="setting-row-left">
+                  <span class="setting-row-label">Plan</span>
+                  <span class="setting-row-value" style="text-transform:capitalize">{$userPlan}</span>
+                </div>
+                <button class="btn-outline" disabled>Upgrade</button>
+              </div>
+
+              <div class="setting-row">
+                <div class="setting-row-left">
+                  <span class="setting-row-label">Sources Monitored</span>
+                  <span class="setting-row-value">{$subscriptions.length} total &middot; {$subscriptions.filter(s => s.is_active).length} active</span>
+                </div>
+              </div>
+
+              <div class="setting-row setting-row--danger">
+                <div class="setting-row-left">
+                  <span class="setting-row-label">Sign Out</span>
+                  <span class="setting-row-value">End your current session on this device</span>
+                </div>
+                <button class="btn-danger" onclick={async () => { await logout(); showSuccess('Signed out.'); }}>
+                  Sign Out
+                </button>
+              </div>
+            {:else}
+              <div class="account-empty">
+                <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="var(--text-muted)" stroke-width="1.5">
+                  <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+                  <circle cx="12" cy="7" r="4"/>
+                </svg>
+                <h3>Not signed in</h3>
+                <p>Sign in to sync your settings and subscriptions across devices.</p>
+              </div>
+            {/if}
+          </section>
+        {:else if activeSection === 'general'}
+          <section class="settings-section">
+            <h3>Appearance</h3>
+
+            <div class="setting-group">
+              <label class="setting-label" for="setting-font-family">
+                <span class="setting-name">Font</span>
+                <span class="setting-description">Change the typeface used across the interface</span>
+              </label>
+              <select id="setting-font-family" class="setting-select" bind:value={fontFamily} onchange={onFontFamilyChange}>
+                {#each fontFamilies as ff}
+                  <option value={ff.id}>{ff.name}</option>
+                {/each}
+              </select>
+            </div>
+
             <div class="setting-group">
               <label class="setting-label" for="setting-font-size">
-                <span class="setting-name">Font Size</span>
+                <span class="setting-name">Text Size</span>
                 <span class="setting-description">Adjust text size for readability</span>
               </label>
               <select id="setting-font-size" class="setting-select" bind:value={fontSize} onchange={onFontSizeChange}>
@@ -376,29 +434,16 @@
               </select>
               <p class="coming-soon">Theme switching coming soon</p>
             </div>
-
-            <div class="setting-group">
-              <label class="setting-label" for="setting-auto-refresh">
-                <span class="setting-name">Auto-refresh</span>
-                <span class="setting-description">Automatically check for new articles</span>
-              </label>
-              <select id="setting-auto-refresh" class="setting-select" disabled>
-                <option value="never">Never</option>
-                <option value="15">Every 15 minutes</option>
-                <option value="30">Every 30 minutes</option>
-                <option value="60">Every hour</option>
-              </select>
-              <p class="coming-soon">Auto-refresh coming soon</p>
-            </div>
           </section>
         {:else if activeSection === 'llm'}
           <section class="settings-section">
-            <h3>LLM / Analysis Settings</h3>
-            
+            <h3>Language Model</h3>
+            <p class="section-desc">Configure which AI provider powers analysis, de-fluffing, and research.</p>
+
+            <div class="settings-card">
             <div class="setting-group">
               <label class="setting-label" for="setting-provider">
                 <span class="setting-name">Provider</span>
-                <span class="setting-description">Choose your LLM provider</span>
               </label>
               <select id="setting-provider" class="setting-select" bind:value={llmProvider} onchange={onProviderChange}>
                 {#each llmProviders as provider}
@@ -603,13 +648,16 @@
               </button>
             </div>
 
+            </div><!-- end settings-card for LLM -->
+
             <!-- Search Settings -->
-            <div class="setting-divider"></div>
-            
+            <h3 style="margin-top: 28px">Search Provider</h3>
+            <p class="section-desc">Choose how Veracity finds news sources and evidence.</p>
+
+            <div class="settings-card">
             <div class="setting-group">
               <label class="setting-label" for="setting-search-provider">
-                <span class="setting-name">Search Provider</span>
-                <span class="setting-description">Choose how Veracity searches for news sources</span>
+                <span class="setting-name">Provider</span>
               </label>
               <select
                 id="setting-search-provider"
@@ -678,6 +726,7 @@
                 <code>docker run -d -p 8888:8080 searxng/searxng</code>
               {/if}
             </div>
+            </div><!-- end settings-card for Search -->
           </section>
         {:else if activeSection === 'data'}
           <section class="settings-section">
@@ -715,139 +764,330 @@
           </section>
         {:else if activeSection === 'about'}
           <section class="settings-section">
-            <h3>About Veracity</h3>
-            
-            <div class="about-info">
+            <div class="about-header-row">
               <div class="app-logo">
                 <span class="logo-text">V</span>
               </div>
-              <h4>Veracity</h4>
-              <p class="version">Version {appVersion}</p>
-              <p class="build-date">Built {buildDate}</p>
+              <div>
+                <h3 style="margin:0">Veracity</h3>
+                <p class="text-muted" style="margin:2px 0 0; font-size: var(--font-size-xs)">v{appVersion} &middot; {buildDate}</p>
+              </div>
             </div>
 
-            <div class="about-description">
-              <p>
-                Veracity is an AI-powered forensic news analysis platform that helps 
-                you identify misinformation by analyzing articles, detecting emotional 
-                language, tracing provenance to primary sources, and showing Community Notes.
-              </p>
+            <p class="about-blurb">
+              An evidence-first research engine for investigating claims, tracing
+              information to primary sources, and cutting through media noise.
+              Built for journalists, researchers, and anyone who cares about what's true.
+            </p>
+
+            <div class="setting-row">
+              <div class="setting-row-left">
+                <span class="setting-row-label">Stack</span>
+                <span class="setting-row-value">Svelte, Rust, Tauri, PostgreSQL</span>
+              </div>
             </div>
 
-            <div class="about-links">
-              <a href="https://veracity.life" target="_blank">Website</a>
-              <span class="separator">|</span>
-              <a href="https://veracity.life/privacy" target="_blank">Privacy Policy</a>
-              <span class="separator">|</span>
-              <a href="https://veracity.life/terms" target="_blank">Terms of Service</a>
+            <div class="setting-row">
+              <div class="setting-row-left">
+                <span class="setting-row-label">Data Sources</span>
+                <span class="setting-row-value">Web search, RSS feeds, Community Notes (X/Twitter)</span>
+              </div>
             </div>
 
-            <div class="credits">
-              <p class="text-muted">
-                Built with Tauri, Svelte, and Rust.
-                <br/>
-                Community Notes data provided by X/Twitter.
-              </p>
+            <div class="setting-row">
+              <div class="setting-row-left">
+                <span class="setting-row-label">Links</span>
+                <span class="setting-row-value">
+                  <a href="https://veracity.life" target="_blank">Website</a>
+                  &middot;
+                  <a href="https://veracity.life/privacy" target="_blank">Privacy</a>
+                  &middot;
+                  <a href="https://veracity.life/terms" target="_blank">Terms</a>
+                </span>
+              </div>
             </div>
           </section>
         {/if}
       </div>
     </div>
-  </div>
 </div>
 
 <style>
-  .settings-modal {
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
-    width: calc(100% - 80px);
-    max-width: 750px;
-    height: calc(100% - 100px);
-    max-height: 600px;
-    background: var(--glass-bg);
-    backdrop-filter: blur(var(--blur-heavy));
-    -webkit-backdrop-filter: blur(var(--blur-heavy));
-    border: 1px solid var(--glass-border);
-    border-radius: var(--border-radius-lg);
+  .settings-page {
     display: flex;
     flex-direction: column;
+    height: 100%;
+    width: 100%;
     overflow: hidden;
-    box-shadow: var(--shadow-lg), var(--shadow-glow);
   }
 
-  .modal-header {
+  /* ── Horizontal tab bar ── */
+  .settings-tabs {
+    display: flex;
+    gap: 0;
+    max-width: 848px;
+    margin: 0 auto;
+    padding: 0 24px;
+    border-bottom: 1px solid rgba(133, 165, 194, 0.14);
+    background: rgba(14, 22, 30, 0.88);
+    flex-shrink: 0;
+  }
+
+  .settings-tab {
+    padding: 10px 16px;
+    border: none;
+    background: none;
+    color: var(--text-muted);
+    font-size: var(--font-size-sm);
+    font-weight: 500;
+    cursor: pointer;
+    transition: color 0.15s;
+    white-space: nowrap;
+    position: relative;
+  }
+
+  .settings-tab::after {
+    content: '';
+    position: absolute;
+    bottom: -1px;
+    left: 16px;
+    right: 16px;
+    height: 2px;
+    background: transparent;
+    border-radius: 1px;
+    transition: background 0.15s;
+  }
+
+  .settings-tab:hover {
+    color: var(--text-secondary);
+  }
+
+  .settings-tab.active {
+    color: var(--text-primary);
+  }
+
+  .settings-tab.active::after {
+    background: var(--accent-primary);
+  }
+
+  /* ── Scrollable content ── */
+  .settings-scroll {
+    flex: 1;
+    overflow-y: auto;
+    min-height: 0;
+  }
+
+  .settings-inner {
+    max-width: 800px;
+    margin: 0 auto;
+    padding: 24px;
+  }
+
+  /* ── Account section ── */
+  .profile-row {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 20px;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color-muted);
+    border-radius: var(--border-radius-lg);
+    margin-bottom: 24px;
+  }
+
+  .profile-avatar img {
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 2px solid var(--glass-border-glow);
+  }
+
+  .avatar-placeholder-lg {
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    background: var(--glass-bg-light);
+    border: 2px solid var(--glass-border-glow);
+    color: var(--accent-primary);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    font-size: 1.25rem;
+  }
+
+  .profile-info {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .profile-name {
+    margin: 0;
+    font-size: var(--font-size-md);
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+
+  .profile-email {
+    margin: 2px 0 0;
+    font-size: var(--font-size-sm);
+    color: var(--text-secondary);
+  }
+
+  .plan-tag {
+    font-size: 0.65rem;
+    text-transform: uppercase;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    padding: 3px 10px;
+    border-radius: 4px;
+    color: white;
+    flex-shrink: 0;
+  }
+
+  .plan-tag--premium { background: #a855f7; }
+  .plan-tag--standard { background: var(--accent-primary); }
+  .plan-tag--free { background: var(--text-muted); }
+
+  /* Setting rows — clean key/value with optional action */
+  .setting-row {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: var(--spacing-md) var(--spacing-lg);
-    border-bottom: 1px solid var(--glass-border-light);
-    background: linear-gradient(180deg, rgba(255,255,255,0.03) 0%, transparent 100%);
-    flex-shrink: 0;
-    gap: var(--spacing-md);
-    position: relative;
-    z-index: 10;
+    gap: 16px;
+    padding: 14px 0;
+    border-bottom: 1px solid var(--border-color-muted);
   }
 
-  .modal-header h2 {
-    margin: 0;
-    font-size: var(--font-size-lg);
-    flex: 1;
+  .setting-row:last-child {
+    border-bottom: none;
+  }
+
+  .setting-row-left {
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
-  .modal-content {
-    display: flex;
-    flex: 1;
-    overflow: hidden;
-    min-height: 0; /* Important for flex children to scroll */
-    position: relative;
-    z-index: 1;
+  .setting-row-label {
+    display: block;
+    font-size: var(--font-size-sm);
+    font-weight: 500;
+    color: var(--text-primary);
   }
 
-  .settings-nav {
-    width: 180px;
-    padding: var(--spacing-md);
-    background: var(--bg-secondary);
-    border-right: 1px solid var(--border-color);
-    display: flex;
-    flex-direction: column;
-    gap: var(--spacing-xs);
+  .setting-row-value {
+    display: block;
+    font-size: var(--font-size-xs);
+    color: var(--text-secondary);
+    margin-top: 1px;
   }
 
-  .nav-item {
-    display: flex;
-    align-items: center;
-    gap: var(--spacing-sm);
-    padding: var(--spacing-sm) var(--spacing-md);
-    background: transparent;
-    border: none;
+  .setting-row--danger {
+    margin-top: 12px;
+    padding-top: 20px;
+    border-top: 1px solid var(--border-color-muted);
+    border-bottom: none;
+  }
+
+  .btn-outline {
+    padding: 5px 14px;
+    font-size: var(--font-size-xs);
+    font-weight: 500;
+    background: none;
+    border: 1px solid var(--border-color);
     border-radius: var(--border-radius);
     color: var(--text-secondary);
-    font-size: var(--font-size-sm);
     cursor: pointer;
-    text-align: left;
+    flex-shrink: 0;
   }
 
-  .nav-item:hover {
-    background: var(--bg-hover);
+  .btn-outline:hover:not(:disabled) {
+    border-color: var(--accent-primary);
+    color: var(--accent-primary);
+  }
+
+  .btn-outline:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+
+  .account-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 48px 24px;
+    text-align: center;
+  }
+
+  .account-empty h3 {
+    margin: 0;
+    font-size: var(--font-size-md);
     color: var(--text-primary);
   }
 
-  .nav-item.active {
-    background: var(--bg-tertiary);
-    color: var(--text-primary);
+  .account-empty p {
+    margin: 0;
+    font-size: var(--font-size-sm);
+    color: var(--text-secondary);
+    max-width: 320px;
   }
 
-  .settings-content {
-    flex: 1;
-    padding: var(--spacing-lg);
-    overflow-y: auto;
-    min-height: 0; /* Important for flex children to scroll */
+  /* Inline edit */
+  .inline-edit {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 4px;
+  }
+
+  .inline-edit-input {
+    padding: 4px 8px;
+    font-size: var(--font-size-sm);
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    border-radius: var(--border-radius);
+    color: var(--text-primary);
+    width: 200px;
+  }
+
+  .inline-edit-input:focus {
+    outline: none;
+    border-color: var(--accent-primary);
+  }
+
+  /* About section */
+  .about-header-row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 20px;
+  }
+
+  .about-blurb {
+    margin: 0 0 20px;
+    font-size: var(--font-size-sm);
+    line-height: 1.6;
+    color: var(--text-secondary);
+  }
+
+  /* Grouped card for LLM/Search settings */
+  .settings-card {
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color-muted);
+    border-radius: var(--border-radius-lg);
+    padding: 20px;
+    margin-bottom: 8px;
+  }
+
+  .settings-card .setting-group:last-child {
+    margin-bottom: 0;
+  }
+
+  .section-desc {
+    margin: -4px 0 16px;
+    font-size: var(--font-size-xs);
+    color: var(--text-muted);
   }
 
   .settings-section h3 {

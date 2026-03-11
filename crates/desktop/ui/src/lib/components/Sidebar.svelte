@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import type { Subscription, Topic, SourceType } from '../types';
   import { getSourceTypeLabel } from '../types';
-  import AccountDropdown from './AccountDropdown.svelte';
+  import { user } from '../stores/auth';
 
   interface Props {
     subscriptions: Subscription[];
@@ -73,7 +73,11 @@
 
 <aside class="sidebar" class:collapsed={isEffectivelyCollapsed}>
   <header class="sidebar-header">
-    <AccountDropdown onShowLogin={onShowLogin} onShowSettings={onShowSettings} collapsed={isEffectivelyCollapsed} />
+    {#if isEffectivelyCollapsed}
+      <span class="sidebar-brand-collapsed">V</span>
+    {:else}
+      <span class="sidebar-brand">VERACITY</span>
+    {/if}
   </header>
 
   <!-- View Switcher -->
@@ -157,8 +161,8 @@
         </svg>
         <span>Scout</span>
       </button>
-      <button 
-        class="view-btn" 
+      <button
+        class="view-btn"
         class:active={currentView === 'exports'}
         onclick={() => onSwitchView?.('exports')}
         title="Export Archive"
@@ -170,6 +174,18 @@
         </svg>
         <span>Archive</span>
       </button>
+      <button
+        class="view-btn"
+        class:active={currentView === 'settings'}
+        onclick={() => onSwitchView?.('settings')}
+        title="Settings"
+      >
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="3" />
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
+        </svg>
+        <span>Settings</span>
+      </button>
     </div>
   {:else}
     <div class="collapsed-views">
@@ -178,6 +194,7 @@
         class:active={currentView === 'feed'}
         onclick={() => onSwitchView?.('feed')}
         aria-label="Monitor"
+        title="Monitor"
       >
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
           <path d="M4 11a9 9 0 0 1 9 9"/>
@@ -190,6 +207,7 @@
         class:active={currentView === 'research'}
         onclick={() => onSwitchView?.('research')}
         aria-label="Workbench"
+        title="Workbench"
       >
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
           <circle cx="11" cy="11" r="8"/>
@@ -201,6 +219,7 @@
         class:active={currentView === 'library'}
         onclick={() => onSwitchView?.('library')}
         aria-label="Casefiles"
+        title="Casefiles"
       >
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
           <path d="M3 7v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-6l-2-2H5a2 2 0 0 0-2 2z"/>
@@ -211,6 +230,7 @@
         class:active={currentView === 'monitor'}
         onclick={() => onSwitchView?.('monitor')}
         aria-label="Updates"
+        title="Updates"
       >
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
           <circle cx="12" cy="12" r="10"/>
@@ -222,6 +242,7 @@
         class:active={currentView === 'sources'}
         onclick={() => onSwitchView?.('sources')}
         aria-label="Sourcebook"
+        title="Sourcebook"
       >
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
           <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
@@ -233,6 +254,7 @@
         class:active={currentView === 'discover'}
         onclick={() => onSwitchView?.('discover')}
         aria-label="Scout"
+        title="Scout"
       >
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
           <circle cx="12" cy="12" r="10"/>
@@ -244,6 +266,7 @@
         class:active={currentView === 'exports'}
         onclick={() => onSwitchView?.('exports')}
         aria-label="Archive"
+        title="Archive"
       >
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
           <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
@@ -251,18 +274,30 @@
           <line x1="12" y1="15" x2="12" y2="3"/>
         </svg>
       </button>
+      <button
+        class="nav-item"
+        class:active={currentView === 'settings'}
+        onclick={() => onSwitchView?.('settings')}
+        aria-label="Settings"
+        title="Settings"
+      >
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <circle cx="12" cy="12" r="3" />
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
+        </svg>
+      </button>
     </div>
   {/if}
 
   <nav class="sidebar-nav">
-    {#if !isEffectivelyCollapsed}
+    {#if !isEffectivelyCollapsed && currentView === 'feed'}
       {#if topics.length > 0 || subscriptions.length > 0}
         <div class="nav-divider"></div>
       {/if}
 
-      <!-- Topics Section -->
-        {#if topics.length > 0}
-          <section class="feed-group topics-group">
+      <!-- Topics Section (Monitor view only) -->
+      {#if topics.length > 0}
+        <section class="feed-group topics-group">
           <h2 class="group-title">Tracked Questions</h2>
           <ul class="feed-list">
             {#each topics as topic (topic.id)}
@@ -290,11 +325,11 @@
             {/each}
           </ul>
         </section>
-        
+
         <div class="nav-divider"></div>
       {/if}
 
-      <!-- Feeds Section -->
+      <!-- Feeds Section (Monitor view only) -->
       {#each Object.entries(groupedSubscriptions) as [type, subs]}
         {#if subs.length > 0}
           <section class="feed-group">
@@ -332,20 +367,39 @@
 
       {#if subscriptions.length === 0}
         <div class="empty-state">
-          <div class="empty-icon">
-            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-              <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
-              <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
-            </svg>
-          </div>
-          <p class="empty-text">No sources in rotation</p>
-          <p class="empty-hint">Use Scout to add the first source to your research desk</p>
+          <p class="empty-text">No sources monitored</p>
+          <p class="empty-hint">Use Scout to add sources</p>
         </div>
       {/if}
     {/if}
     </nav>
 
     <footer class="sidebar-footer">
+      {#if $user}
+        <div class="footer-account" class:collapsed={isEffectivelyCollapsed}>
+          {#if $user.avatar_url}
+            <img src={$user.avatar_url} alt="" class="footer-avatar" />
+          {:else}
+            <div class="footer-avatar-placeholder">
+              {$user.name?.[0] || $user.email?.[0]?.toUpperCase() || '?'}
+            </div>
+          {/if}
+          {#if !isEffectivelyCollapsed}
+            <span class="footer-name">{$user.name || $user.email?.split('@')[0] || 'User'}</span>
+          {/if}
+        </div>
+      {:else}
+        <button class="footer-signin" onclick={onShowLogin} title={isEffectivelyCollapsed ? 'Sign In' : undefined}>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" />
+            <polyline points="10 17 15 12 10 7" />
+            <line x1="15" y1="12" x2="3" y2="12" />
+          </svg>
+          {#if !isEffectivelyCollapsed}
+            <span>Sign In</span>
+          {/if}
+        </button>
+      {/if}
       <button class="collapse-toggle" class:expanded={!isEffectivelyCollapsed} aria-label={isEffectivelyCollapsed ? "Expand sidebar" : "Collapse sidebar"} aria-expanded={!isEffectivelyCollapsed} onclick={onToggleCollapse} title={isEffectivelyCollapsed ? "Expand sidebar (Ctrl+B)" : "Collapse sidebar (Ctrl+B)"}>
         {#if isEffectivelyCollapsed}
           <!-- Expand icon (chevron right with bar) -->
@@ -370,8 +424,8 @@
     height: 100%;
     display: flex;
     flex-direction: column;
-    background: #141414;
-    border-right: 1px solid #2d2d2d;
+    background: var(--bg-primary);
+    border-right: 1px solid var(--glass-border);
     flex-shrink: 0;
     transition: width 0.2s ease, min-width 0.2s ease;
   }
@@ -386,8 +440,8 @@
     align-items: center;
     justify-content: space-between;
     padding: 0 10px;
-    height: 56px;
-    border-bottom: 1px solid #2d2d2d;
+    height: var(--header-height, 42px);
+    border-bottom: 1px solid var(--glass-border);
     gap: var(--spacing-xs);
   }
 
@@ -397,24 +451,24 @@
   }
 
   .view-switcher {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 6px;
-    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 6px;
     border-bottom: 1px solid var(--glass-border);
   }
 
   .view-btn {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     min-width: 0;
-    padding: 8px 10px;
+    padding: 7px 10px;
     border: none;
     border-radius: 6px;
-    background: rgba(255, 255, 255, 0.03);
+    background: transparent;
     color: var(--text-secondary);
-    font-size: 0.76rem;
+    font-size: 0.82rem;
     cursor: pointer;
     transition: all 0.15s ease;
   }
@@ -425,8 +479,9 @@
   }
 
   .view-btn.active {
-    background: var(--accent-primary);
-    color: white;
+    background: rgba(122, 184, 230, 0.15);
+    color: var(--accent-primary);
+    font-weight: 500;
   }
 
   .monitor-badge {
@@ -449,9 +504,8 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 4px;
-    padding: 8px;
-    border-bottom: 1px solid var(--glass-border);
+    gap: 2px;
+    padding: 6px;
   }
 
   .collapsed-views .nav-item {
@@ -459,11 +513,19 @@
     height: 36px;
     padding: 0;
     justify-content: center;
+    border-radius: 8px;
+    color: var(--text-muted);
+    transition: all 0.15s ease;
+  }
+
+  .collapsed-views .nav-item:hover {
+    background: var(--bg-hover);
+    color: var(--text-primary);
   }
 
   .collapsed-views .nav-item.active {
-    background: var(--accent-primary);
-    color: white;
+    background: rgba(122, 184, 230, 0.15);
+    color: var(--accent-primary);
   }
 
   .collapse-toggle {
@@ -484,8 +546,9 @@
   }
 
   .collapse-toggle.expanded {
-    width: 100%;
+    width: auto;
     padding: 0 12px;
+    margin-left: auto;
   }
 
   .collapse-toggle svg {
@@ -501,12 +564,11 @@
   }
 
   .sidebar-footer {
-    height: 52px;
-    padding: 0 12px;
-    border-top: 1px solid rgba(48, 54, 61, 0.6);
+    padding: 8px 10px;
+    border-top: 1px solid var(--glass-border);
     display: flex;
     align-items: center;
-    justify-content: flex-start;
+    gap: 8px;
     flex-shrink: 0;
   }
 
@@ -561,7 +623,7 @@
 
   .nav-divider {
     height: 1px;
-    background: rgba(48, 54, 61, 0.6);
+    background: var(--glass-border);
     margin: 10px 12px;
   }
 
@@ -652,7 +714,7 @@
   }
 
   .empty-icon {
-    color: #484f58;
+    color: var(--text-muted);
     margin-bottom: var(--spacing-sm);
   }
 
@@ -696,6 +758,81 @@
 
   .topic-item:hover .topic-icon {
     opacity: 1;
+  }
+
+  .sidebar-brand {
+    font-size: 0.85rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: var(--text-primary);
+  }
+
+  .sidebar-brand-collapsed {
+    font-size: 0.95rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    color: var(--text-primary);
+  }
+
+  .footer-account {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .footer-account.collapsed {
+    justify-content: center;
+    flex: 0;
+  }
+
+  .footer-avatar {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    object-fit: cover;
+    flex-shrink: 0;
+  }
+
+  .footer-avatar-placeholder {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: var(--glass-bg-light);
+    border: 1px solid var(--glass-border-glow);
+    color: var(--accent-primary);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 600;
+    font-size: 0.7rem;
+    flex-shrink: 0;
+  }
+
+  .footer-name {
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .footer-signin {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: none;
+    border: none;
+    color: var(--text-muted);
+    font-size: 0.8rem;
+    cursor: pointer;
+    padding: 4px;
+    flex: 1;
+  }
+
+  .footer-signin:hover {
+    color: var(--accent-primary);
   }
 
 </style>

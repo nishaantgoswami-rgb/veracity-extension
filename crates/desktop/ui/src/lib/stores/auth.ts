@@ -296,6 +296,16 @@ export async function logout(): Promise<void> {
   }
 }
 
+export async function updateDisplayName(name: string): Promise<void> {
+  const gt = getGoTrue();
+  const { data, error } = await gt.updateUser({ data: { full_name: name } });
+  if (error) throw error;
+  if (data.user) {
+    const mapped = mapGoTrueUser(data.user);
+    auth._set({ ...get(auth), user: mapped });
+  }
+}
+
 export function getAccessToken(): string | null {
   return get(auth).accessToken;
 }

@@ -531,6 +531,29 @@ select option {
 }
 
 /* ============================================================
+   WEB-SPECIFIC OVERRIDES — tighter density for browser context
+   ============================================================ */
+body:not(.tauri) {
+  /* Smaller base font sizes — browser viewport is typically larger */
+  --font-size-xs: 12px;
+  --font-size-sm: 13px;
+  --font-size-md: 14px;
+  --font-size-lg: 17px;
+  --font-size-xl: 22px;
+
+  /* Tighter spacing */
+  --spacing-xs: 3px;
+  --spacing-sm: 6px;
+  --spacing-md: 12px;
+  --spacing-lg: 18px;
+  --spacing-xl: 24px;
+
+  /* Narrower sidebar for web */
+  --sidebar-width: 200px;
+  --header-height: 42px;
+}
+
+/* ============================================================
    REDUCED MOTION — must be at end of file to override all rules
    ============================================================ */
 @media (prefers-reduced-motion: reduce) {
