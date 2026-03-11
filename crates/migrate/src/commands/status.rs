@@ -42,7 +42,7 @@ pub async fn run(config: &MigrateConfig) -> Result<()> {
         "Database: {} @ {}",
         config.typedb_database, config.typedb_host
     );
-    println!("Tracker:  PostgreSQL");
+    println!("Tracker:  PostgreSQL @ {}", config.pg_url);
     println!();
 
     println!("Applied migrations:");

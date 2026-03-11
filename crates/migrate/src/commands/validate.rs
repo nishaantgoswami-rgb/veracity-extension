@@ -11,7 +11,8 @@ const INTERNAL_TYPES: &[&str] = &["schema-metadata", "schema-version", "schema-a
 
 /// Validate migration files without applying (for CI).
 pub async fn run(config: &MigrateConfig, typedb_host_override: Option<&str>) -> Result<()> {
-    let _host = typedb_host_override.unwrap_or(&config.typedb_host);
+    // Use override host if provided, otherwise use config host
+    let effective_host = typedb_host_override.unwrap_or(&config.typedb_host);
     let db_name = format!(
         "veracity-validate-{}",
         chrono::Utc::now().format("%Y%m%d%H%M%S")
@@ -27,18 +28,33 @@ pub async fn run(config: &MigrateConfig, typedb_host_override: Option<&str>) -> 
         return Ok(());
     }
 
-    let mut last_version = 0u32;
-    for migration in &discovered {
-        if migration.version != last_version + 1 {
-            return Err(MigrateError::SequenceGap {
-                expected: last_version + 1,
-                found: migration.version,
-            });
-        }
-        last_version = migration.version;
-    }
+    // Note: discover_migrations() already checks for sequence gaps internally
+    // so no need to duplicate that check here
 
-    let typedb_config = config.make_typedb_config(Some(&db_name));
+    let typedb_config = if typedb_host_override.is_some() {
+        // Create config with override host
+        veracity_typedb::TypeDbConfig {
+            host: effective_host
+                .split(':')
+                .next()
+                .unwrap_or("localhost")
+                .to_string(),
+            port: effective_host
+                .split(':')
+                .nth(1)
+                .and_then(|p| p.parse().ok())
+                .unwrap_or(1729),
+            database: db_name.clone(),
+            username: config.typedb_username.clone(),
+            password: config.typedb_password.clone(),
+            read_pool_size: 1,
+            write_pool_size: 1,
+            connect_timeout_secs: 10,
+            query_timeout_secs: 30,
+        }
+    } else {
+        config.make_typedb_config(Some(&db_name))
+    };
     let pool = match veracity_typedb::TypeDbPool::connect(&typedb_config).await {
         Ok(p) => p,
         Err(e) => {
@@ -154,7 +170,7 @@ async fn get_defined_types(
                 ))
             })?;
             if let Some(concept) = row.get("type_label").ok().flatten() {
-                if let Some(label) = concept.try_get_string() {
+                if let Some(label) = concept.try_get_label() {
                     types.insert(label.to_string());
                 }
             }

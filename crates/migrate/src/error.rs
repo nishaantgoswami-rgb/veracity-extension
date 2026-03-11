@@ -15,6 +15,9 @@ pub enum MigrateError {
     #[error("Unsafe migration {version} missing required Data-migration header field")]
     MissingDataMigration { version: u32 }, // Validated in commands::apply
 
+    #[error("Migration aborted by user")]
+    Aborted,
+
     #[error("Migration file not found: {path}")]
     FileNotFound { path: String },
 

@@ -34,15 +34,8 @@ pub async fn run(
         .cloned()
         .collect();
 
-    if pending.is_empty() {
-        println!("Already up to date");
-        return Ok(());
-    }
-
-    if let Some(v) = version {
-        pending.retain(|m| m.version <= v);
-    }
-
+    // Verify checksums of already-applied migrations BEFORE any early returns
+    // This ensures tampered migration files are detected even when up-to-date
     for applied_migration in &applied {
         if let Some(disk_migration) = discovered
             .iter()
@@ -57,6 +50,15 @@ pub async fn run(
         }
     }
 
+    if pending.is_empty() {
+        println!("Already up to date");
+        return Ok(());
+    }
+
+    if let Some(v) = version {
+        pending.retain(|m| m.version <= v);
+    }
+
     let typedb_config = config.make_typedb_config(None);
     let pool = veracity_typedb::TypeDbPool::connect(&typedb_config)
         .await
@@ -65,7 +67,6 @@ pub async fn run(
         })?;
 
     let mut applied_count = 0;
-    let mut skipped_unsafe = false;
 
     for migration in &pending {
         if migration.safety == Safety::Unsafe {
@@ -91,17 +92,21 @@ pub async fn run(
                 std::io::Write::flush(&mut std::io::stdout()).ok();
 
                 let mut input = String::new();
-                if std::io::stdin().read_line(&mut input).is_err() {
-                    return Ok(());
+                let read_result = std::io::stdin().read_line(&mut input);
+                if let Err(e) = read_result {
+                    return Err(MigrateError::Io(std::io::Error::new(
+                        std::io::ErrorKind::UnexpectedEof,
+                        format!("Failed to read stdin: {}", e),
+                    )));
                 }
 
                 if !input.trim().eq_ignore_ascii_case("y") {
-                    println!("Aborted.");
-                    skipped_unsafe = true;
-                    continue;
+                    // Per spec: "Anything else aborts" - halt entire apply run
+                    eprintln!("Aborted.");
+                    return Err(MigrateError::Aborted);
                 }
             } else {
-                tracing::warn!("Skipping confirmation for unsafe migration in CI mode");
+                tracing::info!("Skipping confirmation for unsafe migration in CI mode");
             }
         }
 
@@ -164,10 +169,9 @@ pub async fn run(
             "\n{} migrations applied, current schema version: {}",
             applied_count, tracker_version
         );
-    } else if skipped_unsafe {
-        println!("\nNo migrations applied (unsafe migration skipped)");
     } else {
-        println!("Already up to date");
+        // This case should not be reached since we either apply or abort
+        println!("\nNo migrations applied");
     }
 
     Ok(())
