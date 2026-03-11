@@ -6,7 +6,7 @@
 
 ### Critical Issues (must fix before merge)
 
-- [x] **C1 — entity_links.rs:141-145: Malformed TypeQL when `source_location` is non-empty**
+- [ ] **C1 — entity_links.rs:141-145: Malformed TypeQL when `source_location` is non-empty**
   The `source_location_attr` string (`"has source-location \"...\",\n    "`) is **prepended** to
   `provenance_insert`, which already starts with `(evidenced-claim: $l, source: $doc) isa provenance`.
   The resulting insert clause starts with `has source-location` before the relation declaration —
@@ -35,7 +35,7 @@
   **Note:** `test_provenance_typeql` does NOT exercise this code path — it hardcodes
   `source-location` inside the format string rather than using the production logic.
 
-- [x] **C2 — claims.rs:107 + acceptance criterion: Missing PendingQueue for deferred claim-about**
+- [ ] **C2 — claims.rs:107 + acceptance criterion: Missing PendingQueue for deferred claim-about**
   The spec and acceptance criteria both require:
   > `claim-about` op is placed in pending queue when subject entity is not found in PG join
 
@@ -83,7 +83,7 @@
 - [x] Unit test: article INSERT → correct TypeQL: **MET** — `test_article_typeql_structure`.
 - [x] Unit test: person entity INSERT → correct TypeQL: **MET** — `test_person_entity_typeql`.
 - [x] Unit test: claim INSERT (3 ops, correct layers): **PARTIALLY MET** — structure tested but Op 3 is not tested in the deferred/None path; the three-ops test (`test_claim_three_ops_structure`) only constructs match clauses manually, not actual ops.
-- [ ] Unit test: entity_link INSERT (2 ops, correct layers): **PARTIALLY MET** — `test_entity_link_two_ops_structure` exists but does NOT test the production `transform_links` code path; it manually constructs strings. The `test_provenance_typeql` test does not exercise the buggy code path (C1).
+- [ ] Unit test: entity_link INSERT (2 ops, correct layers): **PARTIALLY MET** — `test_entity_link_two_ops_structure` exists but does NOT exercise the production `transform_links` code path. `test_provenance_typeql` does not exercise the buggy source_location code path (C1).
 
 ---
 
@@ -95,6 +95,7 @@
 - **Multi-tenancy**: All transformers enforce `user-id` in the insert. User resolution errors return `CdcError::MissingUserId` rather than emitting empty strings — correct.
 - **Schema alignment**: All entity types, relation types, role names, and attribute names match `veracity-schema.tql`. The `claim` entity is not a subtype of `evidence-entity` (correct per schema). The `entity-link` hierarchy (abstract + typed subtypes) is correctly modeled.
 - **`claim_date` column**: EXISTS in PG schema (schema.sql:34 — `claim_date TIMESTAMPTZ`). The spec table description was incomplete but the query and `ClaimRow` struct are correct.
+- **C1 confirmed present**: The `source_location_attr` prepend was introduced by the W2 inner-review fix (commit 20f84ec "Fix: W2 - source_location empty string handling"). The empty-string guard is correct; the ordering is wrong.
 
 ---
 

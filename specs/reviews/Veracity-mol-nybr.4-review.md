@@ -46,6 +46,16 @@ None. The implementation correctly addresses all critical requirements from the 
 - **Positive: All TypeQL includes `match` keyword**
   The generated TypeQL queries all correctly start with `match\n` as required for TypeDB 3.x syntax.
 
+- **Positive: Claims user_id resolution correct**
+  Claims table doesn't have user_id column. The implementation correctly resolves user_id via JOIN with articles table, as specified in the critical note.
+
+- **Positive: Relation role players correct**
+  All relation inserts include correct role names:
+  - claim-source: `(asserted-claim: $c, source-doc: $doc)`
+  - claim-about: `(asserting-claim: $c, about-entity: $e)`
+  - entity-link: `(subject: $subj, object: $obj)`
+  - provenance: `(evidenced-claim: $l, source: $doc)`
+
 ---
 
 ### Verification Summary
@@ -54,10 +64,15 @@ None. The implementation correctly addresses all critical requirements from the 
 |-------|--------|
 | Compiles (`cargo check`) | ✅ Pass |
 | Tests pass (`cargo test -p cdc-worker`) | ✅ 74/74 Pass |
+| Format check (`cargo fmt --check`) | ✅ Pass |
+| Clippy (`cargo clippy -D warnings`) | ✅ Pass |
 | TypeDB 3.x syntax | ✅ Correct |
-| Multi-tenancy (user_id) | ✅ Enforced |
-| Idempotency guards | ✅ Present |
-| Dependency layers | ✅ Correct |
+| Multi-tenancy (user_id) | ✅ Enforced on all entities/relations |
+| Idempotency guards | ✅ Present on all inserts |
+| Dependency layers | ✅ Correct (0/1/2) |
 | Null handling | ✅ Correct |
-| String escaping | ✅ Applied |
+| String escaping | ✅ Applied to all user-controlled strings |
 | Datetime formatting | ✅ ISO 8601 |
+| No TODO/FIXME | ✅ None found |
+| No unwrap() on fallible ops | ✅ All use `?` or explicit error handling |
+| SQL parameterization | ✅ All queries use `$1` binding |
