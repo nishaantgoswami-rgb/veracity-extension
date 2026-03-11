@@ -67,7 +67,7 @@ declare -A RUNNING_PHASES  # "implement" or "review"
 declare -A RUNNING_BRANCHES
 
 # ── Logging ──
-log() { echo "[$(date '+%H:%M:%S')] $*"; }
+log() { echo "[$(date '+%H:%M:%S')] $*" >&2; }
 log_err() { echo "[$(date '+%H:%M:%S')] ERROR: $*" >&2; }
 
 # ── Cleanup on exit ──
@@ -120,6 +120,8 @@ create_worktree() {
 
   if [[ -d "$worktree_path" ]]; then
     log "  Worktree already exists: $worktree_path"
+    # Rebase onto main to pick up new reference docs and review feedback
+    (cd "$worktree_path" && git rebase "$MAIN_BRANCH" >/dev/null 2>&1) || true
     echo "$worktree_path"
     return 0
   fi
