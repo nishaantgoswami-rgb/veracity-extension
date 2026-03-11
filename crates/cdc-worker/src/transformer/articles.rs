@@ -33,7 +33,13 @@ pub async fn transform_article(
     .await
     .map_err(|e| CdcError::Postgres(format!("Failed to fetch article {}: {}", article_id, e)))?;
 
-    let user_id = row.user_id.map(|u| u.to_string()).unwrap_or_default();
+    let user_id = row
+        .user_id
+        .ok_or_else(|| CdcError::MissingUserId {
+            source_table: "articles".to_string(),
+            batch_id: article_id.clone(),
+        })?
+        .to_string();
 
     let match_clause = format!(
         "not {{ $doc isa source-document, has entity-id \"{}\"; }};",
@@ -81,7 +87,7 @@ pub async fn transform_article(
 
     let insert_clause = insert_parts.join(",\n    ");
 
-    let typeql = format!("{}\ninsert\n  {};", match_clause, insert_clause);
+    let typeql = format!("match\n  {}\ninsert\n  {};", match_clause, insert_clause);
 
     let op = TypeqlOp::new(typeql, OpSource::new("articles", &article_id))
         .with_produces(TypedbRef::source_document(&article_id))

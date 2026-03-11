@@ -95,12 +95,14 @@ pub async fn transform_links(
 
         let insert_clause = insert_parts.join(",\n    ");
 
-        let typeql = format!("{}\ninsert\n  {};", match_clause, insert_clause);
+        let typeql = format!("match\n  {}\ninsert\n  {};", match_clause, insert_clause);
 
         let op = TypeqlOp::new(typeql, OpSource::new("entity_links", &link_id))
             .with_produces(TypedbRef::entity_link(&link_id))
-            .with_dependency(TypedbRef::evidence_entity(&subject_entity_id))
-            .with_dependency(TypedbRef::evidence_entity(&object_entity_id))
+            .with_dependencies(vec![
+                TypedbRef::evidence_entity(&subject_entity_id),
+                TypedbRef::evidence_entity(&object_entity_id),
+            ])
             .with_layer(1);
 
         ops.push(op);
@@ -114,29 +116,43 @@ pub async fn transform_links(
                 article_id_str
             );
 
-            let source_location = row
-                .source_location
-                .map(|s: String| escape_typeql_string(&s))
-                .unwrap_or_default();
+            // W2: Only include source_location if not None
+            let source_location_attr = if let Some(ref source_location) = row.source_location {
+                format!(
+                    "has source-location \"{}\",\n    ",
+                    escape_typeql_string(source_location)
+                )
+            } else {
+                String::new()
+            };
 
             let provenance_insert = format!(
-                "(evidenced-claim: $l, source: $doc) isa provenance,\n    has source-location \"{}\",\n    has extraction-method \"{}\",\n    has extracted-at {},\n    has confidence {},\n    has user-id \"{}\";",
-                source_location,
+                "(evidenced-claim: $l, source: $doc) isa provenance,\n    has extraction-method \"{}\",\n    has extracted-at {},\n    has confidence {},\n    has user-id \"{}\"",
                 escape_typeql_string(&row.extraction_method),
                 format_typedb_datetime(&row.extracted_at),
                 row.confidence,
                 escape_typeql_string(&user_id)
             );
+            // Prepend source_location if present
+            let provenance_insert = if source_location_attr.is_empty() {
+                provenance_insert
+            } else {
+                format!("{}{}", source_location_attr, provenance_insert)
+            };
 
-            let provenance_typeql =
-                format!("{}\ninsert\n  {};", provenance_match, provenance_insert);
+            let provenance_typeql = format!(
+                "match\n  {}\ninsert\n  {};",
+                provenance_match, provenance_insert
+            );
 
             let provenance_op = TypeqlOp::new(
                 provenance_typeql,
                 OpSource::new("entity_links", format!("{}-provenance", link_id)),
             )
-            .with_dependency(TypedbRef::entity_link(&link_id))
-            .with_dependency(TypedbRef::source_document(&article_id_str))
+            .with_dependencies(vec![
+                TypedbRef::entity_link(&link_id),
+                TypedbRef::source_document(&article_id_str),
+            ])
             .with_layer(2);
 
             ops.push(provenance_op);

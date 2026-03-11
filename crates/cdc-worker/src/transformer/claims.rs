@@ -9,6 +9,7 @@ pub struct ClaimRow {
     pub subject: String,
     pub predicate: String,
     pub object: String,
+    pub claim_date: Option<chrono::DateTime<chrono::Utc>>,
     pub is_hearsay: bool,
     pub confidence_score: i16,
     pub article_id: uuid::Uuid,
@@ -25,7 +26,7 @@ pub async fn transform_claims(
     let mut ops = Vec::new();
 
     let rows: Vec<ClaimRow> = sqlx::query_as(
-        "SELECT c.id, c.subject, c.predicate, c.object,
+        "SELECT c.id, c.subject, c.predicate, c.object, c.claim_date,
                 c.is_hearsay, c.confidence_score, c.article_id, c.created_at,
                 a.user_id,
                 ee.id AS resolved_entity_id
@@ -51,19 +52,22 @@ pub async fn transform_claims(
         let claim_text = format!("{} {}", row.predicate, row.object);
         let claim_type = if row.is_hearsay { "hearsay" } else { "direct" };
 
+        // Use claim_date if available, otherwise fall back to created_at
+        let extracted_at = row.claim_date.unwrap_or(row.created_at);
+
         let match_clause = format!("not {{ $c isa claim, has claim-id \"{}\"; }};", claim_id);
 
         let insert_clause = format!(
-            "$c isa claim,\n    has user-id \"{}\",\n    has claim-id \"{}\",\n    has claim-text \"{}\",\n    has claim-type \"{}\",\n    has lifecycle-state \"active\",\n    has extracted-at {},\n    has created-at {};",
+            "$c isa claim,\n    has user-id \"{}\",\n    has claim-id \"{}\",\n    has claim-text \"{}\",\n    has claim-type \"{}\",\n    has lifecycle-state \"active\",\n    has extracted-at {},\n    has created-at {}",
             escape_typeql_string(&user_id),
             claim_id,
             escape_typeql_string(&claim_text),
             claim_type,
-            format_typedb_datetime(&row.created_at),
+            format_typedb_datetime(&extracted_at),
             format_typedb_datetime(&row.created_at)
         );
 
-        let typeql = format!("{}\ninsert\n  {};", match_clause, insert_clause);
+        let typeql = format!("match\n  {}\ninsert\n  {};", match_clause, insert_clause);
 
         let op = TypeqlOp::new(typeql, OpSource::new("claims", &claim_id))
             .with_produces(TypedbRef::claim(&claim_id))
@@ -78,45 +82,54 @@ pub async fn transform_claims(
         );
 
         let claim_source_insert = format!(
-            "(asserted-claim: $c, source-doc: $doc) isa claim-source,\n    has source-location \"extracted\",\n    has extraction-method \"llm\",\n    has extracted-at {},\n    has user-id \"{}\";",
+            "(asserted-claim: $c, source-doc: $doc) isa claim-source,\n    has source-location \"extracted\",\n    has extraction-method \"llm\",\n    has extracted-at {},\n    has user-id \"{}\"",
             format_typedb_datetime(&row.created_at),
             escape_typeql_string(&user_id)
         );
 
-        let claim_source_typeql =
-            format!("{}\ninsert\n  {};", claim_source_match, claim_source_insert);
+        let claim_source_typeql = format!(
+            "match\n  {}\ninsert\n  {};",
+            claim_source_match, claim_source_insert
+        );
 
         let claim_source_op = TypeqlOp::new(
             claim_source_typeql,
             OpSource::new("claims", format!("{}-source", claim_id)),
         )
-        .with_dependency(TypedbRef::claim(&claim_id))
-        .with_dependency(TypedbRef::source_document(&article_id))
+        .with_dependencies(vec![
+            TypedbRef::claim(&claim_id),
+            TypedbRef::source_document(&article_id),
+        ])
         .with_layer(1);
 
         ops.push(claim_source_op);
 
         if let Some(resolved_entity_id) = row.resolved_entity_id {
+            // C3: Add idempotency guard for claim-about relation
             let claim_about_match = format!(
-                "$c isa claim, has claim-id \"{}\";\n  $e isa evidence-entity, has entity-id \"{}\";",
+                "$c isa claim, has claim-id \"{}\";\n  $e isa evidence-entity, has entity-id \"{}\";\n  not {{ (asserting-claim: $c, about-entity: $e) isa claim-about; }};",
                 claim_id,
                 resolved_entity_id
             );
 
             let claim_about_insert = format!(
-                "(asserting-claim: $c, about-entity: $e) isa claim-about,\n    has user-id \"{}\";",
+                "(asserting-claim: $c, about-entity: $e) isa claim-about,\n    has user-id \"{}\"",
                 escape_typeql_string(&user_id)
             );
 
-            let claim_about_typeql =
-                format!("{}\ninsert\n  {};", claim_about_match, claim_about_insert);
+            let claim_about_typeql = format!(
+                "match\n  {}\ninsert\n  {};",
+                claim_about_match, claim_about_insert
+            );
 
             let claim_about_op = TypeqlOp::new(
                 claim_about_typeql,
                 OpSource::new("claims", format!("{}-about", claim_id)),
             )
-            .with_dependency(TypedbRef::claim(&claim_id))
-            .with_dependency(TypedbRef::evidence_entity(resolved_entity_id.to_string()))
+            .with_dependencies(vec![
+                TypedbRef::claim(&claim_id),
+                TypedbRef::evidence_entity(resolved_entity_id.to_string()),
+            ])
             .with_layer(2);
 
             ops.push(claim_about_op);

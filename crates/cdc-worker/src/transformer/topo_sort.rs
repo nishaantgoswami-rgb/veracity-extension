@@ -72,7 +72,8 @@ fn topo_sort_insert(ops: &mut Vec<TypeqlOp>) {
         let mut changed = false;
 
         for (idx, op) in ops.iter().enumerate() {
-            if let Some(ref depends_on) = op.depends_on {
+            // Handle multiple dependencies (Vec<TypedbRef> instead of Option<TypedbRef>)
+            for depends_on in &op.depends_on {
                 let key = format!("{}:{}", depends_on.kind, depends_on.id);
                 if let Some(&dep_idx) = op_produces.get(&key) {
                     let required_layer = new_layers[dep_idx] + 1;
@@ -113,7 +114,8 @@ fn topo_sort_delete(ops: &mut Vec<TypeqlOp>) {
         let mut changed = false;
 
         for (idx, op) in ops.iter().enumerate() {
-            if let Some(ref depends_on) = op.depends_on {
+            // Handle multiple dependencies (Vec<TypedbRef> instead of Option<TypedbRef>)
+            for depends_on in &op.depends_on {
                 let key = format!("{}:{}", depends_on.kind, depends_on.id);
                 if let Some(&dep_idx) = op_produces.get(&key) {
                     let required_layer = new_layers[dep_idx] + 1;
@@ -145,7 +147,7 @@ mod tests {
         id: &str,
         layer: u32,
         produces: Option<TypedbRef>,
-        depends_on: Option<TypedbRef>,
+        depends_on: Vec<TypedbRef>,
         is_delete: bool,
     ) -> TypeqlOp {
         let mut op = TypeqlOp::new(
@@ -166,16 +168,16 @@ mod tests {
                 "entity1",
                 0,
                 Some(TypedbRef::evidence_entity("e1")),
-                None,
+                vec![],
                 false,
             ),
-            make_op("claim1", 0, Some(TypedbRef::claim("c1")), None, false),
-            make_op("claim-source", 0, None, Some(TypedbRef::claim("c1")), false),
+            make_op("claim1", 0, Some(TypedbRef::claim("c1")), vec![], false),
+            make_op("claim-source", 0, None, vec![TypedbRef::claim("c1")], false),
             make_op(
                 "entity-link",
                 0,
                 None,
-                Some(TypedbRef::evidence_entity("e1")),
+                vec![TypedbRef::evidence_entity("e1")],
                 false,
             ),
         ];
@@ -193,11 +195,11 @@ mod tests {
                 "entity1",
                 0,
                 Some(TypedbRef::evidence_entity("e1")),
-                None,
+                vec![],
                 false,
             ),
-            make_op("claim1", 0, Some(TypedbRef::claim("c1")), None, false),
-            make_op("claim-source", 0, None, Some(TypedbRef::claim("c1")), false),
+            make_op("claim1", 0, Some(TypedbRef::claim("c1")), vec![], false),
+            make_op("claim-source", 0, None, vec![TypedbRef::claim("c1")], false),
         ];
 
         topo_sort(&mut ops);
@@ -230,11 +232,11 @@ mod tests {
                 "entity1",
                 0,
                 Some(TypedbRef::evidence_entity("e1")),
-                None,
+                vec![],
                 true,
             ),
-            make_op("claim1", 0, Some(TypedbRef::claim("c1")), None, true),
-            make_op("claim-source", 0, None, Some(TypedbRef::claim("c1")), true),
+            make_op("claim1", 0, Some(TypedbRef::claim("c1")), vec![], true),
+            make_op("claim-source", 0, None, vec![TypedbRef::claim("c1")], true),
         ];
 
         topo_sort(&mut ops);
@@ -294,7 +296,7 @@ mod tests {
             "op1",
             0,
             Some(TypedbRef::evidence_entity("e1")),
-            None,
+            vec![],
             false,
         )];
         topo_sort(&mut ops);
@@ -308,21 +310,21 @@ mod tests {
                 "entity1",
                 0,
                 Some(TypedbRef::evidence_entity("e1")),
-                None,
+                vec![],
                 false,
             ),
             make_op(
                 "entity2",
                 0,
                 Some(TypedbRef::evidence_entity("e2")),
-                None,
+                vec![],
                 true,
             ),
             make_op(
                 "link",
                 0,
                 None,
-                Some(TypedbRef::evidence_entity("e1")),
+                vec![TypedbRef::evidence_entity("e1")],
                 false,
             ),
         ];
@@ -356,28 +358,28 @@ mod tests {
                 "entity1",
                 0,
                 Some(TypedbRef::evidence_entity("e1")),
-                None,
+                vec![],
                 false,
             ),
             make_op(
                 "entity2",
                 0,
                 Some(TypedbRef::evidence_entity("e2")),
-                None,
+                vec![],
                 false,
             ),
             make_op(
                 "entity-link",
                 0,
                 Some(TypedbRef::entity_link("l1")),
-                Some(TypedbRef::evidence_entity("e1")),
+                vec![TypedbRef::evidence_entity("e1")],
                 false,
             ),
             make_op(
                 "provenance",
                 0,
                 None,
-                Some(TypedbRef::entity_link("l1")),
+                vec![TypedbRef::entity_link("l1")],
                 false,
             ),
         ];

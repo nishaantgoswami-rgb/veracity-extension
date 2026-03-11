@@ -102,7 +102,7 @@ pub async fn transform_entities(
 
         let insert_clause = insert_parts.join(",\n    ");
 
-        let typeql = format!("{}\ninsert\n  {};", match_clause, insert_clause);
+        let typeql = format!("match\n  {}\ninsert\n  {};", match_clause, insert_clause);
 
         let op = TypeqlOp::new(typeql, OpSource::new("extracted_entities", &entity_id))
             .with_produces(TypedbRef::evidence_entity(&entity_id))

@@ -122,9 +122,9 @@ pub struct TypeqlOp {
     /// Optional insert clause. If Some (and delete is None): match {typeql}; insert {insert_clause};
     /// If both delete and insert are Some: match-delete-insert (update pattern).
     pub insert_clause: Option<String>,
-    /// Dependency kind and ID that must exist in TypeDB before this op can run.
-    /// None = no dependency (entity inserts, for example).
-    pub depends_on: Option<TypedbRef>,
+    /// Dependencies that must exist in TypeDB before this op can run.
+    /// Multiple dependencies are allowed (e.g., claim-source depends on both claim and source-document).
+    pub depends_on: Vec<TypedbRef>,
     /// What this op produces in TypeDB (so dependents can be scheduled after it).
     pub produces: Option<TypedbRef>,
     /// The table and row ID that generated this op (for DLQ attribution).
@@ -141,7 +141,7 @@ impl TypeqlOp {
             typeql: typeql.into(),
             delete_clause: None,
             insert_clause: None,
-            depends_on: None,
+            depends_on: Vec::new(),
             produces: None,
             source,
             layer: 0,
@@ -170,8 +170,15 @@ impl TypeqlOp {
         self
     }
 
+    /// Add a single dependency (for backwards compatibility).
     pub fn with_dependency(mut self, depends_on: TypedbRef) -> Self {
-        self.depends_on = Some(depends_on);
+        self.depends_on.push(depends_on);
+        self
+    }
+
+    /// Add multiple dependencies (replaces any existing dependencies).
+    pub fn with_dependencies(mut self, dependencies: Vec<TypedbRef>) -> Self {
+        self.depends_on = dependencies;
         self
     }
 
