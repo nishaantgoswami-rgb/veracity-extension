@@ -209,9 +209,13 @@ spawn_implement() {
   local log_file="${LOG_DIR}/${bead_id}-implement-$(date '+%Y%m%d-%H%M%S').log"
 
   # Check for review feedback (re-queue cycle)
+  # Review files are written to PROJECT_DIR by the review agent — copy to worktree
   local review_file="specs/reviews/${bead_id}-review.md"
   local review_context=""
-  if [[ -f "${worktree_path}/${review_file}" ]]; then
+  local main_review="${PROJECT_DIR}/${review_file}"
+  if [[ -f "$main_review" ]]; then
+    mkdir -p "${worktree_path}/specs/reviews"
+    cp "$main_review" "${worktree_path}/${review_file}"
     review_context="
 
 IMPORTANT: This is a re-implementation cycle. Previous review feedback is at:
