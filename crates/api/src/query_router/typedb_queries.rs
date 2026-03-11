@@ -472,13 +472,7 @@ pub async fn run_single_point_of_origin(
 
     let query = QueryBuilder::for_user_result(user_id)
         .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?
-        .fetch_query(
-            &format!(
-                "let $result in detect_single_point_of_origin(\"{}\");",
-                user_id
-            ),
-            "$result: claim-id, document-id;",
-        );
+        .function_call("detect_single_point_of_origin", &[&format!("\"{}\"", user_id)]);
 
     let result = tx
         .execute(&query)
@@ -627,8 +621,8 @@ pub async fn fetch_corroboration_count(
     let first_row = result.rows.into_iter().next();
     match first_row {
         Some(row) => Ok(CorroborationResult {
-            source_document_id: row.get_string("document-id"),
-            publisher: row.get_string("publisher"),
+            source_document_id: row.get_string("docid"),
+            publisher: row.get_string("pub"),
             source_count,
         }),
         None => Ok(CorroborationResult {
