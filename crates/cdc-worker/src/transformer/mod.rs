@@ -4,6 +4,7 @@
 #![allow(clippy::wrong_self_convention)]
 #![allow(clippy::double_ended_iterator_last)]
 #![allow(clippy::needless_borrow)]
+#![allow(unused_imports)]
 
 //! CDC to TypeDB transformer core types and utilities.
 //!
@@ -18,6 +19,18 @@ mod entity_links;
 mod topo_sort;
 mod workspaces;
 
+pub mod deletes;
+pub mod lifecycle;
+
+#[allow(unused_imports)]
+pub use deletes::{
+    create_user_purge_plan, generate_entity_verification_query,
+    generate_relation_verification_query, mark_deletes_processed, query_delete_event,
+    query_pending_deletes, transform_delete, transform_user_delete, write_user_purge_log,
+    DeleteEvent, UserPurgePlan,
+};
+#[allow(unused_imports)]
+pub use lifecycle::{query_lifecycle_event, transform_lifecycle};
 pub use topo_sort::topo_sort;
 
 use serde::Deserialize;
@@ -228,6 +241,10 @@ pub struct PendingOp {
 #[derive(Debug, Clone)]
 pub struct TransformedBatch {
     pub events: Vec<CdcEvent>,
+    /// Operations that bypass batch accumulation (e.g., lifecycle events).
+    /// These are processed immediately as single-operation transactions.
+    pub immediate_ops: Vec<TypeqlOp>,
+    /// Operations that go through topological sorting (regular batched events).
     pub ops: Vec<TypeqlOp>,
     /// Ops deferred because a dependency (e.g. subject entity) was not found in
     /// this batch's PG join.  These must be retried once the dependency arrives.
@@ -397,26 +414,66 @@ impl CdcTransformer {
         Self { pg_pool }
     }
 
+    /// Check if an event type should bypass batch accumulation.
+    /// Lifecycle events are processed immediately as single-operation transactions.
+    pub fn event_bypasses_batching(event_type: &str) -> bool {
+        matches!(event_type, "lifecycle_transition")
+    }
+
     /// Transform a batch of CDC events into topologically sorted TypeqlOps.
-    /// Dispatches to per-table transformers based on event_type/source_table.
-    /// Returns `(ops, pending_ops)` — callers should store pending_ops for
-    /// cross-batch retry once missing dependencies become available.
-    pub async fn transform(
-        &self,
-        events: &[CdcEvent],
-    ) -> Result<(Vec<TypeqlOp>, Vec<PendingOp>)> {
-        let mut all_ops = Vec::new();
+    /// Returns a `TransformedBatch` containing:
+    /// - `immediate_ops`: Lifecycle events that bypass batching (processed immediately)
+    /// - `ops`: Regular events that go through topological sort
+    /// - `pending_ops`: Ops deferred due to missing dependencies (cross-batch retry)
+    ///
+    /// IMPORTANT: Lifecycle events must NOT be added to the batch accumulator.
+    /// They should be executed immediately as single-operation transactions.
+    pub async fn transform(&self, events: &[CdcEvent]) -> Result<TransformedBatch> {
+        let mut batched_ops = Vec::new();
+        let mut immediate_ops = Vec::new();
         let mut all_pending = Vec::new();
+        let mut stream_ids = Vec::new();
 
         for event in events {
-            let (ops, pending) = self.transform_event(event).await?;
-            all_ops.extend(ops);
-            all_pending.extend(pending);
+            // Lifecycle events bypass batch accumulation - process immediately
+            if Self::event_bypasses_batching(&event.event_type) {
+                let (ops, pending) = self.transform_event(event).await?;
+                immediate_ops.extend(ops);
+                all_pending.extend(pending);
+                stream_ids.push(event.batch_id.to_string());
+            } else {
+                let (ops, pending) = self.transform_event(event).await?;
+                batched_ops.extend(ops);
+                all_pending.extend(pending);
+                stream_ids.push(event.batch_id.to_string());
+            }
         }
 
-        topo_sort(&mut all_ops);
+        // Only apply topological sort to batched ops, not lifecycle events
+        topo_sort(&mut batched_ops);
 
-        Ok((all_ops, all_pending))
+        Ok(TransformedBatch {
+            events: events.to_vec(),
+            immediate_ops,
+            ops: batched_ops,
+            pending_ops: all_pending,
+            stream_ids,
+        })
+    }
+
+    /// Transform only the immediate/bypass events (e.g., lifecycle events).
+    /// These are NOT processed through topological sort.
+    pub async fn transform_immediate(&self, events: &[CdcEvent]) -> Result<Vec<TypeqlOp>> {
+        let mut immediate_ops = Vec::new();
+
+        for event in events {
+            if Self::event_bypasses_batching(&event.event_type) {
+                let (ops, _pending) = self.transform_event(event).await?;
+                immediate_ops.extend(ops);
+            }
+        }
+
+        Ok(immediate_ops)
     }
 
     async fn transform_event(
@@ -445,46 +502,24 @@ impl CdcTransformer {
             "workspaces_inserted" => workspaces::transform_workspace(self, event)
                 .await
                 .map(|ops| (ops, Vec::new())),
-            "lifecycle_transition" => lifecycle::transform_lifecycle(self, event).await,
-            "entity_soft_deleted" | "entity_hard_deleted" => {
-                deletes::transform_delete(self, event).await
+            "lifecycle_transition" => {
+                lifecycle::transform_lifecycle(&self.pg_pool, event.batch_id, event.staging_id)
+                    .await
+                    .map(|ops| (ops, Vec::new()))
             }
+            "entity_soft_deleted" | "entity_hard_deleted" => {
+                let delete_event =
+                    deletes::query_delete_event(&self.pg_pool, event.staging_id).await?;
+                Ok((deletes::transform_delete(&delete_event), Vec::new()))
+            }
+            "user_account_deleted" => Ok((
+                deletes::transform_user_delete(event.user_id, event.staging_id),
+                Vec::new(),
+            )),
             _ => {
                 tracing::warn!("Unknown event_type: {}", event.event_type);
                 Ok((vec![], Vec::new()))
             }
         }
-    }
-}
-
-mod lifecycle {
-    use super::*;
-
-    // W1: Return a structured error instead of todo!() so the consumer can DLQ
-    // the event without panicking the worker.  Full implementation is Block 3e.
-    pub async fn transform_lifecycle(
-        _transformer: &CdcTransformer,
-        event: &CdcEvent,
-    ) -> Result<(Vec<TypeqlOp>, Vec<PendingOp>)> {
-        Err(CdcError::Transformation {
-            table: event.source_table.clone(),
-            id: event.batch_id.to_string(),
-            reason: "lifecycle::transform_lifecycle not yet implemented (Block 3e)".to_string(),
-        })
-    }
-}
-
-mod deletes {
-    use super::*;
-
-    pub async fn transform_delete(
-        _transformer: &CdcTransformer,
-        event: &CdcEvent,
-    ) -> Result<(Vec<TypeqlOp>, Vec<PendingOp>)> {
-        Err(CdcError::Transformation {
-            table: event.source_table.clone(),
-            id: event.batch_id.to_string(),
-            reason: "deletes::transform_delete not yet implemented (Block 3e)".to_string(),
-        })
     }
 }
