@@ -16,11 +16,12 @@ You are implementing a component of the Veracity Knowledge Graph system.
 
 Before writing ANY code, you MUST read these reference documents:
 
-1. **`docs/reference/typedb-3x-syntax-guide.md`** — TypeDB 3.x syntax differences from 2.x.
+1. **`docs/reference/typedb-driver-3.8.1-api.md`** — **CRITICAL** Rust API reference: correct type names, constructor signatures, import paths. Wrong types = compilation failure.
+2. **`docs/reference/typedb-3x-syntax-guide.md`** — TypeDB 3.x syntax differences from 2.x.
    CRITICAL: TypeDB 3.x syntax is VERY different from 2.x. If you use 2.x syntax, your code WILL NOT WORK.
-2. **`docs/reference/typedb-skill.md`** — Complete TypeDB skill file with query patterns, functions, schema definitions.
-3. **`schemas/typedb/veracity-schema.tql`** — The actual Veracity schema. All generated TypeQL must match this exactly.
-4. **`schemas/typedb/veracity-functions.tql`** — The inference functions. Match function signatures exactly when calling them.
+3. **`docs/reference/typedb-skill.md`** — Complete TypeDB skill file with query patterns, functions, schema definitions.
+4. **`schemas/typedb/veracity-schema.tql`** — The actual Veracity schema. All generated TypeQL must match this exactly.
+5. **`schemas/typedb/veracity-functions.tql`** — The inference functions. Match function signatures exactly when calling them.
 
 ## TypeDB 3.x Critical Syntax Rules
 
