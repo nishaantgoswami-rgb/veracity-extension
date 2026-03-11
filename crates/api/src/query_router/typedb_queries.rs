@@ -472,7 +472,13 @@ pub async fn run_single_point_of_origin(
 
     let query = QueryBuilder::for_user_result(user_id)
         .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?
-        .function_call("detect_single_point_of_origin", &[user_id]);
+        .fetch_query(
+            &format!(
+                "let $result in detect_single_point_of_origin(\"{}\");",
+                user_id
+            ),
+            "$result: claim-id, document-id;",
+        );
 
     let result = tx
         .execute(&query)
@@ -483,12 +489,8 @@ pub async fn run_single_point_of_origin(
         .rows
         .into_iter()
         .map(|row| {
-            let claim_id = row
-                .get_nested("claim", "label")
-                .unwrap_or_default();
-            let source_document_id = row
-                .get_nested("origin", "label")
-                .unwrap_or_default();
+            let claim_id = row.get_string("claim-id").unwrap_or_default();
+            let source_document_id = row.get_string("document-id").unwrap_or_default();
             SinglePointOfOriginResult {
                 claim_id,
                 source_document_id,
@@ -524,11 +526,11 @@ pub async fn run_cascading_negation(
         .fetch_query(
             &format!(
                 "$negated isa evidence-entity, has entity-id \"{}\", has user-id $uid; \
-                 {{ (theory: $t, evidence: $negated) isa theory-evidence-link, has user-id $uid, has theory-id $tid, has theory-text $ttext; }} or \
-                  {{ $link (subject: $negated, object: $o) isa entity-link, has user-id $uid; \
-                 (theory: $t, evidence: $link) isa theory-evidence-link, has user-id $uid, has theory-id $tid, has theory-text $ttext; }} or \
-                  {{ $link (subject: $s, object: $negated) isa entity-link, has user-id $uid; \
-                 (theory: $t, evidence: $link) isa theory-evidence-link, has user-id $uid, has theory-id $tid, has theory-text $ttext; }};",
+                 {{ (theory: $t, evidence: $negated) isa theory-evidence-link, has user-id $uid; }} or \
+                   {{ $link (subject: $negated, object: $o) isa entity-link, has user-id $uid; \
+                  (theory: $t, evidence: $link) isa theory-evidence-link, has user-id $uid; }} or \
+                   {{ $link (subject: $s, object: $negated) isa entity-link, has user-id $uid; \
+                  (theory: $t, evidence: $link) isa theory-evidence-link, has user-id $uid; }};",
                 negated_entity_id
             ),
             "$t: theory-id, theory-text;",
