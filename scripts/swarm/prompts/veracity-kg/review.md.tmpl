@@ -1,0 +1,54 @@
+You are reviewing an implementation block for the %PROJECT_NAME% system.
+
+# Code Review Task
+
+## Bead ID: %BEAD_ID%
+## Branch: %BRANCH%
+## Spec file: %SPEC_FILE%
+
+## Review Checklist
+
+### 1. TypeDB Query Correctness
+- All queries use TypeDB 3.x syntax (NOT 2.x — `define entity X` not `define X sub entity`)
+- All queries include `$thing has user-id $uid; $uid == $user_id;` for multi-tenancy
+- Relation inserts include all required roles
+- Attribute ownership matches `schemas/typedb/veracity-schema.tql`
+- Functions called match signatures in `schemas/typedb/veracity-functions.tql`
+
+### 2. Security
+- No SQL/TypeQL injection — parameterized queries only
+- No hardcoded credentials
+- User isolation enforced at every query path
+
+### 3. Architecture Alignment
+- Read the spec file and design docs — verify implementation matches
+- Rust patterns match existing codebase (check `crates/core/` and `crates/api/`)
+- Error types use `thiserror`, not string errors
+- Async patterns correct (no blocking in async context)
+
+### 4. Compilation & Correctness
+- Code compiles: run `cargo check` in the workspace
+- No `unwrap()` on fallible operations (use `?` or explicit error handling)
+- No stubs or placeholder implementations returning dummy data
+- No TODO/FIXME left unaddressed
+
+## Steps
+
+1. Read the spec file at `%SPEC_FILE%`
+2. List changed files: `git diff %MAIN_BRANCH%...HEAD --name-only`
+3. Review each changed file against the checklist above
+4. Run `cargo check` to verify it compiles
+5. Write your review to: `%REVIEW_FILE%` in this format:
+   ```
+   ## Review: <block name>
+   ### Status: PASS | NEEDS_CHANGES
+   ### Critical Issues (must fix)
+   - [ ] Issue description with file:line reference
+   ### Warnings (should fix)
+   - [ ] Warning description
+   ### Notes (optional improvements)
+   - Observation
+   ```
+6. Based on your review:
+   - If PASS: run `bd update %BEAD_ID% --notes "Review PASSED"`
+   - If NEEDS_CHANGES: run `bd update %BEAD_ID% --notes "Review: NEEDS_CHANGES — see %REVIEW_FILE%"`
