@@ -422,34 +422,40 @@ merge_branch() {
   cd "$PROJECT_DIR"
   log "  Merging $branch_name → $MAIN_BRANCH"
 
-  # Remove untracked files that would conflict with merge (review files, lock files)
-  local conflicts
-  conflicts=$(git merge --no-commit --no-ff "$branch_name" 2>&1 | grep -oP 'overwritten by merge:\n?\K.*' || true)
-  git merge --abort 2>/dev/null || true
-
-  # Safer approach: move aside any untracked files that git complains about
-  if ! git merge "$branch_name" --no-ff -m "Merge: ${branch_name} — KG implementation block" 2>/dev/null; then
-    # Identify conflicting untracked files and move them aside
-    local untracked_conflicts
-    untracked_conflicts=$(git merge "$branch_name" --no-ff -m "temp" 2>&1 | grep -P '^\t' | sed 's/^\t//' || true)
-    if [[ -n "$untracked_conflicts" ]]; then
-      log "  Moving aside conflicting untracked files..."
-      while IFS= read -r file; do
-        [[ -z "$file" ]] && continue
-        if [[ -f "$file" ]]; then
-          mv "$file" "${file}.bak" 2>/dev/null || rm -f "$file"
-          log "    Moved: $file"
-        fi
-      done <<< "$untracked_conflicts"
-      # Retry merge
-      git merge "$branch_name" --no-ff -m "Merge: ${branch_name} — KG implementation block"
-    else
-      log_err "  Merge failed for unknown reason"
-      return 1
-    fi
+  # Pre-emptively move aside untracked files that might conflict
+  # (review files copied to worktrees, lock files, etc.)
+  local untracked
+  untracked=$(git ls-files --others --exclude-standard -- specs/reviews/ .beads/ 2>/dev/null || true)
+  if [[ -n "$untracked" ]]; then
+    while IFS= read -r file; do
+      [[ -z "$file" || ! -f "$file" ]] && continue
+      mv "$file" "${file}.swarm-bak" 2>/dev/null || rm -f "$file"
+      log "  Moved aside untracked: $file"
+    done <<< "$untracked"
   fi
 
-  remove_worktree "$bead_id"
+  # Attempt merge
+  local merge_output
+  if merge_output=$(git merge "$branch_name" --no-ff -m "Merge: ${branch_name} — KG implementation block" 2>&1); then
+    log "  Merge successful"
+    remove_worktree "$bead_id"
+  else
+    # Content conflicts — abort merge, mark bead, don't crash orchestrator
+    log_err "  Merge conflict — aborting merge, manual resolution needed"
+    log_err "  $merge_output"
+    git merge --abort 2>/dev/null || true
+    bd update "$bead_id" --notes "MERGE_CONFLICT: Review passed but merge to main has content conflicts. Resolve manually." 2>/dev/null || true
+    OUTCOME_LOG[$bead_id]="MERGE_CONFLICT"
+    # Restore backed-up files
+    while IFS= read -r file; do
+      [[ -z "$file" || ! -f "${file}.swarm-bak" ]] && continue
+      mv "${file}.swarm-bak" "$file" 2>/dev/null || true
+    done <<< "$untracked"
+    return 1
+  fi
+
+  # Clean up backup files
+  find specs/reviews/ .beads/ -name '*.swarm-bak' -delete 2>/dev/null || true
 }
 
 # ── Drain review queue (spawn queued reviews if slots are available) ──
@@ -543,9 +549,10 @@ check_completions() {
 
       if [[ "$review_status" == "PASS" ]]; then
         log "  Review PASSED — merging and closing (after $cycles cycles)"
-        merge_branch "$bead_id"
-        bd close "$bead_id" --reason "Implementation complete, review passed" 2>/dev/null || true
-        OUTCOME_LOG[$bead_id]="PASSED (cycle $cycles)"
+        if merge_branch "$bead_id"; then
+          bd close "$bead_id" --reason "Implementation complete, review passed" 2>/dev/null || true
+          OUTCOME_LOG[$bead_id]="PASSED (cycle $cycles)"
+        fi
       elif [[ "$review_status" == "NEEDS_CHANGES" ]]; then
         log "  Review NEEDS_CHANGES — re-queuing for fix cycle ($cycles/$MAX_REVIEW_CYCLES)"
         bd update "$bead_id" --status open --notes "Re-queued: review feedback at $review_file" 2>/dev/null || true
