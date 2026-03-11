@@ -97,6 +97,9 @@ pub struct OpSource {
     /// The batch UUID of the originating CDC event.  Populated by the consumer
     /// so that the handler can map each op back to its Redis stream message.
     pub batch_id: String,
+    /// The user ID from the originating CDC event for multi-tenancy filtering.
+    /// All TypeDB queries MUST include user-id filtering for security.
+    pub user_id: String,
 }
 
 impl OpSource {
@@ -105,6 +108,7 @@ impl OpSource {
             table: table.into(),
             row_id: row_id.into(),
             batch_id: String::new(),
+            user_id: String::new(),
         }
     }
 
@@ -112,6 +116,13 @@ impl OpSource {
     /// the transformer returns ops, so transformers don't need to set it.
     pub fn with_batch_id(mut self, batch_id: impl Into<String>) -> Self {
         self.batch_id = batch_id.into();
+        self
+    }
+
+    /// Attach the user ID for multi-tenancy filtering.  Called by the consumer
+    /// after the transformer returns ops, so transformers don't need to set it.
+    pub fn with_user_id(mut self, user_id: impl Into<String>) -> Self {
+        self.user_id = user_id.into();
         self
     }
 }
@@ -423,66 +434,102 @@ impl CdcTransformer {
 mod articles {
     use super::*;
 
+    /// Transform article CDC events into TypeQL operations.
+    ///
+    /// Returns empty vector for now - actual implementation in Block 3d.
+    /// Returning empty allows the consumer to skip these event types gracefully
+    /// instead of panicking with todo!().
     pub async fn transform_article(
         _transformer: &CdcTransformer,
         _event: &CdcEvent,
     ) -> Result<Vec<TypeqlOp>> {
-        todo!("articles::transform_article - Block 3d")
+        tracing::debug!("articles transformer not yet implemented, skipping event type");
+        Ok(vec![])
     }
 }
 
 mod entities {
     use super::*;
 
+    /// Transform extracted entity CDC events into TypeQL operations.
+    ///
+    /// Returns empty vector for now - actual implementation in Block 3d.
+    /// Returning empty allows the consumer to skip these event types gracefully
+    /// instead of panicking with todo!().
     pub async fn transform_entities(
         _transformer: &CdcTransformer,
         _event: &CdcEvent,
     ) -> Result<Vec<TypeqlOp>> {
-        todo!("entities::transform_entities - Block 3d")
+        tracing::debug!("entities transformer not yet implemented, skipping event type");
+        Ok(vec![])
     }
 }
 
 mod claims {
     use super::*;
 
+    /// Transform claim CDC events into TypeQL operations.
+    ///
+    /// Returns empty vector for now - actual implementation in Block 3d.
+    /// Returning empty allows the consumer to skip these event types gracefully
+    /// instead of panicking with todo!().
     pub async fn transform_claims(
         _transformer: &CdcTransformer,
         _event: &CdcEvent,
     ) -> Result<Vec<TypeqlOp>> {
-        todo!("claims::transform_claims - Block 3d")
+        tracing::debug!("claims transformer not yet implemented, skipping event type");
+        Ok(vec![])
     }
 }
 
 mod entity_links {
     use super::*;
 
+    /// Transform entity link CDC events into TypeQL operations.
+    ///
+    /// Returns empty vector for now - actual implementation in Block 3d.
+    /// Returning empty allows the consumer to skip these event types gracefully
+    /// instead of panicking with todo!().
     pub async fn transform_links(
         _transformer: &CdcTransformer,
         _event: &CdcEvent,
     ) -> Result<Vec<TypeqlOp>> {
-        todo!("entity_links::transform_links - Block 3d")
+        tracing::debug!("entity_links transformer not yet implemented, skipping event type");
+        Ok(vec![])
     }
 }
 
 mod workspaces {
     use super::*;
 
+    /// Transform workspace CDC events into TypeQL operations.
+    ///
+    /// Returns empty vector for now - actual implementation in Block 3d.
+    /// Returning empty allows the consumer to skip these event types gracefully
+    /// instead of panicking with todo!().
     pub async fn transform_workspace(
         _transformer: &CdcTransformer,
         _event: &CdcEvent,
     ) -> Result<Vec<TypeqlOp>> {
-        todo!("workspaces::transform_workspace - Block 3d")
+        tracing::debug!("workspace transformer not yet implemented, skipping event type");
+        Ok(vec![])
     }
 }
 
 mod lifecycle {
     use super::*;
 
+    /// Transform lifecycle transition CDC events into TypeQL operations.
+    ///
+    /// Returns empty vector for now - actual implementation in Block 3e.
+    /// Returning empty allows the consumer to skip these event types gracefully
+    /// instead of panicking with todo!().
     pub async fn transform_lifecycle(
         _transformer: &CdcTransformer,
         _event: &CdcEvent,
     ) -> Result<Vec<TypeqlOp>> {
-        todo!("lifecycle::transform_lifecycle - Block 3e")
+        tracing::debug!("lifecycle transformer not yet implemented, skipping event type");
+        Ok(vec![])
     }
 }
 

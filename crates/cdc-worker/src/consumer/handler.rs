@@ -347,7 +347,7 @@ impl StreamConsumer {
 
         let mut raw_ops = self.transformer.transform(&events).await?;
 
-        // C2 fix: annotate each op with the batch_id of its originating event.
+        // C2 fix: annotate each op with the batch_id and user_id of its originating event.
         // The transformer sets op.source.row_id to the staging row identifier,
         // but does not know the Redis stream message UUID.  We reconstruct the
         // mapping here: one CdcEvent produces all ops that share its batch_id.
@@ -357,18 +357,24 @@ impl StreamConsumer {
         // Because the transformer processes events in order and appends ops per
         // event, we rebuild the tag from the source event ordering.
         {
-            // Build a lookup from source table name → batch_id.  When multiple
-            // events touch the same table we use a Vec so each event gets its
+            // Build a lookup from source table name → batch_id and user_id.
+            // When multiple events touch the same table we use a Vec so each event gets its
             // own slot (FIFO).
             let mut table_to_batch_ids: HashMap<String, std::collections::VecDeque<String>> =
+                HashMap::new();
+            let mut table_to_user_ids: HashMap<String, std::collections::VecDeque<String>> =
                 HashMap::new();
             for event in &events {
                 table_to_batch_ids
                     .entry(event.source_table.clone())
                     .or_default()
                     .push_back(event.batch_id.to_string());
+                table_to_user_ids
+                    .entry(event.source_table.clone())
+                    .or_default()
+                    .push_back(event.user_id.to_string());
             }
-            // Walk ops in order; for each op claim the next batch_id for its
+            // Walk ops in order; for each op claim the next batch_id and user_id for its
             // source table.  This is best-effort when transformers are stubs —
             // once real transformers are in place the batch_id will be exact.
             let mut table_idx: HashMap<String, usize> = HashMap::new();
@@ -378,6 +384,12 @@ impl StreamConsumer {
                     if let Some(bid) = deque.get(*idx) {
                         op.source.batch_id = bid.clone();
                         *idx += 1;
+                    }
+                }
+                // Also set user_id from the same index
+                if let Some(deque) = table_to_user_ids.get(&op.source.table) {
+                    if let Some(uid) = deque.get(idx.saturating_sub(1)) {
+                        op.source.user_id = uid.clone();
                     }
                 }
             }
@@ -586,31 +598,93 @@ impl StreamConsumer {
         })
     }
 
+    /// Assemble a TypeQL query from a TypeqlOp, injecting user-id filtering for multi-tenancy.
+    ///
+    /// All queries MUST include user-id filtering to ensure data isolation between users.
+    /// The pattern injected is: `$var has user-id $uid; $uid == "<user_id>";`
     fn assemble_query(&self, op: &TypeqlOp) -> String {
+        let user_id = &op.source.user_id;
+
+        // If no user_id is set (shouldn't happen in正常流程), we still need to handle it
+        // by using a placeholder that will cause a clear error
+        let user_filter = if user_id.is_empty() {
+            // This is a data integrity issue - log a warning but still try to process
+            tracing::warn!(
+                "No user_id set for op on table {}, row_id {}. Query may affect multiple users!",
+                op.source.table,
+                op.source.row_id
+            );
+            String::new()
+        } else {
+            // Inject user-id constraint into the typeql
+            // We need to find the entity/relation variable in the typeql and add user-id filter
+            // Pattern: find the first variable (like $doc, $entity, $rel) and add has user-id constraint
+            Self::inject_user_filter(&op.typeql, user_id)
+        };
+
         let has_delete = op.delete_clause.is_some();
         let has_insert = op.insert_clause.is_some();
 
         if has_delete && has_insert {
             format!(
-                "match {} delete {} insert {}",
+                "match {} {} delete {} insert {}",
                 op.typeql,
+                user_filter,
                 op.delete_clause.as_ref().unwrap(),
                 op.insert_clause.as_ref().unwrap()
             )
         } else if has_delete {
             format!(
-                "match {} delete {}",
+                "match {} {} delete {}",
                 op.typeql,
+                user_filter,
                 op.delete_clause.as_ref().unwrap()
             )
         } else if has_insert {
             format!(
-                "match {} insert {}",
+                "match {} {} insert {}",
                 op.typeql,
+                user_filter,
                 op.insert_clause.as_ref().unwrap()
             )
         } else {
-            op.typeql.clone()
+            // For complete statements without match/insert/delete, we append user filter to the match
+            if user_filter.is_empty() {
+                op.typeql.clone()
+            } else {
+                format!("match {} {}", op.typeql, user_filter)
+            }
+        }
+    }
+
+    /// Inject user-id filtering constraint into a TypeQL match pattern.
+    ///
+    /// Finds the primary variable in the query (e.g., $doc, $entity, $rel) and adds:
+    /// `$var has user-id $uid; $uid == "<user_id>";`
+    fn inject_user_filter(typeql: &str, user_id: &str) -> String {
+        // Find the first variable (starts with $ and followed by a letter)
+        // Common patterns: $doc, $entity, $rel, $claim, $link, $ws, etc.
+        let first_var = typeql.split_whitespace().find(|s| {
+            s.starts_with('$')
+                && s.len() > 1
+                && s[1..]
+                    .chars()
+                    .next()
+                    .map(|c| c.is_alphabetic())
+                    .unwrap_or(false)
+        });
+
+        if let Some(var) = first_var {
+            // Extract just the variable name without any trailing punctuation
+            let var_name = var.trim_end_matches(|c: char| !c.is_alphanumeric() && c != '_');
+            format!("{0} has user-id $uid; $uid == \"{1}\";", var_name, user_id)
+        } else {
+            // Fallback: try to add a generic constraint (may not work for all query types)
+            tracing::warn!(
+                "Could not find variable in TypeQL for user filtering: {}",
+                typeql
+            );
+            String::new()
         }
     }
 

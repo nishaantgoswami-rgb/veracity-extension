@@ -266,7 +266,7 @@ impl StagingPublisher {
         .bind(&payload)
         .bind(error_message)
         .bind(error_class)
-        .bind(&self.config.consumer_id)
+        .bind("staging-publisher") // Use distinct identifier for better DLQ traceability
         .execute(&self.pg_pool)
         .await?;
 
