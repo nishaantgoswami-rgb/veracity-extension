@@ -8,7 +8,7 @@
 use sqlx::Row;
 
 use crate::error::Result;
-use crate::transformer::{OpSource, TypedbRef, TypedbRefKind, TypeqlOp};
+use crate::transformer::{escape_typeql_string, OpSource, TypedbRef, TypedbRefKind, TypeqlOp};
 
 /// Delete event types.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -104,6 +104,47 @@ pub async fn mark_deletes_processed(pg_pool: &sqlx::PgPool, ids: &[i64]) -> Resu
     Ok(())
 }
 
+/// Write a row to user_purge_log after successful GDPR account purge.
+/// This should be called only after TypeDB has successfully deleted all
+/// relations and entities for the user.
+pub async fn write_user_purge_log(
+    pg_pool: &sqlx::PgPool,
+    user_id: uuid::Uuid,
+    initiated_at: chrono::DateTime<chrono::Utc>,
+) -> Result<()> {
+    sqlx::query(
+        r#"
+        INSERT INTO user_purge_log (user_id, initiated_at, completed_at, verified)
+        VALUES ($1, $2, NOW(), TRUE)
+        "#,
+    )
+    .bind(user_id)
+    .bind(initiated_at)
+    .execute(pg_pool)
+    .await?;
+    Ok(())
+}
+
+/// Generate a TypeQL count query to verify all relations for a user have been deleted.
+/// Returns the TypeQL string that can be executed to check remaining relation count.
+pub fn generate_relation_verification_query(user_id: &uuid::Uuid) -> String {
+    let escaped_user_id = escape_typeql_string(&user_id.to_string());
+    format!(
+        r#"match $rel isa relation, has user-id "{}"; get $rel; count;"#,
+        escaped_user_id
+    )
+}
+
+/// Generate a TypeQL count query to verify all entities for a user have been deleted.
+/// Returns the TypeQL string that can be executed to check remaining entity count.
+pub fn generate_entity_verification_query(user_id: &uuid::Uuid) -> String {
+    let escaped_user_id = escape_typeql_string(&user_id.to_string());
+    format!(
+        r#"match $e isa entity, has user-id "{}"; get $e; count;"#,
+        escaped_user_id
+    )
+}
+
 /// Transform a soft delete event into TypeQL operation.
 fn transform_soft_delete(event: &DeleteEvent) -> Vec<TypeqlOp> {
     let source = OpSource::new("cdc_delete_log", event.id.to_string());
@@ -172,13 +213,14 @@ fn transform_hard_delete(event: &DeleteEvent) -> Vec<TypeqlOp> {
         "$e isa {}, has {} \"{}\";",
         entity_type, key_attr, entity_id_str
     );
-    // TypeDB 3.x: delete clause uses bare variable, not "$e isa type;"
+    // TypeDB 3.x: delete clause uses "$e;" not "$e isa type;" per the syntax guide
+    // The type is already specified in the match clause
     let delete_clause2 = "$e;";
 
     vec![
         TypeqlOp::new(typeql1, source.clone())
             .with_delete(delete_clause1)
-            .with_produces(target_ref.clone())
+            .with_dependency(target_ref.clone())
             .as_delete(),
         TypeqlOp::new(typeql2, source)
             .with_delete(delete_clause2)
@@ -346,5 +388,40 @@ mod tests {
 
         assert!(op1.is_delete_op());
         assert!(op2.is_delete_op());
+    }
+
+    #[test]
+    fn test_relation_verification_query_generation() {
+        let user_id = uuid::Uuid::new_v4();
+        let query = generate_relation_verification_query(&user_id);
+
+        // Verify the query structure
+        assert!(query.contains("match"));
+        assert!(query.contains("$rel isa relation"));
+        assert!(query.contains("user-id"));
+        assert!(query.contains("count"));
+    }
+
+    #[test]
+    fn test_entity_verification_query_generation() {
+        let user_id = uuid::Uuid::new_v4();
+        let query = generate_entity_verification_query(&user_id);
+
+        // Verify the query structure
+        assert!(query.contains("match"));
+        assert!(query.contains("$e isa entity"));
+        assert!(query.contains("user-id"));
+        assert!(query.contains("count"));
+    }
+
+    #[test]
+    fn test_verification_query_escapes_user_id() {
+        // Test with a UUID that gets escaped properly
+        let user_id = uuid::Uuid::new_v4();
+        let query = generate_relation_verification_query(&user_id);
+
+        // The user_id should be in the query (escaped)
+        let user_id_str = user_id.to_string();
+        assert!(query.contains(&user_id_str));
     }
 }

@@ -19,8 +19,9 @@ pub mod lifecycle;
 
 #[allow(unused_imports)]
 pub use deletes::{
+    generate_entity_verification_query, generate_relation_verification_query,
     mark_deletes_processed, query_delete_event, query_pending_deletes, transform_delete,
-    transform_user_delete, DeleteEvent,
+    transform_user_delete, write_user_purge_log, DeleteEvent,
 };
 #[allow(unused_imports)]
 pub use lifecycle::{query_lifecycle_event, transform_lifecycle};
