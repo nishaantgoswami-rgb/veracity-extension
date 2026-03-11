@@ -211,11 +211,27 @@ pub struct CdcEvent {
     pub staging_id: i64,
 }
 
+/// A TypeQL operation that cannot yet run because its subject entity has not
+/// been extracted into TypeDB in this batch.  Stored for later retry when the
+/// dependency becomes available (cross-batch resolution).
+#[derive(Debug, Clone)]
+pub struct PendingOp {
+    /// The TypeqlOp to execute once the dependency is resolved.
+    pub op: TypeqlOp,
+    /// Key that identifies the missing dependency (e.g. `"entity:<entity_name>"`).
+    pub dependency_key: String,
+    /// When this pending op was created (for TTL / expiry logic).
+    pub created_at: chrono::DateTime<chrono::Utc>,
+}
+
 /// A processed batch ready to be committed to TypeDB.
 #[derive(Debug, Clone)]
 pub struct TransformedBatch {
     pub events: Vec<CdcEvent>,
     pub ops: Vec<TypeqlOp>,
+    /// Ops deferred because a dependency (e.g. subject entity) was not found in
+    /// this batch's PG join.  These must be retried once the dependency arrives.
+    pub pending_ops: Vec<PendingOp>,
     pub stream_ids: Vec<String>,
 }
 
@@ -383,39 +399,59 @@ impl CdcTransformer {
 
     /// Transform a batch of CDC events into topologically sorted TypeqlOps.
     /// Dispatches to per-table transformers based on event_type/source_table.
-    pub async fn transform(&self, events: &[CdcEvent]) -> Result<Vec<TypeqlOp>> {
+    /// Returns `(ops, pending_ops)` — callers should store pending_ops for
+    /// cross-batch retry once missing dependencies become available.
+    pub async fn transform(
+        &self,
+        events: &[CdcEvent],
+    ) -> Result<(Vec<TypeqlOp>, Vec<PendingOp>)> {
         let mut all_ops = Vec::new();
+        let mut all_pending = Vec::new();
 
         for event in events {
-            let ops = self.transform_event(event).await?;
+            let (ops, pending) = self.transform_event(event).await?;
             all_ops.extend(ops);
+            all_pending.extend(pending);
         }
 
         topo_sort(&mut all_ops);
 
-        Ok(all_ops)
+        Ok((all_ops, all_pending))
     }
 
-    async fn transform_event(&self, event: &CdcEvent) -> Result<Vec<TypeqlOp>> {
+    async fn transform_event(
+        &self,
+        event: &CdcEvent,
+    ) -> Result<(Vec<TypeqlOp>, Vec<PendingOp>)> {
         match event.event_type.as_str() {
-            "articles_inserted" => articles::transform_article(self, event).await,
+            "articles_inserted" => {
+                articles::transform_article(self, event)
+                    .await
+                    .map(|ops| (ops, Vec::new()))
+            }
             "extraction_batch_ready" => match event.source_table.as_str() {
-                "extracted_entities" => entities::transform_entities(self, event).await,
+                "extracted_entities" => entities::transform_entities(self, event)
+                    .await
+                    .map(|ops| (ops, Vec::new())),
                 "claims" => claims::transform_claims(self, event).await,
-                "entity_links" => entity_links::transform_links(self, event).await,
+                "entity_links" => entity_links::transform_links(self, event)
+                    .await
+                    .map(|ops| (ops, Vec::new())),
                 _ => {
                     tracing::warn!("Unknown extraction source_table: {}", event.source_table);
-                    Ok(vec![])
+                    Ok((vec![], Vec::new()))
                 }
             },
-            "workspaces_inserted" => workspaces::transform_workspace(self, event).await,
+            "workspaces_inserted" => workspaces::transform_workspace(self, event)
+                .await
+                .map(|ops| (ops, Vec::new())),
             "lifecycle_transition" => lifecycle::transform_lifecycle(self, event).await,
             "entity_soft_deleted" | "entity_hard_deleted" => {
                 deletes::transform_delete(self, event).await
             }
             _ => {
                 tracing::warn!("Unknown event_type: {}", event.event_type);
-                Ok(vec![])
+                Ok((vec![], Vec::new()))
             }
         }
     }
@@ -424,11 +460,17 @@ impl CdcTransformer {
 mod lifecycle {
     use super::*;
 
+    // W1: Return a structured error instead of todo!() so the consumer can DLQ
+    // the event without panicking the worker.  Full implementation is Block 3e.
     pub async fn transform_lifecycle(
         _transformer: &CdcTransformer,
-        _event: &CdcEvent,
-    ) -> Result<Vec<TypeqlOp>> {
-        todo!("lifecycle::transform_lifecycle - Block 3e")
+        event: &CdcEvent,
+    ) -> Result<(Vec<TypeqlOp>, Vec<PendingOp>)> {
+        Err(CdcError::Transformation {
+            table: event.source_table.clone(),
+            id: event.batch_id.to_string(),
+            reason: "lifecycle::transform_lifecycle not yet implemented (Block 3e)".to_string(),
+        })
     }
 }
 
@@ -438,7 +480,7 @@ mod deletes {
     pub async fn transform_delete(
         _transformer: &CdcTransformer,
         event: &CdcEvent,
-    ) -> Result<Vec<TypeqlOp>> {
+    ) -> Result<(Vec<TypeqlOp>, Vec<PendingOp>)> {
         Err(CdcError::Transformation {
             table: event.source_table.clone(),
             id: event.batch_id.to_string(),

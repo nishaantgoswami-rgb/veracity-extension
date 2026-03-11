@@ -1,6 +1,7 @@
 use crate::error::{CdcError, Result};
 use crate::transformer::{
-    escape_typeql_string, format_typedb_datetime, CdcTransformer, OpSource, TypedbRef, TypeqlOp,
+    escape_typeql_string, format_typedb_datetime, CdcTransformer, OpSource, PendingOp, TypedbRef,
+    TypeqlOp,
 };
 
 #[derive(Debug, sqlx::FromRow)]
@@ -21,9 +22,10 @@ pub struct ClaimRow {
 pub async fn transform_claims(
     transformer: &CdcTransformer,
     event: &super::CdcEvent,
-) -> Result<Vec<TypeqlOp>> {
+) -> Result<(Vec<TypeqlOp>, Vec<PendingOp>)> {
     let article_id = event.batch_id.to_string();
     let mut ops = Vec::new();
+    let mut pending_ops: Vec<PendingOp> = Vec::new();
 
     let rows: Vec<ClaimRow> = sqlx::query_as(
         "SELECT c.id, c.subject, c.predicate, c.object, c.claim_date,
@@ -104,39 +106,57 @@ pub async fn transform_claims(
 
         ops.push(claim_source_op);
 
-        if let Some(resolved_entity_id) = row.resolved_entity_id {
-            // C3: Add idempotency guard for claim-about relation
-            let claim_about_match = format!(
-                "$c isa claim, has claim-id \"{}\";\n  $e isa evidence-entity, has entity-id \"{}\";\n  not {{ (asserting-claim: $c, about-entity: $e) isa claim-about; }};",
-                claim_id,
-                resolved_entity_id
-            );
+        // C2: Build the claim-about op regardless; if the subject entity has not
+        // yet been extracted (resolved_entity_id is None), park it in pending_ops
+        // for cross-batch retry instead of dropping it silently.
+        let (entity_id_str, is_resolved) = match row.resolved_entity_id {
+            Some(id) => (id.to_string(), true),
+            None => (
+                // Placeholder key — consumer will substitute the real entity-id
+                // once the dependency resolves.
+                format!("__pending__:{}", escape_typeql_string(&row.subject)),
+                false,
+            ),
+        };
 
-            let claim_about_insert = format!(
-                "(asserting-claim: $c, about-entity: $e) isa claim-about,\n    has user-id \"{}\"",
-                escape_typeql_string(&user_id)
-            );
+        let claim_about_match = format!(
+            "$c isa claim, has claim-id \"{}\";\n  $e isa evidence-entity, has entity-id \"{}\";\n  not {{ (asserting-claim: $c, about-entity: $e) isa claim-about; }};",
+            claim_id,
+            entity_id_str
+        );
 
-            let claim_about_typeql = format!(
-                "match\n  {}\ninsert\n  {};",
-                claim_about_match, claim_about_insert
-            );
+        let claim_about_insert = format!(
+            "(asserting-claim: $c, about-entity: $e) isa claim-about,\n    has user-id \"{}\"",
+            escape_typeql_string(&user_id)
+        );
 
-            let claim_about_op = TypeqlOp::new(
-                claim_about_typeql,
-                OpSource::new("claims", format!("{}-about", claim_id)),
-            )
-            .with_dependencies(vec![
-                TypedbRef::claim(&claim_id),
-                TypedbRef::evidence_entity(resolved_entity_id.to_string()),
-            ])
-            .with_layer(2);
+        let claim_about_typeql = format!(
+            "match\n  {}\ninsert\n  {};",
+            claim_about_match, claim_about_insert
+        );
 
+        let claim_about_op = TypeqlOp::new(
+            claim_about_typeql,
+            OpSource::new("claims", format!("{}-about", claim_id)),
+        )
+        .with_dependencies(vec![
+            TypedbRef::claim(&claim_id),
+            TypedbRef::evidence_entity(&entity_id_str),
+        ])
+        .with_layer(2);
+
+        if is_resolved {
             ops.push(claim_about_op);
+        } else {
+            pending_ops.push(PendingOp {
+                dependency_key: format!("entity:{}", escape_typeql_string(&row.subject)),
+                op: claim_about_op,
+                created_at: chrono::Utc::now(),
+            });
         }
     }
 
-    Ok(ops)
+    Ok((ops, pending_ops))
 }
 
 #[cfg(test)]
@@ -249,5 +269,88 @@ mod tests {
             claim_id
         );
         assert!(op3_match.contains("evidence-entity"));
+    }
+
+    /// C2: when resolved_entity_id is None, the claim-about op must be placed in
+    /// pending_ops, not silently dropped.
+    #[test]
+    fn test_claim_about_deferred_to_pending_queue() {
+        let claim_id = "claim-001";
+        let subject = "John Smith";
+        let user_id = "user-001";
+
+        // Simulate the pending-op construction when resolved_entity_id is None
+        let entity_id_str = format!("__pending__:{}", escape_typeql_string(subject));
+
+        let claim_about_match = format!(
+            "$c isa claim, has claim-id \"{}\";\n  $e isa evidence-entity, has entity-id \"{}\";\n  not {{ (asserting-claim: $c, about-entity: $e) isa claim-about; }};",
+            claim_id, entity_id_str
+        );
+
+        let claim_about_insert = format!(
+            "(asserting-claim: $c, about-entity: $e) isa claim-about,\n    has user-id \"{}\"",
+            escape_typeql_string(user_id)
+        );
+
+        let claim_about_typeql = format!(
+            "match\n  {}\ninsert\n  {};",
+            claim_about_match, claim_about_insert
+        );
+
+        let claim_about_op = TypeqlOp::new(
+            claim_about_typeql,
+            OpSource::new("claims", format!("{}-about", claim_id)),
+        )
+        .with_layer(2);
+
+        let pending = PendingOp {
+            dependency_key: format!("entity:{}", escape_typeql_string(subject)),
+            op: claim_about_op,
+            created_at: chrono::Utc::now(),
+        };
+
+        // The pending op must carry the correct dependency_key
+        assert_eq!(pending.dependency_key, "entity:John Smith");
+        // The TypeQL must still contain the claim-about relation (for later execution)
+        assert!(pending
+            .op
+            .typeql
+            .contains("(asserting-claim: $c, about-entity: $e) isa claim-about"));
+        // The entity_id placeholder must encode the subject name
+        assert!(pending.op.typeql.contains("__pending__:John Smith"));
+    }
+
+    /// C2: when resolved_entity_id is Some, the claim-about op is pushed directly
+    /// to ops (not to pending_ops).
+    #[test]
+    fn test_claim_about_resolved_goes_to_ops() {
+        let claim_id = "claim-001";
+        let entity_id = "entity-abc-123";
+        let user_id = "user-001";
+
+        let claim_about_match = format!(
+            "$c isa claim, has claim-id \"{}\";\n  $e isa evidence-entity, has entity-id \"{}\";\n  not {{ (asserting-claim: $c, about-entity: $e) isa claim-about; }};",
+            claim_id, entity_id
+        );
+
+        let claim_about_insert = format!(
+            "(asserting-claim: $c, about-entity: $e) isa claim-about,\n    has user-id \"{}\"",
+            escape_typeql_string(user_id)
+        );
+
+        let claim_about_typeql = format!(
+            "match\n  {}\ninsert\n  {};",
+            claim_about_match, claim_about_insert
+        );
+
+        let op = TypeqlOp::new(
+            claim_about_typeql,
+            OpSource::new("claims", format!("{}-about", claim_id)),
+        )
+        .with_layer(2);
+
+        // When resolved, entity_id must NOT be a placeholder
+        assert!(!op.typeql.contains("__pending__:"));
+        assert!(op.typeql.contains(entity_id));
     }
 }

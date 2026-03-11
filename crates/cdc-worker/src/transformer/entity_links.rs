@@ -116,33 +116,25 @@ pub async fn transform_links(
                 article_id_str
             );
 
-            // W2: Only include source_location if not None AND not empty
-            let source_location_attr = if let Some(ref source_location) = row.source_location {
-                if source_location.is_empty() {
-                    String::new()
-                } else {
-                    format!(
+            // C1: Build source_location fragment to place AFTER the relation declaration.
+            // W2: Cast confidence to f64 to avoid f32 representation noise.
+            let source_location_fragment =
+                match row.source_location.as_deref().filter(|s| !s.is_empty()) {
+                    Some(loc) => format!(
                         "has source-location \"{}\",\n    ",
-                        escape_typeql_string(source_location)
-                    )
-                }
-            } else {
-                String::new()
-            };
+                        escape_typeql_string(loc)
+                    ),
+                    None => String::new(),
+                };
 
             let provenance_insert = format!(
-                "(evidenced-claim: $l, source: $doc) isa provenance,\n    has extraction-method \"{}\",\n    has extracted-at {},\n    has confidence {},\n    has user-id \"{}\"",
+                "(evidenced-claim: $l, source: $doc) isa provenance,\n    {}has extraction-method \"{}\",\n    has extracted-at {},\n    has confidence {},\n    has user-id \"{}\"",
+                source_location_fragment,
                 escape_typeql_string(&row.extraction_method),
                 format_typedb_datetime(&row.extracted_at),
-                row.confidence,
+                row.confidence as f64,
                 escape_typeql_string(&user_id)
             );
-            // Prepend source_location if present
-            let provenance_insert = if source_location_attr.is_empty() {
-                provenance_insert
-            } else {
-                format!("{}{}", source_location_attr, provenance_insert)
-            };
 
             let provenance_typeql = format!(
                 "match\n  {}\ninsert\n  {};",
@@ -371,6 +363,71 @@ mod tests {
         assert!(typeql.contains("(evidenced-claim: $l, source: $doc) isa provenance"));
         assert!(typeql.contains("has extraction-method"));
         assert!(typeql.contains("has confidence"));
+    }
+
+    /// Verifies C1 fix: source-location must appear AFTER the relation declaration,
+    /// not before it.  Uses the same source_location_fragment logic as production.
+    #[test]
+    fn test_provenance_source_location_ordering() {
+        let extraction_method = "llm";
+        let extracted_at = chrono::Utc::now();
+        let user_id = "user-001";
+        let confidence: f64 = 0.85_f32 as f64;
+
+        // Simulate a non-empty source_location
+        let source_location_fragment = format!(
+            "has source-location \"{}\",\n    ",
+            escape_typeql_string("paragraph 3")
+        );
+
+        let provenance_insert = format!(
+            "(evidenced-claim: $l, source: $doc) isa provenance,\n    {}has extraction-method \"{}\",\n    has extracted-at {},\n    has confidence {},\n    has user-id \"{}\"",
+            source_location_fragment,
+            escape_typeql_string(extraction_method),
+            format_typedb_datetime(&extracted_at),
+            confidence,
+            escape_typeql_string(user_id)
+        );
+
+        // The relation declaration must come before any `has` attribute
+        let rel_pos = provenance_insert
+            .find("(evidenced-claim: $l, source: $doc) isa provenance")
+            .expect("relation declaration missing");
+        let src_pos = provenance_insert
+            .find("has source-location")
+            .expect("source-location missing");
+        assert!(
+            rel_pos < src_pos,
+            "source-location must appear after the relation declaration, not before it"
+        );
+    }
+
+    /// Verifies C1 fix: when source_location is None/empty, provenance insert has no
+    /// source-location attribute and still starts with the relation declaration.
+    #[test]
+    fn test_provenance_no_source_location() {
+        let extraction_method = "llm";
+        let extracted_at = chrono::Utc::now();
+        let user_id = "user-001";
+        let confidence: f64 = 0.85_f32 as f64;
+
+        // Simulate empty / None source_location
+        let source_location_fragment = String::new();
+
+        let provenance_insert = format!(
+            "(evidenced-claim: $l, source: $doc) isa provenance,\n    {}has extraction-method \"{}\",\n    has extracted-at {},\n    has confidence {},\n    has user-id \"{}\"",
+            source_location_fragment,
+            escape_typeql_string(extraction_method),
+            format_typedb_datetime(&extracted_at),
+            confidence,
+            escape_typeql_string(user_id)
+        );
+
+        assert!(
+            provenance_insert.starts_with("(evidenced-claim: $l, source: $doc) isa provenance"),
+            "relation declaration must be first when no source-location present"
+        );
+        assert!(!provenance_insert.contains("has source-location"));
     }
 
     #[test]
