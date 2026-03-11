@@ -3,33 +3,53 @@
 
 ### Critical Issues (must fix)
 
-- [ ] `query.rs:11` — `ScopedQuery::new()` is `pub` but MUST be `pub(crate)`. This is the security boundary: external crates must only create queries via `QueryBuilder::for_user()`. Fix: change `pub fn new` to `pub(crate) fn new`.
+- [ ] `pool.rs` — Uses `TypeDB` struct (does not exist). The correct struct name is `TypeDBDriver`. Import: `use typedb_driver::TypeDBDriver;`
 
-- [ ] `pool.rs:20-27` — Hardcoded credentials `"admin"/"password"` in `TypeDBDriver::new_with_description()`. Add `username` and `password` fields to `TypeDbConfig`, read from `TYPEDB_USERNAME`/`TYPEDB_PASSWORD` env vars.
+- [ ] `pool.rs` — `TypeDB::new(&address, Some(credentials))` is WRONG. Correct signature:
+  ```rust
+  TypeDBDriver::new(
+      address: impl AsRef<str>,
+      credentials: Credentials,       // NOT Option-wrapped
+      driver_options: DriverOptions,   // REQUIRED third argument
+  ) -> Result<Self>
+  ```
+  Fix: `TypeDBDriver::new(&address, credentials, driver_options).await?`
 
-- [ ] `query.rs:57-62` — `inject_user_filter()` checks `pattern.contains("$user")` but this matches substrings like `$users`, `$username`, `$user_profile`. Fix: check for `$user isa user` or use word-boundary matching.
+- [ ] `pool.rs` — `DriverOptions` must be constructed explicitly. `DriverOptions::new(false, None)?` returns `Result<Self>`, NOT a plain value. There is no `DriverOptions::default()`.
 
-- [ ] `query.rs:70-73` — `insert_query()` generates bare `insert $user isa user, has id '...'; ...` which tries to CREATE a new user entity. TypeDB 3.x requires `match $user isa user, has user-id $uid; $uid == "..."; insert ...;` pattern. The user must be matched first, then the insert references it.
+- [ ] `pool.rs:28` — `databases.get(&config.database).await?.exists().await` is WRONG. `Database` has NO `exists()` method. Use `databases.contains(&config.database).await?` instead.
 
-- [ ] `query.rs:76-79` — `delete_query()` generates `match ... delete` with no delete body. TypeDB 3.x requires `match ...; delete $var;` — you must specify what to delete. See `docs/reference/typedb-3x-syntax-guide.md` DELETE section.
+- [ ] `transaction.rs` — Uses non-existent `Answer` type. The correct type is `QueryAnswer`. Import: `use typedb_driver::answer::QueryAnswer;`
 
-- [ ] `query.rs:88-92` — `function_call()` generates `function: name(args)` which is NOT valid TypeQL. TypeDB 3.x functions are called with `let $result = function-name($arg);` inside a match block. See `docs/reference/typedb-skill.md` §Functions.
+- [ ] `transaction.rs` — `QueryAnswer` is an enum with variants: `Ok(QueryType)`, `ConceptRowStream(header, stream)`, `ConceptDocumentStream(header, stream)`. Handle via pattern matching or use `.into_rows()` / `.into_documents()`.
 
-- [ ] No `SchemaQuery` type exists. The spec requires a separate `SchemaQuery` type for define/redefine operations that don't need user-id scoping. Add `SchemaQuery` alongside `ScopedQuery`.
+- [ ] `transaction.rs` — `Transaction::query()` returns `impl Promise<'static, Result<QueryAnswer>>`. In async context, use `.await?` to get `QueryAnswer`. Do NOT call `.execute()` or `.run()` — these methods do not exist.
 
-- [ ] No `schema_transaction()` method on `TypeDbPool`. The spec requires read/write/schema transaction separation. TypeDB 3.x uses `TransactionType::Schema` for schema operations. `execute_schema()` in transaction.rs is unusable without this.
+- [ ] `transaction.rs` — `commit()` takes `self` (consumes the transaction). `rollback()` takes `&self` (borrows). Both return `impl Promise` — resolve with `.await?`.
+
+- [ ] `types.rs` — Uses `Value::Long`. WRONG. TypeDB 3.x renamed `long` to `integer`. Correct: `Value::Integer(i64)`. Also `ValueType::Integer`, NOT `ValueType::Long`.
+
+- [ ] `query.rs:100-105` — `has_user_filter()` checks `pattern.contains("$user isa user")` which is better than the first attempt but still fragile. The actual patterns used are `$user isa user,` and `$user isa user`. These checks are acceptable for now.
+
+- [ ] `query.rs:78-82` — `function_call()` generates `match\nlet $result = fn($args);` which is TypeQL syntax. Verify this compiles with the actual TypeDB 3.x server. The `let` keyword IS valid in TypeQL 3.x match blocks for function calls.
 
 ### Warnings (should fix)
 
-- [ ] `health.rs:20-22` — `db.schema().await` result is ignored; `schema_loaded` always returns `true`. Check the result and set `schema_loaded` accordingly.
+- [ ] `pool.rs` — `health_check()` calls `db.schema().await` and `schema.get_entity_types().await` — but `Database::schema()` returns `Result<String>` (the schema text as a TypeQL define query string), NOT a structured object. You cannot call `.get_entity_types()` on a String. To check if schema is loaded, check if the returned string is non-empty.
 
-- [ ] `pool.rs:11` — Uses internal path `typedb_driver::driver::TypeDBDriver`. Use the public re-export `typedb_driver::TypeDBDriver` instead.
+- [ ] `types.rs` — `concept_to_json()` should handle ALL `Value` variants. The complete list is: `Boolean`, `Integer`, `Double`, `Decimal`, `String`, `Date`, `Datetime`, `DatetimeTZ`, `Duration`, `Struct(Struct, String)`. Use `value.to_string()` as a safe fallback for complex types.
 
-- [ ] `types.rs` — `concept_to_json()` silently drops `Value::Decimal`, `Value::DatetimeTZ`, `Value::Duration`, `Value::Struct` as `null`. At minimum log a warning for unhandled types.
+### API Quick Reference
 
-### Notes
+Read `docs/reference/typedb-driver-3.8.1-api.md` BEFORE making any changes. Key corrections:
 
-- The file structure and overall architecture match the spec well
-- Error types and config patterns are good
-- Unit tests exist but test the broken query generation — they'll need updating
-- Read `docs/reference/typedb-3x-syntax-guide.md` and `docs/reference/typedb-skill.md` BEFORE making changes
+| WRONG | CORRECT |
+|-------|---------|
+| `TypeDB` | `TypeDBDriver` |
+| `TypeDB::new(addr, Some(creds))` | `TypeDBDriver::new(addr, creds, driver_options)` |
+| `DriverOptions::default()` | `DriverOptions::new(false, None)?` |
+| `db.exists()` | `driver.databases().contains(name)` |
+| `Answer` | `QueryAnswer` |
+| `Value::Long` | `Value::Integer` |
+| `tx.execute(q)` | `tx.query(q).await?` |
+| `tx.commit()` borrow | `tx.commit()` takes `self` (moves) |
