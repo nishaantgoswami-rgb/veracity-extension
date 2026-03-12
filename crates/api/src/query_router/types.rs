@@ -239,3 +239,47 @@ pub enum JobStatus {
 pub struct EventStreamParams {
     pub workspace_id: String,
 }
+
+/// Health status of the PostgreSQL or Redis connection.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DbHealth {
+    pub healthy: bool,
+    pub latency_ms: u64,
+}
+
+/// Health status of the TypeDB connection.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TypeDbHealthDetail {
+    pub healthy: bool,
+    pub latency_ms: u64,
+}
+
+/// CDC replication pipeline health metrics.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CdcHealth {
+    pub lag_ms: u64,
+    pub consumer_status: String,
+    pub pending_events: u64,
+}
+
+/// Operation mode reported by the health endpoint.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OperationMode {
+    /// All backends (PG + TypeDB + Redis) available.
+    Full,
+    /// TypeDB unreachable; serving PG-only degraded responses.
+    TypedbDegraded,
+    /// Killswitch active (`QUERY_ROUTER_PG_ONLY=true`); TypeDB routes disabled.
+    PgOnly,
+}
+
+/// Structured health report returned by `GET /health/graph`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GraphHealthReport {
+    pub pg: DbHealth,
+    pub typedb: TypeDbHealthDetail,
+    pub redis: DbHealth,
+    pub cdc: CdcHealth,
+    pub mode: OperationMode,
+}
