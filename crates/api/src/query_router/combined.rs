@@ -417,47 +417,21 @@ pub async fn get_monitor_alerts(
         Duration::from_millis(router.config.pg_timeout_ms),
         pg_queries::fetch_monitor_config(&router.pg, user_id),
     );
-    // TypeDB half: lifecycle state changes for monitored entities
-    // We fetch direct evidence lifecycle for all monitored entity IDs
-    // For monitors with no entity_id in TypeDB, we fall back to empty graph.
-    let typedb_future = tokio::time::timeout(
-        Duration::from_millis(router.config.typedb_read_timeout_ms),
-        async {
-            // Fetch monitors first to get entity IDs, then aggregate lifecycle events
-            // This is a best-effort graph enrichment; PG data is the authoritative source
-            Ok::<_, QueryRouterError>(serde_json::json!({ "note": "lifecycle events pending" }))
-        },
-    );
-
-    let (pg_result, typedb_result) = tokio::join!(pg_future, typedb_future);
-
-    let monitors = pg_result
+    let monitors = pg_future
+        .await
         .map_err(|_| QueryRouterError::Postgres(sqlx::Error::PoolTimedOut))?
         .map_err(QueryRouterError::Postgres)?;
 
-    let (graph, partial, graph_source) = match typedb_result {
-        Ok(Ok(v)) => (GraphData::Full(v), false, GraphSource::Typedb),
-        Ok(Err(e)) => {
-            tracing::warn!(user_id, error = %e, "TypeDB degraded for monitor alerts");
-            (
-                GraphData::Unavailable {
-                    reason: e.to_string(),
-                },
-                true,
-                GraphSource::Unavailable,
-            )
-        }
-        Err(_) => {
-            tracing::warn!(user_id, "TypeDB timeout for monitor alerts");
-            (
-                GraphData::Unavailable {
-                    reason: "timeout".into(),
-                },
-                true,
-                GraphSource::Unavailable,
-            )
-        }
-    };
+    // TypeDB half: lifecycle state changes for monitored entities.
+    // Not yet implemented — TypeDB schema lacks lifecycle event entities.
+    // Return Unavailable with partial_graph so callers know graph data is absent.
+    let (graph, partial, graph_source) = (
+        GraphData::Unavailable {
+            reason: "lifecycle events not yet available in graph".into(),
+        },
+        true,
+        GraphSource::Unavailable,
+    );
 
     let cdc_lag = router.cache.get_cdc_lag().await;
     let (graph_lag_ms, partial_graph) = apply_cdc_threshold(cdc_lag, partial);
@@ -509,49 +483,24 @@ pub async fn get_llm_interaction_provenance(
         });
     }
 
-    let pg_future = tokio::time::timeout(
+    let interaction = tokio::time::timeout(
         Duration::from_millis(router.config.pg_timeout_ms),
         pg_queries::fetch_llm_interaction(&router.pg, interaction_id, user_id),
-    );
-    // TypeDB half: produced artifact graph for this interaction
-    let typedb_future = tokio::time::timeout(
-        Duration::from_millis(router.config.typedb_read_timeout_ms),
-        async {
-            // Fetch theory evidence links or similar artifacts produced by the interaction
-            // interaction-id maps to an LLM interaction node in TypeDB via theory links
-            Ok::<_, QueryRouterError>(serde_json::json!({ "interaction_id": interaction_id }))
+    )
+    .await
+    .map_err(|_| QueryRouterError::Postgres(sqlx::Error::PoolTimedOut))?
+    .map_err(QueryRouterError::Postgres)?;
+
+    // TypeDB half: produced artifact graph for this LLM interaction.
+    // Not yet implemented — TypeDB schema lacks LLM interaction provenance entities.
+    // Return Unavailable with partial_graph so callers know graph data is absent.
+    let (graph, partial, graph_source) = (
+        GraphData::Unavailable {
+            reason: "LLM provenance graph not yet available".into(),
         },
+        true,
+        GraphSource::Unavailable,
     );
-
-    let (pg_result, typedb_result) = tokio::join!(pg_future, typedb_future);
-
-    let interaction = pg_result
-        .map_err(|_| QueryRouterError::Postgres(sqlx::Error::PoolTimedOut))?
-        .map_err(QueryRouterError::Postgres)?;
-
-    let (graph, partial, graph_source) = match typedb_result {
-        Ok(Ok(v)) => (GraphData::Full(v), false, GraphSource::Typedb),
-        Ok(Err(e)) => {
-            tracing::warn!(interaction_id, error = %e, "TypeDB degraded for LLM provenance");
-            (
-                GraphData::Unavailable {
-                    reason: e.to_string(),
-                },
-                true,
-                GraphSource::Unavailable,
-            )
-        }
-        Err(_) => {
-            tracing::warn!(interaction_id, "TypeDB timeout for LLM provenance");
-            (
-                GraphData::Unavailable {
-                    reason: "timeout".into(),
-                },
-                true,
-                GraphSource::Unavailable,
-            )
-        }
-    };
 
     let cdc_lag = router.cache.get_cdc_lag().await;
     let (graph_lag_ms, partial_graph) = apply_cdc_threshold(cdc_lag, partial);
