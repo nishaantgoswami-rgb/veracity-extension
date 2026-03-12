@@ -12,6 +12,7 @@ pub const GRAPH_EVENTS_CHANNEL: &str = "graph:events";
 pub const CDC_LAG_KEY: &str = "cdc:health:lag_ms";
 pub const CDC_PENDING_KEY: &str = "cdc:health:pending";
 
+#[derive(Clone)]
 pub struct QueryRouterConfig {
     pub typedb_read_timeout_ms: u64,
     pub typedb_write_timeout_ms: u64,
