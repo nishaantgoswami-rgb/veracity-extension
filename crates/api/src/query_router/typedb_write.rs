@@ -32,6 +32,11 @@ fn escape_text(text: &str) -> String {
     text.replace('"', "\\\"")
 }
 
+/// Format a chrono UTC datetime as a TypeDB datetime literal (ISO 8601, no timezone suffix).
+fn fmt_dt(dt: &chrono::DateTime<chrono::Utc>) -> String {
+    dt.format("%Y-%m-%dT%H:%M:%S").to_string()
+}
+
 fn get_key_attribute_for_target(target_type: &str) -> Option<&'static str> {
     TARGET_TYPE_TO_KEY_ATTR
         .iter()
@@ -72,9 +77,10 @@ pub async fn create_research_question(
     let builder = QueryBuilder::for_user_result(user_id)
         .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
 
+    let now = fmt_dt(&chrono::Utc::now());
     let insert_question = builder.insert_query(&format!(
-        "$q isa research-question, has question-id \"{}\", has question-text \"{}\", has workspace-id \"{}\", has user-id $uid;",
-        question_id, escaped_text, workspace_id
+        "$q isa research-question, has question-id \"{}\", has question-text \"{}\", has workspace-id \"{}\", has user-id $uid, has asked-at {}, has created-at {};",
+        question_id, escaped_text, workspace_id, now, now
     ));
     if let Err(e) = tx.execute(&insert_question).await {
         let _ = tx.rollback().await;
@@ -121,9 +127,10 @@ pub async fn create_working_theory(
     let builder = QueryBuilder::for_user_result(user_id)
         .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
 
+    let now = fmt_dt(&chrono::Utc::now());
     let insert_theory = builder.insert_query(&format!(
-        "$t isa working-theory, has theory-id \"{}\", has theory-text \"{}\", has theory-status \"active\", has workspace-id \"{}\", has user-id $uid;",
-        theory_id, escaped_text, workspace_id
+        "$t isa working-theory, has theory-id \"{}\", has theory-text \"{}\", has theory-status \"active\", has workspace-id \"{}\", has user-id $uid, has created-at {};",
+        theory_id, escaped_text, workspace_id, now
     ));
     if let Err(e) = tx.execute(&insert_theory).await {
         let _ = tx.rollback().await;
@@ -230,11 +237,12 @@ pub async fn link_theory_to_evidence(
     let builder = QueryBuilder::for_user_result(user_id)
         .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
 
+    let now = fmt_dt(&chrono::Utc::now());
     let query = builder.match_query(&format!(
         "$t isa working-theory, has theory-id \"{}\", has user-id $uid, has workspace-id $wid; \
          $e isa evidence-entity, has entity-id \"{}\", has user-id $uid; \
-         insert (theory: $t, evidence: $e) isa theory-evidence-link, has qualification \"{}\", has user-id $uid, has workspace-id $wid;",
-        theory_id, evidence_id, escaped_qual
+         insert (theory: $t, evidence: $e) isa theory-evidence-link, has qualification \"{}\", has user-id $uid, has workspace-id $wid, has created-at {};",
+        theory_id, evidence_id, escaped_qual, now
     ));
     if let Err(e) = tx.execute(&query).await {
         let _ = tx.rollback().await;
@@ -339,9 +347,10 @@ pub async fn add_reasoning_step(
     let builder = QueryBuilder::for_user_result(user_id)
         .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
 
+    let now = fmt_dt(&chrono::Utc::now());
     let insert_step = builder.insert_query(&format!(
-        "$s isa reasoning-step, has step-id \"{}\", has step-text \"{}\", has step-order {}, has workspace-id \"{}\", has user-id $uid;",
-        step_id, escaped_text, chain_position, workspace_id
+        "$s isa reasoning-step, has step-id \"{}\", has step-text \"{}\", has step-order {}, has workspace-id \"{}\", has user-id $uid, has created-at {};",
+        step_id, escaped_text, chain_position, workspace_id, now
     ));
     if let Err(e) = tx.execute(&insert_step).await {
         let _ = tx.rollback().await;
@@ -394,9 +403,10 @@ pub async fn create_annotation(
     let builder = QueryBuilder::for_user_result(user_id)
         .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
 
+    let now = fmt_dt(&chrono::Utc::now());
     let insert_annotation = builder.insert_query(&format!(
-        "$a isa user-annotation, has annotation-id \"{}\", has annotation-text \"{}\", has workspace-id \"{}\", has user-id $uid;",
-        annotation_id, escaped_text, workspace_id
+        "$a isa user-annotation, has annotation-id \"{}\", has annotation-text \"{}\", has workspace-id \"{}\", has user-id $uid, has created-at {};",
+        annotation_id, escaped_text, workspace_id, now
     ));
     if let Err(e) = tx.execute(&insert_annotation).await {
         let _ = tx.rollback().await;
@@ -423,9 +433,9 @@ pub async fn create_annotation(
 
 /// Record an LLM interaction and its produced artifacts in a single transaction.
 ///
-/// Note: Only working-theory can be linked via interaction-produced (schema constraint).
-/// research-question cannot be linked - this is a schema gap. The produced_question_ids
-/// parameter is accepted for API compatibility but currently ignored.
+/// Note: `research-question` does not play `interaction-produced:produced-artifact` in the
+/// schema, so `produced_question_ids` is accepted for API compatibility but ignored.
+/// `working-theory` and `reasoning-step` both play that role and are linked here.
 pub async fn record_llm_interaction(
     typedb: &TypeDbPool,
     interaction_id: &str,
@@ -433,6 +443,7 @@ pub async fn record_llm_interaction(
     user_id: &str,
     produced_theory_ids: &[String],
     _produced_question_ids: &[String],
+    produced_step_ids: &[String],
 ) -> Result<(), QueryRouterError> {
     let tx = typedb
         .write_transaction()
@@ -442,9 +453,10 @@ pub async fn record_llm_interaction(
     let builder = QueryBuilder::for_user_result(user_id)
         .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
 
+    let now = fmt_dt(&chrono::Utc::now());
     let interaction_query = builder.insert_query(&format!(
-        "$i isa llm-interaction, has interaction-id \"{}\", has workspace-id \"{}\", has user-id $uid;",
-        interaction_id, workspace_id
+        "$i isa llm-interaction, has interaction-id \"{}\", has workspace-id \"{}\", has user-id $uid, has created-at {};",
+        interaction_id, workspace_id, now
     ));
     if let Err(e) = tx.execute(&interaction_query).await {
         let _ = tx.rollback().await;
@@ -459,6 +471,19 @@ pub async fn record_llm_interaction(
             interaction_id, theory_id
         ));
         if let Err(e) = tx.execute(&theory_link).await {
+            let _ = tx.rollback().await;
+            return Err(QueryRouterError::TypeDB(e.to_string()));
+        }
+    }
+
+    for step_id in produced_step_ids {
+        let step_link = builder.match_query(&format!(
+            "$i isa llm-interaction, has interaction-id \"{}\", has user-id $uid; \
+             $s isa reasoning-step, has step-id \"{}\", has user-id $uid; \
+             insert (interaction: $i, produced-artifact: $s) isa interaction-produced, has user-id $uid;",
+            interaction_id, step_id
+        ));
+        if let Err(e) = tx.execute(&step_link).await {
             let _ = tx.rollback().await;
             return Err(QueryRouterError::TypeDB(e.to_string()));
         }
@@ -677,9 +702,10 @@ pub async fn add_reasoning_step_anchored(
     let builder = QueryBuilder::for_user_result(user_id)
         .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
 
+    let now = fmt_dt(&chrono::Utc::now());
     let insert_step = builder.insert_query(&format!(
-        "$s isa reasoning-step, has step-id \"{}\", has step-text \"{}\", has step-order {}, has workspace-id \"{}\", has user-id $uid;",
-        step_id, escaped_text, step_order, workspace_id
+        "$s isa reasoning-step, has step-id \"{}\", has step-text \"{}\", has step-order {}, has workspace-id \"{}\", has user-id $uid, has created-at {};",
+        step_id, escaped_text, step_order, workspace_id, now
     ));
     if let Err(e) = tx.execute(&insert_step).await {
         let _ = tx.rollback().await;
@@ -768,9 +794,10 @@ pub async fn create_workspace_anchor(
     }
 
     // Insert anchor question.
+    let now_q = fmt_dt(&chrono::Utc::now());
     let insert_q = builder.insert_query(&format!(
-        "$q isa research-question, has question-id \"{}\", has workspace-id \"{}\", has user-id $uid, has question-text \"{}\";",
-        question_id, workspace_id, escaped_text
+        "$q isa research-question, has question-id \"{}\", has workspace-id \"{}\", has user-id $uid, has question-text \"{}\", has asked-at {}, has created-at {};",
+        question_id, workspace_id, escaped_text, now_q, now_q
     ));
     if let Err(e) = tx.execute(&insert_q).await {
         let _ = tx.rollback().await;

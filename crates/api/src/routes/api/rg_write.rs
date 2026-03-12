@@ -588,6 +588,7 @@ async fn record_llm_interaction(
             &user_id,
             &body.produced_theory_ids,
             &body.produced_question_ids,
+            &[],
         ),
     )
     .await
