@@ -604,6 +604,198 @@ pub async fn delete_working_theory(
     Ok(())
 }
 
+/// Unlink a piece of evidence from a working theory.
+///
+/// Deletes the `theory-evidence-link` relation connecting the given theory and evidence.
+pub async fn unlink_theory_from_evidence(
+    typedb: &TypeDbPool,
+    theory_id: &str,
+    evidence_id: &str,
+    user_id: &str,
+) -> Result<(), QueryRouterError> {
+    let tx = typedb
+        .write_transaction()
+        .await
+        .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
+
+    let builder = QueryBuilder::for_user_result(user_id)
+        .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
+
+    let query = builder.delete_query(
+        &format!(
+            "$t isa working-theory, has theory-id \"{}\", has user-id $uid; \
+             $ev isa evidence-entity, has entity-id \"{}\", has user-id $uid; \
+             $link isa theory-evidence-link, links (theory: $t, evidence: $ev);",
+            theory_id, evidence_id
+        ),
+        "$link;",
+    );
+    if let Err(e) = tx.execute(&query).await {
+        let _ = tx.rollback().await;
+        return Err(QueryRouterError::TypeDB(e.to_string()));
+    }
+
+    tx.commit()
+        .await
+        .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
+
+    Ok(())
+}
+
+/// Add a reasoning step anchored to either a working theory or a research question.
+///
+/// `anchor_type` must be `"working-theory"` or `"research-question"`.
+/// Returns the generated step ID.
+pub async fn add_reasoning_step_anchored(
+    typedb: &TypeDbPool,
+    workspace_id: &str,
+    user_id: &str,
+    step_text: &str,
+    step_order: u32,
+    anchor_id: &str,
+    anchor_type: &str,
+) -> Result<String, QueryRouterError> {
+    let (anchor_type_str, anchor_id_attr) = match anchor_type {
+        "working-theory" => ("working-theory", "theory-id"),
+        "research-question" => ("research-question", "question-id"),
+        other => {
+            return Err(QueryRouterError::InvalidQuery(format!(
+                "Invalid anchor_type '{}'. Expected 'working-theory' or 'research-question'",
+                other
+            )))
+        }
+    };
+
+    let step_id = uuid::Uuid::new_v4().to_string();
+    let escaped_text = escape_text(step_text);
+
+    let tx = typedb
+        .write_transaction()
+        .await
+        .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
+
+    let builder = QueryBuilder::for_user_result(user_id)
+        .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
+
+    let insert_step = builder.insert_query(&format!(
+        "$s isa reasoning-step, has step-id \"{}\", has step-text \"{}\", has step-order {}, has workspace-id \"{}\", has user-id $uid;",
+        step_id, escaped_text, step_order, workspace_id
+    ));
+    if let Err(e) = tx.execute(&insert_step).await {
+        let _ = tx.rollback().await;
+        return Err(QueryRouterError::TypeDB(e.to_string()));
+    }
+
+    let insert_anchor = builder.match_query(&format!(
+        "$s isa reasoning-step, has step-id \"{}\", has user-id $uid; \
+         $anchor isa {}, has {} \"{}\", has user-id $uid; \
+         insert (anchored-step: $s, anchor: $anchor) isa step-anchored-by, has user-id $uid;",
+        step_id, anchor_type_str, anchor_id_attr, anchor_id
+    ));
+    if let Err(e) = tx.execute(&insert_anchor).await {
+        let _ = tx.rollback().await;
+        return Err(QueryRouterError::TypeDB(e.to_string()));
+    }
+
+    tx.commit()
+        .await
+        .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
+
+    Ok(step_id)
+}
+
+/// Link two reasoning steps in sequence using a `reasoning-chain` relation.
+pub async fn chain_reasoning_step(
+    typedb: &TypeDbPool,
+    prior_step_id: &str,
+    next_step_id: &str,
+    user_id: &str,
+) -> Result<(), QueryRouterError> {
+    let tx = typedb
+        .write_transaction()
+        .await
+        .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
+
+    let builder = QueryBuilder::for_user_result(user_id)
+        .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
+
+    let query = builder.match_query(&format!(
+        "$prior isa reasoning-step, has step-id \"{}\", has user-id $uid; \
+         $next isa reasoning-step, has step-id \"{}\", has user-id $uid; \
+         insert (prior-step: $prior, next-step: $next) isa reasoning-chain, has user-id $uid;",
+        prior_step_id, next_step_id
+    ));
+    if let Err(e) = tx.execute(&query).await {
+        let _ = tx.rollback().await;
+        return Err(QueryRouterError::TypeDB(e.to_string()));
+    }
+
+    tx.commit()
+        .await
+        .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
+
+    Ok(())
+}
+
+/// Create a workspace anchor node in TypeDB and link it to a new root research question.
+///
+/// Returns the generated anchor question ID.
+pub async fn create_workspace_anchor(
+    typedb: &TypeDbPool,
+    workspace_id: &str,
+    user_id: &str,
+    anchor_question_text: &str,
+) -> Result<String, QueryRouterError> {
+    let question_id = uuid::Uuid::new_v4().to_string();
+    let escaped_text = escape_text(anchor_question_text);
+
+    let tx = typedb
+        .write_transaction()
+        .await
+        .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
+
+    let builder = QueryBuilder::for_user_result(user_id)
+        .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
+
+    // Insert workspace node.
+    let insert_ws = builder.insert_query(&format!(
+        "$ws isa workspace, has workspace-id \"{}\", has user-id $uid;",
+        workspace_id
+    ));
+    if let Err(e) = tx.execute(&insert_ws).await {
+        let _ = tx.rollback().await;
+        return Err(QueryRouterError::TypeDB(e.to_string()));
+    }
+
+    // Insert anchor question.
+    let insert_q = builder.insert_query(&format!(
+        "$q isa research-question, has question-id \"{}\", has workspace-id \"{}\", has user-id $uid, has question-text \"{}\";",
+        question_id, workspace_id, escaped_text
+    ));
+    if let Err(e) = tx.execute(&insert_q).await {
+        let _ = tx.rollback().await;
+        return Err(QueryRouterError::TypeDB(e.to_string()));
+    }
+
+    // Link workspace to anchor question.
+    let link = builder.match_query(&format!(
+        "$ws isa workspace, has workspace-id \"{}\", has user-id $uid; \
+         $q isa research-question, has question-id \"{}\", has user-id $uid; \
+         insert (anchored-workspace: $ws, anchor-question: $q) isa workspace-anchored-by, has user-id $uid;",
+        workspace_id, question_id
+    ));
+    if let Err(e) = tx.execute(&link).await {
+        let _ = tx.rollback().await;
+        return Err(QueryRouterError::TypeDB(e.to_string()));
+    }
+
+    tx.commit()
+        .await
+        .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
+
+    Ok(question_id)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

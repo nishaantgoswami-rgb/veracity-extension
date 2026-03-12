@@ -12,6 +12,7 @@ mod monitor;
 mod provenance;
 mod read;
 mod research;
+mod research_graph;
 mod rg_write;
 mod search;
 mod settings;
@@ -45,6 +46,7 @@ pub fn router() -> Router<AppState> {
         .merge(monitor::router())
         .merge(graph::router())
         .merge(rg_write::router())
+        .merge(research_graph::router())
 }
 
 /// Unified API error type for service route handlers.
