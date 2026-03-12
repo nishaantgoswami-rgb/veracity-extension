@@ -44,6 +44,9 @@ futures = "0.3"
 # Database (optional — features added per-backend via feature flags)
 sqlx = { version = "0.8", optional = true }
 
+strsim = "0.11"
+unicode-normalization = "0.1"
+
 [dev-dependencies]
 tokio-test = "0.4"
 mockall = "0.13"

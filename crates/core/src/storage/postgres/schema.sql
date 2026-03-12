@@ -226,6 +226,12 @@ CREATE INDEX IF NOT EXISTS idx_workspace_updates_workspace_id  ON workspace_upda
 CREATE INDEX IF NOT EXISTS idx_workspace_updates_acknowledged  ON workspace_updates(acknowledged);
 CREATE INDEX IF NOT EXISTS idx_workspace_updates_detected_at   ON workspace_updates(detected_at);
 
+-- KG bridge tables (extracted_entities, entity_links, evidence_lifecycle_events)
+-- and CDC trigger functions are defined in:
+--   migrations/002_kg_bridge_tables.sql
+-- Run after the base schema and 0002_cdc_tables.sql.
+-- \i migrations/002_kg_bridge_tables.sql
+
 -- Schema migrations tracking table
 CREATE TABLE IF NOT EXISTS schema_migrations (
     version    INTEGER     PRIMARY KEY,

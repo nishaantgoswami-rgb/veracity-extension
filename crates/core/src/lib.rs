@@ -46,7 +46,10 @@ pub mod provenance;
 pub mod storage;
 
 // Re-export commonly used types at crate root
-pub use analysis::{DeFluffer, ExtractedFact, FactExtractor};
+pub use analysis::{
+    fact_to_kg, resolve_within_document, DeFluffer, ExtractedFact, FactExtractor, KgClaim,
+    KgClaimType, KgEntity, KgEntityType, KgLinkSubtype, KgRelation, KgSourceLocation,
+};
 pub use community::{
     normalize_url, CommunityNote, MatchResult, NoteMatcher, NoteParser, NoteStatus,
 };
@@ -124,6 +127,9 @@ pub enum CoreError {
 
     #[error("IO error: {0}")]
     Io(#[from] std::io::Error),
+
+    #[error("KG extraction error: {0}")]
+    KgExtraction(String),
 }
 
 /// Result type alias for core operations
