@@ -11,6 +11,8 @@
 //! - [`MockDeFluffer`]: Placeholder implementation for testing
 //! - [`MockFactExtractor`]: Placeholder implementation for testing
 
+mod entity_resolution;
+mod kg_types;
 mod llm_defluffer;
 mod mock_defluffer;
 mod mock_fact_extractor;
@@ -18,6 +20,11 @@ mod ollama_defluffer;
 mod traits;
 mod types;
 
+pub use entity_resolution::{resolve_within_document, MergeRecord, ResolutionResult, ResolutionRule};
+pub use kg_types::{
+    fact_to_kg, KgClaim, KgClaimType, KgEntity, KgEntityType, KgLinkSubtype, KgRelation,
+    KgSourceLocation,
+};
 pub use llm_defluffer::LlmDeFluffer;
 pub use mock_defluffer::MockDeFluffer;
 pub use mock_fact_extractor::MockFactExtractor;
