@@ -448,3 +448,177 @@ export async function safeInvoke<T>(
 }
 
 export { type ResearchMode, type ResearchSource, type ResearchResult };
+
+import type {
+  WorkspaceGraph,
+  EvidenceEntity,
+  EntityLink,
+  WorkingTheory,
+  ResearchQuestion,
+  LifecycleTransition,
+  CreateTheoryInput,
+  UpdateTheoryInput,
+  LinkEvidenceInput,
+  CreateQuestionInput,
+  AddReasoningStepInput,
+  CreateTheoryRelationshipInput,
+  GraphEvent,
+  GraphEventEvidenceAdded,
+  GraphEventEvidenceStateChanged,
+  GraphEventTheoryUpdated,
+  GraphEventInferenceComplete,
+  GraphEventSync,
+} from './types/kg';
+
+// ── Knowledge Graph reads ──
+
+export async function getWorkspaceGraph(workspaceId: string): Promise<WorkspaceGraph> {
+  return getTransport().getWorkspaceGraph(workspaceId);
+}
+
+export async function getEntityDetail(entityId: string): Promise<EvidenceEntity> {
+  return getTransport().getEntityDetail(entityId);
+}
+
+export async function getEntityRelationships(entityId: string): Promise<EntityLink[]> {
+  return getTransport().getEntityRelationships(entityId);
+}
+
+export async function getEntityLifecycle(entityId: string): Promise<LifecycleTransition[]> {
+  return getTransport().getEntityLifecycle(entityId);
+}
+
+export async function getWorkspaceTheories(workspaceId: string): Promise<WorkingTheory[]> {
+  return getTransport().getWorkspaceTheories(workspaceId);
+}
+
+export async function getWorkspaceQuestions(workspaceId: string): Promise<ResearchQuestion[]> {
+  return getTransport().getWorkspaceQuestions(workspaceId);
+}
+
+// ── Research Graph writes ──
+
+export async function createTheory(workspaceId: string, input: CreateTheoryInput): Promise<WorkingTheory> {
+  return getTransport().createTheory(workspaceId, input);
+}
+
+export async function updateTheory(workspaceId: string, theoryId: string, input: UpdateTheoryInput): Promise<WorkingTheory> {
+  return getTransport().updateTheory(workspaceId, theoryId, input);
+}
+
+export async function deleteTheory(workspaceId: string, theoryId: string): Promise<boolean> {
+  return getTransport().deleteTheory(workspaceId, theoryId);
+}
+
+export async function linkEvidence(workspaceId: string, theoryId: string, input: LinkEvidenceInput): Promise<void> {
+  return getTransport().linkEvidence(workspaceId, theoryId, input);
+}
+
+export async function unlinkEvidence(workspaceId: string, theoryId: string, evidenceId: string): Promise<void> {
+  return getTransport().unlinkEvidence(workspaceId, theoryId, evidenceId);
+}
+
+export async function createTheoryRelationship(
+  workspaceId: string,
+  theoryId: string,
+  input: CreateTheoryRelationshipInput,
+): Promise<void> {
+  return getTransport().createTheoryRelationship(workspaceId, theoryId, input);
+}
+
+export async function createQuestion(workspaceId: string, input: CreateQuestionInput): Promise<ResearchQuestion> {
+  return getTransport().createQuestion(workspaceId, input);
+}
+
+export async function addReasoningStep(
+  workspaceId: string,
+  theoryId: string,
+  input: AddReasoningStepInput,
+): Promise<void> {
+  return getTransport().addReasoningStep(workspaceId, theoryId, input);
+}
+
+/**
+ * Subscribe to real-time graph events for a workspace via SSE.
+ * Falls back to polling in Tauri mode (returns no-op cleanup).
+ * Returns an unsubscribe function.
+ */
+export function subscribeToGraphEvents(
+  workspaceId: string,
+  handlers: {
+    onEvidenceAdded?: (event: GraphEventEvidenceAdded) => void;
+    onEvidenceStateChanged?: (event: GraphEventEvidenceStateChanged) => void;
+    onTheoryUpdated?: (event: GraphEventTheoryUpdated) => void;
+    onInferenceComplete?: (event: GraphEventInferenceComplete) => void;
+    onGraphSync?: (event: GraphEventSync) => void;
+    onError?: (error: Event) => void;
+  },
+): () => void {
+  if (detectTransportType() === 'tauri') {
+    // Tauri fallback: callers can use $effect with getWorkspaceGraph directly
+    return () => {};
+  }
+
+  const token = getAccessToken();
+  const baseUrl = typeof import.meta !== 'undefined'
+    ? ((import.meta as { env?: Record<string, unknown> }).env?.VITE_API_URL as string | undefined) ?? 'http://localhost:3000'
+    : 'http://localhost:3000';
+  const url = `${baseUrl}/api/graph/events?workspace_id=${encodeURIComponent(workspaceId)}`;
+
+  // EventSource does not support Authorization headers natively.
+  // Use the query-parameter token pattern supported by the backend.
+  const fullUrl = token ? `${url}&token=${encodeURIComponent(token)}` : url;
+  const es = new EventSource(fullUrl);
+
+  function parseAndDispatch(eventType: string, rawData: string) {
+    try {
+      const payload = JSON.parse(rawData) as GraphEvent;
+      switch (eventType) {
+        case 'evidence-added':
+          handlers.onEvidenceAdded?.(payload as GraphEventEvidenceAdded);
+          break;
+        case 'evidence-state-changed':
+          handlers.onEvidenceStateChanged?.(payload as GraphEventEvidenceStateChanged);
+          break;
+        case 'theory-updated':
+          handlers.onTheoryUpdated?.(payload as GraphEventTheoryUpdated);
+          break;
+        case 'inference-complete':
+          handlers.onInferenceComplete?.(payload as GraphEventInferenceComplete);
+          break;
+        case 'graph-sync':
+          handlers.onGraphSync?.(payload as GraphEventSync);
+          break;
+      }
+    } catch {
+      // malformed JSON — ignore
+    }
+  }
+
+  for (const eventType of [
+    'evidence-added',
+    'evidence-state-changed',
+    'theory-updated',
+    'inference-complete',
+    'graph-sync',
+  ] as const) {
+    es.addEventListener(eventType, (e: MessageEvent) => {
+      parseAndDispatch(eventType, e.data);
+    });
+  }
+
+  if (handlers.onError) {
+    es.addEventListener('error', handlers.onError);
+  }
+
+  return () => es.close();
+}
+
+export type {
+  WorkspaceGraph, EvidenceEntity, KgClaim, EntityLink,
+  WorkingTheory, TheoryEvidenceLink, ResearchQuestion,
+  GraphMeta, EvidenceLifecycleState, TheoryQualification, TheoryStatus,
+  GraphEvent, GraphEventType,
+  CreateTheoryInput, UpdateTheoryInput, LinkEvidenceInput,
+  CreateQuestionInput, AddReasoningStepInput, CreateTheoryRelationshipInput,
+} from './types/kg';

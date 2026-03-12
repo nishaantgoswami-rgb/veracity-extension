@@ -110,6 +110,19 @@
   /* Border radius small */
   --border-radius-sm: 4px;
 
+  /* Evidence lifecycle state colors */
+  --lifecycle-active: var(--provenance-high);
+  --lifecycle-superseded: var(--provenance-medium);
+  --lifecycle-retracted: var(--provenance-low);
+  --lifecycle-negated: var(--provenance-low);
+  --lifecycle-fabricated: var(--provenance-low);
+  --lifecycle-recontextualized: var(--accent-warning);
+
+  /* Theory qualification */
+  --qualification-supports: var(--provenance-high);
+  --qualification-weakens: var(--provenance-low);
+  --qualification-inconclusive: var(--accent-warning);
+
   /* Modal customization */
   --modal-bg: var(--glass-bg);
   --modal-border: var(--glass-border);

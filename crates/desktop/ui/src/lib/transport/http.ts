@@ -29,6 +29,20 @@ import type {
   MonitorUpdate,
   SearxngStatus,
 } from '../types';
+import type {
+  WorkspaceGraph,
+  EvidenceEntity,
+  EntityLink,
+  WorkingTheory,
+  ResearchQuestion,
+  LifecycleTransition,
+  CreateTheoryInput,
+  UpdateTheoryInput,
+  LinkEvidenceInput,
+  CreateQuestionInput,
+  AddReasoningStepInput,
+  CreateTheoryRelationshipInput,
+} from '../types/kg';
 
 const DEFAULT_API_URL = typeof import.meta !== 'undefined'
   ? ((import.meta as { env?: Record<string, unknown> }).env?.VITE_API_URL as string | undefined) ?? 'http://localhost:3000'
@@ -448,6 +462,94 @@ export function createHttpTransport(config?: TransportConfig): Transport {
 
     async getModels(): Promise<string[]> {
       return request<string[]>('/api/llm/models');
+    },
+
+    // Knowledge Graph reads
+    async getWorkspaceGraph(workspaceId: string, signal?: AbortSignal): Promise<WorkspaceGraph> {
+      return request<WorkspaceGraph>(`/api/graph/workspace/${workspaceId}`, { signal });
+    },
+
+    async getEntityDetail(entityId: string, signal?: AbortSignal): Promise<EvidenceEntity> {
+      return request<EvidenceEntity>(`/api/graph/entity/${entityId}`, { signal });
+    },
+
+    async getEntityRelationships(entityId: string, signal?: AbortSignal): Promise<EntityLink[]> {
+      return request<EntityLink[]>(`/api/graph/entity/${entityId}/relationships`, { signal });
+    },
+
+    async getEntityLifecycle(entityId: string, signal?: AbortSignal): Promise<LifecycleTransition[]> {
+      return request<LifecycleTransition[]>(`/api/graph/entity/${entityId}/lifecycle`, { signal });
+    },
+
+    async getWorkspaceTheories(workspaceId: string, signal?: AbortSignal): Promise<WorkingTheory[]> {
+      return request<WorkingTheory[]>(`/api/research/${workspaceId}/theories`, { signal });
+    },
+
+    async getWorkspaceQuestions(workspaceId: string, signal?: AbortSignal): Promise<ResearchQuestion[]> {
+      return request<ResearchQuestion[]>(`/api/research/${workspaceId}/questions`, { signal });
+    },
+
+    // Research Graph writes
+    async createTheory(workspaceId: string, input: CreateTheoryInput, signal?: AbortSignal): Promise<WorkingTheory> {
+      return request<WorkingTheory>(`/api/research/${workspaceId}/theories`, {
+        method: 'POST',
+        body: JSON.stringify(input),
+        signal,
+      });
+    },
+
+    async updateTheory(workspaceId: string, theoryId: string, input: UpdateTheoryInput, signal?: AbortSignal): Promise<WorkingTheory> {
+      return request<WorkingTheory>(`/api/research/${workspaceId}/theories/${theoryId}`, {
+        method: 'PATCH',
+        body: JSON.stringify(input),
+        signal,
+      });
+    },
+
+    async deleteTheory(workspaceId: string, theoryId: string, signal?: AbortSignal): Promise<boolean> {
+      return request<boolean>(`/api/research/${workspaceId}/theories/${theoryId}`, {
+        method: 'DELETE',
+        signal,
+      });
+    },
+
+    async linkEvidence(workspaceId: string, theoryId: string, input: LinkEvidenceInput, signal?: AbortSignal): Promise<void> {
+      return request<void>(`/api/research/${workspaceId}/theories/${theoryId}/evidence`, {
+        method: 'POST',
+        body: JSON.stringify(input),
+        signal,
+      });
+    },
+
+    async unlinkEvidence(workspaceId: string, theoryId: string, evidenceId: string, signal?: AbortSignal): Promise<void> {
+      return request<void>(`/api/research/${workspaceId}/theories/${theoryId}/evidence/${evidenceId}`, {
+        method: 'DELETE',
+        signal,
+      });
+    },
+
+    async createTheoryRelationship(workspaceId: string, theoryId: string, input: CreateTheoryRelationshipInput, signal?: AbortSignal): Promise<void> {
+      return request<void>(`/api/research/${workspaceId}/theories/${theoryId}/relationships`, {
+        method: 'POST',
+        body: JSON.stringify(input),
+        signal,
+      });
+    },
+
+    async createQuestion(workspaceId: string, input: CreateQuestionInput, signal?: AbortSignal): Promise<ResearchQuestion> {
+      return request<ResearchQuestion>(`/api/research/${workspaceId}/questions`, {
+        method: 'POST',
+        body: JSON.stringify(input),
+        signal,
+      });
+    },
+
+    async addReasoningStep(workspaceId: string, theoryId: string, input: AddReasoningStepInput, signal?: AbortSignal): Promise<void> {
+      return request<void>(`/api/research/${workspaceId}/theories/${theoryId}/reasoning`, {
+        method: 'POST',
+        body: JSON.stringify(input),
+        signal,
+      });
     },
   };
 }

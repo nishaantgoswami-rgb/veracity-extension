@@ -1,14 +1,39 @@
 <script lang="ts">
   import type { ResearchMode } from '../api';
-  import { deepResearch, streamResearchQuerySSE, type ResearchSource } from '../api';
+  import { deepResearch, streamResearchQuerySSE, getWorkspaceGraph, type ResearchSource } from '../api';
+  import type { EvidenceEntity } from '../types/kg';
+  import EvidencePanel from './EvidencePanel.svelte';
+  import TheoryManager from './TheoryManager.svelte';
+  import GraphSyncBanner from './GraphSyncBanner.svelte';
 
   interface Props {
     mode: ResearchMode;
     onModeChange: (mode: ResearchMode) => void;
     onPromoteToWorkspace?: (data: { query: string; sources: Array<{ url: string; title: string }> }) => void;
+    /** When set, KG panels are enabled for this workspace */
+    workspaceId?: string | null;
   }
 
-  let { mode, onModeChange, onPromoteToWorkspace }: Props = $props();
+  let { mode, onModeChange, onPromoteToWorkspace, workspaceId = null }: Props = $props();
+
+  // ── KG local tab state ──
+  type LocalTab = 'research' | 'evidence' | 'theories';
+  let localTab: LocalTab = $state('research');
+
+  let graphEntities: EvidenceEntity[] = $state([]);
+  let graphPartial = $state(false);
+  let graphLagMs: number | null = $state(null);
+  let graphDegraded = $state(false);
+
+  $effect(() => {
+    if (!workspaceId) return;
+    getWorkspaceGraph(workspaceId).then(g => {
+      graphEntities = g.entities;
+      graphPartial = g.meta.partial_graph;
+      graphLagMs = g.meta.graph_lag_ms;
+      graphDegraded = g.meta.graph_source === 'unavailable';
+    }).catch(() => {});
+  });
 
   const modes: ResearchMode[] = ['research', 'deep', 'defluff', 'primary', 'compare', 'corpus'];
 
@@ -412,17 +437,57 @@
     <!-- ── Top bar: mode pills + actions ── -->
     <div class="rw-topbar">
       <div class="rw-topbar-modes">
-        {#each modes as m}
+        {#if workspaceId}
           <button
             class="rw-pill"
-            class:active={mode === m}
-            onclick={() => onModeChange(m)}
-            style={mode === m ? `--pill-accent: ${modeConfigs[m].accent}; --pill-bg: ${modeConfigs[m].accentBg}` : ''}
+            class:active={localTab === 'research'}
+            onclick={() => { localTab = 'research'; }}
           >
-            <span class="rw-pill-icon">{modeConfigs[m].icon}</span>
-            {modeConfigs[m].label}
+            Research
           </button>
-        {/each}
+          <button
+            class="rw-pill"
+            class:active={localTab === 'evidence'}
+            onclick={() => { localTab = 'evidence'; }}
+            style={localTab === 'evidence' ? '--pill-accent: var(--accent-success); --pill-bg: rgba(95, 191, 139, 0.12)' : ''}
+          >
+            Evidence
+          </button>
+          <button
+            class="rw-pill"
+            class:active={localTab === 'theories'}
+            onclick={() => { localTab = 'theories'; }}
+            style={localTab === 'theories' ? '--pill-accent: var(--accent-success); --pill-bg: rgba(95, 191, 139, 0.12)' : ''}
+          >
+            Theories
+          </button>
+          {#if localTab === 'research'}
+            <div class="rw-pill-divider"></div>
+            {#each modes as m}
+              <button
+                class="rw-pill"
+                class:active={mode === m}
+                onclick={() => onModeChange(m)}
+                style={mode === m ? `--pill-accent: ${modeConfigs[m].accent}; --pill-bg: ${modeConfigs[m].accentBg}` : ''}
+              >
+                <span class="rw-pill-icon">{modeConfigs[m].icon}</span>
+                {modeConfigs[m].label}
+              </button>
+            {/each}
+          {/if}
+        {:else}
+          {#each modes as m}
+            <button
+              class="rw-pill"
+              class:active={mode === m}
+              onclick={() => onModeChange(m)}
+              style={mode === m ? `--pill-accent: ${modeConfigs[m].accent}; --pill-bg: ${modeConfigs[m].accentBg}` : ''}
+            >
+              <span class="rw-pill-icon">{modeConfigs[m].icon}</span>
+              {modeConfigs[m].label}
+            </button>
+          {/each}
+        {/if}
       </div>
       <div class="rw-topbar-right">
         {#if canPromote && onPromoteToWorkspace}
@@ -438,6 +503,22 @@
         {/if}
       </div>
     </div>
+
+    <!-- ── KG panels ── -->
+    {#if workspaceId && localTab === 'evidence'}
+      <div class="rw-kg-panel">
+        <EvidencePanel {workspaceId} />
+      </div>
+    {:else if workspaceId && localTab === 'theories'}
+      <div class="rw-kg-panel">
+        <TheoryManager {workspaceId} entities={graphEntities} />
+      </div>
+    {:else}
+
+    <!-- ── Graph sync banner (research tab only) ── -->
+    {#if workspaceId && localTab === 'research' && (graphPartial || graphDegraded)}
+      <GraphSyncBanner partialGraph={graphPartial} lagMs={graphLagMs} degraded={graphDegraded} />
+    {/if}
 
     {#if !hasMessages}
       <!-- ── Empty state ── -->
@@ -549,6 +630,7 @@
         </div>
       </div>
     {/if}
+    {/if}<!-- end KG panel {:else} block -->
   </div>
 
   <!-- ── Sources panel (slides in) ── -->
@@ -651,6 +733,25 @@
     border-color: color-mix(in srgb, var(--pill-accent, var(--accent-primary)) 30%, transparent);
     color: var(--pill-accent, var(--accent-primary));
     font-weight: 500;
+  }
+
+  /* ── Pill divider ── */
+  .rw-pill-divider {
+    width: 1px;
+    height: 18px;
+    background: var(--glass-border);
+    margin: 0 4px;
+    align-self: center;
+    flex-shrink: 0;
+  }
+
+  /* ── KG panel ── */
+  .rw-kg-panel {
+    flex: 1;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
   }
 
   /* ── Actions ── */

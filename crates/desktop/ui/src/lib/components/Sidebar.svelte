@@ -18,9 +18,13 @@
     monitorUpdateCount?: number;
     onToggleCollapse?: () => void;
     onSwitchView?: (view: 'feed' | 'research' | 'library' | 'workspace_detail' | 'sources' | 'discover' | 'exports' | 'settings' | 'monitor') => void;
+    /** KG entity count for the selected workspace; null if graph not loaded */
+    kgEntityCount?: number | null;
+    /** Theory count for the selected workspace; null if not loaded */
+    kgTheoryCount?: number | null;
   }
 
-  let { subscriptions, topics, selectedId, collapsed = false, currentView = 'feed', monitorUpdateCount = 0, onSelect, onUnsubscribe, onUnfollowTopic, onShowLogin, onShowSettings, onToggleCollapse, onSwitchView }: Props = $props();
+  let { subscriptions, topics, selectedId, collapsed = false, currentView = 'feed', monitorUpdateCount = 0, onSelect, onUnsubscribe, onUnfollowTopic, onShowLogin, onShowSettings, onToggleCollapse, onSwitchView, kgEntityCount = null, kgTheoryCount = null }: Props = $props();
 
   // Track window width for responsive auto-collapse
   let windowWidth = $state(typeof window !== 'undefined' ? window.innerWidth : 1200);
@@ -290,6 +294,13 @@
   {/if}
 
   <nav class="sidebar-nav">
+    {#if !isEffectivelyCollapsed && (currentView === 'library' || currentView === 'workspace_detail') && kgEntityCount !== null && kgTheoryCount !== null}
+      <div class="kg-stats">
+        <span class="kg-stat">{kgEntityCount} entities</span>
+        <span class="kg-sep">·</span>
+        <span class="kg-stat">{kgTheoryCount} theories</span>
+      </div>
+    {/if}
     {#if !isEffectivelyCollapsed && currentView === 'feed'}
       {#if topics.length > 0 || subscriptions.length > 0}
         <div class="nav-divider"></div>
@@ -833,6 +844,24 @@
 
   .footer-signin:hover {
     color: var(--accent-primary);
+  }
+
+  .kg-stats {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 12px 6px;
+  }
+
+  .kg-stat {
+    font-size: 0.68rem;
+    color: var(--text-muted);
+  }
+
+  .kg-sep {
+    font-size: 0.65rem;
+    color: var(--text-muted);
+    opacity: 0.5;
   }
 
 </style>

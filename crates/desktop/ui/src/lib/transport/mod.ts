@@ -30,6 +30,21 @@ import type {
   ResearchMode,
 } from '../types';
 
+import type {
+  WorkspaceGraph,
+  EvidenceEntity,
+  EntityLink,
+  WorkingTheory,
+  ResearchQuestion,
+  LifecycleTransition,
+  CreateTheoryInput,
+  UpdateTheoryInput,
+  LinkEvidenceInput,
+  CreateQuestionInput,
+  AddReasoningStepInput,
+  CreateTheoryRelationshipInput,
+} from '../types/kg';
+
 export type {
   FeedItem,
   FeedMetadata,
@@ -60,6 +75,21 @@ export type {
   WorkspaceNoteInfo,
   MonitorUpdate,
   ResearchMode,
+};
+
+export type {
+  WorkspaceGraph,
+  EvidenceEntity,
+  EntityLink,
+  WorkingTheory,
+  ResearchQuestion,
+  LifecycleTransition,
+  CreateTheoryInput,
+  UpdateTheoryInput,
+  LinkEvidenceInput,
+  CreateQuestionInput,
+  AddReasoningStepInput,
+  CreateTheoryRelationshipInput,
 };
 
 export type TransportType = 'tauri' | 'http';
@@ -152,6 +182,24 @@ export interface Transport {
   acknowledgeAllUpdates(workspaceId: string, signal?: AbortSignal): Promise<number>;
   toggleMonitoring(workspaceId: string, enabled: boolean, signal?: AbortSignal): Promise<boolean>;
   getModels(signal?: AbortSignal): Promise<string[]>;
+
+  // Knowledge Graph methods
+  getWorkspaceGraph(workspaceId: string, signal?: AbortSignal): Promise<WorkspaceGraph>;
+  getEntityDetail(entityId: string, signal?: AbortSignal): Promise<EvidenceEntity>;
+  getEntityRelationships(entityId: string, signal?: AbortSignal): Promise<EntityLink[]>;
+  getEntityLifecycle(entityId: string, signal?: AbortSignal): Promise<LifecycleTransition[]>;
+  getWorkspaceTheories(workspaceId: string, signal?: AbortSignal): Promise<WorkingTheory[]>;
+  getWorkspaceQuestions(workspaceId: string, signal?: AbortSignal): Promise<ResearchQuestion[]>;
+
+  // Research Graph writes
+  createTheory(workspaceId: string, input: CreateTheoryInput, signal?: AbortSignal): Promise<WorkingTheory>;
+  updateTheory(workspaceId: string, theoryId: string, input: UpdateTheoryInput, signal?: AbortSignal): Promise<WorkingTheory>;
+  deleteTheory(workspaceId: string, theoryId: string, signal?: AbortSignal): Promise<boolean>;
+  linkEvidence(workspaceId: string, theoryId: string, input: LinkEvidenceInput, signal?: AbortSignal): Promise<void>;
+  unlinkEvidence(workspaceId: string, theoryId: string, evidenceId: string, signal?: AbortSignal): Promise<void>;
+  createTheoryRelationship(workspaceId: string, theoryId: string, input: CreateTheoryRelationshipInput, signal?: AbortSignal): Promise<void>;
+  createQuestion(workspaceId: string, input: CreateQuestionInput, signal?: AbortSignal): Promise<ResearchQuestion>;
+  addReasoningStep(workspaceId: string, theoryId: string, input: AddReasoningStepInput, signal?: AbortSignal): Promise<void>;
 }
 
 export interface TransportConfig {
