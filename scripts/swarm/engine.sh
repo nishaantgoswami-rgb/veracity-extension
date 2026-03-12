@@ -44,6 +44,13 @@ SWARM_MAX_LANES="${SWARM_MAX_LANES:-10}"
 SWARM_MAX_QA_AGENTS="${SWARM_MAX_QA_AGENTS:-3}"
 SWARM_MAX_INNER_CYCLES="${SWARM_MAX_INNER_CYCLES:-5}"
 SWARM_POLL_INTERVAL="${SWARM_POLL_INTERVAL:-30}"
+SWARM_MAX_RETRIES="${SWARM_MAX_RETRIES:-3}"
+SWARM_MAX_QA_RETRIES="${SWARM_MAX_QA_RETRIES:-1}"
+SWARM_BACKOFF_INITIAL="${SWARM_BACKOFF_INITIAL:-30}"
+SWARM_BACKOFF_MAX="${SWARM_BACKOFF_MAX:-600}"
+SWARM_PROBE_INTERVAL="${SWARM_PROBE_INTERVAL:-900}"  # 15 min between probes
+SWARM_SPEC_VALIDATION="${SWARM_SPEC_VALIDATION:-warn}"  # "strict" | "warn" | "off"
+SWARM_MAX_BEAD_SPAWNS="${SWARM_MAX_BEAD_SPAWNS:-12}"  # Park bead after this many total spawns
 
 SWARM_IMPLEMENT_PROVIDER="${SWARM_IMPLEMENT_PROVIDER:-minimax}"
 SWARM_IMPLEMENT_MODEL="${SWARM_IMPLEMENT_MODEL:-MiniMax-M2.5-highspeed}"
@@ -62,6 +69,8 @@ LOG_DIR="${PROJECT_DIR}/.swarm/logs"
 WORKTREE_BASE="${PROJECT_DIR}/.swarm/worktrees"
 REVIEW_DIR="${PROJECT_DIR}/${SWARM_REVIEW_DIR}"
 PROMPT_DIR="${PROJECT_DIR}/${SWARM_PROMPT_DIR}"
+FILE_LOCKS_PATH="${PROJECT_DIR}/.swarm/file-locks.json"
+MERGE_QUEUE_PATH="${PROJECT_DIR}/.swarm/merge-queue.json"
 
 # ── State ──
 declare -A RUNNING_PIDS=()
@@ -72,13 +81,750 @@ declare -A INNER_CYCLE_COUNT=()     # bead_id → current inner cycle
 declare -A OUTCOME_LOG=()
 declare -a QA_QUEUE=()              # "bead_id|spec_file|worktree_path|reason" entries
 ORCHESTRATOR_START=0
+declare -A RETRY_COUNT=()
+declare -A QA_ATTEMPT_COUNT=()      # bead_id → QA attempt count (prevents infinite QA loops)
+BACKOFF_UNTIL=0
+BACKOFF_SECONDS=30
+CONSECUTIVE_RATE_LIMITS=0
+LAST_PROBE_TIME=0
+RATE_LIMITED_SINCE=0                # epoch when rate limit first detected
+PROVIDER_STATE="HEALTHY"                # HEALTHY | DEGRADED | LIMITED
+DEGRADED_MAX_LANES=2                    # Reduced concurrency in DEGRADED state
+ROLLING_RESULTS=()                      # Last N agent results for health scoring
+ROLLING_WINDOW=10                       # How many results to track
+
+declare -A BEAD_SPAWN_COUNT=()          # bead_id → total spawns across all phases
+declare -A PARKED_BEADS=()              # bead_id → reason (excluded from ready beads)
+MERGE_IN_PROGRESS=false                 # Guard against re-entrant merge queue processing
+
+# ── Diagnostic metrics (rolling window, logged every 5 min) ──
+METRICS_INTERVAL=300                    # 5 minutes
+METRICS_LAST_LOG=0                      # epoch of last metrics log
+METRICS_SPAWNS=0                        # total spawns since last log
+METRICS_SUCCESSES=0                     # successful results since last log
+METRICS_WASTE=0                         # rate-limited + empty since last log
+METRICS_BEADS_COMPLETED=0               # beads closed this run
+METRICS_BEADS_PARKED=0                  # beads parked this run
+declare -a METRICS_IMPL_TIMES=()        # elapsed seconds for successful implements
 
 # ── Logging ──
 log()     { echo "[$(date '+%H:%M:%S')] $*" >&2; }
 log_err() { echo "[$(date '+%H:%M:%S')] ERROR: $*" >&2; }
 
+# Record a spawn result for metrics tracking.
+_record_spawn() {
+  local verdict="$1" elapsed="${2:-0}"
+  METRICS_SPAWNS=$((METRICS_SPAWNS + 1))
+  case "$verdict" in
+    SUCCESS)
+      METRICS_SUCCESSES=$((METRICS_SUCCESSES + 1))
+      if [[ $elapsed -gt 0 ]]; then
+        METRICS_IMPL_TIMES+=("$elapsed")
+      fi
+      ;;
+    RATE_LIMITED|EMPTY_OUTPUT) METRICS_WASTE=$((METRICS_WASTE + 1)) ;;
+  esac
+}
+
+# Log rolling metrics if METRICS_INTERVAL has elapsed.
+_maybe_log_metrics() {
+  local now
+  now=$(date +%s)
+  if [[ $((now - METRICS_LAST_LOG)) -lt $METRICS_INTERVAL ]]; then
+    return
+  fi
+  METRICS_LAST_LOG=$now
+
+  # Compute avg implement time
+  local avg_impl="n/a"
+  set +u
+  if [[ ${#METRICS_IMPL_TIMES[@]} -gt 0 ]]; then
+    local sum=0
+    for t in "${METRICS_IMPL_TIMES[@]}"; do
+      sum=$((sum + t))
+    done
+    local avg_secs=$((sum / ${#METRICS_IMPL_TIMES[@]}))
+    avg_impl="$(_fmt_elapsed $avg_secs)"
+  fi
+  set -u
+
+  local pct="0"
+  if [[ $METRICS_SPAWNS -gt 0 ]]; then
+    pct=$(( METRICS_SUCCESSES * 100 / METRICS_SPAWNS ))
+  fi
+
+  log "METRICS: spawns=$METRICS_SPAWNS success=$METRICS_SUCCESSES (${pct}%) waste=$METRICS_WASTE completed=$METRICS_BEADS_COMPLETED parked=$METRICS_BEADS_PARKED avg_impl=$avg_impl provider=$PROVIDER_STATE"
+
+  # Reset rolling counters
+  METRICS_SPAWNS=0
+  METRICS_SUCCESSES=0
+  METRICS_WASTE=0
+  METRICS_IMPL_TIMES=()
+}
+
+# ── Rate limit detection & probing ──
+is_rate_limited() {
+  local log_file="$1"
+  [[ -f "$log_file" ]] || return 1
+  # Match various rate limit indicators:
+  # - "rate_limit" (generic)
+  # - "usage.limit.exceeded" / "usage limit exceeded" (MiniMax 2056)
+  # - "Traffic is currently high" (MiniMax 2062)
+  # - HTTP 429 status
+  # Also match Claude Code rate limit: "You've hit your limit"
+  grep -qiE "rate_limit|usage.limit.exceeded|Traffic is currently high|\"429\"|\"2056\"|\"2062\"|You've hit your limit" "$log_file" 2>/dev/null
+}
+
+# Check if an agent produced meaningful output (not empty/error-only)
+_is_output_empty() {
+  local log_file="$1"
+  [[ ! -f "$log_file" ]] && return 0
+  local size
+  size=$(stat -c '%s' "$log_file" 2>/dev/null || echo "0")
+  # Less than 50 bytes is effectively empty (just a header or error)
+  [[ "$size" -lt 50 ]]
+}
+
+# Classify the result of an agent run into a structured verdict.
+# Usage: classify_agent_result <log_file> <exit_code> <phase>
+# Prints one of: SUCCESS | RATE_LIMITED | EMPTY_OUTPUT | TRANSIENT_FAILURE | HARD_FAILURE
+# Check order matters: rate limit takes priority over exit code (MiniMax can exit 0 on rate limit)
+classify_agent_result() {
+  local log_file="$1" exit_code="$2" phase="$3"
+
+  # 1. Rate limit check (highest priority — even exit=0 can be rate limited)
+  if is_rate_limited "$log_file"; then
+    echo "RATE_LIMITED"
+    return
+  fi
+
+  # 2. Empty output check (exit=0 but no meaningful content)
+  if [[ "$exit_code" -eq 0 ]] && _is_output_empty "$log_file"; then
+    echo "EMPTY_OUTPUT"
+    return
+  fi
+
+  # 3. Success (exit=0 with content)
+  if [[ "$exit_code" -eq 0 ]]; then
+    echo "SUCCESS"
+    return
+  fi
+
+  # 4. Signal kills (143=SIGTERM, 137=SIGKILL) — transient
+  if [[ "$exit_code" -eq 143 || "$exit_code" -eq 137 ]]; then
+    echo "TRANSIENT_FAILURE"
+    return
+  fi
+
+  # 5. Non-zero exit — check if log has content (real failure vs crash)
+  if _is_output_empty "$log_file"; then
+    echo "TRANSIENT_FAILURE"
+  else
+    echo "HARD_FAILURE"
+  fi
+}
+
+# Validate a bead's spec/description for required fields.
+# Returns 0 if valid, 1 if invalid.
+# In "strict" mode, invalid beads are blocked. In "warn" mode, just logs.
+_validate_bead_spec() {
+  local bead_id="$1"
+  local warnings=()
+
+  # Combine bead description with pre-written spec file (if exists)
+  local desc
+  desc=$(bd show "$bead_id" --json 2>/dev/null | \
+    python3 -c "import json,sys; d=json.load(sys.stdin); print(d[0].get('description','') if d else '')" 2>/dev/null || echo "")
+
+  local spec_path="${PROJECT_DIR}/.swarm/specs/${bead_id}.md"
+  local combined="$desc"
+  if [[ -f "$spec_path" ]]; then
+    combined="${desc}"$'\n'"$(cat "$spec_path")"
+  fi
+
+  if [[ -z "$desc" ]] && [[ ! -f "$spec_path" ]]; then
+    warnings+=("no description")
+  fi
+
+  # Check for target file references (common source extensions)
+  if ! echo "$combined" | grep -qE '[A-Za-z0-9_./-]+\.(rs|yml|yaml|toml|ts|tsx|js|jsx|py|sh|json|sql|md|lock|cfg|conf|Dockerfile)' 2>/dev/null; then
+    warnings+=("no target files mentioned")
+  fi
+
+  # Check for acceptance criteria markers
+  if ! echo "$combined" | grep -qiE '(acceptance.criter|must|should|expect|verify|assert|when.*then)' 2>/dev/null; then
+    warnings+=("no acceptance criteria detected")
+  fi
+
+  if [[ ${#warnings[@]} -eq 0 ]]; then
+    return 0
+  fi
+
+  local warning_str
+  warning_str=$(IFS=", "; echo "${warnings[*]}")
+
+  case "$SWARM_SPEC_VALIDATION" in
+    strict)
+      log "  BLOCKED: $bead_id spec validation failed: $warning_str"
+      bd update "$bead_id" --status blocked --notes "SPEC_INVALID: $warning_str" 2>/dev/null || true
+      return 1
+      ;;
+    warn)
+      log "  WARN: $bead_id spec quality: $warning_str"
+      return 0
+      ;;
+    *)
+      return 0
+      ;;
+  esac
+}
+
+# Extract file paths from a bead's description by looking for common source
+# file extensions. Returns one path per line.
+_extract_target_files() {
+  local bead_id="$1"
+  local desc
+  desc=$(bd show "$bead_id" --json 2>/dev/null | \
+    python3 -c "import json,sys; d=json.load(sys.stdin); print(d[0].get('description','') if d else '')" 2>/dev/null || echo "")
+
+  if [[ -z "$desc" ]]; then
+    return
+  fi
+
+  echo "$desc" | grep -oE '[A-Za-z0-9_./-]+\.(rs|yml|yaml|toml|ts|tsx|js|jsx|py|sh|json|sql|md|lock|cfg|conf|Dockerfile)' | sort -u || true
+}
+
+# ── File Lock Table ──
+# Tracks which files are "in flight" for each bead to prevent merge conflicts.
+
+_init_file_locks() {
+  if [[ ! -f "$FILE_LOCKS_PATH" ]]; then
+    echo '{}' > "$FILE_LOCKS_PATH"
+  fi
+}
+
+_lock_files() {
+  local bead_id="$1"
+  shift
+  local files=("$@")
+
+  if [[ ${#files[@]} -eq 0 ]]; then
+    return
+  fi
+
+  _init_file_locks
+
+  local files_json
+  files_json=$(printf '%s\n' "${files[@]}" | python3 -c "import json,sys; print(json.dumps([l.strip() for l in sys.stdin if l.strip()]))")
+
+  python3 -c "
+import json, sys
+lock_path = sys.argv[1]
+bead_id = sys.argv[2]
+new_files = json.loads(sys.argv[3])
+with open(lock_path) as f:
+    locks = json.load(f)
+locks[bead_id] = new_files
+with open(lock_path, 'w') as f:
+    json.dump(locks, f, indent=2)
+" "$FILE_LOCKS_PATH" "$bead_id" "$files_json"
+
+  log "  Locked ${#files[@]} file(s) for $bead_id"
+}
+
+_unlock_files() {
+  local bead_id="$1"
+
+  [[ ! -f "$FILE_LOCKS_PATH" ]] && return
+
+  python3 -c "
+import json, sys
+lock_path = sys.argv[1]
+bead_id = sys.argv[2]
+with open(lock_path) as f:
+    locks = json.load(f)
+if bead_id in locks:
+    del locks[bead_id]
+    with open(lock_path, 'w') as f:
+        json.dump(locks, f, indent=2)
+" "$FILE_LOCKS_PATH" "$bead_id"
+}
+
+# Check if any of the target files are locked by another bead.
+# Returns 0 (true) if there IS a conflict, 1 (false) if clear.
+_check_file_conflicts() {
+  local bead_id="$1"
+  shift
+  local files=("$@")
+
+  if [[ ${#files[@]} -eq 0 ]]; then
+    return 1  # No files detected — no conflict
+  fi
+
+  [[ ! -f "$FILE_LOCKS_PATH" ]] && return 1
+
+  local files_json
+  files_json=$(printf '%s\n' "${files[@]}" | python3 -c "import json,sys; print(json.dumps([l.strip() for l in sys.stdin if l.strip()]))")
+
+  local result
+  result=$(python3 -c "
+import json, sys
+lock_path = sys.argv[1]
+bead_id = sys.argv[2]
+check_files = json.loads(sys.argv[3])
+with open(lock_path) as f:
+    locks = json.load(f)
+conflicts = []
+for other_id, locked_files in locks.items():
+    if other_id == bead_id:
+        continue
+    overlap = set(check_files) & set(locked_files)
+    if overlap:
+        conflicts.append(f'{other_id}:{list(overlap)}')
+if conflicts:
+    print('CONFLICT ' + '; '.join(conflicts))
+else:
+    print('CLEAR')
+" "$FILE_LOCKS_PATH" "$bead_id" "$files_json" 2>/dev/null || echo "CLEAR")
+
+  if [[ "$result" == CONFLICT* ]]; then
+    log "  File conflict for $bead_id — ${result#CONFLICT }"
+    return 0  # conflict exists
+  fi
+  return 1  # no conflict
+}
+
+# ── Sequential Merge Queue ──
+# Instead of merging immediately after QA pass, beads are queued and
+# processed one at a time to avoid concurrent merge conflicts.
+
+_init_merge_queue() {
+  if [[ ! -f "$MERGE_QUEUE_PATH" ]]; then
+    echo '[]' > "$MERGE_QUEUE_PATH"
+  fi
+}
+
+_enqueue_merge() {
+  local bead_id="$1" spec_file="$2" worktree_path="$3"
+
+  _init_merge_queue
+
+  python3 -c "
+import json, sys
+queue_path = sys.argv[1]
+entry = {'bead_id': sys.argv[2], 'spec_file': sys.argv[3], 'worktree_path': sys.argv[4]}
+with open(queue_path) as f:
+    queue = json.load(f)
+if not any(e['bead_id'] == entry['bead_id'] for e in queue):
+    queue.append(entry)
+with open(queue_path, 'w') as f:
+    json.dump(queue, f, indent=2)
+" "$MERGE_QUEUE_PATH" "$bead_id" "$spec_file" "$worktree_path"
+
+  log "  Queued $bead_id for sequential merge (position: $(_merge_queue_length))"
+}
+
+_merge_queue_length() {
+  [[ ! -f "$MERGE_QUEUE_PATH" ]] && { echo "0"; return; }
+  python3 -c "
+import json, sys
+with open(sys.argv[1]) as f:
+    print(len(json.load(f)))
+" "$MERGE_QUEUE_PATH" 2>/dev/null || echo "0"
+}
+
+_pop_merge_queue() {
+  [[ ! -f "$MERGE_QUEUE_PATH" ]] && return
+
+  python3 -c "
+import json, sys
+queue_path = sys.argv[1]
+with open(queue_path) as f:
+    queue = json.load(f)
+if not queue:
+    sys.exit(0)
+entry = queue.pop(0)
+with open(queue_path, 'w') as f:
+    json.dump(queue, f, indent=2)
+print(f\"{entry['bead_id']}|{entry['spec_file']}|{entry['worktree_path']}\")
+" "$MERGE_QUEUE_PATH" 2>/dev/null || true
+}
+
+_rebase_active_worktrees() {
+  local merged_bead_id="$1"
+  set +u
+  local rebased=0 failed=0
+
+  # Rebase worktrees for running agents
+  for bid in "${!RUNNING_PIDS[@]}"; do
+    local wt="${WORKTREE_BASE}/${bid}"
+    [[ ! -d "$wt" ]] && continue
+    if (cd "$wt" && git rebase "$MAIN_BRANCH" >/dev/null 2>&1); then
+      rebased=$((rebased + 1))
+    else
+      (cd "$wt" && git rebase --abort >/dev/null 2>&1 || true)
+      failed=$((failed + 1))
+      log "  Warning: rebase failed for worktree $bid (will retry at next merge)"
+    fi
+  done
+
+  # Rebase worktrees for beads in the QA queue
+  for entry in "${QA_QUEUE[@]}"; do
+    [[ -z "$entry" ]] && continue
+    local qbid="${entry%%|*}"
+    [[ -n "${RUNNING_PIDS[$qbid]+x}" ]] && continue
+    local wt="${WORKTREE_BASE}/${qbid}"
+    [[ ! -d "$wt" ]] && continue
+    if (cd "$wt" && git rebase "$MAIN_BRANCH" >/dev/null 2>&1); then
+      rebased=$((rebased + 1))
+    else
+      (cd "$wt" && git rebase --abort >/dev/null 2>&1 || true)
+      failed=$((failed + 1))
+    fi
+  done
+
+  # Rebase worktrees for beads still in the merge queue
+  local mq_beads
+  mq_beads=$(python3 -c "
+import json, sys
+try:
+    with open(sys.argv[1]) as f:
+        for e in json.load(f):
+            print(e['bead_id'])
+except: pass
+" "$MERGE_QUEUE_PATH" 2>/dev/null || true)
+  while IFS= read -r mqbid; do
+    [[ -z "$mqbid" ]] && continue
+    [[ -n "${RUNNING_PIDS[$mqbid]+x}" ]] && continue
+    local wt="${WORKTREE_BASE}/${mqbid}"
+    [[ ! -d "$wt" ]] && continue
+    if (cd "$wt" && git rebase "$MAIN_BRANCH" >/dev/null 2>&1); then
+      rebased=$((rebased + 1))
+    else
+      (cd "$wt" && git rebase --abort >/dev/null 2>&1 || true)
+      failed=$((failed + 1))
+    fi
+  done <<< "$mq_beads"
+  set -u
+
+  if [[ $rebased -gt 0 || $failed -gt 0 ]]; then
+    log "  Rebased $rebased worktree(s) onto $MAIN_BRANCH ($failed failed)"
+  fi
+}
+
+# Process merge queue: pop one entry, merge, rebase active worktrees.
+# Only processes ONE merge per call to keep the main loop responsive.
+_process_merge_queue() {
+  local queue_len
+  queue_len=$(_merge_queue_length)
+  [[ "$queue_len" == "0" ]] && return
+
+  if $MERGE_IN_PROGRESS; then
+    return  # guard against re-entrance
+  fi
+  MERGE_IN_PROGRESS=true
+
+  local entry
+  entry=$(_pop_merge_queue)
+  if [[ -z "$entry" ]]; then
+    MERGE_IN_PROGRESS=false
+    return
+  fi
+
+  local bead_id="${entry%%|*}"
+  local rest="${entry#*|}"
+  local spec_file="${rest%%|*}"
+  local worktree_path="${rest#*|}"
+
+  log "Merge queue: processing $bead_id ($queue_len in queue)"
+
+  if merge_branch "$bead_id"; then
+    bd close "$bead_id" --reason "QA passed, merged to $MAIN_BRANCH" 2>/dev/null || true
+    OUTCOME_LOG[$bead_id]="QA_PASSED"
+    METRICS_BEADS_COMPLETED=$((METRICS_BEADS_COMPLETED + 1))
+    _unlock_files "$bead_id"
+
+    log "  Rebasing active worktrees after merge of $bead_id..."
+    _rebase_active_worktrees "$bead_id"
+  else
+    log "  Merge failed for $bead_id — marking for re-implementation"
+    _unlock_files "$bead_id"
+    bd update "$bead_id" --status open --notes "MERGE_CONFLICT: re-queued for re-implementation" 2>/dev/null || true
+    OUTCOME_LOG[$bead_id]="MERGE_CONFLICT_REIMPL"
+  fi
+
+  MERGE_IN_PROGRESS=false
+}
+
+# Increment spawn count for a bead and check circuit breaker.
+# Returns 0 if OK to proceed, 1 if bead should be parked.
+_check_circuit_breaker() {
+  local bead_id="$1"
+
+  # Already parked?
+  [[ -n "${PARKED_BEADS[$bead_id]+x}" ]] && return 1
+
+  local count="${BEAD_SPAWN_COUNT[$bead_id]:-0}"
+  count=$((count + 1))
+  BEAD_SPAWN_COUNT[$bead_id]=$count
+
+  if [[ $count -ge $SWARM_MAX_BEAD_SPAWNS ]]; then
+    log "  CIRCUIT BREAKER: $bead_id exceeded $SWARM_MAX_BEAD_SPAWNS total spawns — parking"
+    PARKED_BEADS[$bead_id]="exceeded_max_spawns"
+    METRICS_BEADS_PARKED=$((METRICS_BEADS_PARKED + 1))
+    bd update "$bead_id" --status blocked --notes "PARKED: exceeded $SWARM_MAX_BEAD_SPAWNS total spawns. Needs human intervention." 2>/dev/null || true
+    OUTCOME_LOG[$bead_id]="PARKED (${count} spawns)"
+    return 1
+  fi
+
+  return 0
+}
+
+# Check if a bead is parked.
+_is_parked() {
+  local bead_id="$1"
+  [[ -n "${PARKED_BEADS[$bead_id]+x}" ]]
+}
+
+# Detect if the inner model (MiniMax) can't handle this bead.
+# Checks after implement: wrong files modified, tiny output, duplicate diffs.
+# Returns 0 if mismatch detected (should escalate), 1 if OK.
+_check_capability_mismatch() {
+  local bead_id="$1" worktree_path="$2"
+  local cycle="${INNER_CYCLE_COUNT[$bead_id]:-1}"
+
+  # Only check on early cycles (1-2) — later cycles are handled by stall detection
+  [[ $cycle -gt 2 ]] && return 1
+
+  # Signal 1: Tiny output — agent doesn't understand the task
+  local diff_bytes
+  diff_bytes=$(cd "$worktree_path" && git diff --stat HEAD~1 2>/dev/null | wc -c || echo "0")
+  if [[ $diff_bytes -lt 200 ]]; then
+    log "  CAPABILITY MISMATCH: $bead_id produced <200 bytes of diff at cycle $cycle"
+    return 0
+  fi
+
+  # Signal 2: Wrong files modified — spec targets file X, agent edited file Y
+  local target_files
+  target_files=$(_extract_target_files "$bead_id")
+  if [[ -n "$target_files" ]]; then
+    local changed_files
+    changed_files=$(cd "$worktree_path" && git diff --name-only HEAD~1 2>/dev/null || true)
+    if [[ -n "$changed_files" ]]; then
+      # Check if ANY target file appears in the changed set
+      local has_overlap=false
+      while IFS= read -r tf; do
+        [[ -z "$tf" ]] && continue
+        if echo "$changed_files" | grep -qF "$tf"; then
+          has_overlap=true
+          break
+        fi
+      done <<< "$target_files"
+      if ! $has_overlap; then
+        log "  CAPABILITY MISMATCH: $bead_id modified wrong files at cycle $cycle"
+        log "    Expected: $(echo "$target_files" | tr '\n' ' ')"
+        log "    Got:      $(echo "$changed_files" | tr '\n' ' ')"
+        return 0
+      fi
+    fi
+  fi
+
+  # Signal 3: Duplicate diffs (looping) — compare last two implement logs
+  if [[ $cycle -ge 2 ]]; then
+    local logs
+    logs=$(ls -t "${LOG_DIR}/${bead_id}-implement-"*.log 2>/dev/null | head -2)
+    local log_count
+    log_count=$(echo "$logs" | wc -l)
+    if [[ $log_count -ge 2 ]]; then
+      local log1 log2
+      log1=$(echo "$logs" | sed -n '1p')
+      log2=$(echo "$logs" | sed -n '2p')
+      # Compare just the diff portions (rough heuristic: md5 of last 500 lines)
+      local hash1 hash2
+      hash1=$(tail -500 "$log1" 2>/dev/null | md5sum | cut -d' ' -f1)
+      hash2=$(tail -500 "$log2" 2>/dev/null | md5sum | cut -d' ' -f1)
+      if [[ "$hash1" == "$hash2" ]]; then
+        log "  CAPABILITY MISMATCH: $bead_id produced duplicate output at cycle $cycle (looping)"
+        return 0
+      fi
+    fi
+  fi
+
+  return 1
+}
+
+_get_latest_log() {
+  local bead_id="$1" phase="$2"
+  ls -t "${LOG_DIR}/${bead_id}-${phase}-"*.log 2>/dev/null | head -1
+}
+
+# Probe the provider API with a minimal request to check if limits have reset.
+# Returns 0 if API is available, 1 if still rate-limited.
+# Projects can override `swarm_probe_api` in their config for custom providers.
+_probe_provider() {
+  local provider="$1" model="$2"
+
+  # Allow project config to override
+  if declare -f swarm_probe_api >/dev/null 2>&1; then
+    swarm_probe_api "$provider" "$model"
+    return $?
+  fi
+
+  # Built-in provider probes
+  case "$provider" in
+    minimax)
+      local api_key="${MINIMAX_API_KEY:-}"
+      [[ -z "$api_key" ]] && return 1
+      # MiniMax returns HTTP 200 even for rate limits — must check JSON body
+      local response
+      response=$(curl -s --max-time 10 \
+        -X POST "https://api.minimax.io/v1/text/chatcompletion_v2" \
+        -H "Authorization: Bearer $api_key" \
+        -H "Content-Type: application/json" \
+        -d "{\"model\":\"$model\",\"messages\":[{\"role\":\"user\",\"content\":\"ping\"}],\"max_tokens\":1}" \
+        2>/dev/null)
+      # status_code 0 = success, 2056 = usage limit exceeded
+      local status_code
+      status_code=$(echo "$response" | python3 -c "import json,sys; print(json.load(sys.stdin).get('base_resp',{}).get('status_code',1))" 2>/dev/null || echo "1")
+      [[ "$status_code" == "0" ]]
+      ;;
+    *)
+      # Unknown provider — assume available (let the agent try)
+      return 0
+      ;;
+  esac
+}
+
+_activate_backoff() {
+  local now
+  now=$(date +%s)
+  CONSECUTIVE_RATE_LIMITS=$((CONSECUTIVE_RATE_LIMITS + 1))
+  if [[ $RATE_LIMITED_SINCE -eq 0 ]]; then
+    RATE_LIMITED_SINCE=$now
+  fi
+  # First hit: short backoff. After that: probe on fixed interval.
+  if [[ $CONSECUTIVE_RATE_LIMITS -eq 1 ]]; then
+    BACKOFF_SECONDS=$SWARM_BACKOFF_INITIAL
+  else
+    BACKOFF_SECONDS=$SWARM_PROBE_INTERVAL
+  fi
+  BACKOFF_UNTIL=$(( now + BACKOFF_SECONDS ))
+  local limited_for=$(( now - RATE_LIMITED_SINCE ))
+  log "  RATE LIMITED (hit #$CONSECUTIVE_RATE_LIMITS, limited for $(_fmt_elapsed $limited_for)) — next probe in ${BACKOFF_SECONDS}s"
+}
+
+_reset_backoff() {
+  if [[ $CONSECUTIVE_RATE_LIMITS -gt 0 ]]; then
+    local limited_for=$(( $(date +%s) - RATE_LIMITED_SINCE ))
+    log "  Rate limit cleared after $(_fmt_elapsed $limited_for) — resuming all lanes"
+  fi
+  CONSECUTIVE_RATE_LIMITS=0
+  BACKOFF_SECONDS=$SWARM_BACKOFF_INITIAL
+  BACKOFF_UNTIL=0
+  LAST_PROBE_TIME=0
+  RATE_LIMITED_SINCE=0
+  PROVIDER_STATE="HEALTHY"
+  ROLLING_RESULTS=()
+}
+
+# Track an agent result in the rolling window for health scoring.
+_track_result() {
+  local verdict="$1"
+  ROLLING_RESULTS+=("$verdict")
+  # Keep only the last ROLLING_WINDOW entries
+  while [[ ${#ROLLING_RESULTS[@]} -gt $ROLLING_WINDOW ]]; do
+    ROLLING_RESULTS=("${ROLLING_RESULTS[@]:1}")
+  done
+  _update_provider_state
+}
+
+# Calculate success rate from rolling window.
+_success_rate() {
+  local total=${#ROLLING_RESULTS[@]}
+  [[ $total -eq 0 ]] && { echo "100"; return; }
+  local successes=0
+  for r in "${ROLLING_RESULTS[@]}"; do
+    [[ "$r" == "SUCCESS" ]] && successes=$((successes + 1))
+  done
+  echo $(( successes * 100 / total ))
+}
+
+# Update provider state based on rolling results.
+_update_provider_state() {
+  local rate
+  rate=$(_success_rate)
+  local prev_state="$PROVIDER_STATE"
+
+  case "$PROVIDER_STATE" in
+    HEALTHY)
+      if [[ $rate -lt 50 ]]; then
+        PROVIDER_STATE="DEGRADED"
+        log "  Provider state: HEALTHY → DEGRADED (success rate: ${rate}%)"
+      fi
+      ;;
+    DEGRADED)
+      if [[ $rate -ge 80 ]]; then
+        PROVIDER_STATE="HEALTHY"
+        log "  Provider state: DEGRADED → HEALTHY (success rate: ${rate}%)"
+      elif [[ $rate -lt 20 ]]; then
+        PROVIDER_STATE="LIMITED"
+        _activate_backoff
+        log "  Provider state: DEGRADED → LIMITED (success rate: ${rate}%)"
+      fi
+      ;;
+    LIMITED)
+      # LIMITED state is exited via _reset_backoff (called when probe succeeds)
+      ;;
+  esac
+}
+
+# Get effective max lanes based on provider state.
+_effective_max_lanes() {
+  case "$PROVIDER_STATE" in
+    HEALTHY)  echo "$SWARM_MAX_LANES" ;;
+    DEGRADED) echo "$DEGRADED_MAX_LANES" ;;
+    LIMITED)  echo "0" ;;
+  esac
+}
+
+_is_backed_off() {
+  [[ $(date +%s) -lt $BACKOFF_UNTIL ]]
+}
+
+# Actively probe the API during backoff. Called from the main loop.
+# Returns 0 if API is available (backoff should end), 1 if still limited.
+_try_probe() {
+  local now
+  now=$(date +%s)
+
+  # Don't probe more often than SWARM_PROBE_INTERVAL
+  local since_last_probe=$(( now - LAST_PROBE_TIME ))
+  if [[ $since_last_probe -lt $SWARM_PROBE_INTERVAL ]]; then
+    return 1
+  fi
+
+  LAST_PROBE_TIME=$now
+  local limited_for=$(( now - RATE_LIMITED_SINCE ))
+  log "Probing ${SWARM_IMPLEMENT_PROVIDER} API... (limited for $(_fmt_elapsed $limited_for))"
+
+  if _probe_provider "$SWARM_IMPLEMENT_PROVIDER" "$SWARM_IMPLEMENT_MODEL"; then
+    _reset_backoff
+    return 0
+  else
+    log "  Still rate-limited — next probe in ${SWARM_PROBE_INTERVAL}s"
+    BACKOFF_UNTIL=$(( now + SWARM_PROBE_INTERVAL ))
+    return 1
+  fi
+}
+
 # ── Cleanup on exit ──
+SWARM_SHUTTING_DOWN=0
+
 _swarm_cleanup() {
+  # Prevent re-entry and signal the main loop to stop
+  [[ "$SWARM_SHUTTING_DOWN" -eq 1 ]] && return
+  SWARM_SHUTTING_DOWN=1
+
   log "Shutting down — killing remaining agents..."
   set +u
   for bead_id in "${!RUNNING_PIDS[@]}"; do
@@ -87,6 +833,7 @@ _swarm_cleanup() {
       kill "$pid" 2>/dev/null || true
       bd update "$bead_id" --notes "Agent interrupted by orchestrator shutdown" 2>/dev/null || true
     fi
+    _unlock_files "$bead_id"
   done
   set -u
   wait 2>/dev/null || true
@@ -134,7 +881,23 @@ create_worktree() {
 
   if [[ -d "$worktree_path" ]]; then
     log "  Worktree exists, rebasing onto $MAIN_BRANCH"
-    (cd "$worktree_path" && git rebase "$MAIN_BRANCH" >/dev/null 2>&1) || true
+    if ! (cd "$worktree_path" && git rebase "$MAIN_BRANCH" >/dev/null 2>&1); then
+      log "  Rebase failed — trying merge to preserve commits"
+      (cd "$worktree_path" && git rebase --abort >/dev/null 2>&1 || true)
+      if (cd "$worktree_path" && git merge "$MAIN_BRANCH" --no-edit >/dev/null 2>&1); then
+        log "  Merge successful — commits preserved"
+      else
+        log "  Merge also failed — resetting worktree (WARNING: implementation commits lost)"
+        (cd "$worktree_path" && git merge --abort >/dev/null 2>&1 || true; git reset --hard "$MAIN_BRANCH" >/dev/null 2>&1) || {
+          log "  Worktree corrupted — recreating from scratch"
+          cd "$PROJECT_DIR"
+          git worktree remove "$worktree_path" --force 2>/dev/null || true
+          git branch -D "$branch_name" 2>/dev/null || true
+          git branch "$branch_name" "$MAIN_BRANCH" 2>/dev/null || true
+          git worktree add "$worktree_path" "$branch_name" >/dev/null 2>&1
+        }
+      fi
+    fi
     echo "$worktree_path"
     return 0
   fi
@@ -250,6 +1013,10 @@ Read the review file FIRST and address ALL issues marked in 'Critical Issues' be
     return 0
   fi
 
+  if ! _check_circuit_breaker "$bead_id"; then
+    return 1
+  fi
+
   log "  Spawning implement (Pi/${SWARM_IMPLEMENT_MODEL}) → $log_file"
   bd update "$bead_id" --status in_progress 2>/dev/null || true
 
@@ -282,6 +1049,10 @@ spawn_inner_review() {
   if $DRY_RUN; then
     log "  [DRY RUN] Would spawn inner review for $bead_id"
     return 0
+  fi
+
+  if ! _check_circuit_breaker "$bead_id"; then
+    return 1
   fi
 
   log "  Spawning inner review (Pi/${SWARM_REVIEW_MODEL}) → $log_file"
@@ -323,6 +1094,10 @@ spawn_qa() {
     return 0
   fi
 
+  if ! _check_circuit_breaker "$bead_id"; then
+    return 1
+  fi
+
   log "  Spawning QA (Claude/${SWARM_QA_MODEL}, reason=$reason) → $log_file"
 
   invoke_claude_agent "$worktree_path" "$prompt" "$log_file" "$SWARM_QA_MODEL"
@@ -340,6 +1115,13 @@ merge_branch() {
   local branch_name="${SWARM_BRANCH_PREFIX}/${bead_id}"
 
   cd "$PROJECT_DIR"
+
+  # Stash uncommitted changes in main repo before merge
+  local had_stash=false
+  if ! git diff --quiet 2>/dev/null || ! git diff --cached --quiet 2>/dev/null; then
+    log "  Stashing uncommitted changes before merge"
+    git stash push -m "swarm-merge-${bead_id}" >/dev/null 2>&1 && had_stash=true
+  fi
 
   local merge_msg="${SWARM_MERGE_MSG}"
   merge_msg="${merge_msg//'%BRANCH%'/$branch_name}"
@@ -363,11 +1145,17 @@ merge_branch() {
     log "  Merge successful"
     remove_worktree "$bead_id"
     find "${SWARM_REVIEW_DIR}/" .beads/ -name '*.swarm-bak' -delete 2>/dev/null || true
+    if $had_stash; then
+      git stash pop >/dev/null 2>&1 || log "  Warning: stash pop had conflicts"
+    fi
     return 0
   else
     log_err "  Merge conflict — aborting, manual resolution needed"
     log_err "  $merge_output"
     git merge --abort 2>/dev/null || true
+    if $had_stash; then
+      git stash pop >/dev/null 2>&1 || log "  Warning: stash pop had conflicts"
+    fi
     bd update "$bead_id" --notes "MERGE_CONFLICT: QA passed but merge has conflicts. Resolve manually." 2>/dev/null || true
     OUTCOME_LOG[$bead_id]="MERGE_CONFLICT"
     # Restore backups
@@ -473,20 +1261,81 @@ check_completions() {
         unset "RUNNING_PHASES[$bead_id]"
         unset "RUNNING_START_TIMES[$bead_id]"
 
-        if [[ $exit_code -eq 0 ]]; then
-          log "  Implementation done, spawning inner review..."
-          spawn_inner_review "$bead_id" "$spec_file" "$worktree_path"
-        else
-          log_err "  Implementation failed (exit=$exit_code)"
-          bd update "$bead_id" --notes "Implementation agent failed (exit $exit_code)" 2>/dev/null || true
-          OUTCOME_LOG[$bead_id]="IMPL_FAILED"
-        fi
+        local latest_log
+        latest_log=$(_get_latest_log "$bead_id" "implement")
+
+        local impl_verdict
+        impl_verdict=$(classify_agent_result "$latest_log" "$exit_code" "implement")
+        _track_result "$impl_verdict"
+        _record_spawn "$impl_verdict" "$elapsed"
+        case "$impl_verdict" in
+          RATE_LIMITED)
+            _activate_backoff
+            log "  Implementation rate-limited (exit=$exit_code), will retry after backoff"
+            bd update "$bead_id" --status open --notes "Rate-limited, retrying after backoff" 2>/dev/null || true
+            ;;
+          EMPTY_OUTPUT)
+            log "  Implementation produced empty output (exit=0) — treating as transient failure"
+            local retry_count="${RETRY_COUNT[$bead_id]:-0}"
+            if [[ $retry_count -lt $SWARM_MAX_RETRIES ]]; then
+              RETRY_COUNT[$bead_id]=$((retry_count + 1))
+              log "  Empty output retry ${RETRY_COUNT[$bead_id]}/$SWARM_MAX_RETRIES"
+              bd update "$bead_id" --status open --notes "Empty output, retry ${RETRY_COUNT[$bead_id]}" 2>/dev/null || true
+            else
+              log_err "  Implementation produced empty output after $SWARM_MAX_RETRIES retries — queuing for QA triage"
+              INNER_CYCLE_COUNT[$bead_id]="${SWARM_MAX_INNER_CYCLES}"
+              _enqueue_qa "$bead_id" "$spec_file" "$worktree_path" "empty_output"
+              OUTCOME_LOG[$bead_id]="EMPTY_OUTPUT"
+            fi
+            ;;
+          SUCCESS)
+            _reset_backoff
+            RETRY_COUNT[$bead_id]=0
+            # Early escalation: check if inner model can't handle this bead
+            if _check_capability_mismatch "$bead_id" "$worktree_path"; then
+              log "  Escalating $bead_id to QA early (capability mismatch at cycle ${INNER_CYCLE_COUNT[$bead_id]:-1})"
+              _enqueue_qa "$bead_id" "$spec_file" "$worktree_path" "capability_mismatch"
+              OUTCOME_LOG[$bead_id]="EARLY_ESCALATION"
+            else
+              log "  Implementation done, spawning inner review..."
+              spawn_inner_review "$bead_id" "$spec_file" "$worktree_path"
+            fi
+            ;;
+          *)
+            # Non-zero exit, not rate limited — transient failure
+            local retry_count="${RETRY_COUNT[$bead_id]:-0}"
+            if [[ $retry_count -lt $SWARM_MAX_RETRIES ]]; then
+              RETRY_COUNT[$bead_id]=$((retry_count + 1))
+              log "  Transient failure (exit=$exit_code), retry ${RETRY_COUNT[$bead_id]}/$SWARM_MAX_RETRIES"
+              bd update "$bead_id" --status open --notes "Transient failure (exit $exit_code), retry ${RETRY_COUNT[$bead_id]}" 2>/dev/null || true
+            else
+              log_err "  Implementation failed (exit=$exit_code) after $SWARM_MAX_RETRIES retries — abandoning"
+              _unlock_files "$bead_id"
+              bd update "$bead_id" --notes "IMPL_FAILED: exit $exit_code after $SWARM_MAX_RETRIES retries" 2>/dev/null || true
+              OUTCOME_LOG[$bead_id]="IMPL_FAILED"
+            fi
+            ;;
+        esac
         ;;
 
       review)
         unset "RUNNING_PIDS[$bead_id]"
         unset "RUNNING_PHASES[$bead_id]"
         unset "RUNNING_START_TIMES[$bead_id]"
+
+        # Rate limit check for review phase (check on ANY exit code — MiniMax can exit 0 on rate limit)
+        local latest_review_log
+        latest_review_log=$(_get_latest_log "$bead_id" "review")
+        local review_verdict
+        review_verdict=$(classify_agent_result "$latest_review_log" "$exit_code" "review")
+        _record_spawn "$review_verdict" "$elapsed"
+        if [[ "$review_verdict" == "RATE_LIMITED" ]]; then
+          _activate_backoff
+          log "  Review rate-limited (exit=$exit_code) — removing failed log, will retry"
+          rm -f "$latest_review_log" 2>/dev/null  # Don't count as a cycle
+          bd update "$bead_id" --status in_progress --notes "Review rate-limited, retrying" 2>/dev/null || true
+          continue
+        fi
 
         # Check worktree first (agent writes there), then main repo
         local review_file="${worktree_path}/${SWARM_REVIEW_DIR}/${bead_id}-review.md"
@@ -502,6 +1351,7 @@ check_completions() {
         cycles=$(count_inner_cycles "$bead_id")
 
         if [[ "$review_status" == "PASS" ]]; then
+          _reset_backoff
           log "  Inner review PASSED (cycle $cycles) — queuing for QA"
           _enqueue_qa "$bead_id" "$spec_file" "$worktree_path" "passed"
           OUTCOME_LOG[$bead_id]="INNER_PASS (cycle $cycles)"
@@ -528,6 +1378,26 @@ check_completions() {
         unset "RUNNING_PHASES[$bead_id]"
         unset "RUNNING_START_TIMES[$bead_id]"
 
+        # Rate limit check for QA phase (Claude Code: "You've hit your limit")
+        local latest_qa_log
+        latest_qa_log=$(_get_latest_log "$bead_id" "qa")
+        local qa_verdict
+        qa_verdict=$(classify_agent_result "$latest_qa_log" "$exit_code" "qa")
+        _record_spawn "$qa_verdict" "$elapsed"
+        if [[ "$qa_verdict" == "RATE_LIMITED" ]]; then
+          _activate_backoff
+          log "  QA rate-limited (exit=$exit_code) — will retry after backoff"
+          rm -f "$latest_qa_log" 2>/dev/null  # Don't count as a QA attempt
+          bd update "$bead_id" --status in_progress --notes "QA rate-limited, retrying after backoff" 2>/dev/null || true
+          continue
+        fi
+
+        # Track QA attempts to prevent infinite loops
+        local qa_attempts="${QA_ATTEMPT_COUNT[$bead_id]:-0}"
+        qa_attempts=$((qa_attempts + 1))
+        QA_ATTEMPT_COUNT[$bead_id]=$qa_attempts
+        local max_qa_attempts="${SWARM_MAX_QA_RETRIES:-3}"
+
         # Check worktree first (agent writes there), then main repo
         local qa_file="${worktree_path}/${SWARM_REVIEW_DIR}/${bead_id}-qa.md"
         [[ ! -f "$qa_file" ]] && qa_file="${REVIEW_DIR}/${bead_id}-qa.md"
@@ -539,14 +1409,17 @@ check_completions() {
         fi
 
         if [[ "$qa_status" == "PASS" ]]; then
-          log "  QA PASSED — merging and closing"
-          if merge_branch "$bead_id"; then
-            bd close "$bead_id" --reason "QA passed, merged to $MAIN_BRANCH" 2>/dev/null || true
-            OUTCOME_LOG[$bead_id]="QA_PASSED"
-          fi
+          _reset_backoff
+          log "  QA PASSED — queuing for sequential merge"
+          _enqueue_merge "$bead_id" "$spec_file" "$worktree_path"
+        elif [[ $qa_attempts -ge $max_qa_attempts ]]; then
+          log_err "  QA failed $qa_attempts times (status=$qa_status) — abandoning bead"
+          _unlock_files "$bead_id"
+          bd update "$bead_id" --notes "QA_ABANDONED: failed $qa_attempts times, last status=$qa_status" 2>/dev/null || true
+          OUTCOME_LOG[$bead_id]="QA_ABANDONED"
         else
-          log "  QA result: $qa_status — needs human attention"
-          bd update "$bead_id" --notes "QA result: $qa_status — see ${SWARM_REVIEW_DIR}/${bead_id}-qa.md" 2>/dev/null || true
+          log "  QA result: $qa_status (attempt $qa_attempts/$max_qa_attempts) — needs rework"
+          bd update "$bead_id" --notes "QA result: $qa_status (attempt $qa_attempts) — see ${SWARM_REVIEW_DIR}/${bead_id}-qa.md" 2>/dev/null || true
           OUTCOME_LOG[$bead_id]="QA_${qa_status}"
         fi
         ;;
@@ -612,8 +1485,11 @@ swarm_main() {
 
   # Setup
   mkdir -p "$LOG_DIR" "$REVIEW_DIR" "$WORKTREE_BASE"
-  trap _swarm_cleanup EXIT INT TERM
+  _init_file_locks
+  _init_merge_queue
+  trap _swarm_cleanup EXIT INT TERM HUP
   ORCHESTRATOR_START=$(date +%s)
+  METRICS_LAST_LOG=$(date +%s)
 
   # Prerequisite check
   command -v bd >/dev/null 2>&1 || { log_err "bd (beads) not found"; exit 1; }
@@ -630,19 +1506,39 @@ swarm_main() {
   log "  Max cycles:   ${SWARM_MAX_INNER_CYCLES}"
   log "QA gate:        claude/${SWARM_QA_MODEL} (max ${SWARM_MAX_QA_AGENTS})"
   log "Poll interval:  ${SWARM_POLL_INTERVAL}s"
+  log "Probe interval: ${SWARM_PROBE_INTERVAL}s (rate limit recovery)"
+  log "Provider state:  $PROVIDER_STATE"
+  log "File locks:     $FILE_LOCKS_PATH"
+  log "Merge queue:    $MERGE_QUEUE_PATH"
   log "Dry run:        $DRY_RUN"
   log "=========================================="
 
   discover_mol_root
 
-  while true; do
+  while [[ "$SWARM_SHUTTING_DOWN" -eq 0 ]]; do
     check_completions
     drain_qa_queue
+    _process_merge_queue
+
+    # Rate limit handling — probe API periodically to detect reset
+    if _is_backed_off; then
+      # Try probing if enough time has passed
+      if _try_probe; then
+        log "API available again — resuming swarm"
+      else
+        local wait_remaining=$(( BACKOFF_UNTIL - $(date +%s) ))
+        log "Rate-limited — next probe in $(_fmt_elapsed $wait_remaining)"
+        sleep "$SWARM_POLL_INTERVAL"
+        continue
+      fi
+    fi
 
     # Count available lane slots (inner loop: implement + review)
     local running_lanes
     running_lanes=$(count_running_lanes)
-    local lane_slots=$(( SWARM_MAX_LANES - running_lanes ))
+    local effective_lanes
+    effective_lanes=$(_effective_max_lanes)
+    local lane_slots=$(( effective_lanes - running_lanes ))
 
     if [[ $lane_slots -le 0 ]]; then
       local running_qa
@@ -661,7 +1557,9 @@ swarm_main() {
       local running_total
       running_total=$(count_running_total)
       set +u; local queued=${#QA_QUEUE[@]}; set -u
-      if [[ $running_total -eq 0 && $queued -eq 0 ]]; then
+      local mq_len
+      mq_len=$(_merge_queue_length)
+      if [[ $running_total -eq 0 && $queued -eq 0 && "$mq_len" == "0" ]]; then
         log "No ready beads, no running agents."
         if $RUN_ONCE; then
           log "Run-once mode — exiting."
@@ -671,6 +1569,10 @@ swarm_main() {
         remaining=$(swarm_count_open_beads)
         if [[ "$remaining" == "0" ]]; then
           log "All beads closed — swarm complete!"
+          # Write sentinel so external monitors (cron) can detect completion
+          mkdir -p "${PROJECT_DIR}/.swarm/done"
+          date -Iseconds > "${PROJECT_DIR}/.swarm/done/${MOL_ROOT}"
+          log "Wrote completion sentinel: .swarm/done/${MOL_ROOT}"
           break
         else
           log "  $remaining beads still open, waiting..."
@@ -689,6 +1591,11 @@ swarm_main() {
       # Skip if already running
       set +u; [[ -n "${RUNNING_PIDS[$bead_id]+x}" ]] && { set -u; continue; }; set -u
 
+      # Skip if parked by circuit breaker
+      if _is_parked "$bead_id"; then
+        continue
+      fi
+
       log "Processing: $bead_id"
 
       local spec_file
@@ -697,6 +1604,13 @@ swarm_main() {
         log_err "  No spec file for $bead_id (expected: $spec_file) — skipping"
         bd update "$bead_id" --notes "BLOCKED: No spec file found" 2>/dev/null || true
         continue
+      fi
+
+      # Validate spec quality
+      if [[ "$SWARM_SPEC_VALIDATION" != "off" ]]; then
+        if ! _validate_bead_spec "$bead_id"; then
+          continue  # strict mode: skip this bead
+        fi
       fi
 
       local worktree_path="${WORKTREE_BASE}/${bead_id}"
@@ -708,14 +1622,43 @@ swarm_main() {
         fi
       fi
 
+      # Warn if too many logs for this bead (sign of a stuck loop)
+      local log_count
+      log_count=$(find "$LOG_DIR" -name "${bead_id}-*" 2>/dev/null | wc -l)
+      if [[ $log_count -gt 50 ]]; then
+        log "  WARNING: $bead_id has $log_count log files — possible stuck loop"
+      fi
+
       # Circuit breaker — if already stalled, send directly to QA
       if ! should_continue_inner "$bead_id"; then
         _enqueue_qa "$bead_id" "$spec_file" "$worktree_path" "stalled"
         continue
       fi
 
+      # File conflict check — skip if another lane already locks overlapping files
+      local target_files
+      target_files=$(_extract_target_files "$bead_id")
+      if [[ -n "$target_files" ]]; then
+        local target_arr=()
+        while IFS= read -r tf; do
+          [[ -n "$tf" ]] && target_arr+=("$tf")
+        done <<< "$target_files"
+        if _check_file_conflicts "$bead_id" "${target_arr[@]}"; then
+          log "  Skipping $bead_id — file conflict with active lane"
+          continue
+        fi
+      fi
+
       if spawn_implement "$bead_id" "$spec_file" "$worktree_path"; then
         spawned=$((spawned + 1))
+        # Lock target files for this bead
+        if [[ -n "$target_files" ]]; then
+          local lock_arr=()
+          while IFS= read -r tf; do
+            [[ -n "$tf" ]] && lock_arr+=("$tf")
+          done <<< "$target_files"
+          _lock_files "$bead_id" "${lock_arr[@]}"
+        fi
       fi
     done <<< "$ready_beads"
 
@@ -730,13 +1673,16 @@ swarm_main() {
       if [[ $spawned -gt 0 ]]; then
         log "Run-once — waiting for agents to complete..."
         local poll_count=0
-        while true; do
+        while [[ "$SWARM_SHUTTING_DOWN" -eq 0 ]]; do
           check_completions
           drain_qa_queue
+          _process_merge_queue
           local still_running
           still_running=$(count_running_total)
           set +u; local queued=${#QA_QUEUE[@]}; set -u
-          [[ $still_running -eq 0 && $queued -eq 0 ]] && break
+          local mq_run_len
+          mq_run_len=$(_merge_queue_length)
+          [[ $still_running -eq 0 && $queued -eq 0 && "$mq_run_len" == "0" ]] && break
 
           poll_count=$((poll_count + 1))
           if (( poll_count % 2 == 0 )); then
@@ -759,8 +1705,13 @@ swarm_main() {
       break
     fi
 
+    _maybe_log_metrics
     sleep "$SWARM_POLL_INTERVAL"
   done
+
+  # Final metrics dump before exit
+  METRICS_LAST_LOG=0
+  _maybe_log_metrics
 
   # Summary
   local total_elapsed=$(( $(date +%s) - ORCHESTRATOR_START ))
@@ -777,6 +1728,14 @@ swarm_main() {
     done
   else
     log "  No beads processed this run."
+  fi
+  local parked_count=0
+  for bid in "${!PARKED_BEADS[@]}"; do
+    parked_count=$((parked_count + 1))
+    log "  PARKED: $bid — ${PARKED_BEADS[$bid]}"
+  done
+  if [[ $parked_count -gt 0 ]]; then
+    log "  Total parked: $parked_count bead(s) need human intervention"
   fi
   set -u
   log "=========================================="

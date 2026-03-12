@@ -44,6 +44,19 @@ SWARM_MAX_QA_AGENTS=3       # Max concurrent Sonnet QA agents
 SWARM_MAX_INNER_CYCLES=5    # Circuit breaker: max implement→review cycles before QA escalation
 SWARM_POLL_INTERVAL=30      # Seconds between poll iterations
 
+# ── Retry & Rate Limiting ──
+
+SWARM_MAX_RETRIES=3           # Max retries for transient implement/review failures
+SWARM_MAX_QA_RETRIES=1        # Max QA attempts before abandoning a bead
+SWARM_BACKOFF_INITIAL=30      # Initial backoff seconds on first rate limit hit
+SWARM_BACKOFF_MAX=600         # Max backoff seconds (10 min)
+SWARM_PROBE_INTERVAL=900      # Seconds between API probes during rate limit (15 min)
+
+# ── Safety ──
+
+SWARM_SPEC_VALIDATION="warn"  # "strict" (block bad specs) | "warn" (log only) | "off"
+SWARM_MAX_BEAD_SPAWNS=12      # Circuit breaker: park bead after this many total spawns
+
 # ── Merge message template ──
 # %BRANCH% and %PROJECT% are substituted by the engine.
 SWARM_MERGE_MSG="Merge: %BRANCH% — %PROJECT% block"
@@ -123,4 +136,12 @@ except:
 # swarm_pre_implement_hook() {
 #   local bead_id="$1" spec_file="$2" worktree_path="$3"
 #   :
+# }
+
+# Custom API probe for rate limit recovery.
+# Return 0 if API is available, 1 if still rate-limited.
+# swarm_probe_api() {
+#   local provider="$1" model="$2"
+#   # Your custom probe logic here
+#   return 0
 # }

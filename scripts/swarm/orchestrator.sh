@@ -44,6 +44,13 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 export PROJECT_DIR
 
+# Source .env for API keys (MINIMAX_API_KEY, ANTHROPIC_API_KEY, etc.)
+if [[ -f "${PROJECT_DIR}/.env" ]]; then
+  set -a
+  source "${PROJECT_DIR}/.env"
+  set +a
+fi
+
 # Parse --config before other args (engine handles the rest)
 CONFIG_FILE="${SCRIPT_DIR}/veracity-kg.conf.sh"
 args=()
