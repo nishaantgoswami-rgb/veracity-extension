@@ -222,6 +222,22 @@ impl RedisCache {
         RedisSubscription { rx }
     }
 
+    /// Ping Redis to verify connectivity.
+    ///
+    /// Returns `(healthy: bool, latency_ms: u64)`. Timeout: 500ms.
+    pub async fn ping(&self) -> (bool, u64) {
+        let mut conn = self.manager.clone();
+        let start = std::time::Instant::now();
+        let result = tokio::time::timeout(
+            Duration::from_millis(500),
+            redis::cmd("PING").query_async::<String>(&mut conn),
+        )
+        .await;
+        let latency_ms = start.elapsed().as_millis() as u64;
+        let healthy = matches!(result, Ok(Ok(ref s)) if s == "PONG");
+        (healthy, latency_ms)
+    }
+
     /// Check whether a cached entry is in the last `(1 - fraction)` of its TTL.
     ///
     /// Returns `true` when `remaining_ttl / original_ttl < (1.0 - fraction)`.

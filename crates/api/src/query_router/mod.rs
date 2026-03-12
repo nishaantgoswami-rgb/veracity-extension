@@ -8,6 +8,7 @@ pub mod cache;
 pub mod classifier;
 pub mod combined;
 pub mod error;
+pub mod events;
 pub mod pg_queries;
 pub mod typedb_queries;
 pub mod typedb_write;
@@ -114,6 +115,77 @@ impl QueryRouter {
     /// Current router configuration.
     pub fn config(&self) -> &QueryRouterConfig {
         &self.config
+    }
+
+    /// Perform a live health check across all subsystems.
+    ///
+    /// Pings PostgreSQL (`SELECT 1`), TypeDB, and Redis. Reads CDC metrics from
+    /// Redis keys written by the CDC consumer. Returns a `GraphHealthReport`
+    /// with per-subsystem health and the current operation mode.
+    pub async fn health_check(&self) -> GraphHealthReport {
+        use std::time::Instant;
+
+        // ── PostgreSQL ──────────────────────────────────────────────────────
+        let pg_start = Instant::now();
+        let pg_healthy = sqlx::query("SELECT 1")
+            .execute(&self.pg)
+            .await
+            .is_ok();
+        let pg_latency = pg_start.elapsed().as_millis() as u64;
+
+        // ── TypeDB ──────────────────────────────────────────────────────────
+        let typedb_start = Instant::now();
+        let typedb_status = self.typedb.health_check().await;
+        let typedb_latency = typedb_start.elapsed().as_millis() as u64;
+        let typedb_healthy = typedb_status.map(|s| s.connected).unwrap_or(false);
+
+        // ── Redis ───────────────────────────────────────────────────────────
+        let (redis_healthy, redis_latency) = self.cache.ping().await;
+
+        // ── CDC metrics ─────────────────────────────────────────────────────
+        let lag_ms = self.cache.get_cdc_lag().await;
+        let pending_events = self
+            .cache
+            .get::<u64>(CDC_PENDING_KEY)
+            .await
+            .unwrap_or(0);
+        let consumer_status = if lag_ms < 10_000 {
+            "healthy".to_string()
+        } else if lag_ms < 60_000 {
+            "lagging".to_string()
+        } else {
+            "critical".to_string()
+        };
+
+        // ── Operation mode ──────────────────────────────────────────────────
+        let mode = if self.config.degraded_mode_pg_only {
+            OperationMode::PgOnly
+        } else if !self.is_typedb_available() {
+            OperationMode::TypedbDegraded
+        } else {
+            OperationMode::Full
+        };
+
+        GraphHealthReport {
+            pg: DbHealth {
+                healthy: pg_healthy,
+                latency_ms: pg_latency,
+            },
+            typedb: TypeDbHealthDetail {
+                healthy: typedb_healthy,
+                latency_ms: typedb_latency,
+            },
+            redis: DbHealth {
+                healthy: redis_healthy,
+                latency_ms: redis_latency,
+            },
+            cdc: CdcHealth {
+                lag_ms,
+                consumer_status,
+                pending_events,
+            },
+            mode,
+        }
     }
 
     // ── Private dispatch helpers ─────────────────────────────────────────────

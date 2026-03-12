@@ -53,14 +53,14 @@ fn validate_target_type(target_type: &str) -> Result<(), QueryRouterError> {
 /// Create a new research question in a workspace.
 ///
 /// Links the question to the workspace and optionally to a parent question
-/// for recursive question decomposition.
+/// for recursive question decomposition. Returns the generated question ID.
 pub async fn create_research_question(
     typedb: &TypeDbPool,
     workspace_id: &str,
     user_id: &str,
     question_text: &str,
     parent_question_id: Option<&str>,
-) -> Result<(), QueryRouterError> {
+) -> Result<String, QueryRouterError> {
     let question_id = uuid::Uuid::new_v4().to_string();
     let escaped_text = escape_text(question_text);
 
@@ -98,16 +98,18 @@ pub async fn create_research_question(
         .await
         .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
 
-    Ok(())
+    Ok(question_id)
 }
 
 /// Create a new working theory in a workspace.
+///
+/// Returns the generated theory ID.
 pub async fn create_working_theory(
     typedb: &TypeDbPool,
     workspace_id: &str,
     user_id: &str,
     theory_text: &str,
-) -> Result<(), QueryRouterError> {
+) -> Result<String, QueryRouterError> {
     let theory_id = uuid::Uuid::new_v4().to_string();
     let escaped_text = escape_text(theory_text);
 
@@ -132,7 +134,7 @@ pub async fn create_working_theory(
         .await
         .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
 
-    Ok(())
+    Ok(theory_id)
 }
 
 /// Update an existing working theory's text and/or status.
@@ -316,6 +318,8 @@ pub async fn create_theory_relationship(
 }
 
 /// Add a reasoning step to a theory's reasoning chain.
+///
+/// Returns the generated step ID.
 pub async fn add_reasoning_step(
     typedb: &TypeDbPool,
     workspace_id: &str,
@@ -323,7 +327,7 @@ pub async fn add_reasoning_step(
     user_id: &str,
     step_text: &str,
     chain_position: i64,
-) -> Result<(), QueryRouterError> {
+) -> Result<String, QueryRouterError> {
     let step_id = uuid::Uuid::new_v4().to_string();
     let escaped_text = escape_text(step_text);
 
@@ -359,10 +363,12 @@ pub async fn add_reasoning_step(
         .await
         .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
 
-    Ok(())
+    Ok(step_id)
 }
 
 /// Create a user annotation on any target entity.
+///
+/// Returns the generated annotation ID.
 pub async fn create_annotation(
     typedb: &TypeDbPool,
     workspace_id: &str,
@@ -370,7 +376,7 @@ pub async fn create_annotation(
     target_id: &str,
     target_type: &str,
     annotation_text: &str,
-) -> Result<(), QueryRouterError> {
+) -> Result<String, QueryRouterError> {
     validate_target_type(target_type)?;
 
     let key_attr = get_key_attribute_for_target(target_type).ok_or_else(|| {
@@ -412,7 +418,7 @@ pub async fn create_annotation(
         .await
         .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
 
-    Ok(())
+    Ok(annotation_id)
 }
 
 /// Record an LLM interaction and its produced artifacts in a single transaction.
