@@ -8,6 +8,7 @@ use axum::{
 use serde::Deserialize;
 
 use super::{RouteError, RouteResult};
+use crate::auth::AuthUser;
 use crate::AppState;
 use veracity_service::types::{Workspace, WorkspaceDetail, WorkspaceNoteInfo, WorkspaceSourceInfo};
 
@@ -30,8 +31,11 @@ pub fn router() -> Router<AppState> {
         )
 }
 
-async fn get_workspaces(State(state): State<AppState>) -> RouteResult<Vec<Workspace>> {
-    veracity_service::workspace::get_workspaces(&state.service, None)
+async fn get_workspaces(
+    State(state): State<AppState>,
+    user: AuthUser,
+) -> RouteResult<Vec<Workspace>> {
+    veracity_service::workspace::get_workspaces(&state.service, Some(user.id))
         .await
         .map(Json)
         .map_err(RouteError::from)
@@ -45,12 +49,18 @@ struct CreateWorkspaceBody {
 
 async fn create_workspace(
     State(state): State<AppState>,
+    user: AuthUser,
     Json(body): Json<CreateWorkspaceBody>,
 ) -> RouteResult<Workspace> {
-    veracity_service::workspace::create_workspace(&state.service, body.name, body.description, None)
-        .await
-        .map(Json)
-        .map_err(RouteError::from)
+    veracity_service::workspace::create_workspace(
+        &state.service,
+        body.name,
+        body.description,
+        Some(user.id),
+    )
+    .await
+    .map(Json)
+    .map_err(RouteError::from)
 }
 
 async fn get_workspace_detail(
