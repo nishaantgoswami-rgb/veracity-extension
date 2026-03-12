@@ -7103,6 +7103,7 @@ dependencies = [
  "maxminddb",
  "oauth2",
  "rand 0.8.5",
+ "redis",
  "reqwest 0.12.28",
  "serde",
  "serde_json",
