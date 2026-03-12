@@ -264,12 +264,13 @@ services:
     image: caddy:2-alpine
     restart: unless-stopped
     depends_on:
-      api:
-        condition: service_healthy
       frontend:
         condition: service_healthy
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     environment:
       DOMAIN: ${DOMAIN:-localhost}
+      API_UPSTREAM: ${API_UPSTREAM:-api:3000}
     ports:
       - "80:80"
       - "443:443"
