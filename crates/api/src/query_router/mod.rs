@@ -369,7 +369,7 @@ impl QueryRouter {
     async fn dispatch_combined(
         &self,
         req: QueryRequest,
-        _start: Instant,
+        start: Instant,
         degraded: bool,
     ) -> QrResult<ApiEnvelope<serde_json::Value>> {
         match req {
@@ -425,7 +425,6 @@ impl QueryRouter {
                 let r = typedb_queries::run_single_point_of_origin(&self.typedb, &user_id)
                     .await?;
                 let v = to_json(&r)?;
-                let start = Instant::now();
                 Ok(ApiEnvelope {
                     data: v,
                     meta: RoutingMetadata {

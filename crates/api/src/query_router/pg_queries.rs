@@ -5,8 +5,6 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::QueryRouterError;
-
 /// Workspace metadata from the `workspaces` table.
 #[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
 pub struct WorkspaceMeta {
