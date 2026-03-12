@@ -278,7 +278,7 @@ pub async fn is_database_empty(pool: &TypeDbPool) -> Result<bool> {
         MigrateError::TypeDb(veracity_typedb::TypeDbError::Transaction(e.to_string()))
     })?;
 
-    let typeql = "match $e isa entity;";
+    let typeql = "match $e isa evidence-entity;";
 
     let answer = tx.query_raw(typeql).await;
 

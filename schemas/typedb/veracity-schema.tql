@@ -57,7 +57,7 @@ attribute created-at value datetime;
 
 # --- Evidence Entity ---
 attribute entity-type value string;
-attribute alias value string;
+attribute entity-alias value string;
 
 # --- Source Document ---
 attribute url value string;
@@ -146,7 +146,7 @@ entity evidence-entity @abstract,
     owns user-id,
     owns entity-id @key,
     owns name,
-    owns alias @card(0..),
+    owns entity-alias @card(0..),
     owns description,
     owns lifecycle-state @card(1..1),
     owns created-at,
@@ -210,7 +210,6 @@ entity source-document sub evidence-entity,
     plays citation:citing-document,
     plays citation:cited-document,
     plays provenance:source,
-    plays workspace-evidence-ref:referenced-evidence,
     plays retraction:retracting-source,
     plays version-history:versioned-document;
 

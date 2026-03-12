@@ -51,6 +51,7 @@ impl From<CoreError> for ServiceError {
             CoreError::Network(e) => ServiceError::ApiRequest(e.to_string()),
             CoreError::Serialization(e) => ServiceError::Internal(e.to_string()),
             CoreError::Io(e) => ServiceError::Internal(e.to_string()),
+            CoreError::KgExtraction(msg) => ServiceError::Internal(msg),
         }
     }
 }

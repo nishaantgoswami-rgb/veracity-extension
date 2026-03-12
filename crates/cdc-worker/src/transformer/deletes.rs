@@ -140,7 +140,7 @@ pub fn generate_relation_verification_query(user_id: &uuid::Uuid) -> String {
 pub fn generate_entity_verification_query(user_id: &uuid::Uuid) -> String {
     let escaped_user_id = escape_typeql_string(&user_id.to_string());
     format!(
-        r#"match $e isa entity, has user-id "{}"; get $e; count;"#,
+        r#"match $e isa evidence-entity, has user-id "{}"; get $e; count;"#,
         escaped_user_id
     )
 }
@@ -240,7 +240,7 @@ fn transform_user_purge(user_id: uuid::Uuid, staging_id: i64) -> Vec<TypeqlOp> {
     // TypeDB 3.x: delete clause uses "$rel;" not "$rel isa relation;"
     let delete1 = "$rel;";
 
-    let typeql2 = format!("$e isa entity, has user-id \"{}\";", user_id_str);
+    let typeql2 = format!("$e isa evidence-entity, has user-id \"{}\";", user_id_str);
     let delete2 = "$e;";
 
     vec![
@@ -311,7 +311,7 @@ pub fn create_user_purge_plan(user_id: uuid::Uuid, staging_id: i64) -> UserPurge
         .as_delete();
 
     // Delete entities operation
-    let typeql2 = format!("$e isa entity, has user-id \"{}\";", user_id_str);
+    let typeql2 = format!("$e isa evidence-entity, has user-id \"{}\";", user_id_str);
     let delete2 = "$e;";
     let delete_entity_op = TypeqlOp::new(typeql2, source)
         .with_delete(delete2)
@@ -455,7 +455,7 @@ mod tests {
         let op2 = &ops[1];
 
         assert!(op1.typeql.contains("isa relation"));
-        assert!(op2.typeql.contains("isa entity"));
+        assert!(op2.typeql.contains("isa evidence-entity"));
 
         assert!(op1.is_delete_op());
         assert!(op2.is_delete_op());
@@ -519,7 +519,7 @@ mod tests {
 
         // Verify entity delete operation
         let entity_op = &plan.delete_entity_ops[0];
-        assert!(entity_op.typeql.contains("isa entity"));
+        assert!(entity_op.typeql.contains("isa evidence-entity"));
         assert!(entity_op.typeql.contains("user-id"));
         assert!(entity_op.is_delete_op());
 

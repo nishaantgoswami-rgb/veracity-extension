@@ -77,7 +77,7 @@ pub async fn transform_entities(
         ];
 
         for alias in &aliases {
-            insert_parts.push(format!("has alias \"{}\"", escape_typeql_string(alias)));
+            insert_parts.push(format!("has entity-alias \"{}\"", escape_typeql_string(alias)));
         }
 
         if let Some(desc) = &row.description {
@@ -287,7 +287,7 @@ mod tests {
         ];
 
         for alias in &aliases {
-            insert_parts.push(format!("has alias \"{}\"", escape_typeql_string(alias)));
+            insert_parts.push(format!("has entity-alias \"{}\"", escape_typeql_string(alias)));
         }
 
         insert_parts.push("has lifecycle-state \"active\"".to_string());
@@ -299,8 +299,8 @@ mod tests {
         let insert_clause = insert_parts.join(",\n    ");
         let typeql = format!("{}\ninsert\n  {};", match_clause, insert_clause);
 
-        assert!(typeql.contains("has alias \"Alice\""));
-        assert!(typeql.contains("has alias \"A. Smith\""));
-        assert!(typeql.contains("has alias \"Smithy\""));
+        assert!(typeql.contains("has entity-alias \"Alice\""));
+        assert!(typeql.contains("has entity-alias \"A. Smith\""));
+        assert!(typeql.contains("has entity-alias \"Smithy\""));
     }
 }

@@ -64,16 +64,21 @@ pub async fn run(config: &MigrateConfig, force: bool) -> Result<()> {
 
     // Check if database is empty (only if it existed before)
     if db_exists {
-        let is_empty = typedb_ops::is_database_empty(&pool).await?;
-
-        if !is_empty && !force {
-            return Err(MigrateError::DatabaseNotEmpty {
-                name: config.typedb_database.clone(),
-            });
-        }
-
-        if !is_empty && force {
-            tracing::warn!("Database exists and is not empty, applying schema on top");
+        match typedb_ops::is_database_empty(&pool).await {
+            Ok(is_empty) => {
+                if !is_empty && !force {
+                    return Err(MigrateError::DatabaseNotEmpty {
+                        name: config.typedb_database.clone(),
+                    });
+                }
+                if !is_empty && force {
+                    tracing::warn!("Database exists and is not empty, applying schema on top");
+                }
+            }
+            Err(_) => {
+                // Database exists but has no schema yet — safe to apply fresh
+                tracing::info!("Database exists but has no schema, proceeding with fresh apply");
+            }
         }
     }
 

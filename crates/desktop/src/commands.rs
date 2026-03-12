@@ -76,6 +76,7 @@ impl From<CoreError> for CommandError {
             CoreError::Network(e) => CommandError::ApiRequest(e.to_string()),
             CoreError::Serialization(e) => CommandError::Internal(e.to_string()),
             CoreError::Io(e) => CommandError::Internal(e.to_string()),
+            CoreError::KgExtraction(msg) => CommandError::Internal(msg),
         }
     }
 }

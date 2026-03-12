@@ -35,7 +35,7 @@ async fn test_simple_match_query() {
         .await
         .expect("Failed to start read transaction");
 
-    let query = QueryBuilder::for_user(TEST_UUID).match_query("$e isa entity;");
+    let query = QueryBuilder::for_user(TEST_UUID).match_query("$e isa evidence-entity;");
 
     let result = tx.execute(&query).await.expect("Query failed");
     assert!(!result.is_empty());
@@ -57,7 +57,7 @@ async fn test_insert_and_read_back() {
         .expect("Failed to start write transaction");
 
     let query = QueryBuilder::for_user(TEST_UUID).insert_query(&format!(
-        "$e isa entity, has user-id $uid, has name \"test-entity-{}\";",
+        "$e isa evidence-entity, has user-id $uid, has name \"test-entity-{}\";",
         TEST_UUID
     ));
 
@@ -72,7 +72,7 @@ async fn test_insert_and_read_back() {
         .expect("Failed to start read transaction");
 
     let query = QueryBuilder::for_user(TEST_UUID).match_query(&format!(
-        "$e isa entity, has user-id $uid, has name \"test-entity-{}\";",
+        "$e isa evidence-entity, has user-id $uid, has name \"test-entity-{}\";",
         TEST_UUID
     ));
 
