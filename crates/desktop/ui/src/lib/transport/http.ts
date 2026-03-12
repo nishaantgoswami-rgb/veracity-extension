@@ -466,51 +466,70 @@ export function createHttpTransport(config?: TransportConfig): Transport {
 
     // Knowledge Graph reads
     async getWorkspaceGraph(workspaceId: string, signal?: AbortSignal): Promise<WorkspaceGraph> {
-      return request<WorkspaceGraph>(`/api/graph/workspace/${workspaceId}`, { signal });
+      return request<WorkspaceGraph>(`/api/graph/workspaces/${workspaceId}`, { signal });
     },
 
     async getEntityDetail(entityId: string, signal?: AbortSignal): Promise<EvidenceEntity> {
-      return request<EvidenceEntity>(`/api/graph/entity/${entityId}`, { signal });
+      return request<EvidenceEntity>(`/api/graph/entities/${entityId}`, { signal });
     },
 
     async getEntityRelationships(entityId: string, signal?: AbortSignal): Promise<EntityLink[]> {
-      return request<EntityLink[]>(`/api/graph/entity/${entityId}/relationships`, { signal });
+      return request<EntityLink[]>(`/api/graph/entities/${entityId}/relationships`, { signal });
     },
 
     async getEntityLifecycle(entityId: string, signal?: AbortSignal): Promise<LifecycleTransition[]> {
-      return request<LifecycleTransition[]>(`/api/graph/entity/${entityId}/lifecycle`, { signal });
+      return request<LifecycleTransition[]>(`/api/graph/entities/${entityId}/lifecycle`, { signal });
     },
 
     async getWorkspaceTheories(workspaceId: string, signal?: AbortSignal): Promise<WorkingTheory[]> {
-      return request<WorkingTheory[]>(`/api/research/${workspaceId}/theories`, { signal });
+      return request<WorkingTheory[]>(`/api/graph/workspaces/${workspaceId}/theories`, { signal });
     },
 
     async getWorkspaceQuestions(workspaceId: string, signal?: AbortSignal): Promise<ResearchQuestion[]> {
-      return request<ResearchQuestion[]>(`/api/research/${workspaceId}/questions`, { signal });
+      // Questions are loaded as part of the workspace graph snapshot; fall back to empty
+      // if the backend does not expose a dedicated GET endpoint for them.
+      const graph = await request<WorkspaceGraph>(`/api/graph/workspaces/${workspaceId}`, { signal });
+      return graph.questions ?? [];
     },
 
     // Research Graph writes
     async createTheory(workspaceId: string, input: CreateTheoryInput, signal?: AbortSignal): Promise<WorkingTheory> {
-      return request<WorkingTheory>(`/api/research/${workspaceId}/theories`, {
+      // Backend returns { theory_id } on 201; fetch the full theory list and return the new one.
+      const result = await request<{ theory_id: string }>(`/api/research/${workspaceId}/theories`, {
         method: 'POST',
         body: JSON.stringify(input),
         signal,
       });
+      const theories = await request<WorkingTheory[]>(`/api/graph/workspaces/${workspaceId}/theories`, { signal });
+      return theories.find(t => t.theory_id === result.theory_id) ?? {
+        theory_id: result.theory_id,
+        theory_text: input.theory_text,
+        theory_status: input.status ?? 'active',
+        evidence_links: [],
+        relationships: [],
+        created_at: new Date().toISOString(),
+      };
     },
 
     async updateTheory(workspaceId: string, theoryId: string, input: UpdateTheoryInput, signal?: AbortSignal): Promise<WorkingTheory> {
-      return request<WorkingTheory>(`/api/research/${workspaceId}/theories/${theoryId}`, {
+      // Backend returns { theory_id } on 200; fetch updated theory from graph.
+      await request<{ theory_id: string }>(`/api/research/${workspaceId}/theories/${theoryId}`, {
         method: 'PATCH',
         body: JSON.stringify(input),
         signal,
       });
+      const theories = await request<WorkingTheory[]>(`/api/graph/workspaces/${workspaceId}/theories`, { signal });
+      const updated = theories.find(t => t.theory_id === theoryId);
+      if (!updated) throw new Error(`Theory ${theoryId} not found after update`);
+      return updated;
     },
 
     async deleteTheory(workspaceId: string, theoryId: string, signal?: AbortSignal): Promise<boolean> {
-      return request<boolean>(`/api/research/${workspaceId}/theories/${theoryId}`, {
+      await request<{ deleted: boolean }>(`/api/research/${workspaceId}/theories/${theoryId}`, {
         method: 'DELETE',
         signal,
       });
+      return true;
     },
 
     async linkEvidence(workspaceId: string, theoryId: string, input: LinkEvidenceInput, signal?: AbortSignal): Promise<void> {
