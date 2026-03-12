@@ -151,6 +151,16 @@ async fn create_question(
     })?
     .map_err(|e| RouteError(e.http_status(), e.to_string()))?;
 
+    // Publish graph event (no theory-specific event type; use GraphSync to signal change).
+    let evt = GraphEvent::GraphSync {
+        workspace_id: workspace_id.clone(),
+        lag_ms: 0,
+        pending_events: 0,
+    };
+    events::publish_graph_event(&qr.cache, &user_id, &workspace_id, &evt)
+        .await
+        .ok();
+
     Ok((
         StatusCode::CREATED,
         Json(serde_json::json!({ "question_id": question_id })),
@@ -383,6 +393,17 @@ async fn link_theory_question(
     let theories_key = format!("qr:theories:{}:{}", workspace_id, user_id);
     qr.cache.del(&theories_key).await.ok();
 
+    // Publish graph event.
+    let evt = GraphEvent::TheoryUpdated {
+        workspace_id: workspace_id.clone(),
+        theory_id: theory_id.clone(),
+        change: "updated".to_string(),
+        at: chrono::Utc::now(),
+    };
+    events::publish_graph_event(&qr.cache, &user_id, &workspace_id, &evt)
+        .await
+        .ok();
+
     Ok((
         StatusCode::CREATED,
         Json(serde_json::json!({ "theory_id": theory_id })),
@@ -422,6 +443,17 @@ async fn create_theory_relationship(
     // Invalidate theories cache.
     let theories_key = format!("qr:theories:{}:{}", workspace_id, user_id);
     qr.cache.del(&theories_key).await.ok();
+
+    // Publish graph event.
+    let evt = GraphEvent::TheoryUpdated {
+        workspace_id: workspace_id.clone(),
+        theory_id: theory_id.clone(),
+        change: "updated".to_string(),
+        at: chrono::Utc::now(),
+    };
+    events::publish_graph_event(&qr.cache, &user_id, &workspace_id, &evt)
+        .await
+        .ok();
 
     Ok((
         StatusCode::CREATED,
@@ -464,6 +496,17 @@ async fn add_reasoning_step(
     let theories_key = format!("qr:theories:{}:{}", workspace_id, user_id);
     qr.cache.del(&theories_key).await.ok();
 
+    // Publish graph event.
+    let evt = GraphEvent::TheoryUpdated {
+        workspace_id: workspace_id.clone(),
+        theory_id: theory_id.clone(),
+        change: "updated".to_string(),
+        at: chrono::Utc::now(),
+    };
+    events::publish_graph_event(&qr.cache, &user_id, &workspace_id, &evt)
+        .await
+        .ok();
+
     Ok((
         StatusCode::CREATED,
         Json(serde_json::json!({ "step_id": step_id })),
@@ -505,6 +548,18 @@ async fn create_annotation(
     let entity_key = format!("qr:entity:{}:{}", user_id, body.target_id);
     qr.cache.del(&entity_key).await.ok();
 
+    // Publish graph event.
+    let evt = GraphEvent::EvidenceStateChanged {
+        workspace_id: workspace_id.clone(),
+        entity_id: body.target_id.clone(),
+        from: "unannotated".to_string(),
+        to: "annotated".to_string(),
+        at: chrono::Utc::now(),
+    };
+    events::publish_graph_event(&qr.cache, &user_id, &workspace_id, &evt)
+        .await
+        .ok();
+
     Ok((
         StatusCode::CREATED,
         Json(serde_json::json!({ "annotation_id": annotation_id })),
@@ -543,6 +598,30 @@ async fn record_llm_interaction(
         )
     })?
     .map_err(|e| RouteError(e.http_status(), e.to_string()))?;
+
+    // Publish graph events for each produced theory.
+    for theory_id in &body.produced_theory_ids {
+        let evt = GraphEvent::TheoryUpdated {
+            workspace_id: workspace_id.clone(),
+            theory_id: theory_id.clone(),
+            change: "created".to_string(),
+            at: chrono::Utc::now(),
+        };
+        events::publish_graph_event(&qr.cache, &user_id, &workspace_id, &evt)
+            .await
+            .ok();
+    }
+    // If no theories were produced, emit a GraphSync to signal the interaction was recorded.
+    if body.produced_theory_ids.is_empty() {
+        let evt = GraphEvent::GraphSync {
+            workspace_id: workspace_id.clone(),
+            lag_ms: 0,
+            pending_events: 0,
+        };
+        events::publish_graph_event(&qr.cache, &user_id, &workspace_id, &evt)
+            .await
+            .ok();
+    }
 
     Ok((
         StatusCode::CREATED,
