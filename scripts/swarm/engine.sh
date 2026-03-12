@@ -596,11 +596,24 @@ _check_capability_mismatch() {
   # Only check on early cycles (1-2) — later cycles are handled by stall detection
   [[ $cycle -gt 2 ]] && return 1
 
+  # Compute the branch divergence point from main (not HEAD~1, which may be a main commit)
+  local merge_base
+  merge_base=$(cd "$worktree_path" && git merge-base HEAD main 2>/dev/null || echo "HEAD~1")
+
+  # Collect ALL changes: committed (branch vs main) + staged + unstaged
+  local all_changed_files
+  all_changed_files=$(cd "$worktree_path" && {
+    git diff --name-only "$merge_base" HEAD 2>/dev/null
+    git diff --name-only --cached 2>/dev/null
+    git diff --name-only 2>/dev/null
+    git ls-files --others --exclude-standard 2>/dev/null
+  } | sort -u || true)
+
   # Signal 1: Tiny output — agent doesn't understand the task
   local diff_bytes
-  diff_bytes=$(cd "$worktree_path" && git diff --stat HEAD~1 2>/dev/null | wc -c || echo "0")
-  if [[ $diff_bytes -lt 200 ]]; then
-    log "  CAPABILITY MISMATCH: $bead_id produced <200 bytes of diff at cycle $cycle"
+  diff_bytes=$(echo "$all_changed_files" | wc -c || echo "0")
+  if [[ $diff_bytes -lt 10 ]]; then
+    log "  CAPABILITY MISMATCH: $bead_id produced no file changes at cycle $cycle"
     return 0
   fi
 
@@ -608,8 +621,7 @@ _check_capability_mismatch() {
   local target_files
   target_files=$(_extract_target_files "$bead_id")
   if [[ -n "$target_files" ]]; then
-    local changed_files
-    changed_files=$(cd "$worktree_path" && git diff --name-only HEAD~1 2>/dev/null || true)
+    local changed_files="$all_changed_files"
     if [[ -n "$changed_files" ]]; then
       # Check if ANY target file appears in the changed set
       local has_overlap=false
