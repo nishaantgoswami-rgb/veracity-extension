@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import type { Transport, TransportConfig } from './mod';
+import { createHttpTransport } from './http';
 import type {
   FeedItem,
   FeedMetadata,
@@ -30,7 +31,8 @@ import type {
   SearxngStatus,
 } from '../types';
 
-export function createTauriTransport(_config?: TransportConfig): Transport {
+export function createTauriTransport(config?: TransportConfig): Transport {
+  const httpKgDelegate = createHttpTransport(config);
   return {
     async fetchFeed(url: string, _signal?: AbortSignal): Promise<FeedItem[]> {
       return invoke<FeedItem[]>('fetch_feed', { url });
@@ -355,5 +357,21 @@ export function createTauriTransport(_config?: TransportConfig): Transport {
     async getModels(_signal?: AbortSignal): Promise<string[]> {
       return invoke<string[]>('get_models');
     },
+
+    // KG methods delegate to HTTP (TypeDB is remote-only)
+    getWorkspaceGraph: httpKgDelegate.getWorkspaceGraph.bind(httpKgDelegate),
+    getEntityDetail: httpKgDelegate.getEntityDetail.bind(httpKgDelegate),
+    getEntityRelationships: httpKgDelegate.getEntityRelationships.bind(httpKgDelegate),
+    getEntityLifecycle: httpKgDelegate.getEntityLifecycle.bind(httpKgDelegate),
+    getWorkspaceTheories: httpKgDelegate.getWorkspaceTheories.bind(httpKgDelegate),
+    getWorkspaceQuestions: httpKgDelegate.getWorkspaceQuestions.bind(httpKgDelegate),
+    createTheory: httpKgDelegate.createTheory.bind(httpKgDelegate),
+    updateTheory: httpKgDelegate.updateTheory.bind(httpKgDelegate),
+    deleteTheory: httpKgDelegate.deleteTheory.bind(httpKgDelegate),
+    linkEvidence: httpKgDelegate.linkEvidence.bind(httpKgDelegate),
+    unlinkEvidence: httpKgDelegate.unlinkEvidence.bind(httpKgDelegate),
+    createTheoryRelationship: httpKgDelegate.createTheoryRelationship.bind(httpKgDelegate),
+    createQuestion: httpKgDelegate.createQuestion.bind(httpKgDelegate),
+    addReasoningStep: httpKgDelegate.addReasoningStep.bind(httpKgDelegate),
   };
 }
