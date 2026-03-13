@@ -1,11 +1,14 @@
 """Timeline Builder: extracts and orders temporal events from sources."""
 import json
+import logging
 from datetime import datetime
 
 import litellm
 from pydantic import BaseModel, Field
 
 from ..config import settings
+
+logger = logging.getLogger(__name__)
 
 
 class TimelineEventResult(BaseModel):
@@ -50,7 +53,6 @@ class TimelineBuilder:
     - Date-anchored events from source text
     - Conflicts where sources report different dates for the same event
     - Coordinated publication timing (many sources published close together)
-    - Anachronistic evidence (evidence that predates the event it describes)
     """
 
     def __init__(self):
@@ -60,14 +62,12 @@ class TimelineBuilder:
         self,
         sources: list[dict],
         query: str,
-        dataset_name: str = "default",
     ) -> TimelineBuilderOutput:
         """Extract events from sources and build a timeline.
 
         Args:
             sources: List of source dicts with url, title, text, published_date
             query: Original investigation query for context
-            dataset_name: Cognee dataset for additional context
         """
         if not sources:
             return TimelineBuilderOutput(
@@ -174,6 +174,7 @@ Return ONLY the JSON array."""
             ]
 
         except Exception:
+            logger.exception("Failed to extract timeline events")
             return []
 
     def _detect_conflicts(
