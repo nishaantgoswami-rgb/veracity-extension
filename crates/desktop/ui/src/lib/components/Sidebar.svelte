@@ -29,7 +29,7 @@
   // Track window width for responsive auto-collapse
   let windowWidth = $state(typeof window !== 'undefined' ? window.innerWidth : 1200);
   const NARROW_BREAKPOINT = 900;
-  
+
   // Effectively collapsed when manually collapsed OR window is narrow
   let isEffectivelyCollapsed = $derived(collapsed || windowWidth < NARROW_BREAKPOINT);
 
@@ -76,6 +76,23 @@
 </script>
 
 <aside class="sidebar" class:collapsed={isEffectivelyCollapsed}>
+  <!-- Edge collapse/expand handle -->
+  <button
+    class="edge-handle"
+    aria-label={isEffectivelyCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+    aria-expanded={!isEffectivelyCollapsed}
+    onclick={onToggleCollapse}
+    title={isEffectivelyCollapsed ? "Expand (Ctrl+B)" : "Collapse (Ctrl+B)"}
+  >
+    <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">
+      {#if isEffectivelyCollapsed}
+        <path d="M4 2l5 4-5 4V2z"/>
+      {:else}
+        <path d="M8 2L3 6l5 4V2z"/>
+      {/if}
+    </svg>
+  </button>
+
   <header class="sidebar-header">
     {#if isEffectivelyCollapsed}
       <span class="sidebar-brand-collapsed">V</span>
@@ -87,8 +104,8 @@
   <!-- View Switcher -->
   {#if !isEffectivelyCollapsed}
     <div class="view-switcher">
-      <button 
-        class="view-btn" 
+      <button
+        class="view-btn"
         class:active={currentView === 'feed'}
         onclick={() => onSwitchView?.('feed')}
         title="Live Monitor"
@@ -100,8 +117,8 @@
         </svg>
         <span>Monitor</span>
       </button>
-      <button 
-        class="view-btn" 
+      <button
+        class="view-btn"
         class:active={currentView === 'research'}
         onclick={() => onSwitchView?.('research')}
         title="Research Workbench"
@@ -112,8 +129,8 @@
         </svg>
         <span>Workbench</span>
       </button>
-      <button 
-        class="view-btn" 
+      <button
+        class="view-btn"
         class:active={currentView === 'library'}
         onclick={() => onSwitchView?.('library')}
         title="Case Library"
@@ -153,8 +170,8 @@
         </svg>
         <span>Sourcebook</span>
       </button>
-      <button 
-        class="view-btn" 
+      <button
+        class="view-btn"
         class:active={currentView === 'discover'}
         onclick={() => onSwitchView?.('discover')}
         title="Scout New Sources"
@@ -411,25 +428,12 @@
           {/if}
         </button>
       {/if}
-      <button class="collapse-toggle" class:expanded={!isEffectivelyCollapsed} aria-label={isEffectivelyCollapsed ? "Expand sidebar" : "Collapse sidebar"} aria-expanded={!isEffectivelyCollapsed} onclick={onToggleCollapse} title={isEffectivelyCollapsed ? "Expand sidebar (Ctrl+B)" : "Collapse sidebar (Ctrl+B)"}>
-        {#if isEffectivelyCollapsed}
-          <!-- Expand icon (chevron right with bar) -->
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-            <path d="M4 4h2v16H4V4zm6.293 3.293a1 1 0 0 1 1.414 0l5 5a1 1 0 0 1 0 1.414l-5 5a1 1 0 0 1-1.414-1.414L14.586 13H9a1 1 0 1 1 0-2h5.586l-4.293-4.293a1 1 0 0 1 0-1.414z"/>
-          </svg>
-        {:else}
-          <!-- Collapse icon (chevron left with bar) -->
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-            <path d="M18 4h2v16h-2V4zm-4.293 3.293a1 1 0 0 1 0 1.414L9.414 13H15a1 1 0 1 1 0 2H9.414l4.293 4.293a1 1 0 0 1-1.414 1.414l-5-5a1 1 0 0 1 0-1.414l5-5a1 1 0 0 1 1.414 0z"/>
-          </svg>
-          <span>Collapse</span>
-        {/if}
-      </button>
     </footer>
 </aside>
 
 <style>
   .sidebar {
+    position: relative;
     width: var(--sidebar-width);
     min-width: var(--sidebar-width);
     height: 100%;
@@ -444,6 +448,55 @@
   .sidebar.collapsed {
     width: var(--sidebar-collapsed-width);
     min-width: var(--sidebar-collapsed-width);
+  }
+
+  /* ── Edge handle (Linear/Notion style) ── */
+  .edge-handle {
+    position: absolute;
+    top: 50%;
+    right: -12px;
+    transform: translateY(-50%);
+    z-index: 10;
+    width: 24px;
+    height: 24px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--bg-primary);
+    border: 1px solid var(--glass-border);
+    border-radius: 50%;
+    color: var(--text-muted);
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity 0.15s ease, color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+  }
+
+  .sidebar:hover .edge-handle,
+  .edge-handle:focus-visible {
+    opacity: 1;
+  }
+
+  .edge-handle:hover {
+    color: var(--accent-primary);
+    border-color: rgba(88, 166, 255, 0.4);
+    background: var(--bg-secondary);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+  }
+
+  .edge-handle svg {
+    width: 10px;
+    height: 10px;
+    flex-shrink: 0;
+  }
+
+  /* When collapsed, keep handle visible so user can re-expand */
+  .sidebar.collapsed .edge-handle {
+    opacity: 0.6;
+  }
+
+  .sidebar.collapsed:hover .edge-handle {
+    opacity: 1;
   }
 
   .sidebar-header {
@@ -539,41 +592,6 @@
     color: var(--accent-primary);
   }
 
-  .collapse-toggle {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: var(--spacing-xs);
-    width: 36px;
-    height: 36px;
-    background: rgba(88, 166, 255, 0.1);
-    border: 1px solid rgba(88, 166, 255, 0.3);
-    border-radius: 8px;
-    color: var(--accent-primary);
-    cursor: pointer;
-    transition: all 0.15s ease;
-    flex-shrink: 0;
-    font-size: var(--font-size-sm);
-  }
-
-  .collapse-toggle.expanded {
-    width: auto;
-    padding: 0 12px;
-    margin-left: auto;
-  }
-
-  .collapse-toggle svg {
-    width: 16px;
-    height: 16px;
-    flex-shrink: 0;
-  }
-
-  .collapse-toggle:hover {
-    background: rgba(88, 166, 255, 0.2);
-    color: var(--accent-primary);
-    border-color: rgba(88, 166, 255, 0.5);
-  }
-
   .sidebar-footer {
     padding: 8px 10px;
     border-top: 1px solid var(--glass-border);
@@ -584,8 +602,8 @@
   }
 
   .sidebar.collapsed .sidebar-footer {
-    padding: 0 var(--spacing-md);
     justify-content: center;
+    padding: 8px 0;
   }
 
   .sidebar-nav {
@@ -724,11 +742,6 @@
     text-align: center;
   }
 
-  .empty-icon {
-    color: var(--text-muted);
-    margin-bottom: var(--spacing-sm);
-  }
-
   .empty-text {
     font-size: var(--font-size-md, 14px);
     color: var(--text-secondary);
@@ -789,26 +802,24 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    flex: 1;
     min-width: 0;
   }
 
   .footer-account.collapsed {
     justify-content: center;
-    flex: 0;
   }
 
   .footer-avatar {
-    width: 24px;
-    height: 24px;
+    width: 28px;
+    height: 28px;
     border-radius: 50%;
     object-fit: cover;
     flex-shrink: 0;
   }
 
   .footer-avatar-placeholder {
-    width: 24px;
-    height: 24px;
+    width: 28px;
+    height: 28px;
     border-radius: 50%;
     background: var(--glass-bg-light);
     border: 1px solid var(--glass-border-glow);
@@ -839,7 +850,6 @@
     font-size: 0.8rem;
     cursor: pointer;
     padding: 4px;
-    flex: 1;
   }
 
   .footer-signin:hover {

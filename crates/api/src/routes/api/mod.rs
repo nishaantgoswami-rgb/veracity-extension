@@ -5,6 +5,7 @@
 mod analysis;
 mod articles;
 mod catalog;
+mod chat;
 mod community_notes;
 mod feeds;
 mod graph;
@@ -43,6 +44,7 @@ pub fn router() -> Router<AppState> {
         .merge(read::router())
         .merge(workspaces::router())
         .merge(research::router())
+        .merge(chat::router())
         .merge(monitor::router())
         .merge(graph::router())
         .merge(rg_write::router())

@@ -53,7 +53,7 @@
     { id: 'together_ai', name: 'Together AI', defaultEndpoint: 'https://api.together.ai/v1', requiresApiKey: true, popularModels: ['meta-llama/Llama-3.3-70B-Instruct', 'Qwen/Qwen2.5-72B-Instruct'] },
     { id: 'huggingface', name: 'Hugging Face', defaultEndpoint: 'https://api-inference.huggingface.co/v1', requiresApiKey: true, popularModels: ['Qwen/Qwen2.5-72B-Instruct', 'meta-llama/Llama-3.3-70B-Instruct'] },
     { id: 'azure_openai', name: 'Azure OpenAI', defaultEndpoint: 'https://{your-resource}.openai.azure.com', requiresApiKey: true, popularModels: ['gpt-4o', 'gpt-4o-mini'] },
-    { id: 'ollama', name: 'Ollama (Local)', defaultEndpoint: 'http://localhost:11434', requiresApiKey: false, popularModels: ['llama3.3', 'mistral', 'phi4', 'qwen2.5', 'deepseek-coder-v2'] },
+    // Ollama removed from web — localhost not reachable from Docker; available in desktop app only
     { id: 'meta', name: 'Meta (Llama)', defaultEndpoint: 'https://api.meta.com/v1', requiresApiKey: true, popularModels: ['Llama-3.3-70B-Instruct'] },
     { id: 'fireworks_ai', name: 'Fireworks AI', defaultEndpoint: 'https://api.fireworks.ai/v1', requiresApiKey: true, popularModels: ['accounts/fireworks/models/qwen2.5-72b-instruct'] },
     { id: 'siliconflow', name: 'SiliconFlow', defaultEndpoint: 'https://api.siliconflow.cn/v1', requiresApiKey: true, popularModels: ['Qwen/Qwen2.5-72B-Instruct'] },
@@ -551,14 +551,7 @@
               </div>
             {:else if !isTestingLlm && llmStatus?.available === false}
               <div class="info-box">
-                {#if llmProvider === 'ollama'}
-                  <h4>How to set up Ollama:</h4>
-                  <ol>
-                    <li>Install from <a href="https://ollama.ai" target="_blank">ollama.ai</a></li>
-                    <li>Run <code>ollama serve</code></li>
-                    <li>Pull a model: <code>ollama pull llama3.2</code></li>
-                  </ol>
-                {:else if llmProvider === 'openai'}
+                {#if llmProvider === 'openai'}
                   <h4>OpenAI Setup:</h4>
                   <p>Get your API key from <a href="https://platform.openai.com/api-keys" target="_blank">platform.openai.com</a></p>
                 {:else if llmProvider === 'anthropic'}

@@ -50,7 +50,11 @@ async fn set_searxng_url(
     State(state): State<AppState>,
     Json(body): Json<SetSearxngUrlBody>,
 ) -> RouteResult<bool> {
-    veracity_service::settings::set_searxng_url(&state.service, &body.url, None)
+    let path = state.settings_path.clone();
+    let persist = move |settings: &veracity_service::state::AppSettings| {
+        crate::save_settings(settings, &path)
+    };
+    veracity_service::settings::set_searxng_url(&state.service, &body.url, Some(&persist))
         .await
         .map(Json)
         .map_err(RouteError::from)
@@ -87,13 +91,17 @@ async fn set_llm_settings(
     State(state): State<AppState>,
     Json(body): Json<SetLlmSettingsBody>,
 ) -> RouteResult<bool> {
+    let path = state.settings_path.clone();
+    let persist = move |settings: &veracity_service::state::AppSettings| {
+        crate::save_settings(settings, &path)
+    };
     veracity_service::settings::set_llm_settings(
         &state.service,
         &body.provider,
         &body.endpoint,
         body.api_key.as_deref(),
         &body.model,
-        None,
+        Some(&persist),
     )
     .await
     .map(Json)
@@ -116,7 +124,11 @@ async fn set_llm_model(
     State(state): State<AppState>,
     Json(body): Json<SetLlmModelBody>,
 ) -> RouteResult<bool> {
-    veracity_service::settings::set_llm_model(&state.service, &body.model, None)
+    let path = state.settings_path.clone();
+    let persist = move |settings: &veracity_service::state::AppSettings| {
+        crate::save_settings(settings, &path)
+    };
+    veracity_service::settings::set_llm_model(&state.service, &body.model, Some(&persist))
         .await
         .map(Json)
         .map_err(RouteError::from)

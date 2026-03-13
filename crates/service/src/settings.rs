@@ -152,10 +152,15 @@ pub async fn set_llm_settings(
 ) -> ServiceResult<bool> {
     let mut settings = state.settings.write().await;
 
-    settings.llm_provider = LlmProvider::from_str(provider).unwrap_or_else(|| {
-        tracing::warn!("Unknown provider: {}, defaulting to Ollama", provider);
-        LlmProvider::Ollama
-    });
+    settings.llm_provider = match LlmProvider::from_str(provider) {
+        Some(p) => p,
+        None => {
+            return Err(ServiceError::InvalidInput(format!(
+                "Unknown LLM provider: {}",
+                provider
+            )));
+        }
+    };
 
     if !endpoint.trim().is_empty() {
         let _ = Url::parse(endpoint)

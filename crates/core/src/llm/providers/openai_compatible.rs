@@ -92,7 +92,12 @@ impl OpenAiCompatibleProvider {
             ]);
         }
 
-        let url = format!("{}/v1/models", self.endpoint.trim_end_matches('/'));
+        let base = self.endpoint.trim_end_matches('/');
+        let url = if base.ends_with("/v1") {
+            format!("{}/models", base)
+        } else {
+            format!("{}/v1/models", base)
+        };
 
         let response = self
             .http_client
@@ -304,10 +309,12 @@ impl OpenAiCompatibleProvider {
             response_format: None,
         };
 
-        let url = format!(
-            "{}/v1/chat/completions",
-            self.endpoint.trim_end_matches('/')
-        );
+        let base = self.endpoint.trim_end_matches('/');
+        let url = if base.ends_with("/v1") {
+            format!("{}/chat/completions", base)
+        } else {
+            format!("{}/v1/chat/completions", base)
+        };
 
         let response = self
             .http_client

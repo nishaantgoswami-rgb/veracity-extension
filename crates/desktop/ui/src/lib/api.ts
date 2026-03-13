@@ -1,5 +1,5 @@
 import { createTauriTransport } from './transport/tauri';
-import { createHttpTransport, streamResearchQuery as _streamResearchQuery } from './transport/http';
+import { createHttpTransport, streamResearchQuery as _streamResearchQuery, streamChat as _streamChat } from './transport/http';
 import { detectTransportType } from './transport/mod';
 import type { Transport, TransportConfig, TransportType } from './transport/mod';
 import { getAccessToken } from './stores/auth';
@@ -350,6 +350,49 @@ export function streamResearchQuerySSE(
   return _streamResearchQuery(
     { getToken: getAccessToken },
     input,
+    callbacks,
+  );
+}
+
+/**
+ * Stream a chat message to the LLM.
+ * In Tauri mode, falls back to the research query as a workaround.
+ */
+export function streamChatSSE(
+  messages: Array<{ role: string; content: string }>,
+  callbacks: {
+    onStatus?: (status: string) => void;
+    onDelta?: (text: string) => void;
+    onDone?: (text: string) => void;
+    onError?: (error: string) => void;
+  },
+): { abort: () => void; done: Promise<void> } {
+  if (detectTransportType() === 'tauri') {
+    // Tauri: fall back to research query and extract answer
+    const controller = new AbortController();
+    const lastUserMsg = [...messages].reverse().find(m => m.role === 'user');
+    const done = (async () => {
+      callbacks.onStatus?.('thinking');
+      try {
+        const result = await getTransport().researchQuery({
+          query: lastUserMsg?.content ?? '',
+          mode: 'research',
+        });
+        if (controller.signal.aborted) return;
+        callbacks.onDelta?.(result.answer);
+        callbacks.onDone?.(result.answer);
+      } catch (e) {
+        if (!controller.signal.aborted) {
+          callbacks.onError?.(e instanceof Error ? e.message : String(e));
+        }
+      }
+    })();
+    return { abort: () => controller.abort(), done };
+  }
+
+  return _streamChat(
+    { getToken: getAccessToken },
+    messages,
     callbacks,
   );
 }

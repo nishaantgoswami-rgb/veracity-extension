@@ -80,6 +80,9 @@ struct Args {
     sync_interval_hours: u64,
 }
 
+/// Default settings file path.
+const SETTINGS_FILE: &str = "data/settings.json";
+
 /// Application state shared across handlers.
 #[derive(Clone)]
 pub struct AppState {
@@ -95,6 +98,46 @@ pub struct AppState {
     /// Knowledge-graph query router. `None` when TypeDB was unreachable at startup
     /// or when the database backend is not PostgreSQL (SQLite mode).
     pub query_router: Option<Arc<query_router::QueryRouter>>,
+    /// Path to the settings JSON file for persistence.
+    pub settings_path: PathBuf,
+}
+
+/// Load settings from a JSON file, returning web-appropriate defaults if the file doesn't exist.
+fn load_settings(path: &std::path::Path) -> AppSettings {
+    if path.exists() {
+        match std::fs::read_to_string(path) {
+            Ok(contents) => match serde_json::from_str(&contents) {
+                Ok(settings) => {
+                    tracing::info!(?path, "Loaded settings from disk");
+                    return settings;
+                }
+                Err(e) => {
+                    tracing::warn!(?path, error = %e, "Failed to parse settings, using defaults");
+                }
+            },
+            Err(e) => {
+                tracing::warn!(?path, error = %e, "Failed to read settings file");
+            }
+        }
+    }
+    // Web API defaults: no pre-selected provider (Ollama is desktop-only).
+    // User must configure an LLM provider in Settings before chat works.
+    AppSettings {
+        llm_endpoint: String::new(),
+        ..AppSettings::default()
+    }
+}
+
+/// Save settings to a JSON file.
+fn save_settings(settings: &AppSettings, path: &std::path::Path) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| format!("Failed to create dir: {e}"))?;
+    }
+    let contents =
+        serde_json::to_string_pretty(settings).map_err(|e| format!("Serialize error: {e}"))?;
+    std::fs::write(path, contents).map_err(|e| format!("Write error: {e}"))?;
+    tracing::info!(?path, "Saved settings to disk");
+    Ok(())
 }
 
 #[tokio::main]
@@ -153,7 +196,10 @@ async fn main() -> anyhow::Result<()> {
         .build()?;
 
     // Initialize ServiceState — config-driven: PostgreSQL or SQLite
-    let service = Arc::new(build_service_state(&config, &http_client).await?);
+    let settings_file = std::env::var("SETTINGS_PATH")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| PathBuf::from(SETTINGS_FILE));
+    let service = Arc::new(build_service_state(&config, &http_client, &settings_file).await?);
     tracing::info!(database_url = %config.database_url, "Service state initialized");
 
     // Create search service
@@ -244,6 +290,9 @@ async fn main() -> anyhow::Result<()> {
     }
 
     // Create application state
+    let settings_path = std::env::var("SETTINGS_PATH")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| PathBuf::from(SETTINGS_FILE));
     let state = AppState {
         payment_db,
         notes_db,
@@ -255,6 +304,7 @@ async fn main() -> anyhow::Result<()> {
         sync_worker,
         service,
         query_router,
+        settings_path,
     };
 
     // Build CORS layer with restricted origins
@@ -425,19 +475,21 @@ async fn validate_dependencies(config: &Config) {
 async fn build_service_state(
     config: &Config,
     http_client: &reqwest::Client,
+    settings_path: &std::path::Path,
 ) -> anyhow::Result<ServiceState> {
     let url = config.database_url.as_str();
 
     if url.starts_with("postgres://") || url.starts_with("postgresql://") {
-        build_postgres_service(config, http_client).await
+        build_postgres_service(config, http_client, settings_path).await
     } else {
-        build_sqlite_service(config, http_client).await
+        build_sqlite_service(config, http_client, settings_path).await
     }
 }
 
 async fn build_postgres_service(
     config: &Config,
     http_client: &reqwest::Client,
+    settings_path: &std::path::Path,
 ) -> anyhow::Result<ServiceState> {
     use veracity_core::storage::postgres::{
         PgArticleRepository, PgClaimRepository, PgEvidenceChainRepository, PgMediaRepository,
@@ -476,13 +528,14 @@ async fn build_postgres_service(
         note_matcher: tokio::sync::RwLock::new(veracity_core::NoteMatcher::new()),
         http_client: http_client.clone(),
         cn_api_url: config.vcn_api_url.clone(),
-        settings: tokio::sync::RwLock::new(AppSettings::default()),
+        settings: tokio::sync::RwLock::new(load_settings(settings_path)),
     })
 }
 
 async fn build_sqlite_service(
     config: &Config,
     http_client: &reqwest::Client,
+    settings_path: &std::path::Path,
 ) -> anyhow::Result<ServiceState> {
     use veracity_core::storage::sqlite::{
         SqliteArticleRepository, SqliteClaimRepository, SqliteEvidenceChainRepository,
@@ -520,7 +573,7 @@ async fn build_sqlite_service(
         note_matcher: tokio::sync::RwLock::new(veracity_core::NoteMatcher::new()),
         http_client: http_client.clone(),
         cn_api_url: config.vcn_api_url.clone(),
-        settings: tokio::sync::RwLock::new(AppSettings::default()),
+        settings: tokio::sync::RwLock::new(load_settings(settings_path)),
     })
 }
 

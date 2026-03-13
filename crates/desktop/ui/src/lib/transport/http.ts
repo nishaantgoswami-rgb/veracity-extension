@@ -620,6 +620,8 @@ export function streamResearchQuery(
     const decoder = new TextDecoder();
     let buffer = '';
 
+    // SSE spec: events are separated by blank lines. Multi-line data
+    // fields appear as consecutive "data:" lines and must be joined with "\n".
     // eslint-disable-next-line no-constant-condition
     while (true) {
       const { done: readerDone, value } = await reader.read();
@@ -630,11 +632,17 @@ export function streamResearchQuery(
       buffer = lines.pop() || '';
 
       let currentEvent = '';
+      let dataLines: string[] = [];
+
       for (const line of lines) {
         if (line.startsWith('event: ')) {
-          currentEvent = line.slice(7);
-        } else if (line.startsWith('data: ')) {
-          const data = line.slice(6);
+          currentEvent = line.slice(7).trim();
+          dataLines = [];
+        } else if (line.startsWith('data: ') || line === 'data:') {
+          dataLines.push(line.startsWith('data: ') ? line.slice(6) : '');
+        } else if (line.trim() === '' && currentEvent && dataLines.length > 0) {
+          // Blank line = end of SSE event — dispatch accumulated data
+          const data = dataLines.join('\n');
           switch (currentEvent) {
             case 'status':
               callbacks.onStatus?.(data);
@@ -653,6 +661,100 @@ export function streamResearchQuery(
               break;
           }
           currentEvent = '';
+          dataLines = [];
+        }
+      }
+    }
+  })().catch((err: unknown) => {
+    if ((err as Error).name !== 'AbortError') {
+      callbacks.onError?.(err instanceof Error ? err.message : String(err));
+    }
+  });
+
+  return { abort: () => controller.abort(), done };
+}
+
+/**
+ * Stream a chat message to the LLM via SSE.
+ *
+ * Events: status, delta (full text so far), done (final text), error
+ */
+export function streamChat(
+  config: TransportConfig | undefined,
+  messages: Array<{ role: string; content: string }>,
+  callbacks: {
+    onStatus?: (status: string) => void;
+    onDelta?: (text: string) => void;
+    onDone?: (text: string) => void;
+    onError?: (error: string) => void;
+  },
+): { abort: () => void; done: Promise<void> } {
+  const baseUrl = config?.baseUrl ?? DEFAULT_API_URL;
+  const controller = new AbortController();
+
+  const done = (async () => {
+    const token = config?.getToken?.() ?? config?.apiKey;
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+    };
+    if (token) {
+      headers['Authorization'] = `Bearer ${token}`;
+    }
+
+    const response = await fetch(`${baseUrl}/api/chat/stream`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ messages }),
+      signal: controller.signal,
+    });
+
+    if (!response.ok) {
+      const text = await response.text();
+      callbacks.onError?.(text || response.statusText);
+      return;
+    }
+
+    const reader = response.body!.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+
+    // SSE spec: events are separated by blank lines.
+    // eslint-disable-next-line no-constant-condition
+    while (true) {
+      const { done: readerDone, value } = await reader.read();
+      if (readerDone) break;
+
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n');
+      buffer = lines.pop() || '';
+
+      let currentEvent = '';
+      let dataLines: string[] = [];
+
+      for (const line of lines) {
+        if (line.startsWith('event: ')) {
+          currentEvent = line.slice(7).trim();
+          dataLines = [];
+        } else if (line.startsWith('data: ') || line === 'data:') {
+          dataLines.push(line.startsWith('data: ') ? line.slice(6) : '');
+        } else if (line.trim() === '' && currentEvent && dataLines.length > 0) {
+          const data = dataLines.join('\n');
+          switch (currentEvent) {
+            case 'status':
+              callbacks.onStatus?.(data);
+              break;
+            case 'delta':
+              callbacks.onDelta?.(data);
+              break;
+            case 'done':
+              callbacks.onDone?.(data);
+              break;
+            case 'error':
+              callbacks.onError?.(data);
+              break;
+          }
+          currentEvent = '';
+          dataLines = [];
         }
       }
     }

@@ -7,6 +7,7 @@ use crate::discovery::create_web_search_from_settings;
 use crate::error::{ServiceError, ServiceResult};
 use crate::state::ServiceState;
 use crate::types::{CorpusSource, GapAnalysis, ResearchQueryInput, ResearchResult, ResearchSource};
+use veracity_core::llm::types::{ChatMessage, InferenceTask, MessageRole};
 
 /// Calculate provenance score for a URL.
 pub fn calculate_provenance(url: &str) -> (u8, bool, String) {
@@ -178,7 +179,13 @@ pub async fn research_query(
             .await?
         }
         "primary" => build_primary_answer(query, &sources),
-        _ => build_default_answer(query, &sources, &search_results),
+        _ => {
+            // Try LLM synthesis first, fall back to template if unavailable
+            match build_llm_answer(state, query, &sources, &search_results).await {
+                Some(answer) => (answer, sources.len()),
+                None => build_default_answer(query, &sources, &search_results),
+            }
+        }
     };
 
     let processing_time = start.elapsed().as_millis() as u64;
@@ -287,6 +294,112 @@ pub async fn deep_research(
     })
 }
 
+// --- LLM synthesis ---
+
+/// Try to synthesize a research answer using the configured LLM.
+/// Returns `None` if no LLM is available or the call fails.
+async fn build_llm_answer(
+    state: &ServiceState,
+    query: &str,
+    sources: &[ResearchSource],
+    search_results: &[veracity_core::discovery::WebSearchResult],
+) -> Option<String> {
+    let settings = state.settings.read().await;
+    let provider_id = settings.llm_provider.to_core();
+    let model = settings.llm_model.clone();
+    let registry = settings.to_provider_registry();
+    drop(settings);
+
+    let provider = registry.get_provider(provider_id)?;
+
+    if model.is_empty() {
+        tracing::debug!("No LLM model configured, skipping synthesis");
+        return None;
+    }
+
+    // Build context from search results
+    let mut context = String::new();
+    for (i, r) in search_results.iter().take(8).enumerate() {
+        context.push_str(&format!("[{}] {}\n", i + 1, r.title));
+        let desc = r.description.trim();
+        if !desc.is_empty() {
+            context.push_str(&format!("    {}\n", desc));
+        }
+        context.push_str(&format!("    URL: {}\n\n", r.url));
+    }
+
+    let system_prompt = "You are a research assistant for Veracity, a fact-checking and \
+        source-analysis platform. Given a user's research query and search results, \
+        synthesize a clear, well-structured analysis. Be concise and factual. \
+        Use markdown formatting. Cite sources by number [1], [2], etc. \
+        Focus on answering the query, not listing sources.".to_string();
+
+    let user_prompt = format!(
+        "Research query: {}\n\nSearch results:\n{}\n\
+        Synthesize a research briefing that addresses the query based on these sources.",
+        query, context
+    );
+
+    let task = InferenceTask::Chat {
+        messages: vec![
+            ChatMessage {
+                role: MessageRole::System,
+                content: system_prompt,
+                name: None,
+            },
+            ChatMessage {
+                role: MessageRole::User,
+                content: user_prompt,
+                name: None,
+            },
+        ],
+        temperature: Some(0.3),
+        max_tokens: Some(16384),
+        model: Some(model.clone()),
+    };
+
+    tracing::info!(provider = ?provider_id, model = %model, "Synthesizing research answer with LLM");
+
+    match provider.chat(task).await {
+        Ok(response) => {
+            let mut answer = response.message.content.trim().to_string();
+            // Strip <think>...</think> reasoning blocks from models like MiniMax, DeepSeek-R1
+            while let Some(start) = answer.find("<think>") {
+                if let Some(end) = answer.find("</think>") {
+                    let block_end = end + "</think>".len();
+                    answer = format!("{}{}", &answer[..start], &answer[block_end..]);
+                } else {
+                    answer = answer[..start].to_string();
+                    break;
+                }
+            }
+            let answer = answer.trim().to_string();
+            if answer.is_empty() {
+                tracing::warn!("LLM returned empty answer");
+                None
+            } else {
+                tracing::info!("LLM synthesis complete");
+                // Wrap in expected structure so extractAnswer on the frontend works
+                let mut full = format!(
+                    "## Research Results: {}\n\nFound {} sources.\n\n### Summary:\n\n{}\n\n",
+                    query,
+                    sources.len(),
+                    answer
+                );
+                full.push_str("### Sources:\n");
+                for (i, s) in sources.iter().enumerate() {
+                    full.push_str(&format!("{}. [{}]({})\n", i + 1, s.title, s.url));
+                }
+                Some(full)
+            }
+        }
+        Err(e) => {
+            tracing::warn!(error = %e, "LLM synthesis failed, falling back to template");
+            None
+        }
+    }
+}
+
 // --- Answer builders ---
 
 fn build_primary_answer(query: &str, sources: &[ResearchSource]) -> (String, usize) {
@@ -341,7 +454,10 @@ fn build_default_answer(
         answer.push_str("### Summary:\n\n");
         for r in search_results.iter().take(5) {
             let desc = r.description.trim();
-            if !desc.is_empty() {
+            if desc.is_empty() {
+                // Always include at least the title so the answer is never empty
+                answer.push_str(&format!("- **{}**\n\n", r.title));
+            } else {
                 answer.push_str(&format!("**{}**\n{}\n\n", r.title, desc));
             }
         }
