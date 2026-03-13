@@ -19,6 +19,7 @@
   ];
 
   function phaseStatus(phaseId: InvestigationPhase): 'done' | 'active' | 'pending' {
+    if (currentPhase === 'complete') return 'done';
     const order = phases.map(p => p.id);
     const currentIdx = order.indexOf(currentPhase);
     const phaseIdx = order.indexOf(phaseId);

@@ -50,7 +50,7 @@
           onPhaseStart(phase) {
             currentPhase = phase as InvestigationPhase;
           },
-          onToolCall(tool) {
+          onToolCall(tool, _input) {
             currentTool = tool;
           },
           onSourcesFound(count) {
