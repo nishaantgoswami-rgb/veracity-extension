@@ -129,7 +129,10 @@ async fn stream_investigation(
     State(state): State<AppState>,
     user: AuthUser,
     Path(id): Path<String>,
-) -> Result<Sse<impl Stream<Item = Result<Event, std::convert::Infallible>>>, (axum::http::StatusCode, String)> {
+) -> Result<
+    Sse<impl Stream<Item = Result<Event, std::convert::Infallible>>>,
+    (axum::http::StatusCode, String),
+> {
     let user_id = user.id.to_string();
 
     let engine_url = state.config.investigation_engine_url.trim_end_matches('/');
@@ -179,7 +182,9 @@ async fn stream_investigation(
         }
     });
 
-    Ok(Sse::new(stream).header("Cache-Control", "no-cache").header("Connection", "keep-alive"))
+    // Build SSE response
+    let sse = Sse::new(stream);
+    Ok(sse)
 }
 
 /// Parse SSE data into an Event.
@@ -290,8 +295,12 @@ async fn get_investigation(
         .unwrap_or("")
         .to_string();
     let depth = serde_json::from_value(
-        result.get("depth").cloned().unwrap_or(serde_json::Value::String("investigation".to_string())),
-    ).unwrap_or(InvestigationDepth::Investigation);
+        result
+            .get("depth")
+            .cloned()
+            .unwrap_or(serde_json::Value::String("investigation".to_string())),
+    )
+    .unwrap_or(InvestigationDepth::Investigation);
 
     Ok(Json(InvestigationResult {
         id,
