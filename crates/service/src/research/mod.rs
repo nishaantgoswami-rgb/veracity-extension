@@ -3,12 +3,12 @@
 //! Contains the provenance scoring, article relevance, and research
 //! query logic. Mode-specific builders live in submodules.
 
-mod compare;
-mod corpus;
-mod deep;
-mod defluff;
-mod llm;
-mod primary;
+pub mod compare;
+pub mod corpus;
+pub mod deep;
+pub mod defluff;
+pub mod llm;
+pub mod primary;
 
 use crate::discovery::create_web_search_from_settings;
 use crate::error::{ServiceError, ServiceResult};

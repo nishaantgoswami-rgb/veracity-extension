@@ -12,26 +12,9 @@ use futures::stream::Stream;
 use serde::Deserialize;
 use std::convert::Infallible;
 use veracity_core::llm::types::{ChatMessage, InferenceTask, MessageRole};
+use veracity_service::research::llm::strip_thinking_tags;
 
 use crate::AppState;
-
-/// Strip `<think>...</think>` reasoning blocks from model output.
-/// Reasoning models (MiniMax, DeepSeek-R1, etc.) wrap chain-of-thought in these tags.
-fn strip_thinking_tags(text: &str) -> String {
-    let mut result = text.to_string();
-    // Remove all complete <think>...</think> blocks
-    while let Some(start) = result.find("<think>") {
-        if let Some(end) = result.find("</think>") {
-            let block_end = end + "</think>".len();
-            result = format!("{}{}", &result[..start], &result[block_end..]);
-        } else {
-            // Unclosed <think> block (truncated response) — remove from <think> to end
-            result = result[..start].to_string();
-            break;
-        }
-    }
-    result.trim().to_string()
-}
 
 pub fn router() -> Router<AppState> {
     Router::new().route("/chat/stream", post(chat_stream))
