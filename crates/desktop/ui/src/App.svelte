@@ -20,6 +20,7 @@
   import ArticleDetail from './lib/components/ArticleDetail.svelte';
   import FeedDiscovery from './lib/components/FeedDiscovery.svelte';
   import ResearchWorkspace from './lib/components/ResearchWorkspace.svelte';
+  import InvestigationWorkspace from './lib/components/InvestigationWorkspace.svelte';
   import WorkspaceLibrary from './lib/components/WorkspaceLibrary.svelte';
   import WorkspaceDetail from './lib/components/WorkspaceDetail.svelte';
   import MonitorPage from './lib/components/MonitorPage.svelte';
@@ -675,11 +676,7 @@
 
   <main class="main-content">
     {#if currentView === 'research'}
-      <ResearchWorkspace
-        mode={researchMode}
-        onModeChange={handleResearchModeChange}
-        onPromoteToWorkspace={handlePromoteToWorkspace}
-      />
+      <InvestigationWorkspace />
     {:else if currentView === 'library'}
       <WorkspaceLibrary onSelect={(ws) => { selectedWorkspaceId = ws.id; currentView = 'workspace_detail'; }} />
     {:else if currentView === 'workspace_detail' && selectedWorkspaceId}
