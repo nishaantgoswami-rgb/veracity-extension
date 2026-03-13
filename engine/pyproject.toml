@@ -10,6 +10,7 @@ dependencies = [
     "pydantic-settings>=2.6.0",
     "httpx>=0.28.0",
     "cognee>=0.1.0",
+    "litellm>=1.55.0",
 ]
 
 [project.optional-dependencies]
