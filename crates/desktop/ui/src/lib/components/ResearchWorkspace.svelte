@@ -6,6 +6,7 @@
   import EvidencePanel from './EvidencePanel.svelte';
   import TheoryManager from './TheoryManager.svelte';
   import GraphSyncBanner from './GraphSyncBanner.svelte';
+  import ModeAnswer from './ModeAnswer.svelte';
 
   interface Props {
     mode: ResearchMode;
@@ -618,9 +619,18 @@
                       <span class="rw-loading-text">{searchStatus || 'Researching...'}</span>
                     </div>
                   {:else}
-                    <div class="rw-answer-text">
-                      {@html renderMarkdown(extractAnswer(message.content))}
-                    </div>
+                    {#if mode === 'research'}
+                      <div class="rw-answer-text">
+                        {@html renderMarkdown(extractAnswer(message.content))}
+                      </div>
+                    {:else}
+                      <ModeAnswer
+                        content={extractAnswer(message.content)}
+                        {mode}
+                        accent={currentConfig.accent}
+                        accentBg={currentConfig.accentBg}
+                      />
+                    {/if}
                   {/if}
 
                   {#if message.isStreaming && message.content}
