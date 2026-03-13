@@ -19,8 +19,7 @@ use serde::Deserialize;
 use super::RouteError;
 use crate::auth::AuthUser;
 use crate::query_router::{
-    self,
-    events,
+    self, events,
     types::{ApiEnvelope, InferenceJob, InferencePattern, JobStatus, QueryRequest},
 };
 use crate::AppState;
@@ -41,7 +40,10 @@ pub fn router() -> Router<AppState> {
             "/graph/workspaces/{workspace_id}/theories",
             get(get_workspace_theories),
         )
-        .route("/graph/workspaces/{workspace_id}", get(get_workspace_detail))
+        .route(
+            "/graph/workspaces/{workspace_id}",
+            get(get_workspace_detail),
+        )
         .route(
             "/graph/theories/{theory_id}/evidence",
             get(get_theory_evidence_links),
@@ -333,11 +335,10 @@ async fn get_inference_job(
     let qr = extract_qr(&state)?;
     let job_key = format!("qr:job:{}", job_id);
 
-    let job: InferenceJob = qr
-        .cache
-        .get(&job_key)
-        .await
-        .ok_or_else(|| RouteError(StatusCode::NOT_FOUND, "Inference job not found".to_string()))?;
+    let job: InferenceJob =
+        qr.cache.get(&job_key).await.ok_or_else(|| {
+            RouteError(StatusCode::NOT_FOUND, "Inference job not found".to_string())
+        })?;
 
     // Ensure the job belongs to the requesting user.
     if job.user_id != auth.id.to_string() {

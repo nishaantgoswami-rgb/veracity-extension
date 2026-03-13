@@ -77,7 +77,10 @@ pub async fn transform_entities(
         ];
 
         for alias in &aliases {
-            insert_parts.push(format!("has entity-alias \"{}\"", escape_typeql_string(alias)));
+            insert_parts.push(format!(
+                "has entity-alias \"{}\"",
+                escape_typeql_string(alias)
+            ));
         }
 
         if let Some(desc) = &row.description {
@@ -287,7 +290,10 @@ mod tests {
         ];
 
         for alias in &aliases {
-            insert_parts.push(format!("has entity-alias \"{}\"", escape_typeql_string(alias)));
+            insert_parts.push(format!(
+                "has entity-alias \"{}\"",
+                escape_typeql_string(alias)
+            ));
         }
 
         insert_parts.push("has lifecycle-state \"active\"".to_string());

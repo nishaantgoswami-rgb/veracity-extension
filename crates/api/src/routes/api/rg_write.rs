@@ -21,24 +21,14 @@ use serde::Deserialize;
 
 use super::RouteError;
 use crate::auth::AuthUser;
-use crate::query_router::{
-    self, events,
-    events::GraphEvent,
-    pg_queries, typedb_write,
-};
+use crate::query_router::{self, events, events::GraphEvent, pg_queries, typedb_write};
 use crate::AppState;
 
 /// Build the router for all `/api/research/{workspace_id}/*` write endpoints.
 pub fn router() -> Router<AppState> {
     Router::new()
-        .route(
-            "/research/{workspace_id}/questions",
-            post(create_question),
-        )
-        .route(
-            "/research/{workspace_id}/theories",
-            post(create_theory),
-        )
+        .route("/research/{workspace_id}/questions", post(create_question))
+        .route("/research/{workspace_id}/theories", post(create_theory))
         .route(
             "/research/{workspace_id}/theories/{theory_id}",
             patch(update_theory).delete(delete_theory),
@@ -180,12 +170,7 @@ async fn create_theory(
 
     let theory_id = tokio::time::timeout(
         Duration::from_millis(qr.config().typedb_write_timeout_ms),
-        typedb_write::create_working_theory(
-            &qr.typedb,
-            &workspace_id,
-            &user_id,
-            &body.theory_text,
-        ),
+        typedb_write::create_working_theory(&qr.typedb, &workspace_id, &user_id, &body.theory_text),
     )
     .await
     .map_err(|_| {
@@ -262,7 +247,10 @@ async fn update_theory(
         .await
         .ok();
 
-    Ok((StatusCode::OK, Json(serde_json::json!({ "theory_id": theory_id }))))
+    Ok((
+        StatusCode::OK,
+        Json(serde_json::json!({ "theory_id": theory_id })),
+    ))
 }
 
 /// `DELETE /api/research/{workspace_id}/theories/{theory_id}`
@@ -373,12 +361,7 @@ async fn link_theory_question(
 
     tokio::time::timeout(
         Duration::from_millis(qr.config().typedb_write_timeout_ms),
-        typedb_write::link_theory_to_question(
-            &qr.typedb,
-            &theory_id,
-            &question_id,
-            &user_id,
-        ),
+        typedb_write::link_theory_to_question(&qr.typedb, &theory_id, &question_id, &user_id),
     )
     .await
     .map_err(|_| {

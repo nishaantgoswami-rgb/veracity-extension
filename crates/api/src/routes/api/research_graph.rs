@@ -28,11 +28,7 @@ use serde::Deserialize;
 
 use super::RouteError;
 use crate::auth::AuthUser;
-use crate::query_router::{
-    self, events,
-    events::GraphEvent,
-    pg_queries, typedb_write,
-};
+use crate::query_router::{self, events, events::GraphEvent, pg_queries, typedb_write};
 use crate::AppState;
 
 /// Build the router for extended Research Graph write endpoints.
@@ -160,12 +156,7 @@ async fn unlink_evidence(
 
     tokio::time::timeout(
         Duration::from_millis(qr.config().typedb_write_timeout_ms),
-        typedb_write::unlink_theory_from_evidence(
-            &qr.typedb,
-            &theory_id,
-            &evidence_id,
-            &user_id,
-        ),
+        typedb_write::unlink_theory_from_evidence(&qr.typedb, &theory_id, &evidence_id, &user_id),
     )
     .await
     .map_err(|_| {
@@ -297,12 +288,7 @@ async fn chain_reasoning_step(
 
     tokio::time::timeout(
         Duration::from_millis(qr.config().typedb_write_timeout_ms),
-        typedb_write::chain_reasoning_step(
-            &qr.typedb,
-            &step_id,
-            &body.next_step_id,
-            &user_id,
-        ),
+        typedb_write::chain_reasoning_step(&qr.typedb, &step_id, &body.next_step_id, &user_id),
     )
     .await
     .map_err(|_| {

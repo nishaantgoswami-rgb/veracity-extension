@@ -113,18 +113,12 @@ pub async fn get_workspace_detail(
     let typedb_future = tokio::time::timeout(
         Duration::from_millis(router.config.typedb_read_timeout_ms),
         async {
-            let evidence = typedb_queries::fetch_workspace_evidence(
-                &router.typedb,
-                workspace_id,
-                user_id,
-            )
-            .await?;
-            let theories = typedb_queries::fetch_working_theories(
-                &router.typedb,
-                workspace_id,
-                user_id,
-            )
-            .await?;
+            let evidence =
+                typedb_queries::fetch_workspace_evidence(&router.typedb, workspace_id, user_id)
+                    .await?;
+            let theories =
+                typedb_queries::fetch_working_theories(&router.typedb, workspace_id, user_id)
+                    .await?;
             Ok::<_, QueryRouterError>((evidence, theories))
         },
     );
@@ -204,11 +198,7 @@ pub async fn get_source_document_view(
     let cache_key = format!("qr:src-doc:{}:{}", document_id, user_id);
 
     // 1. Cache check
-    if let Some(cached) = router
-        .cache
-        .get::<SourceDocumentResponse>(&cache_key)
-        .await
-    {
+    if let Some(cached) = router.cache.get::<SourceDocumentResponse>(&cache_key).await {
         return Ok(ApiEnvelope {
             data: cached,
             meta: RoutingMetadata {
@@ -222,16 +212,13 @@ pub async fn get_source_document_view(
     }
 
     // 2. Parallel PG + TypeDB
-    let pg_future = tokio::time::timeout(
-        Duration::from_millis(router.config.pg_timeout_ms),
-        async {
+    let pg_future =
+        tokio::time::timeout(Duration::from_millis(router.config.pg_timeout_ms), async {
             let gate =
                 pg_queries::check_subscription_gate(&router.pg, document_id, user_id).await?;
-            let article =
-                pg_queries::fetch_article_by_id(&router.pg, document_id, user_id).await?;
+            let article = pg_queries::fetch_article_by_id(&router.pg, document_id, user_id).await?;
             Ok::<_, sqlx::Error>((gate, article))
-        },
-    );
+        });
     let typedb_future = tokio::time::timeout(
         Duration::from_millis(router.config.typedb_read_timeout_ms),
         typedb_queries::fetch_citation_graph(&router.typedb, document_id, 2, user_id),

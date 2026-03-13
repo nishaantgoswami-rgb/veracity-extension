@@ -50,7 +50,8 @@ impl QueryRouter {
         redis_client: redis::Client,
         config: QueryRouterConfig,
     ) -> anyhow::Result<Self> {
-        let manager = redis_client.get_multiplexed_async_connection()
+        let manager = redis_client
+            .get_multiplexed_async_connection()
             .await
             .map_err(|e| anyhow::anyhow!("Redis connection failed: {}", e))?;
 
@@ -101,9 +102,7 @@ impl QueryRouter {
             RouteDecision::TypeDBOnly { use_inference } => {
                 self.dispatch_typedb_only(req, start, use_inference).await
             }
-            RouteDecision::Combined { .. } => {
-                self.dispatch_combined(req, start, degraded).await
-            }
+            RouteDecision::Combined { .. } => self.dispatch_combined(req, start, degraded).await,
         }
     }
 
@@ -127,10 +126,7 @@ impl QueryRouter {
 
         // ── PostgreSQL ──────────────────────────────────────────────────────
         let pg_start = Instant::now();
-        let pg_healthy = sqlx::query("SELECT 1")
-            .execute(&self.pg)
-            .await
-            .is_ok();
+        let pg_healthy = sqlx::query("SELECT 1").execute(&self.pg).await.is_ok();
         let pg_latency = pg_start.elapsed().as_millis() as u64;
 
         // ── TypeDB ──────────────────────────────────────────────────────────
@@ -144,11 +140,7 @@ impl QueryRouter {
 
         // ── CDC metrics ─────────────────────────────────────────────────────
         let lag_ms = self.cache.get_cdc_lag().await;
-        let pending_events = self
-            .cache
-            .get::<u64>(CDC_PENDING_KEY)
-            .await
-            .unwrap_or(0);
+        let pending_events = self.cache.get::<u64>(CDC_PENDING_KEY).await.unwrap_or(0);
         let consumer_status = if lag_ms < 10_000 {
             "healthy".to_string()
         } else if lag_ms < 60_000 {
@@ -210,7 +202,10 @@ impl QueryRouter {
             QueryRequest::UserProfile { user_id } => {
                 serde_json::json!({ "user_id": user_id, "source": "postgres" })
             }
-            QueryRequest::ArticleContent { article_id, user_id } => {
+            QueryRequest::ArticleContent {
+                article_id,
+                user_id,
+            } => {
                 let cache_key = format!("qr:article:{}", article_id);
                 if let Some(cached) = self.cache.get::<serde_json::Value>(&cache_key).await {
                     let mut meta = pg_meta.clone();
@@ -229,10 +224,16 @@ impl QueryRouter {
 
                 let v = serde_json::to_value(&result)
                     .map_err(|e| QueryRouterError::Classification(e.to_string()))?;
-                self.cache.set(&cache_key, &v, self.config.cache_ttl_article_s).await.ok();
+                self.cache
+                    .set(&cache_key, &v, self.config.cache_ttl_article_s)
+                    .await
+                    .ok();
                 v
             }
-            QueryRequest::FeedConfig { user_id, workspace_id } => {
+            QueryRequest::FeedConfig {
+                user_id,
+                workspace_id,
+            } => {
                 serde_json::json!({ "user_id": user_id, "workspace_id": workspace_id, "source": "postgres" })
             }
             QueryRequest::Subscription { user_id } => {
@@ -269,25 +270,29 @@ impl QueryRouter {
                 }
                 let r = typedb_queries::fetch_entity(&self.typedb, &entity_id, &user_id).await?;
                 let v = to_json(&r)?;
-                self.cache.set(&cache_key, &v, self.config.cache_ttl_evidence_s).await.ok();
+                self.cache
+                    .set(&cache_key, &v, self.config.cache_ttl_evidence_s)
+                    .await
+                    .ok();
                 v
             }
             QueryRequest::DirectRelationships { entity_id, user_id } => {
-                let r = typedb_queries::fetch_direct_relationships(
-                    &self.typedb, &entity_id, &user_id,
-                )
-                .await?;
+                let r =
+                    typedb_queries::fetch_direct_relationships(&self.typedb, &entity_id, &user_id)
+                        .await?;
                 to_json(&r)?
             }
-            QueryRequest::WorkspaceEvidence { workspace_id, user_id } => {
+            QueryRequest::WorkspaceEvidence {
+                workspace_id,
+                user_id,
+            } => {
                 let cache_key = format!("qr:ws-evidence:{}:{}", workspace_id, user_id);
                 if let Some(cached) = self.cache.get::<serde_json::Value>(&cache_key).await {
                     return Ok(make_cache_envelope(cached, start));
                 }
-                let r = typedb_queries::fetch_workspace_evidence(
-                    &self.typedb, &workspace_id, &user_id,
-                )
-                .await?;
+                let r =
+                    typedb_queries::fetch_workspace_evidence(&self.typedb, &workspace_id, &user_id)
+                        .await?;
                 let v = to_json(&r)?;
                 self.cache
                     .set(&cache_key, &v, self.config.cache_ttl_evidence_s)
@@ -295,15 +300,17 @@ impl QueryRouter {
                     .ok();
                 v
             }
-            QueryRequest::WorkingTheories { workspace_id, user_id } => {
+            QueryRequest::WorkingTheories {
+                workspace_id,
+                user_id,
+            } => {
                 let cache_key = format!("qr:theories:{}:{}", workspace_id, user_id);
                 if let Some(cached) = self.cache.get::<serde_json::Value>(&cache_key).await {
                     return Ok(make_cache_envelope(cached, start));
                 }
-                let r = typedb_queries::fetch_working_theories(
-                    &self.typedb, &workspace_id, &user_id,
-                )
-                .await?;
+                let r =
+                    typedb_queries::fetch_working_theories(&self.typedb, &workspace_id, &user_id)
+                        .await?;
                 let v = to_json(&r)?;
                 self.cache
                     .set(&cache_key, &v, self.config.cache_ttl_theories_s)
@@ -316,10 +323,9 @@ impl QueryRouter {
                 if let Some(cached) = self.cache.get::<serde_json::Value>(&cache_key).await {
                     return Ok(make_cache_envelope(cached, start));
                 }
-                let r = typedb_queries::fetch_theory_evidence_links(
-                    &self.typedb, &theory_id, &user_id,
-                )
-                .await?;
+                let r =
+                    typedb_queries::fetch_theory_evidence_links(&self.typedb, &theory_id, &user_id)
+                        .await?;
                 let v = to_json(&r)?;
                 self.cache
                     .set(&cache_key, &v, self.config.cache_ttl_theories_s)
@@ -328,19 +334,25 @@ impl QueryRouter {
                 v
             }
             QueryRequest::EvidenceLifecycle { entity_id, user_id } => {
-                let r = typedb_queries::fetch_evidence_lifecycle(
-                    &self.typedb, &entity_id, &user_id,
-                )
-                .await?;
+                let r =
+                    typedb_queries::fetch_evidence_lifecycle(&self.typedb, &entity_id, &user_id)
+                        .await?;
                 to_json(&r)?
             }
-            QueryRequest::CitationGraph { document_id, depth, user_id } => {
+            QueryRequest::CitationGraph {
+                document_id,
+                depth,
+                user_id,
+            } => {
                 let cache_key = format!("qr:citations:{}:{}", document_id, depth);
                 if let Some(cached) = self.cache.get::<serde_json::Value>(&cache_key).await {
                     return Ok(make_cache_envelope(cached, start));
                 }
                 let r = typedb_queries::fetch_citation_graph(
-                    &self.typedb, &document_id, depth, &user_id,
+                    &self.typedb,
+                    &document_id,
+                    depth,
+                    &user_id,
                 )
                 .await?;
                 let v = to_json(&r)?;
@@ -351,24 +363,24 @@ impl QueryRouter {
                 v
             }
             QueryRequest::TheoryRelationships { theory_id, user_id } => {
-                let r = typedb_queries::fetch_theory_relationships(
-                    &self.typedb, &theory_id, &user_id,
-                )
-                .await?;
+                let r =
+                    typedb_queries::fetch_theory_relationships(&self.typedb, &theory_id, &user_id)
+                        .await?;
                 to_json(&r)?
             }
             QueryRequest::CorroborationCount { link_id, user_id } => {
-                let r = typedb_queries::fetch_corroboration_count(
-                    &self.typedb, &link_id, &user_id,
-                )
-                .await?;
+                let r = typedb_queries::fetch_corroboration_count(&self.typedb, &link_id, &user_id)
+                    .await?;
                 to_json(&r)?
             }
-            QueryRequest::InferencePattern { pattern, user_id, scope_hash } => {
-                let pattern_str = serde_json::to_string(&pattern)
-                    .unwrap_or_else(|_| "unknown".into());
-                let cache_key =
-                    format!("qr:inference:{}:{}:{}", pattern_str, user_id, scope_hash);
+            QueryRequest::InferencePattern {
+                pattern,
+                user_id,
+                scope_hash,
+            } => {
+                let pattern_str =
+                    serde_json::to_string(&pattern).unwrap_or_else(|_| "unknown".into());
+                let cache_key = format!("qr:inference:{}:{}:{}", pattern_str, user_id, scope_hash);
                 if let Some(cached) = self.cache.get::<serde_json::Value>(&cache_key).await {
                     // Stale-while-revalidate
                     if self
@@ -394,8 +406,7 @@ impl QueryRouter {
                     }
                     return Ok(make_cache_envelope(cached, start));
                 }
-                let r = typedb_queries::run_single_point_of_origin(&self.typedb, &user_id)
-                    .await?;
+                let r = typedb_queries::run_single_point_of_origin(&self.typedb, &user_id).await?;
                 let v = to_json(&r)?;
                 self.cache
                     .set(&cache_key, &v, self.config.cache_ttl_inference_s)
@@ -403,19 +414,23 @@ impl QueryRouter {
                     .ok();
                 v
             }
-            QueryRequest::CascadingNegation { negated_entity_id, user_id } => {
+            QueryRequest::CascadingNegation {
+                negated_entity_id,
+                user_id,
+            } => {
                 let r = typedb_queries::run_cascading_negation(
-                    &self.typedb, &negated_entity_id, &user_id,
+                    &self.typedb,
+                    &negated_entity_id,
+                    &user_id,
                 )
                 .await?;
                 to_json(&r)?
             }
             QueryRequest::TheoryCompletion { theory_id, user_id } => {
                 // Theory completion uses cascading negation logic as a proxy
-                let r = typedb_queries::fetch_theory_evidence_links(
-                    &self.typedb, &theory_id, &user_id,
-                )
-                .await?;
+                let r =
+                    typedb_queries::fetch_theory_evidence_links(&self.typedb, &theory_id, &user_id)
+                        .await?;
                 to_json(&r)?
             }
             other => {
@@ -445,48 +460,49 @@ impl QueryRouter {
         degraded: bool,
     ) -> QrResult<ApiEnvelope<serde_json::Value>> {
         match req {
-            QueryRequest::WorkspaceDetail { workspace_id, user_id } => {
+            QueryRequest::WorkspaceDetail {
+                workspace_id,
+                user_id,
+            } => {
                 if degraded {
                     return self
                         .dispatch_combined_pg_only_ws(&workspace_id, &user_id)
                         .await;
                 }
+                let env = combined::get_workspace_detail(self, &workspace_id, &user_id).await?;
+                Ok(envelope_to_value(env))
+            }
+            QueryRequest::SourceDocumentView {
+                document_id,
+                workspace_id,
+                user_id,
+            } => {
                 let env =
-                    combined::get_workspace_detail(self, &workspace_id, &user_id).await?;
+                    combined::get_source_document_view(self, &document_id, &workspace_id, &user_id)
+                        .await?;
                 Ok(envelope_to_value(env))
             }
-            QueryRequest::SourceDocumentView { document_id, workspace_id, user_id } => {
-                let env = combined::get_source_document_view(
-                    self,
-                    &document_id,
-                    &workspace_id,
-                    &user_id,
-                )
-                .await?;
-                Ok(envelope_to_value(env))
-            }
-            QueryRequest::EvidenceFeedView { workspace_id, user_id, limit, offset } => {
-                let env = combined::get_evidence_feed_view(
-                    self,
-                    &workspace_id,
-                    &user_id,
-                    limit,
-                    offset,
-                )
-                .await?;
+            QueryRequest::EvidenceFeedView {
+                workspace_id,
+                user_id,
+                limit,
+                offset,
+            } => {
+                let env =
+                    combined::get_evidence_feed_view(self, &workspace_id, &user_id, limit, offset)
+                        .await?;
                 Ok(envelope_to_value(env))
             }
             QueryRequest::MonitorAlerts { user_id } => {
                 let env = combined::get_monitor_alerts(self, &user_id).await?;
                 Ok(envelope_to_value(env))
             }
-            QueryRequest::LlmInteractionProvenance { interaction_id, user_id } => {
-                let env = combined::get_llm_interaction_provenance(
-                    self,
-                    &interaction_id,
-                    &user_id,
-                )
-                .await?;
+            QueryRequest::LlmInteractionProvenance {
+                interaction_id,
+                user_id,
+            } => {
+                let env = combined::get_llm_interaction_provenance(self, &interaction_id, &user_id)
+                    .await?;
                 Ok(envelope_to_value(env))
             }
             QueryRequest::UserEntityGraph { user_id } => {
@@ -494,8 +510,7 @@ impl QueryRouter {
                 if degraded {
                     return Err(QueryRouterError::TypeDBUnavailable);
                 }
-                let r = typedb_queries::run_single_point_of_origin(&self.typedb, &user_id)
-                    .await?;
+                let r = typedb_queries::run_single_point_of_origin(&self.typedb, &user_id).await?;
                 let v = to_json(&r)?;
                 Ok(ApiEnvelope {
                     data: v,

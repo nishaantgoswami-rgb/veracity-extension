@@ -20,7 +20,9 @@ mod ollama_defluffer;
 mod traits;
 mod types;
 
-pub use entity_resolution::{resolve_within_document, MergeRecord, ResolutionResult, ResolutionRule};
+pub use entity_resolution::{
+    resolve_within_document, MergeRecord, ResolutionResult, ResolutionRule,
+};
 pub use kg_types::{
     fact_to_kg, KgClaim, KgClaimType, KgEntity, KgEntityType, KgLinkSubtype, KgRelation,
     KgSourceLocation,

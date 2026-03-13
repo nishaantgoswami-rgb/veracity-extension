@@ -334,7 +334,11 @@ mod tests {
             make_entity("Barack Obama", KgEntityType::Person, 0.6),
         ];
         let result = resolve_within_document(entities);
-        assert_eq!(result.entities.len(), 1, "two exact-match entities should merge");
+        assert_eq!(
+            result.entities.len(),
+            1,
+            "two exact-match entities should merge"
+        );
         assert_eq!(result.merge_log.len(), 1);
         assert!(matches!(
             result.merge_log[0].rule_applied,
@@ -368,7 +372,11 @@ mod tests {
             make_entity("Amazon", KgEntityType::GeoLocation, 0.8),
         ];
         let result = resolve_within_document(entities);
-        assert_eq!(result.entities.len(), 2, "different entity types must not merge");
+        assert_eq!(
+            result.entities.len(),
+            2,
+            "different entity types must not merge"
+        );
     }
 
     // -----------------------------------------------------------------------
@@ -378,10 +386,8 @@ mod tests {
     #[test]
     fn test_rule2_substring_merge() {
         // "Obama" appears at sentence 5 (after "Barack Obama" at sentence 0)
-        let long_form =
-            make_entity_with_location("Barack Obama", KgEntityType::Person, 0.9, 0);
-        let short_form =
-            make_entity_with_location("Obama", KgEntityType::Person, 0.7, 5);
+        let long_form = make_entity_with_location("Barack Obama", KgEntityType::Person, 0.9, 0);
+        let short_form = make_entity_with_location("Obama", KgEntityType::Person, 0.7, 5);
         let long_id = long_form.id;
         let result = resolve_within_document(vec![long_form, short_form]);
         assert_eq!(result.entities.len(), 1);
@@ -392,20 +398,21 @@ mod tests {
     #[test]
     fn test_rule2_no_merge_when_short_form_appears_first() {
         // "Obama" at sentence 0, "Barack Obama" at sentence 5 — no merge
-        let short_form =
-            make_entity_with_location("Obama", KgEntityType::Person, 0.7, 0);
-        let long_form =
-            make_entity_with_location("Barack Obama", KgEntityType::Person, 0.9, 5);
+        let short_form = make_entity_with_location("Obama", KgEntityType::Person, 0.7, 0);
+        let long_form = make_entity_with_location("Barack Obama", KgEntityType::Person, 0.9, 5);
         let result = resolve_within_document(vec![short_form, long_form]);
-        assert_eq!(result.entities.len(), 2, "short form first → no Rule 2 merge");
+        assert_eq!(
+            result.entities.len(),
+            2,
+            "short form first → no Rule 2 merge"
+        );
     }
 
     #[test]
     fn test_rule2_different_types_not_merged() {
         let long_form =
             make_entity_with_location("Amazon River", KgEntityType::GeoLocation, 0.9, 0);
-        let short_form =
-            make_entity_with_location("Amazon", KgEntityType::Organization, 0.7, 5);
+        let short_form = make_entity_with_location("Amazon", KgEntityType::Organization, 0.7, 5);
         let result = resolve_within_document(vec![long_form, short_form]);
         assert_eq!(result.entities.len(), 2);
     }

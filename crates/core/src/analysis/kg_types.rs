@@ -114,15 +114,16 @@ impl KgLinkSubtype {
     /// extraction-pipeline.md §2.2.
     pub fn from_label(label: &str) -> Self {
         match label {
-            "employs" | "appointed_by" | "affiliated_with" | "member_of"
-            | "employed_by" | "works_for" => Self::Affiliation,
+            "employs" | "appointed_by" | "affiliated_with" | "member_of" | "employed_by"
+            | "works_for" => Self::Affiliation,
             "funded_by" | "funds" | "financed_by" => Self::Funding,
             "participated_in" | "attended" | "involved_in" => Self::Participation,
             "located_in" | "occurred_at" | "based_in" | "headquartered_in" => Self::LocationLink,
             "authored_by" | "written_by" | "published_by" => Self::Authorship,
             "owns" | "owned_by" | "controls" | "controlled_by" => Self::Ownership,
-            "communicated_with" | "contacted" | "met_with" | "testified_against"
-            | "married_to" => Self::Communication,
+            "communicated_with" | "contacted" | "met_with" | "testified_against" | "married_to" => {
+                Self::Communication
+            }
             other => Self::ExtractedLink(other.to_string()),
         }
     }
@@ -441,7 +442,10 @@ mod tests {
     #[test]
     fn test_entity_type_from_label_concept() {
         assert_eq!(KgEntityType::from_label("LAW"), KgEntityType::Concept);
-        assert_eq!(KgEntityType::from_label("WORK_OF_ART"), KgEntityType::Concept);
+        assert_eq!(
+            KgEntityType::from_label("WORK_OF_ART"),
+            KgEntityType::Concept
+        );
         assert_eq!(KgEntityType::from_label("PRODUCT"), KgEntityType::Concept);
         assert_eq!(KgEntityType::from_label("concept"), KgEntityType::Concept);
         assert_eq!(KgEntityType::from_label("idea"), KgEntityType::Concept);
@@ -490,10 +494,7 @@ mod tests {
             KgLinkSubtype::from_label("authored_by"),
             KgLinkSubtype::Authorship
         );
-        assert_eq!(
-            KgLinkSubtype::from_label("owns"),
-            KgLinkSubtype::Ownership
-        );
+        assert_eq!(KgLinkSubtype::from_label("owns"), KgLinkSubtype::Ownership);
         assert_eq!(
             KgLinkSubtype::from_label("married_to"),
             KgLinkSubtype::Communication
@@ -651,14 +652,22 @@ mod tests {
     #[test]
     fn test_fact_to_kg_confidence_normalised() {
         let fact = make_fact("A", "said", "B", false, FactConfidence::High, vec![]);
-        let (subj, obj, _) = fact_to_kg(&fact, Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4(), None);
+        let (subj, obj, _) =
+            fact_to_kg(&fact, Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4(), None);
         assert!((subj.confidence - 0.8).abs() < f64::EPSILON);
         assert!((obj.confidence - 0.8).abs() < f64::EPSILON);
     }
 
     #[test]
     fn test_fact_to_kg_subject_text() {
-        let fact = make_fact("Senator Smith", "introduced", "Bill", false, FactConfidence::Medium, vec![]);
+        let fact = make_fact(
+            "Senator Smith",
+            "introduced",
+            "Bill",
+            false,
+            FactConfidence::Medium,
+            vec![],
+        );
         let (_, _, claim) = fact_to_kg(&fact, Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4(), None);
         assert_eq!(claim.subject_text, "Senator Smith");
     }

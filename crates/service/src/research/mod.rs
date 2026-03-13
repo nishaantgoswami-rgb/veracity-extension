@@ -178,24 +178,18 @@ pub async fn research_query(
 
     // ── Mode dispatch ──
     let (answer, _source_count) = match mode {
-        "defluff" => {
-            match defluff::build_answer(state, query, &sources, &search_results).await {
-                Some(a) => (a, sources.len()),
-                None => llm::build_default_answer(query, &sources, &search_results),
-            }
-        }
-        "compare" => {
-            match compare::build_answer(state, query, &sources, &search_results).await {
-                Some(a) => (a, sources.len()),
-                None => llm::build_default_answer(query, &sources, &search_results),
-            }
-        }
-        "primary" => {
-            match primary::build_answer(state, query, &sources, &search_results).await {
-                Some(a) => (a, sources.len()),
-                None => primary::build_template_answer(query, &sources),
-            }
-        }
+        "defluff" => match defluff::build_answer(state, query, &sources, &search_results).await {
+            Some(a) => (a, sources.len()),
+            None => llm::build_default_answer(query, &sources, &search_results),
+        },
+        "compare" => match compare::build_answer(state, query, &sources, &search_results).await {
+            Some(a) => (a, sources.len()),
+            None => llm::build_default_answer(query, &sources, &search_results),
+        },
+        "primary" => match primary::build_answer(state, query, &sources, &search_results).await {
+            Some(a) => (a, sources.len()),
+            None => primary::build_template_answer(query, &sources),
+        },
         "corpus" => {
             corpus::build_answer(
                 state,

@@ -476,16 +476,11 @@ impl CdcTransformer {
         Ok(immediate_ops)
     }
 
-    async fn transform_event(
-        &self,
-        event: &CdcEvent,
-    ) -> Result<(Vec<TypeqlOp>, Vec<PendingOp>)> {
+    async fn transform_event(&self, event: &CdcEvent) -> Result<(Vec<TypeqlOp>, Vec<PendingOp>)> {
         match event.event_type.as_str() {
-            "articles_inserted" => {
-                articles::transform_article(self, event)
-                    .await
-                    .map(|ops| (ops, Vec::new()))
-            }
+            "articles_inserted" => articles::transform_article(self, event)
+                .await
+                .map(|ops| (ops, Vec::new())),
             "extraction_batch_ready" => match event.source_table.as_str() {
                 "extracted_entities" => entities::transform_entities(self, event)
                     .await

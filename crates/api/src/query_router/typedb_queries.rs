@@ -472,7 +472,10 @@ pub async fn run_single_point_of_origin(
 
     let query = QueryBuilder::for_user_result(user_id)
         .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?
-        .function_call("detect_single_point_of_origin", &[&format!("\"{}\"", user_id)]);
+        .function_call(
+            "detect_single_point_of_origin",
+            &[&format!("\"{}\"", user_id)],
+        );
 
     let result = tx
         .execute(&query)

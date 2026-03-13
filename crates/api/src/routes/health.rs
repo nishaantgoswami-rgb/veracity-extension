@@ -29,9 +29,10 @@ async fn health_graph(State(state): State<AppState>) -> Json<serde_json::Value> 
     match state.query_router.as_ref() {
         Some(qr) => {
             let report = qr.health_check().await;
-            Json(serde_json::to_value(&report).unwrap_or_else(|e| {
-                serde_json::json!({ "error": e.to_string() })
-            }))
+            Json(
+                serde_json::to_value(&report)
+                    .unwrap_or_else(|e| serde_json::json!({ "error": e.to_string() })),
+            )
         }
         None => Json(serde_json::json!({
             "pg":     { "healthy": true,  "latency_ms": 0 },
