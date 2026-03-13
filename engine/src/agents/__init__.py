@@ -10,6 +10,12 @@ from .content_extractor import (
     ContentExtractorOutput,
     ExtractionResult,
 )
+from .narrative_analyst import (
+    FrameDetection,
+    NarrativeAnalyst,
+    NarrativeAnalystOutput,
+    OmissionPattern,
+)
 from .source_hunter import (
     HunterResult,
     SourceClassification,
@@ -29,4 +35,8 @@ __all__ = [
     "ClaimVerifierOutput",
     "EvidenceChainLink",
     "VerifiedClaim",
+    "NarrativeAnalyst",
+    "NarrativeAnalystOutput",
+    "FrameDetection",
+    "OmissionPattern",
 ]
