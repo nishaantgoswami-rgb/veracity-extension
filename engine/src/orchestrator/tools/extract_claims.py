@@ -1,5 +1,6 @@
 """LLM-powered claim extraction tool."""
 from pydantic import BaseModel, Field
+
 from .base import BaseTool
 
 

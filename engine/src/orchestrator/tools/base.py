@@ -1,6 +1,6 @@
 """Abstract base class for orchestrator tools."""
 from abc import ABC, abstractmethod
-from typing import Any, TypeVar
+from typing import TypeVar
 
 from pydantic import BaseModel
 

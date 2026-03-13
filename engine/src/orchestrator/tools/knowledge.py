@@ -1,5 +1,6 @@
 """Cognee knowledge store tools (add + search)."""
 from pydantic import BaseModel, Field
+
 from .base import BaseTool
 
 
