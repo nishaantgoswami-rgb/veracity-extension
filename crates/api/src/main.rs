@@ -528,7 +528,11 @@ async fn build_postgres_service(
         note_matcher: tokio::sync::RwLock::new(veracity_core::NoteMatcher::new()),
         http_client: http_client.clone(),
         cn_api_url: config.vcn_api_url.clone(),
-        settings: tokio::sync::RwLock::new(load_settings(settings_path)),
+        settings: tokio::sync::RwLock::new({
+            let mut s = load_settings(settings_path);
+            s.searxng_url = Some(config.searxng_url.clone());
+            s
+        }),
     })
 }
 
@@ -573,7 +577,11 @@ async fn build_sqlite_service(
         note_matcher: tokio::sync::RwLock::new(veracity_core::NoteMatcher::new()),
         http_client: http_client.clone(),
         cn_api_url: config.vcn_api_url.clone(),
-        settings: tokio::sync::RwLock::new(load_settings(settings_path)),
+        settings: tokio::sync::RwLock::new({
+            let mut s = load_settings(settings_path);
+            s.searxng_url = Some(config.searxng_url.clone());
+            s
+        }),
     })
 }
 
