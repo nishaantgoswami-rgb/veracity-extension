@@ -1,7 +1,7 @@
 <script lang="ts">
   import { marked } from 'marked';
   import type { ResearchMode } from '../api';
-  import { deepResearch, streamResearchQuerySSE, streamChatSSE, getWorkspaceGraph, type ResearchSource } from '../api';
+  import { deepResearch, streamResearchQuerySSE, getWorkspaceGraph, type ResearchSource } from '../api';
   import type { EvidenceEntity } from '../types/kg';
   import EvidencePanel from './EvidencePanel.svelte';
   import TheoryManager from './TheoryManager.svelte';
@@ -265,69 +265,6 @@
           i === messages.length - 1 ? { ...m, sources: result.sources } : m
         );
         revealProgressively(result.answer, result.sources);
-      } else if (mode === 'research') {
-        // Default mode: conversational LLM chat (no web search)
-        searchStatus = 'Thinking...';
-
-        // Build conversation history for context
-        const chatHistory = messages
-          .filter(m => m.role === 'user' || (m.role === 'assistant' && m.isComplete))
-          .map(m => ({ role: m.role, content: m.content }));
-
-        const { abort, done } = streamChatSSE(
-          chatHistory,
-          {
-            onStatus(status) {
-              if (cancelled) return;
-              searchStatus = status === 'thinking' ? 'Thinking...' : status;
-            },
-            onDelta(text) {
-              if (cancelled) return;
-              searchStatus = '';
-              messages = messages.map((m, i) =>
-                i === messages.length - 1
-                  ? { ...m, content: text, isStreaming: true }
-                  : m
-              );
-            },
-            onDone(text) {
-              if (cancelled) return;
-              searchStatus = '';
-              messages = messages.map((m, i) =>
-                i === messages.length - 1
-                  ? { ...m, content: text, isStreaming: false, isComplete: true, sources: [] }
-                  : m
-              );
-              isLoading = false;
-            },
-            onError(error) {
-              console.error('Chat error:', error);
-              messages = messages.map((m, i) =>
-                i === messages.length - 1
-                  ? { ...m, content: `Error: ${error}`, isStreaming: false, isComplete: true }
-                  : m
-              );
-              isLoading = false;
-              searchStatus = '';
-            },
-          },
-        );
-        currentStreamAbort = abort;
-        await done;
-        currentStreamAbort = null;
-        // If onDone wasn't called, finalize
-        if (isLoading) {
-          const lastMsg = messages[messages.length - 1];
-          if (lastMsg?.content) {
-            messages = messages.map((m, i) =>
-              i === messages.length - 1
-                ? { ...m, isStreaming: false, isComplete: true }
-                : m
-            );
-          }
-          isLoading = false;
-          searchStatus = '';
-        }
       } else {
         // Specialized modes (defluff, primary, compare, corpus): use web search
         searchStatus = 'Searching the web...';
