@@ -7,7 +7,7 @@ use veracity_core::llm::types::{ChatMessage, InferenceTask, MessageRole};
 /// Return a string like "Today is Thursday, 13 March 2026." for LLM context.
 pub fn current_date_context() -> String {
     let now = chrono::Local::now();
-    now.format("Today is %A, %d %B %Y.").to_string()
+    now.format("Current date and time: %A, %d %B %Y, %H:%M:%S %Z.").to_string()
 }
 
 /// Strip `<think>...</think>` reasoning blocks from model output.
