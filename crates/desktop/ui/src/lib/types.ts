@@ -892,3 +892,20 @@ export interface ResearchResult {
   corpus_sources?: CorpusSource[];
   gap_analysis?: GapAnalysis;
 }
+
+// ============================================================================
+// Investigation Engine types (ADR-0014)
+// ============================================================================
+
+export type {
+  InvestigationDepth,
+  ClaimStatus,
+  InvestigationPhase,
+  InvestigationSourceType,
+  InvestigationClaim,
+  InvestigationSource,
+  NarrativeFrame,
+  TimelineEvent,
+  InvestigationResult,
+  InvestigateRequest,
+} from './types/investigation';
