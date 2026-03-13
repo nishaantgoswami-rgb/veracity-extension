@@ -12,3 +12,5 @@ target/
 
 # Local environment secrets
 .env
+__pycache__/
+*.pyc
