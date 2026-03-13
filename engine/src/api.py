@@ -56,13 +56,14 @@ async def start_investigation(
                 if event.get("event") == "complete":
                     result_data = event.get("result", {})
                     result = InvestigationResult(**result_data)
+                    # Sentinel must be published before store_result removes the queue
+                    await store.publish_event(investigation_id, None)
                     store.store_result(investigation_id, result)
+                    return
         except Exception as e:
             await store.publish_event(investigation_id, {
                 "event": "error", "message": str(e)
             })
-        finally:
-            # Signal end of stream
             await store.publish_event(investigation_id, None)
 
     asyncio.create_task(_run())

@@ -1,10 +1,12 @@
 """LLM orchestrator agent with tool-calling loop."""
 import json
 import uuid
-from typing import AsyncGenerator
+from collections.abc import AsyncGenerator
 
 import litellm
 
+from ..config import settings
+from .prompts import DEPTH_INSTRUCTIONS, SYSTEM_PROMPT
 from .tools.registry import ToolRegistry, create_default_registry
 from .types import (
     InvestigationDepth,
@@ -12,9 +14,6 @@ from .types import (
     InvestigationRequest,
     InvestigationResult,
 )
-from .prompts import SYSTEM_PROMPT, DEPTH_INSTRUCTIONS
-from ..config import settings
-
 
 # Map depth to max tool calls (budget)
 DEPTH_BUDGETS = {
@@ -109,7 +108,10 @@ class InvestigationOrchestrator:
                             else:
                                 typed_input = tool_input
                             result = await tool.execute(typed_input)
-                            result_str = result.model_dump_json() if hasattr(result, "model_dump_json") else json.dumps(result)
+                            if hasattr(result, "model_dump_json"):
+                                result_str = result.model_dump_json()
+                            else:
+                                result_str = json.dumps(result)
                         except Exception as e:
                             result_str = json.dumps({"error": str(e)})
 

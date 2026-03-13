@@ -1,12 +1,12 @@
 """LLM orchestrator for investigation."""
 from .agent import InvestigationOrchestrator
+from .tools.registry import ToolRegistry, create_default_registry
 from .types import (
     InvestigationDepth,
     InvestigationPhase,
     InvestigationRequest,
     InvestigationResult,
 )
-from .tools.registry import ToolRegistry, create_default_registry
 
 __all__ = [
     "InvestigationOrchestrator",
