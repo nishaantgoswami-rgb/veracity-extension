@@ -57,8 +57,8 @@ pub struct InvestigationResult {
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/investigate", post(start_investigation))
-        .route("/investigate/:id/stream", get(stream_investigation))
-        .route("/investigate/:id", get(get_investigation))
+        .route("/investigate/{id}/stream", get(stream_investigation))
+        .route("/investigate/{id}", get(get_investigation))
 }
 
 /// POST /investigate — Start an investigation.
