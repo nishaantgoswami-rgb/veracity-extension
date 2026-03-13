@@ -12,7 +12,7 @@ use futures::stream::Stream;
 use serde::Deserialize;
 use std::convert::Infallible;
 use veracity_core::llm::types::{ChatMessage, InferenceTask, MessageRole};
-use veracity_service::research::llm::strip_thinking_tags;
+use veracity_service::llm_utils::strip_thinking_tags;
 
 use crate::AppState;
 

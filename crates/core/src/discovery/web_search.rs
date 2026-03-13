@@ -626,7 +626,6 @@ impl WebSearch {
             category: SourceCategory::default(),
         })
     }
-
 }
 
 /// Extract a readable source name from a domain
