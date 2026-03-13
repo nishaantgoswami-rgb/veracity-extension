@@ -149,6 +149,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      investigation-engine:
+        condition: service_healthy
     environment:
       HOST: 0.0.0.0
       PORT: 3000
@@ -180,6 +182,9 @@ services:
       # Search
       SEARXNG_URL: http://searxng:8080
 
+      # Investigation Engine
+      INVESTIGATION_ENGINE_URL: http://investigation-engine:8000
+
       # VCN (Community Notes)
       VCN_API_URL: ${VCN_API_URL:-https://notes.veracity.life}
       VCN_API_KEY: ${VCN_API_KEY:-}
@@ -205,6 +210,68 @@ services:
       start_period: 30s
     networks:
       - frontend
+      - backend
+      - data
+
+  # ============================================================================
+  # Neo4j 5 — graph store for Cognee knowledge engine
+  # ============================================================================
+  neo4j:
+    image: neo4j:5-community
+    restart: unless-stopped
+    ports:
+      - "7474:7474"   # HTTP browser
+      - "7687:7687"   # Bolt protocol
+    environment:
+      NEO4J_AUTH: neo4j/${NEO4J_PASSWORD:-veracity_graph}
+      NEO4J_PLUGINS: '["apoc"]'
+      NEO4J_server_memory_heap_initial__size: 512m
+      NEO4J_server_memory_heap_max__size: 1G
+    volumes:
+      - neo4j_data:/data
+    healthcheck:
+      test: ["CMD", "cypher-shell", "-u", "neo4j", "-p", "${NEO4J_PASSWORD:-veracity_graph}", "RETURN 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+    networks:
+      - data
+
+  # ============================================================================
+  # Investigation Engine (Python + Cognee)
+  # ============================================================================
+  investigation-engine:
+    build:
+      context: ./engine
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      neo4j:
+        condition: service_healthy
+    environment:
+      VERACITY_HOST: 0.0.0.0
+      VERACITY_PORT: 8000
+      VERACITY_POSTGRES_URL: postgresql://veracity:${POSTGRES_PASSWORD}@postgres:5432/veracity
+      VERACITY_NEO4J_URL: bolt://neo4j:7687
+      VERACITY_NEO4J_USER: neo4j
+      VERACITY_NEO4J_PASSWORD: ${NEO4J_PASSWORD:-veracity_graph}
+      VERACITY_LANCEDB_PATH: /app/data/lancedb
+      VERACITY_LLM_API_KEY: ${LLM_API_KEY:-}
+      VERACITY_LLM_MODEL: ${LLM_MODEL:-gpt-4o-mini}
+      SEARXNG_URL: http://searxng:8080
+    volumes:
+      - engine_data:/app/data
+    expose:
+      - "8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import httpx; r = httpx.get('http://localhost:8000/health'); assert r.status_code == 200"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks:
       - backend
       - data
 
@@ -263,6 +330,8 @@ volumes:
   searxng_data:
   caddy_data:
   caddy_config:
+  neo4j_data:
+  engine_data:
 
 networks:
   frontend:
