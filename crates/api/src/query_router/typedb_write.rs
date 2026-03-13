@@ -29,7 +29,7 @@ const TARGET_TYPE_TO_KEY_ATTR: &[(&str, &str)] = &[
 ];
 
 fn escape_text(text: &str) -> String {
-    text.replace('"', "\\\"")
+    text.replace('\\', "\\\\").replace('"', "\\\"")
 }
 
 /// Format a chrono UTC datetime as a TypeDB datetime literal (ISO 8601, no timezone suffix).
@@ -222,6 +222,7 @@ pub async fn update_working_theory(
 /// Link a theory to a piece of evidence with a qualification.
 pub async fn link_theory_to_evidence(
     typedb: &TypeDbPool,
+    workspace_id: &str,
     theory_id: &str,
     evidence_id: &str,
     user_id: &str,
@@ -239,10 +240,10 @@ pub async fn link_theory_to_evidence(
 
     let now = fmt_dt(&chrono::Utc::now());
     let query = builder.match_query(&format!(
-        "$t isa working-theory, has theory-id \"{}\", has user-id $uid, has workspace-id $wid; \
+        "$t isa working-theory, has theory-id \"{}\", has user-id $uid; \
          $e isa evidence-entity, has entity-id \"{}\", has user-id $uid; \
-         insert (theory: $t, evidence: $e) isa theory-evidence-link, has qualification \"{}\", has user-id $uid, has workspace-id $wid, has created-at {};",
-        theory_id, evidence_id, escaped_qual, now
+         insert (theory: $t, evidence: $e) isa theory-evidence-link, has qualification \"{}\", has user-id $uid, has workspace-id \"{}\", has created-at {};",
+        theory_id, evidence_id, escaped_qual, workspace_id, now
     ));
     if let Err(e) = tx.execute(&query).await {
         let _ = tx.rollback().await;
@@ -259,6 +260,7 @@ pub async fn link_theory_to_evidence(
 /// Link a theory to a research question it addresses.
 pub async fn link_theory_to_question(
     typedb: &TypeDbPool,
+    workspace_id: &str,
     theory_id: &str,
     question_id: &str,
     user_id: &str,
@@ -272,10 +274,10 @@ pub async fn link_theory_to_question(
         .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
 
     let query = builder.match_query(&format!(
-        "$t isa working-theory, has theory-id \"{}\", has user-id $uid, has workspace-id $wid; \
+        "$t isa working-theory, has theory-id \"{}\", has user-id $uid; \
          $q isa research-question, has question-id \"{}\", has user-id $uid; \
-         insert (addressing-theory: $t, addressed-question: $q) isa theory-addresses-question, has user-id $uid, has workspace-id $wid;",
-        theory_id, question_id
+         insert (addressing-theory: $t, addressed-question: $q) isa theory-addresses-question, has user-id $uid, has workspace-id \"{}\";",
+        theory_id, question_id, workspace_id
     ));
     if let Err(e) = tx.execute(&query).await {
         let _ = tx.rollback().await;
@@ -292,6 +294,7 @@ pub async fn link_theory_to_question(
 /// Create a relationship between two theories.
 pub async fn create_theory_relationship(
     typedb: &TypeDbPool,
+    workspace_id: &str,
     theory_id: &str,
     related_theory_id: &str,
     user_id: &str,
@@ -308,10 +311,10 @@ pub async fn create_theory_relationship(
         .map_err(|e| QueryRouterError::TypeDB(e.to_string()))?;
 
     let query = builder.match_query(&format!(
-        "$t1 isa working-theory, has theory-id \"{}\", has user-id $uid, has workspace-id $wid; \
+        "$t1 isa working-theory, has theory-id \"{}\", has user-id $uid; \
          $t2 isa working-theory, has theory-id \"{}\", has user-id $uid; \
-         insert (primary-theory: $t1, secondary-theory: $t2) isa theory-relationship, has relationship-type \"{}\", has user-id $uid, has workspace-id $wid;",
-        theory_id, related_theory_id, escaped_type
+         insert (primary-theory: $t1, secondary-theory: $t2) isa theory-relationship, has relationship-type \"{}\", has user-id $uid, has workspace-id \"{}\";",
+        theory_id, related_theory_id, escaped_type, workspace_id
     ));
     if let Err(e) = tx.execute(&query).await {
         let _ = tx.rollback().await;
@@ -849,5 +852,20 @@ mod tests {
         let input = "He said \"hello\" and \"goodbye\"";
         let result = escape_text(input);
         assert_eq!(result, "He said \\\"hello\\\" and \\\"goodbye\\\"");
+    }
+
+    #[test]
+    fn test_escape_text_escapes_backslashes() {
+        let input = "path\\to\\file";
+        let result = escape_text(input);
+        assert_eq!(result, "path\\\\to\\\\file");
+    }
+
+    #[test]
+    fn test_escape_text_escapes_backslash_before_quote() {
+        // Ensure backslash is escaped before quote, not after, to produce valid TypeQL.
+        let input = "ends with backslash\\\"";
+        let result = escape_text(input);
+        assert_eq!(result, "ends with backslash\\\\\\\"");
     }
 }

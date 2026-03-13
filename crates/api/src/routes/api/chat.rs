@@ -106,30 +106,22 @@ async fn chat_stream(
 
         tracing::info!(provider = ?provider_id, model = %model, "Chat request");
 
-        eprintln!("[chat] LLM call starting...");
         let chat_result = provider.chat(task).await;
-        eprintln!("[chat] LLM call finished, ok={}", chat_result.is_ok());
 
         match chat_result {
             Ok(response) => {
                 let raw = response.message.content.clone();
-                eprintln!("[chat] raw response len={}, first 300 chars: {:?}", raw.len(), &raw[..raw.len().min(300)]);
                 let text = strip_thinking_tags(raw.trim());
-                eprintln!("[chat] after strip len={}, first 300 chars: {:?}", text.len(), &text[..text.len().min(300)]);
                 if text.is_empty() {
-                    eprintln!("[chat] EMPTY after stripping — sending error");
                     yield Ok(Event::default().event("error").data(
                         "The model returned an empty response. This may happen with reasoning models. Please try again."
                     ));
                 } else {
-                    eprintln!("[chat] Sending delta+done events");
                     yield Ok(Event::default().event("delta").data(&text));
                     yield Ok(Event::default().event("done").data(&text));
-                    eprintln!("[chat] Events sent OK");
                 }
             }
             Err(e) => {
-                eprintln!("[chat] LLM ERROR: {}", e);
                 tracing::warn!(error = %e, "Chat LLM call failed");
                 yield Ok(Event::default().event("error").data(format!(
                     "LLM error: {}. Check your provider settings.", e

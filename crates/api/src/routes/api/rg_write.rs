@@ -311,6 +311,7 @@ async fn link_theory_evidence(
         Duration::from_millis(qr.config().typedb_write_timeout_ms),
         typedb_write::link_theory_to_evidence(
             &qr.typedb,
+            &workspace_id,
             &theory_id,
             &body.evidence_id,
             &user_id,
@@ -361,7 +362,7 @@ async fn link_theory_question(
 
     tokio::time::timeout(
         Duration::from_millis(qr.config().typedb_write_timeout_ms),
-        typedb_write::link_theory_to_question(&qr.typedb, &theory_id, &question_id, &user_id),
+        typedb_write::link_theory_to_question(&qr.typedb, &workspace_id, &theory_id, &question_id, &user_id),
     )
     .await
     .map_err(|_| {
@@ -408,6 +409,7 @@ async fn create_theory_relationship(
         Duration::from_millis(qr.config().typedb_write_timeout_ms),
         typedb_write::create_theory_relationship(
             &qr.typedb,
+            &workspace_id,
             &theory_id,
             &body.related_theory_id,
             &user_id,
