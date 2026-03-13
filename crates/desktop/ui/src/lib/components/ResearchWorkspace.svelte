@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { marked } from 'marked';
   import type { ResearchMode } from '../api';
   import { deepResearch, streamResearchQuerySSE, streamChatSSE, getWorkspaceGraph, type ResearchSource } from '../api';
   import type { EvidenceEntity } from '../types/kg';
@@ -130,6 +131,12 @@
   };
 
   let currentConfig = $derived(modeConfigs[mode]);
+
+  // ── marked configuration ──
+  marked.setOptions({
+    breaks: true,
+    gfm: true,
+  });
 
   // ── Messages state ──
   interface ResearchMessage {
@@ -457,45 +464,8 @@
     return text.trim();
   }
 
-  function renderInline(text: string): string {
-    return text
-      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-      .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
-      .replace(/\*(.+?)\*/g, '<em>$1</em>')
-      .replace(/`(.+?)`/g, '<code>$1</code>')
-      .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
-  }
-
   function renderMarkdown(content: string): string {
-    const lines = content.split('\n');
-    const html: string[] = [];
-    let inList: 'ul' | 'ol' | null = null;
-
-    for (const line of lines) {
-      const trimmed = line.trim();
-      const hMatch = trimmed.match(/^(#{1,3})\s+(.+)/);
-      if (hMatch) {
-        if (inList) { html.push(`</${inList}>`); inList = null; }
-        html.push(`<h${hMatch[1].length + 2}>${renderInline(hMatch[2])}</h${hMatch[1].length + 2}>`);
-        continue;
-      }
-      if (trimmed.startsWith('- ') || trimmed.startsWith('* ')) {
-        if (inList !== 'ul') { if (inList) html.push(`</${inList}>`); html.push('<ul>'); inList = 'ul'; }
-        html.push(`<li>${renderInline(trimmed.slice(2))}</li>`);
-        continue;
-      }
-      const olMatch = trimmed.match(/^\d+\.\s+(.*)/);
-      if (olMatch) {
-        if (inList !== 'ol') { if (inList) html.push(`</${inList}>`); html.push('<ol>'); inList = 'ol'; }
-        html.push(`<li>${renderInline(olMatch[1])}</li>`);
-        continue;
-      }
-      if (inList) { html.push(`</${inList}>`); inList = null; }
-      if (!trimmed) continue;
-      html.push(`<p>${renderInline(trimmed)}</p>`);
-    }
-    if (inList) html.push(`</${inList}>`);
-    return html.join('\n');
+    return marked.parse(content, { async: false }) as string;
   }
 </script>
 
@@ -636,7 +606,7 @@
                   <p>{message.content}</p>
                 </div>
               {:else}
-                <div class="rw-answer">
+                <div class="rw-answer" style="--mode-accent: {currentConfig.accent}; --mode-bg: {currentConfig.accentBg}">
                   {#if message.isStreaming && !message.content}
                     <!-- Loading state with animated stages -->
                     <div class="rw-loading">
@@ -1017,6 +987,9 @@
   /* AI answer */
   .rw-answer {
     padding: 16px 0 24px;
+    border-left: 2px solid var(--mode-accent, transparent);
+    padding-left: 16px;
+    margin-left: -2px;
   }
 
   .rw-answer-text {
@@ -1079,6 +1052,47 @@
     font-size: 0.9rem;
   }
   .rw-answer-text :global(h3) { font-size: 0.95rem; }
+
+  .rw-answer-text :global(table) {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 16px 0;
+    font-size: 0.82rem;
+  }
+  .rw-answer-text :global(th) {
+    text-align: left;
+    padding: 8px 12px;
+    border-bottom: 2px solid var(--glass-border);
+    color: var(--text-primary);
+    font-weight: 600;
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .rw-answer-text :global(td) {
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--glass-border);
+    color: var(--text-secondary);
+    vertical-align: top;
+  }
+  .rw-answer-text :global(tr:last-child td) {
+    border-bottom: none;
+  }
+  .rw-answer-text :global(hr) {
+    border: none;
+    border-top: 1px solid var(--glass-border);
+    margin: 20px 0;
+  }
+  .rw-answer-text :global(blockquote) {
+    border-left: 3px solid var(--glass-border);
+    padding-left: 14px;
+    margin: 12px 0;
+    color: var(--text-tertiary);
+    font-style: italic;
+  }
+  .rw-answer-text :global(th) {
+    border-bottom-color: var(--mode-accent, var(--glass-border));
+  }
 
   /* ── Loading state ── */
   .rw-loading {
