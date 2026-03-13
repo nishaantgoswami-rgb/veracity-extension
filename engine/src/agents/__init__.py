@@ -22,6 +22,13 @@ from .source_hunter import (
     SourceHunter,
     SourceHunterOutput,
 )
+from .timeline_builder import (
+    PublicationCluster,
+    TimelineBuilder,
+    TimelineBuilderOutput,
+    TimelineConflict,
+    TimelineEventResult,
+)
 
 __all__ = [
     "SourceHunter",
@@ -39,4 +46,9 @@ __all__ = [
     "NarrativeAnalystOutput",
     "FrameDetection",
     "OmissionPattern",
+    "TimelineBuilder",
+    "TimelineBuilderOutput",
+    "TimelineEventResult",
+    "TimelineConflict",
+    "PublicationCluster",
 ]
