@@ -859,39 +859,6 @@ pub async fn start_oauth_server(app: AppHandle) -> CommandResult<u16> {
 }
 
 // ============================================================================
-// Research Engine Commands
-// ============================================================================
-
-use veracity_service::types::{ResearchQueryInput, ResearchResult};
-
-#[tauri::command]
-pub async fn research_query(
-    state: State<'_, AppState>,
-    input: ResearchQueryInput,
-) -> CommandResult<ResearchResult> {
-    if !state.is_ready() {
-        return Err(CommandError::StateNotInitialized(
-            "Database initializing".into(),
-        ));
-    }
-    Ok(veracity_service::research::research_query(&state, input).await?)
-}
-
-#[tauri::command]
-pub async fn deep_research(
-    state: State<'_, AppState>,
-    query: String,
-    max_depth: Option<u8>,
-) -> CommandResult<ResearchResult> {
-    if !state.is_ready() {
-        return Err(CommandError::StateNotInitialized(
-            "Database initializing".into(),
-        ));
-    }
-    Ok(veracity_service::research::deep_research(&state, &query, max_depth).await?)
-}
-
-// ============================================================================
 // Workspace Commands
 // ============================================================================
 

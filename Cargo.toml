@@ -5,9 +5,6 @@ members = [
     "crates/service",
     "crates/desktop",
     "crates/api",
-    "crates/typedb",
-    "crates/migrate",
-    "crates/cdc-worker",
 ]
 
 [workspace.package]
@@ -35,10 +32,7 @@ url = { version = "2", features = ["serde"] }
 tracing = "0.1"
 async-trait = "0.1"
 
-# TypeDB
-typedb-driver = "3.8.1"
-
-# Redis
+# Async runtime
 redis = { version = "0.27", features = ["tokio-comp", "streams", "aio"] }
 
 # PostgreSQL

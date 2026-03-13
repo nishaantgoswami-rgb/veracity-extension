@@ -8,13 +8,9 @@ mod catalog;
 mod chat;
 mod community_notes;
 mod feeds;
-mod graph;
 mod monitor;
 mod provenance;
 mod read;
-mod research;
-mod research_graph;
-mod rg_write;
 mod search;
 mod settings;
 mod topics;
@@ -43,12 +39,8 @@ pub fn router() -> Router<AppState> {
         .merge(settings::router())
         .merge(read::router())
         .merge(workspaces::router())
-        .merge(research::router())
         .merge(chat::router())
         .merge(monitor::router())
-        .merge(graph::router())
-        .merge(rg_write::router())
-        .merge(research_graph::router())
 }
 
 /// Unified API error type for service route handlers.

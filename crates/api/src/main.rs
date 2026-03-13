@@ -15,7 +15,6 @@ mod community_db;
 mod config;
 mod error;
 mod payment_db;
-mod query_router;
 mod rate_limiter;
 mod routes;
 mod search;
@@ -95,9 +94,6 @@ pub struct AppState {
     pub rate_limiter: Arc<RateLimiterState>,
     pub sync_worker: Arc<SyncWorker>,
     pub service: Arc<ServiceState>,
-    /// Knowledge-graph query router. `None` when TypeDB was unreachable at startup
-    /// or when the database backend is not PostgreSQL (SQLite mode).
-    pub query_router: Option<Arc<query_router::QueryRouter>>,
     /// Path to the settings JSON file for persistence.
     pub settings_path: PathBuf,
 }
@@ -280,15 +276,6 @@ async fn main() -> anyhow::Result<()> {
     // Validate that dependent services are reachable (warnings only — server starts regardless).
     validate_dependencies(&config).await;
 
-    // Initialize the Query Router (PG + TypeDB + Redis) with graceful fallback.
-    // If TypeDB or Redis is unavailable, the server starts in PG-only mode.
-    let query_router = init_query_router(&config).await;
-    if query_router.is_some() {
-        tracing::info!("Query router initialized (full mode)");
-    } else {
-        tracing::warn!("Query router unavailable — serving PG-only mode");
-    }
-
     // Create application state
     let settings_path = std::env::var("SETTINGS_PATH")
         .map(PathBuf::from)
@@ -303,7 +290,6 @@ async fn main() -> anyhow::Result<()> {
         rate_limiter,
         sync_worker,
         service,
-        query_router,
         settings_path,
     };
 
@@ -344,71 +330,6 @@ async fn main() -> anyhow::Result<()> {
     axum::serve(listener, app).await?;
 
     Ok(())
-}
-
-/// Initialize the Query Router with graceful fallback to `None`.
-///
-/// Returns `None` (PG-only mode) if:
-/// - The database URL is not PostgreSQL (SQLite backend detected)
-/// - TypeDB or Redis are unreachable
-/// - Any configuration error occurs
-async fn init_query_router(config: &Config) -> Option<Arc<query_router::QueryRouter>> {
-    let url = config.database_url.as_str();
-    if !url.starts_with("postgres://") && !url.starts_with("postgresql://") {
-        tracing::info!("SQLite backend detected — query router disabled");
-        return None;
-    }
-
-    let redis_url =
-        std::env::var("REDIS_URL").unwrap_or_else(|_| "redis://localhost:6379".to_string());
-
-    let result: anyhow::Result<query_router::QueryRouter> = async {
-        let pg_pool = sqlx::PgPool::connect(url)
-            .await
-            .map_err(|e| anyhow::anyhow!("PgPool connect failed: {}", e))?;
-
-        let redis_client = redis::Client::open(redis_url.as_str())
-            .map_err(|e| anyhow::anyhow!("Redis client open failed: {}", e))?;
-
-        let typedb_config = veracity_typedb::TypeDbConfig::from_env();
-        let typedb_pool = Arc::new(
-            veracity_typedb::TypeDbPool::connect(&typedb_config)
-                .await
-                .map_err(|e| anyhow::anyhow!("TypeDB connect failed: {}", e))?,
-        );
-
-        let qr_config = query_router::QueryRouterConfig {
-            typedb_read_timeout_ms: std::env::var("TYPEDB_READ_TIMEOUT_MS")
-                .ok()
-                .and_then(|s| s.parse().ok())
-                .unwrap_or(15_000),
-            typedb_write_timeout_ms: std::env::var("TYPEDB_WRITE_TIMEOUT_MS")
-                .ok()
-                .and_then(|s| s.parse().ok())
-                .unwrap_or(5_000),
-            pg_timeout_ms: std::env::var("PG_TIMEOUT_MS")
-                .ok()
-                .and_then(|s| s.parse().ok())
-                .unwrap_or(3_000),
-            degraded_mode_pg_only: std::env::var("QUERY_ROUTER_PG_ONLY")
-                .map(|v| v == "true" || v == "1")
-                .unwrap_or(false),
-            ..Default::default()
-        };
-
-        query_router::QueryRouter::new(pg_pool, typedb_pool, redis_client, qr_config)
-            .await
-            .map_err(|e| anyhow::anyhow!("QueryRouter::new failed: {}", e))
-    }
-    .await;
-
-    match result {
-        Ok(qr) => Some(Arc::new(qr)),
-        Err(e) => {
-            tracing::warn!(error = %e, "Query router initialization failed — PG-only mode");
-            None
-        }
-    }
 }
 
 /// Check that GoTrue and SearXNG are reachable before serving traffic.
