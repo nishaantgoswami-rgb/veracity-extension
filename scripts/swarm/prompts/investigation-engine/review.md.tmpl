@@ -22,7 +22,7 @@ Read each changed file.
 ## Step 3: Verify it builds
 
 For **Rust code**: `cargo check --workspace`
-For **Python code**: `cd engine && ruff check . 2>/dev/null || python -m py_compile <files>`
+For **Python code**: `cd engine && uvx ruff check --fix . && uvx ruff check .` (MUST pass — run fix first, then verify)
 For **Frontend**: `cd crates/desktop/ui && npx svelte-check --tsconfig ./tsconfig.json`
 
 If it does not build, that is the ONLY issue to report. Stop here.

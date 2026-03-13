@@ -43,9 +43,10 @@ git add -A && git commit -m "Implement: <block title> (%BEAD_ID%)"
 
 For **Python code** (engine/):
 ```bash
-cd engine && python -m py_compile <changed_files>
-# Or if pytest/ruff available:
-ruff check .
+cd engine
+# MANDATORY: fix all lint errors before committing
+uvx ruff check --fix .
+uvx ruff check . # must pass with zero errors
 git add -A && git commit -m "Implement: <block title> (%BEAD_ID%)"
 ```
 
