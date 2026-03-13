@@ -98,7 +98,8 @@ PYEOF
 }
 
 # Filter bead IDs from bd JSON output.
-# Direct children of MOL_ROOT that are not epics.
+# Recursively finds LEAF tasks under MOL_ROOT (tasks with no children).
+# Epics and features that have children are skipped — only actionable tasks returned.
 swarm_filter_beads() {
   local input_file
   input_file=$(mktemp)
@@ -114,12 +115,36 @@ try:
     with open(input_path) as f:
         data = json.load(f)
 
+    # Build parent→children map and id→item lookup
+    by_id = {item['id']: item for item in data if 'id' in item}
+    children_of = {}
     for item in data:
-        bid = item.get('id', '')
-        parent = item.get('parent', '')
-        issue_type = item.get('issue_type', '')
-        if bid and parent == mol_root and issue_type != 'epic':
-            print(bid)
+        pid = item.get('parent', '')
+        if pid:
+            children_of.setdefault(pid, []).append(item['id'])
+
+    # Recursively collect all descendants of mol_root
+    def descendants(root_id):
+        result = []
+        for cid in children_of.get(root_id, []):
+            result.append(cid)
+            result.extend(descendants(cid))
+        return result
+
+    all_desc = descendants(mol_root)
+
+    # Leaf tasks: descendants that have NO children of their own
+    for bid in all_desc:
+        item = by_id.get(bid)
+        if not item:
+            continue
+        # Skip if this bead has children (it's a grouping node)
+        if bid in children_of and children_of[bid]:
+            continue
+        # Skip epics that somehow have no children
+        if item.get('issue_type') == 'epic':
+            continue
+        print(bid)
 except:
     pass
 PYEOF
@@ -127,17 +152,39 @@ PYEOF
   rm -f "$input_file"
 }
 
-# Count non-closed beads in this project.
+# Count non-closed leaf tasks in this project (recursive).
 swarm_count_open_beads() {
   bd list --all --json --flat 2>/dev/null | \
     python3 -c "
 import json, sys
 try:
     data = json.load(sys.stdin)
-    count = sum(1 for item in data
-                if item.get('parent') == '${MOL_ROOT}'
-                and item.get('issue_type') != 'epic'
-                and item.get('status') not in ('closed',))
+    by_id = {item['id']: item for item in data if 'id' in item}
+    children_of = {}
+    for item in data:
+        pid = item.get('parent', '')
+        if pid:
+            children_of.setdefault(pid, []).append(item['id'])
+
+    def descendants(root_id):
+        result = []
+        for cid in children_of.get(root_id, []):
+            result.append(cid)
+            result.extend(descendants(cid))
+        return result
+
+    all_desc = descendants('${MOL_ROOT}')
+    count = 0
+    for bid in all_desc:
+        item = by_id.get(bid)
+        if not item:
+            continue
+        if bid in children_of and children_of[bid]:
+            continue
+        if item.get('issue_type') == 'epic':
+            continue
+        if item.get('status') not in ('closed',):
+            count += 1
     print(count)
 except:
     print(0)
