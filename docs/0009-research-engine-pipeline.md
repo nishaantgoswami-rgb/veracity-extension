@@ -1,11 +1,11 @@
 # ADR-0009: Multi-Phase Research Engine Pipeline
 
-- **Status:** Accepted
+- **Status:** Superseded
 - **Date:** 2026-03-11
 - **Deciders:** Core team
 - **Technical Story:** Structured LLM pipeline for the Engine layer that drives the research process
 - **Supersedes:** None
-- **Superseded by:** None
+- **Superseded by:** ADR-0014 (Investigation Engine with Cognee Knowledge Memory)
 
 ## Context
 

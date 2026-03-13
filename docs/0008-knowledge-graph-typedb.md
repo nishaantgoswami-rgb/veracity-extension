@@ -1,11 +1,11 @@
 # ADR-0008: Knowledge Graph Architecture with TypeDB
 
-- **Status:** Accepted
+- **Status:** Superseded
 - **Date:** 2026-03-11
 - **Deciders:** Core team
 - **Technical Story:** Unified knowledge graph for evidence tracking, research reasoning, and structural inference
 - **Supersedes:** ADR-0003 (Local-first storage via SQLite — architecture is now server-side only)
-- **Superseded by:** None
+- **Superseded by:** ADR-0014 (Investigation Engine with Cognee Knowledge Memory)
 
 ## Context
 
