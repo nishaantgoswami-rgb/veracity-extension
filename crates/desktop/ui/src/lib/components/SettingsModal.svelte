@@ -1,12 +1,9 @@
 <script lang="ts">
-  import { 
-    getSearxngUrl, 
-    setSearxngUrl, 
-    testSearxngConnection, 
+  import {
     getLlmSettings,
     setLlmSettings,
     testLlmConnection,
-    clearReadHistory, 
+    clearReadHistory,
   } from '../api';
   import { onMount } from 'svelte';
   import { showSuccess, showError } from "../stores/notifications";
@@ -71,17 +68,6 @@
     return getProviderConfig(providerId).requiresApiKey;
   }
 
-  // SearXNG section state
-  let searxngUrl = $state('');
-  let searchProvider: string = $state('searxng');
-  let searxngStatus = $state<any>(null);
-  let isTestingSearxng = $state(false);
-
-  // Search provider options
-  const searchProviders = [
-    { id: 'searxng', name: 'SearXNG', description: 'Privacy-respecting metasearch (recommended)' },
-    { id: 'veracity_cloud', name: 'Veracity Cloud', description: 'Cloud search (when available)' },
-  ];
 
   // App info
   const appVersion = '0.2.0';
@@ -96,7 +82,6 @@
 
   onMount(() => {
     loadLlmSettings();
-    loadSearxngUrl();
     loadFontSize();
     loadFontFamily();
   });
@@ -163,25 +148,6 @@
     }
   }
 
-  async function loadSearxngUrl() {
-    try {
-      const url = await getSearxngUrl();
-      if (url === 'veracity_cloud') {
-        searchProvider = 'veracity_cloud';
-        searxngUrl = '';
-      } else if (url) {
-        searchProvider = 'searxng';
-        searxngUrl = url;
-      } else {
-        // Default
-        searchProvider = 'searxng';
-        searxngUrl = '';
-      }
-    } catch {
-      searchProvider = 'searxng';
-      searxngUrl = '';
-    }
-  }
 
   async function saveLlmSettings() {
     llmSaveStatus = 'saving';
@@ -244,49 +210,7 @@
     customModelName = '';
   }
 
-  async function onSearxngChange() {
-    try {
-      if (searchProvider === 'searxng') {
-        await setSearxngUrl(searxngUrl);
-      } else {
-        await setSearxngUrl(searchProvider);
-      }
-    } catch (err) {
-      console.error('Failed to save search provider:', err);
-    }
-  }
 
-  async function onSearchProviderChange() {
-    if (searchProvider === 'searxng') {
-      // Keep existing URL if set, otherwise use default
-      if (!searxngUrl) {
-        searxngUrl = 'http://localhost:8888';
-      }
-    } else {
-      searxngUrl = '';
-    }
-    await onSearxngChange();
-  }
-
-  async function testSearxng() {
-    if (!searxngUrl.trim()) {
-      searxngStatus = null;
-      return;
-    }
-    isTestingSearxng = true;
-    searxngStatus = null;
-    try {
-      searxngStatus = await testSearxngConnection(searxngUrl);
-    } catch (err) {
-      searxngStatus = {
-        available: false,
-        url: searxngUrl,
-        message: err instanceof Error ? err.message : String(err),
-      };
-    } finally {
-      isTestingSearxng = false;
-    }
-  }
 
 </script>
 
@@ -639,80 +563,6 @@
 
             </div><!-- end settings-card for LLM -->
 
-            <!-- Search Settings -->
-            <h3 style="margin-top: 28px">Search Provider</h3>
-            <p class="section-desc">Choose how Veracity finds news sources and evidence.</p>
-
-            <div class="settings-card">
-            <div class="setting-group">
-              <label class="setting-label" for="setting-search-provider">
-                <span class="setting-name">Provider</span>
-              </label>
-              <select
-                id="setting-search-provider"
-                class="setting-select"
-                bind:value={searchProvider}
-                onchange={onSearchProviderChange}
-                style="width: 100%;"
-              >
-                {#each searchProviders as provider}
-                  <option value={provider.id}>{provider.name} - {provider.description}</option>
-                {/each}
-              </select>
-            </div>
-
-            {#if searchProvider === 'searxng'}
-              <div class="setting-group">
-                <label class="setting-label" for="setting-searxng-url">
-                  <span class="setting-name">SearXNG URL</span>
-                  <span class="setting-description">Your self-hosted SearXNG instance</span>
-                </label>
-                <div class="searxng-input-row">
-                  <input
-                    id="setting-searxng-url"
-                    type="text"
-                    class="setting-input"
-                    placeholder="http://localhost:8888"
-                    bind:value={searxngUrl}
-                    onblur={onSearxngChange}
-                  />
-                  <button 
-                    class="btn-small" 
-                    onclick={testSearxng} 
-                    disabled={isTestingSearxng || !searxngUrl.trim()}
-                  >
-                    {isTestingSearxng ? 'Testing...' : 'Test'}
-                  </button>
-                </div>
-                
-                {#if searxngStatus}
-                  <div class="searxng-status" class:success={searxngStatus.available} class:error={!searxngStatus.available}>
-                    {#if searxngStatus.available}
-                      <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
-                        <path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0zm-3.97-3.03a.75.75 0 0 0-1.08.022L7.477 9.417 5.384 7.323a.75.75 0 0 0-1.06 1.06L6.97 11.03a.75.75 0 0 0 1.079-.02l3.992-4.99a.75.75 0 0 0-.01-1.05z"/>
-                      </svg>
-                    {:else}
-                      <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
-                        <path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0zM5.354 4.646a.5.5 0 1 0-.708.708L7.293 8l-2.647 2.646a.5.5 0 0 0 .708.708L8 8.707l2.646 2.647a.5.5 0 0 0 .708-.708L8.707 8l2.647-2.646a.5.5 0 0 0-.708-.708L8 7.293 5.354 4.646z"/>
-                      </svg>
-                    {/if}
-                    {searxngStatus.message}
-                  </div>
-                {/if}
-              </div>
-            {/if}
-
-            <div class="info-box">
-              {#if searchProvider === 'veracity_cloud'}
-                <h4>Veracity Cloud</h4>
-                <p>Cloud-based search service. Requires an active subscription.</p>
-              {:else}
-                <h4>Self-hosted SearXNG</h4>
-                <p>Run your own privacy-respecting search instance:</p>
-                <code>docker run -d -p 8888:8080 searxng/searxng</code>
-              {/if}
-            </div>
-            </div><!-- end settings-card for Search -->
           </section>
         {:else if activeSection === 'data'}
           <section class="settings-section">

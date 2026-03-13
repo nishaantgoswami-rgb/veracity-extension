@@ -8,20 +8,13 @@ use crate::error::{ServiceError, ServiceResult};
 use crate::state::{LlmProvider, ServiceState};
 use crate::types::{LlmConnectionStatus, LlmSettings, OllamaStatus, SearxngStatus};
 
-/// Get the current search provider setting.
+/// Get the current SearXNG URL.
 pub async fn get_searxng_url(state: &ServiceState) -> ServiceResult<Option<String>> {
     let settings = state.settings.read().await;
-    if settings.search_provider == "searxng" {
-        Ok(settings.searxng_url.clone())
-    } else {
-        Ok(Some("veracity_cloud".to_string()))
-    }
+    Ok(settings.searxng_url.clone())
 }
 
-/// Set the search provider URL.
-///
-/// Accepts "veracity_cloud" or a SearXNG URL.
-/// Calls `persist_fn` to save settings to platform-specific storage.
+/// Set the SearXNG instance URL.
 pub async fn set_searxng_url(
     state: &ServiceState,
     url: &str,
@@ -30,13 +23,11 @@ pub async fn set_searxng_url(
     let mut settings = state.settings.write().await;
     let trimmed = url.trim();
 
-    if trimmed.is_empty() || trimmed == "veracity_cloud" {
-        settings.search_provider = "veracity_cloud".to_string();
-        settings.searxng_url = None;
+    if trimmed.is_empty() {
+        settings.searxng_url = Some("http://localhost:8888".to_string());
     } else {
         let _ = Url::parse(trimmed)
             .map_err(|e| ServiceError::InvalidUrl(format!("Invalid SearXNG URL: {}", e)))?;
-        settings.search_provider = "searxng".to_string();
         settings.searxng_url = Some(trimmed.to_string());
     }
 

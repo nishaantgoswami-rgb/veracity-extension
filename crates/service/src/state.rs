@@ -165,8 +165,6 @@ impl From<ModelProviderId> for LlmProvider {
 /// Application settings that can be modified at runtime.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AppSettings {
-    #[serde(default = "default_search_provider")]
-    pub search_provider: String,
     #[serde(default = "default_searxng_url")]
     pub searxng_url: Option<String>,
     #[serde(default)]
@@ -176,10 +174,6 @@ pub struct AppSettings {
     pub llm_api_key: Option<String>,
     #[serde(default)]
     pub llm_model: String,
-}
-
-fn default_search_provider() -> String {
-    "searxng".to_string()
 }
 
 fn default_searxng_url() -> Option<String> {
@@ -193,7 +187,6 @@ fn default_llm_endpoint() -> String {
 impl Default for AppSettings {
     fn default() -> Self {
         Self {
-            search_provider: default_search_provider(),
             searxng_url: default_searxng_url(),
             llm_provider: LlmProvider::Ollama,
             llm_endpoint: LlmProvider::default_endpoint(&LlmProvider::Ollama),

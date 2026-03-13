@@ -1,10 +1,7 @@
-//! Web search for discovering news sources
+//! Web search via SearXNG.
 //!
-//! Uses a search API for web searches with fallback to direct URL pattern matching.
-//! Supports:
-//! - Veracity cloud search service (default)
-//! - Self-hosted SearXNG instance (user configurable)
-//! - Direct URL pattern matching (fallback)
+//! All web search goes through a SearXNG instance (privacy-respecting metasearch).
+//! SearXNG aggregates results from multiple upstream engines (Google, Bing, DuckDuckGo, etc.).
 
 use anyhow::{Context, Result};
 use reqwest::Client;
@@ -12,9 +9,6 @@ use scraper::{Html, Selector};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 use tokio::time::sleep;
-
-/// Default Veracity search API endpoint
-const VERACITY_SEARCH_API: &str = "https://api.veracity.life/v1/search";
 
 /// Delay between consecutive search requests
 const SEARCH_REQUEST_DELAY_MS: u64 = 300;
@@ -83,7 +77,7 @@ pub struct CategorizedResults {
     pub other: Vec<WebSearchResult>,
 }
 
-/// Search API JSON response (compatible with SearXNG format)
+/// SearXNG JSON response format.
 #[derive(Debug, Deserialize)]
 struct SearchApiResponse {
     results: Vec<SearchApiResult>,
@@ -98,32 +92,16 @@ struct SearchApiResult {
     snippet: Option<String>,
 }
 
-/// Search provider configuration
-#[derive(Debug, Clone, Default)]
-pub enum SearchProvider {
-    /// Veracity cloud search service (default)
-    #[default]
-    VeracityCloud,
-    /// Self-hosted SearXNG instance
-    SearXNG { url: String },
-    /// No search - only use URL patterns
-    None,
-}
-
-/// Web search engine for finding news sources
+/// Web search engine backed by SearXNG.
 pub struct WebSearch {
     client: Client,
-    /// Search provider to use
-    provider: SearchProvider,
+    /// SearXNG instance base URL (e.g. "http://localhost:8888").
+    searxng_url: String,
 }
 
 impl WebSearch {
-    pub fn new() -> Self {
-        Self::with_provider(SearchProvider::default())
-    }
-
-    /// Create with a specific search provider
-    pub fn with_provider(provider: SearchProvider) -> Self {
+    /// Create a new WebSearch pointing at the given SearXNG instance.
+    pub fn new(searxng_url: impl Into<String>) -> Self {
         Self {
             client: Client::builder()
                 .user_agent("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
@@ -131,74 +109,24 @@ impl WebSearch {
                 .redirect(reqwest::redirect::Policy::limited(MAX_REDIRECTS))
                 .build()
                 .expect("Failed to create HTTP client"),
-            provider,
+            searxng_url: searxng_url.into(),
         }
     }
 
-    /// Create with a self-hosted SearXNG URL
-    pub fn with_searxng(url: impl Into<String>) -> Self {
-        Self::with_provider(SearchProvider::SearXNG { url: url.into() })
-    }
-
-    /// Search using the configured provider
+    /// Search via SearXNG (general category).
     pub async fn search_web(&self, query: &str) -> Result<Vec<WebSearchResult>> {
-        match &self.provider {
-            SearchProvider::VeracityCloud => self.search_veracity_api(query).await,
-            SearchProvider::SearXNG { url } => self.search_searxng_instance(url, query).await,
-            SearchProvider::None => {
-                tracing::debug!("No search provider configured, skipping web search");
-                Ok(vec![])
-            }
-        }
+        self.search_with_category(query, "general").await
     }
 
-    /// Search Veracity cloud API
-    async fn search_veracity_api(&self, query: &str) -> Result<Vec<WebSearchResult>> {
-        let search_url = format!(
-            "{}?q={}&limit={}",
-            VERACITY_SEARCH_API,
-            urlencoding::encode(query),
-            MAX_SEARCH_RESULTS
-        );
-
-        tracing::debug!(url = %search_url, "Searching Veracity API");
-
-        let response = self
-            .client
-            .get(&search_url)
-            .send()
-            .await
-            .context("Failed to fetch Veracity search results")?;
-
-        let status = response.status();
-        if !status.is_success() {
-            tracing::warn!(status = %status, "Veracity search API unavailable, falling back to URL patterns");
-            return Ok(vec![]);
-        }
-
-        self.parse_search_response(response).await
-    }
-
-    /// Search a SearXNG instance
-    async fn search_searxng_instance(
+    /// Search SearXNG with a specific category.
+    async fn search_with_category(
         &self,
-        instance: &str,
-        query: &str,
-    ) -> Result<Vec<WebSearchResult>> {
-        self.search_searxng_with_category(instance, query, "general")
-            .await
-    }
-
-    /// Search a SearXNG instance with a specific category
-    async fn search_searxng_with_category(
-        &self,
-        instance: &str,
         query: &str,
         category: &str,
     ) -> Result<Vec<WebSearchResult>> {
         let search_url = format!(
             "{}/search?q={}&format=json&categories={}",
-            instance.trim_end_matches('/'),
+            self.searxng_url.trim_end_matches('/'),
             urlencoding::encode(query),
             category
         );
@@ -220,24 +148,14 @@ impl WebSearch {
         self.parse_search_response(response).await
     }
 
-    /// Search SearXNG news category to find news sources covering a topic
+    /// Search SearXNG news category to find news sources covering a topic.
     ///
     /// Returns deduplicated news sources (by domain) that publish articles about the query.
     pub async fn search_news_sources_via_category(
         &self,
         query: &str,
     ) -> Result<Vec<WebSearchResult>> {
-        let instance = match &self.provider {
-            SearchProvider::SearXNG { url } => url.clone(),
-            SearchProvider::VeracityCloud => {
-                return self.search_news_sources(query).await;
-            }
-            SearchProvider::None => return Ok(vec![]),
-        };
-
-        let results = self
-            .search_searxng_with_category(&instance, query, "news")
-            .await?;
+        let results = self.search_with_category(query, "news").await?;
 
         // Extract unique source domains from news article results
         let mut seen_domains = std::collections::HashSet::new();
@@ -294,7 +212,7 @@ impl WebSearch {
         Ok(sources)
     }
 
-    /// Parse search API response (works for both Veracity and SearXNG)
+    /// Parse SearXNG JSON response.
     async fn parse_search_response(
         &self,
         response: reqwest::Response,
@@ -727,35 +645,9 @@ fn extract_source_name(domain: &str) -> String {
     }
 }
 
-impl Default for WebSearch {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[tokio::test]
-    #[ignore = "Requires network access"]
-    async fn test_search_opindia() {
-        let search = WebSearch::new();
-        let results = search.search_source("Opindia").await.unwrap();
-        assert!(!results.is_empty());
-        // Should find opindia.com in results
-        assert!(results.iter().any(|r| r.url.contains("opindia")));
-    }
-
-    #[tokio::test]
-    #[ignore = "Requires network access"]
-    async fn test_search_bbc() {
-        let search = WebSearch::new();
-        let results = search.search_source("BBC News").await.unwrap();
-        assert!(!results.is_empty());
-        // Should find bbc in results
-        assert!(results.iter().any(|r| r.url.contains("bbc")));
-    }
 
     #[test]
     fn test_extract_source_name() {
@@ -766,17 +658,23 @@ mod tests {
 
     #[tokio::test]
     #[ignore = "Requires SearXNG instance"]
+    async fn test_search_web() {
+        let search = WebSearch::new("http://localhost:8888");
+        let results = search.search_web("Rust programming").await.unwrap();
+        assert!(!results.is_empty());
+    }
+
+    #[tokio::test]
+    #[ignore = "Requires SearXNG instance"]
     async fn test_search_news_sources_via_category() {
-        let search = WebSearch::with_searxng("http://localhost:8888");
+        let search = WebSearch::new("http://localhost:8888");
         let results = search
             .search_news_sources_via_category("Salesforce")
             .await
             .unwrap();
 
-        // Should return news sources, not random pages
         for result in &results {
             assert_eq!(result.category, SourceCategory::News);
-            // URL should be a domain root, not an article URL
             let url = url::Url::parse(&result.url).unwrap();
             assert!(url.path() == "/" || url.path().is_empty());
         }

@@ -237,17 +237,13 @@ pub async fn search_and_discover(
 
 /// Create a WebSearch instance from settings.
 pub fn create_web_search_from_settings(settings: &AppSettings) -> WebSearch {
-    if settings.search_provider == "veracity_cloud" {
-        return WebSearch::new();
-    }
-
     let url = settings
         .searxng_url
         .as_deref()
         .filter(|u| !u.is_empty())
         .unwrap_or("http://localhost:8888");
 
-    WebSearch::with_searxng(url)
+    WebSearch::new(url)
 }
 
 async fn discover_feeds_for_result(
