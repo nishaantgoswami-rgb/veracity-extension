@@ -4,8 +4,12 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
+import src.api as api_module
+
 from .api import router as api_router
+from .investigation_store import InvestigationStore
 from .knowledge.engine import init_cognee
+from .orchestrator import InvestigationOrchestrator
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -13,13 +17,19 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Application lifespan: initialize Cognee on startup."""
+    """Initialize orchestrator and knowledge engine on startup."""
     logger.info("Starting Investigation Engine...")
     try:
         await init_cognee()
         logger.info("Cognee initialized successfully")
     except Exception as e:
         logger.warning(f"Cognee initialization skipped: {e}")
+
+    # Initialize the orchestrator and investigation store
+    api_module.orchestrator = InvestigationOrchestrator()
+    api_module.store = InvestigationStore()
+    logger.info("Investigation orchestrator initialized")
+
     yield
     logger.info("Shutting down Investigation Engine...")
 

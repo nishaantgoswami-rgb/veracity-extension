@@ -1,10 +1,133 @@
 """API routes for the investigation engine."""
-from fastapi import APIRouter
+import asyncio
+import uuid
+
+from fastapi import APIRouter, Header, HTTPException
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel
+
+from .events import orchestrator_event_to_sse
+from .investigation_store import InvestigationStore
+from .orchestrator import InvestigationDepth, InvestigationOrchestrator, InvestigationRequest
+from .orchestrator.types import InvestigationResult
 
 router = APIRouter()
 
+# These will be set by main.py lifespan
+orchestrator: InvestigationOrchestrator | None = None
+store: InvestigationStore | None = None
 
-@router.post("/investigate")
-async def start_investigation():
-    """Start a new investigation. Placeholder — implemented in Veracity-9vp."""
-    return {"status": "not_implemented"}
+
+class InvestigateRequestBody(BaseModel):
+    query: str
+    depth: InvestigationDepth = InvestigationDepth.INVESTIGATION
+
+
+class InvestigateResponseBody(BaseModel):
+    investigation_id: str
+    status: str = "started"
+
+
+@router.post("/investigate", response_model=InvestigateResponseBody)
+async def start_investigation(
+    body: InvestigateRequestBody,
+    x_user_id: str = Header(default="anonymous"),
+):
+    """Start a new investigation. Returns an investigation ID for streaming."""
+    global orchestrator, store
+    if orchestrator is None or store is None:
+        raise HTTPException(status_code=503, detail="Orchestrator not initialized")
+
+    investigation_id = str(uuid.uuid4())
+    store.create_queue(investigation_id)
+
+    request = InvestigationRequest(
+        query=body.query,
+        depth=body.depth,
+        user_id=x_user_id,
+        investigation_id=investigation_id,
+    )
+
+    # Run investigation in background task
+    async def _run():
+        try:
+            async for event in orchestrator.investigate(request):
+                await store.publish_event(investigation_id, event)
+                if event.get("event") == "complete":
+                    result_data = event.get("result", {})
+                    result = InvestigationResult(**result_data)
+                    store.store_result(investigation_id, result)
+        except Exception as e:
+            await store.publish_event(investigation_id, {
+                "event": "error", "message": str(e)
+            })
+        finally:
+            # Signal end of stream
+            await store.publish_event(investigation_id, None)
+
+    asyncio.create_task(_run())
+
+    return InvestigateResponseBody(investigation_id=investigation_id)
+
+
+@router.get("/investigate/{investigation_id}/stream")
+async def stream_investigation(
+    investigation_id: str,
+    x_user_id: str = Header(default="anonymous"),
+):
+    """SSE stream of investigation progress events."""
+    global orchestrator, store
+    if store is None:
+        raise HTTPException(status_code=503, detail="Store not initialized")
+
+    # Check if investigation has already completed
+    result = store.get_result(investigation_id)
+    if result is not None:
+        async def _completed():
+            sse = orchestrator_event_to_sse({"event": "complete", "result": result.model_dump()})
+            yield sse.to_sse()
+        return StreamingResponse(_completed(), media_type="text/event-stream")
+
+    queue = store.get_queue(investigation_id)
+    if queue is None:
+        if store.has_investigation(investigation_id):
+            # Investigation completed but result was cleared
+            raise HTTPException(status_code=404, detail="Investigation not found")
+        raise HTTPException(status_code=404, detail="Investigation not found")
+
+    async def _stream():
+        while True:
+            event = await queue.get()
+            if event is None:
+                break  # End of stream
+            sse = orchestrator_event_to_sse(event)
+            yield sse.to_sse()
+
+    return StreamingResponse(
+        _stream(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",  # disable nginx buffering
+        },
+    )
+
+
+@router.get("/investigate/{investigation_id}")
+async def get_investigation(
+    investigation_id: str,
+    x_user_id: str = Header(default="anonymous"),
+):
+    """Get a completed investigation result."""
+    global store
+    if store is None:
+        raise HTTPException(status_code=503, detail="Store not initialized")
+
+    result = store.get_result(investigation_id)
+    if result is None:
+        if store.has_investigation(investigation_id):
+            return {"status": "in_progress", "investigation_id": investigation_id}
+        raise HTTPException(status_code=404, detail="Investigation not found")
+
+    return result.model_dump()
