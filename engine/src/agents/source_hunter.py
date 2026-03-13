@@ -1,15 +1,16 @@
 """Source Hunter: multi-pass search with query variations."""
 import asyncio
+
 from pydantic import BaseModel, Field
 
-from ..orchestrator.tools.search_web import SearchWebTool, SearchWebInput, SearchResult
-from ..config import settings
+from ..orchestrator.tools.search_web import SearchWebInput, SearchWebTool
 
 
 class SourceClassification(BaseModel):
     """Classification of a source based on URL/domain patterns."""
     domain: str
-    source_type: str  # government, academic, news, blog, social_media, legal, data_repository, other
+    # government, academic, news, blog, social_media, legal, data_repository, other
+    source_type: str
     is_primary: bool  # likely a primary/original source
     credibility_indicators: dict = Field(default_factory=dict)
 
@@ -60,7 +61,7 @@ class SourceHunter:
         seen_urls: dict[str, HunterResult] = {}
         total_raw = 0
 
-        for variation, result in zip(variations, results):
+        for variation, result in zip(variations, results, strict=False):
             if isinstance(result, Exception):
                 continue
             total_raw += len(result.results)
@@ -147,7 +148,10 @@ class SourceHunter:
         elif any(x in domain for x in ["reuters.com", "apnews.com", "bbc.com", "bbc.co.uk"]):
             source_type = "news"
             indicators["wire_service"] = True
-        elif any(x in domain for x in ["nytimes.com", "washingtonpost.com", "theguardian.com", "wsj.com"]):
+        elif any(
+            x in domain
+            for x in ["nytimes.com", "washingtonpost.com", "theguardian.com", "wsj.com"]
+        ):
             source_type = "news"
             indicators["major_outlet"] = True
         elif any(x in domain for x in ["substack.com", "medium.com", "blog"]):

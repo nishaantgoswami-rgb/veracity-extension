@@ -1,5 +1,5 @@
 """Investigation agents."""
-from .source_hunter import SourceHunter, SourceHunterOutput, HunterResult, SourceClassification
+from .source_hunter import HunterResult, SourceClassification, SourceHunter, SourceHunterOutput
 
 __all__ = [
     "SourceHunter",
