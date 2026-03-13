@@ -143,6 +143,13 @@ pub async fn research_query(
         .await
         .map_err(|e| ServiceError::ApiRequest(format!("Search failed in {} mode: {}", mode, e)))?;
 
+    if search_results.is_empty() {
+        tracing::warn!(query = %query, mode = %mode, "Web search returned 0 results");
+        return Err(ServiceError::ApiRequest(
+            "Web search returned no results. Check your search provider configuration.".to_string(),
+        ));
+    }
+
     let sources: Vec<ResearchSource> = search_results
         .iter()
         .take(10)

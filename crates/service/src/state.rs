@@ -167,7 +167,7 @@ impl From<ModelProviderId> for LlmProvider {
 pub struct AppSettings {
     #[serde(default = "default_search_provider")]
     pub search_provider: String,
-    #[serde(default)]
+    #[serde(default = "default_searxng_url")]
     pub searxng_url: Option<String>,
     #[serde(default)]
     pub llm_provider: LlmProvider,
@@ -179,7 +179,11 @@ pub struct AppSettings {
 }
 
 fn default_search_provider() -> String {
-    "duckduckgo".to_string()
+    "searxng".to_string()
+}
+
+fn default_searxng_url() -> Option<String> {
+    Some("http://localhost:8888".to_string())
 }
 
 fn default_llm_endpoint() -> String {
@@ -190,7 +194,7 @@ impl Default for AppSettings {
     fn default() -> Self {
         Self {
             search_provider: default_search_provider(),
-            searxng_url: None,
+            searxng_url: default_searxng_url(),
             llm_provider: LlmProvider::Ollama,
             llm_endpoint: LlmProvider::default_endpoint(&LlmProvider::Ollama),
             llm_api_key: None,

@@ -748,13 +748,18 @@ impl WebSearch {
             .await
             .context("Failed to read search response")?;
 
-        // Check for CAPTCHA or bot detection
-        if html.contains("bot") && html.contains("detected") {
-            tracing::warn!("DuckDuckGo bot detection triggered");
-            anyhow::bail!("DuckDuckGo bot detection - try again later");
+        // Check for CAPTCHA or bot detection — DDG uses various phrasings
+        if html.contains("bot") || html.contains("anomaly") || html.contains("challenge-form") {
+            tracing::warn!("DuckDuckGo bot detection / CAPTCHA triggered");
+            anyhow::bail!("DuckDuckGo bot detection - CAPTCHA required. Configure SearXNG instead.");
         }
 
         let results = self.parse_duckduckgo_results(&html)?;
+
+        if results.is_empty() {
+            tracing::warn!(query = %query, "DuckDuckGo returned 0 parseable results");
+        }
+
         tracing::debug!(count = results.len(), query = %query, "DuckDuckGo search results parsed");
 
         Ok(results)

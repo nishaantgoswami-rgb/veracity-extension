@@ -33,6 +33,9 @@ search:
   autocomplete: ""
   default_lang: "en"
   max_page: 0
+  formats:
+    - html
+    - json
 
 # Allow API access without UI (for programmatic use)
 # Requests must include format=json

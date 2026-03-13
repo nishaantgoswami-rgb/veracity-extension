@@ -4,6 +4,12 @@ use crate::state::ServiceState;
 use crate::types::ResearchSource;
 use veracity_core::llm::types::{ChatMessage, InferenceTask, MessageRole};
 
+/// Return a string like "Today is Thursday, 13 March 2026." for LLM context.
+pub fn current_date_context() -> String {
+    let now = chrono::Local::now();
+    now.format("Today is %A, %d %B %Y.").to_string()
+}
+
 /// Strip `<think>...</think>` reasoning blocks from model output.
 /// Reasoning models (MiniMax, DeepSeek-R1, etc.) wrap chain-of-thought in these tags.
 pub fn strip_thinking_tags(text: &str) -> String {
@@ -110,11 +116,16 @@ pub async fn build_llm_answer(
 ) -> Option<String> {
     let context = build_search_context(search_results, 8);
 
-    let system_prompt = "You are a research assistant for Veracity, a fact-checking and \
-        source-analysis platform. Given a user's research query and search results, \
-        synthesize a clear, well-structured analysis. Be concise and factual. \
-        Use markdown formatting. Cite sources by number [1], [2], etc. \
-        Focus on answering the query, not listing sources.";
+    let date = current_date_context();
+    let system_prompt = format!(
+        "{} You are a research assistant for Veracity, a fact-checking and \
+        source-analysis platform. Given a user's research query and LIVE web search results, \
+        synthesize a clear, well-structured analysis using ONLY the provided search results. \
+        Do NOT use your training data — the search results contain the most current information. \
+        Be concise and factual. Use markdown formatting. Cite sources by number [1], [2], etc. \
+        Focus on answering the query, not listing sources.",
+        date
+    );
 
     let user_prompt = format!(
         "Research query: {}\n\nSearch results:\n{}\n\
@@ -122,7 +133,7 @@ pub async fn build_llm_answer(
         query, context
     );
 
-    let answer = call_llm(state, system_prompt, &user_prompt, 0.3, 16384).await?;
+    let answer = call_llm(state, &system_prompt, &user_prompt, 0.3, 16384).await?;
 
     let mut full = format!(
         "## Research Results: {}\n\nFound {} sources.\n\n### Summary:\n\n{}\n\n",
