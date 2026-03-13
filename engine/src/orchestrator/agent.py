@@ -85,6 +85,11 @@ class InvestigationOrchestrator:
                 for tool_call in message.tool_calls:
                     tool_name = tool_call.function.name
                     tool_input = json.loads(tool_call.function.arguments)
+
+                    # Inject user_id for knowledge tools (multi-tenant data isolation)
+                    if tool_name in ("add_to_knowledge", "search_knowledge") and request.user_id:
+                        tool_input["user_id"] = request.user_id
+
                     tool = self.registry.get(tool_name)
 
                     yield {
