@@ -1,9 +1,10 @@
 """Types for investigation requests and results."""
-from enum import Enum
+from enum import StrEnum
+
 from pydantic import BaseModel, Field
 
 
-class InvestigationDepth(str, Enum):
+class InvestigationDepth(StrEnum):
     QUICK_CHECK = "quick_check"
     INVESTIGATION = "investigation"
     DEEP = "deep"
@@ -16,7 +17,7 @@ class InvestigationRequest(BaseModel):
     investigation_id: str = ""  # assigned by the API layer
 
 
-class InvestigationPhase(str, Enum):
+class InvestigationPhase(StrEnum):
     DECOMPOSE = "decompose"
     SEARCH = "search"
     EXTRACT = "extract"
