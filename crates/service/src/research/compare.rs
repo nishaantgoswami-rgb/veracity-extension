@@ -69,7 +69,10 @@ Produce the four-section framing analysis as specified.",
         query, context
     );
 
-    let raw = super::llm::call_llm(state, COMPARE_SYSTEM_PROMPT, &user_prompt, 0.4, 16384).await?;
+    let date = super::llm::current_date_context();
+    let system_prompt_with_date = format!("{} {}", date, COMPARE_SYSTEM_PROMPT);
+
+    let raw = super::llm::call_llm(state, &system_prompt_with_date, &user_prompt, 0.4, 16384).await?;
 
     let mut output = format!(
         "## Narrative Comparison: {}\n\nAnalyzed {} sources.\n\n{}\n\n",

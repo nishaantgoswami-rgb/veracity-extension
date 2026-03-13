@@ -208,7 +208,8 @@ async fn synthesize_cross_reference(
         return None;
     }
 
-    let system_prompt = "You are a research librarian for Veracity, a fact-checking and \
+    let date = super::llm::current_date_context();
+    let system_prompt = format!("{} You are a research librarian for Veracity, a fact-checking and \
         source-analysis platform. You have access to a user's personal research corpus \
         (saved articles and subscriptions) alongside live web search results. Your task \
         is to produce a cross-referenced analysis that helps the user understand what \
@@ -217,11 +218,11 @@ async fn synthesize_cross_reference(
         formatting. Cite corpus sources as [C1], [C2], etc. and web sources as [W1], \
         [W2], etc. Produce exactly four sections in this order: \
         ### Your Sources Say, ### Web Sources Add, \
-        ### Agreements & Contradictions, ### Synthesis.";
+        ### Agreements & Contradictions, ### Synthesis.", date);
 
     let user_prompt = build_corpus_prompt(query, &corpus_context, &web_context);
 
-    let raw = super::llm::call_llm(state, system_prompt, &user_prompt, 0.3, 16384).await?;
+    let raw = super::llm::call_llm(state, &system_prompt, &user_prompt, 0.3, 16384).await?;
 
     // Wrap the LLM output in a consistent header so the frontend extractAnswer
     // function can locate it, and append source lists for reference.

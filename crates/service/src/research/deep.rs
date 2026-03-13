@@ -155,12 +155,13 @@ pub async fn deep_research(
 /// - The response cannot be parsed as a JSON array of strings
 /// - The parsed array is empty
 async fn decompose_query(state: &ServiceState, query: &str, depth: usize) -> Vec<String> {
-    let system_prompt = "You are a research planning assistant. \
+    let date = super::llm::current_date_context();
+    let system_prompt = format!("{} You are a research planning assistant. \
         Your task is to decompose a research question into focused sub-questions \
         that together provide comprehensive coverage of the topic. \
         Respond with ONLY a JSON array of strings. \
         No explanation, no markdown, no code fences — raw JSON only. \
-        Example: [\"sub-question 1\", \"sub-question 2\", \"sub-question 3\"]";
+        Example: [\"sub-question 1\", \"sub-question 2\", \"sub-question 3\"]", date);
 
     let user_prompt = format!(
         "Decompose this research query into {depth} focused sub-questions \
@@ -172,7 +173,7 @@ async fn decompose_query(state: &ServiceState, query: &str, depth: usize) -> Vec
         query = query,
     );
 
-    let raw = match call_llm(state, system_prompt, &user_prompt, 0.2, 512).await {
+    let raw = match call_llm(state, &system_prompt, &user_prompt, 0.2, 512).await {
         Some(text) => text,
         None => {
             tracing::debug!("LLM unavailable for decomposition, using original query");
@@ -229,14 +230,16 @@ async fn synthesize_answer(
         .collect::<Vec<_>>()
         .join("\n");
 
-    let system_prompt = "You are a deep research analyst for Veracity, a fact-checking \
+    let date = super::llm::current_date_context();
+    let system_prompt = format!("{} You are a deep research analyst for Veracity, a fact-checking \
         and source-analysis platform. You have performed a multi-pass investigation, \
         searching multiple angles of a research question. \
         Write a comprehensive, well-structured briefing that synthesizes findings \
-        from all searches. Use markdown formatting with headers. \
+        from all searches. Use ONLY the provided search results — do NOT rely on training data. \
+        Use markdown formatting with headers. \
         Cite sources by number [1], [2], etc. \
         Cover multiple perspectives and note any tensions or gaps in the evidence. \
-        Be thorough but precise — this is a research briefing, not a casual summary.";
+        Be thorough but precise — this is a research briefing, not a casual summary.", date);
 
     // Use at most 15 unique results as context to stay within LLM context limits.
     let context = build_search_context(unique_raw, 15);
@@ -254,7 +257,7 @@ async fn synthesize_answer(
         context = context,
     );
 
-    match call_llm(state, system_prompt, &user_prompt, 0.4, 8192).await {
+    match call_llm(state, &system_prompt, &user_prompt, 0.4, 8192).await {
         Some(synthesis) => {
             // Wrap synthesis in the standard deep research header + sources footer.
             let mut answer = format!(

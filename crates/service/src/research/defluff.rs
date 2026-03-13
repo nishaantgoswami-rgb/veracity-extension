@@ -111,9 +111,12 @@ pub async fn build_answer(
 
     tracing::info!(query = %query, "defluff: calling LLM for claim extraction");
 
+    let date = super::llm::current_date_context();
+    let system_prompt_with_date = format!("{} {}", date, SYSTEM_PROMPT);
+
     let raw = call_llm(
         state,
-        SYSTEM_PROMPT,
+        &system_prompt_with_date,
         &user_prompt,
         // Low temperature — we want deterministic extraction, not creativity.
         0.1,

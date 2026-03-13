@@ -36,7 +36,8 @@ pub async fn build_answer(
     // Instructs the LLM to act as a primary-source investigator using SIFT.
     // Keeps the model focused on traceable provenance rather than summarising
     // the content of the articles.
-    let system_prompt = "\
+    let date = super::llm::current_date_context();
+    let system_prompt = format!("{} {}", date, "\
 You are a primary-source investigator for Veracity, a fact-checking and source-analysis platform. \
 Your job is to apply the SIFT method (Stop, Investigate the source, Find better coverage, Trace \
 claims to their origin) to a set of web search results.
@@ -80,7 +81,7 @@ FOIA portals (FOIA.gov, MuckRock), or specific agency report pages. \
 Do NOT suggest generic web searches.
 
 Use markdown formatting throughout. Cite sources by their number [N] from the search results. \
-Do not add any text outside these four sections.";
+Do not add any text outside these four sections.");
 
     // ── Build source-metadata block ────────────────────────────────────────
     // Appended to the search context so the LLM can cross-reference the
@@ -111,7 +112,7 @@ Apply the SIFT method and produce the four required sections.",
     // ── LLM call ──────────────────────────────────────────────────────────
     // temperature=0.2 for reproducible, citation-accurate output.
     // max_tokens=4096 — four focused sections fit comfortably.
-    let llm_answer = call_llm(state, system_prompt, &user_prompt, 0.2, 4096).await?;
+    let llm_answer = call_llm(state, &system_prompt, &user_prompt, 0.2, 4096).await?;
 
     // ── Compose final answer ───────────────────────────────────────────────
     // Header + LLM sections + provenance-sorted source table (reuses the
