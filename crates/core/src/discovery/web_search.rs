@@ -104,8 +104,6 @@ pub enum SearchProvider {
     /// Veracity cloud search service (default)
     #[default]
     VeracityCloud,
-    /// DuckDuckGo HTML scraping (free, no API key)
-    DuckDuckGo,
     /// Self-hosted SearXNG instance
     SearXNG { url: String },
     /// No search - only use URL patterns
@@ -142,16 +140,10 @@ impl WebSearch {
         Self::with_provider(SearchProvider::SearXNG { url: url.into() })
     }
 
-    /// Create with DuckDuckGo search provider
-    pub fn with_duckduckgo() -> Self {
-        Self::with_provider(SearchProvider::DuckDuckGo)
-    }
-
     /// Search using the configured provider
     pub async fn search_web(&self, query: &str) -> Result<Vec<WebSearchResult>> {
         match &self.provider {
             SearchProvider::VeracityCloud => self.search_veracity_api(query).await,
-            SearchProvider::DuckDuckGo => self.search_duckduckgo(query).await,
             SearchProvider::SearXNG { url } => self.search_searxng_instance(url, query).await,
             SearchProvider::None => {
                 tracing::debug!("No search provider configured, skipping web search");
@@ -239,9 +231,6 @@ impl WebSearch {
             SearchProvider::SearXNG { url } => url.clone(),
             SearchProvider::VeracityCloud => {
                 return self.search_news_sources(query).await;
-            }
-            SearchProvider::DuckDuckGo => {
-                return self.search_duckduckgo(query).await;
             }
             SearchProvider::None => return Ok(vec![]),
         };
@@ -720,113 +709,6 @@ impl WebSearch {
         })
     }
 
-    /// Search using DuckDuckGo
-    pub async fn search_duckduckgo(&self, query: &str) -> Result<Vec<WebSearchResult>> {
-        let search_url = format!(
-            "https://html.duckduckgo.com/html/?q={}",
-            urlencoding::encode(query)
-        );
-
-        tracing::debug!(url = %search_url, "Searching DuckDuckGo");
-
-        let response = self
-            .client
-            .get(&search_url)
-            .send()
-            .await
-            .context("Failed to fetch search results")?;
-
-        let status = response.status();
-        tracing::debug!(status = %status, "DuckDuckGo response received");
-
-        if !status.is_success() {
-            anyhow::bail!("DuckDuckGo returned status {}", status);
-        }
-
-        let html = response
-            .text()
-            .await
-            .context("Failed to read search response")?;
-
-        // Check for CAPTCHA or bot detection — DDG uses various phrasings
-        if html.contains("bot") || html.contains("anomaly") || html.contains("challenge-form") {
-            tracing::warn!("DuckDuckGo bot detection / CAPTCHA triggered");
-            anyhow::bail!("DuckDuckGo bot detection - CAPTCHA required. Configure SearXNG instead.");
-        }
-
-        let results = self.parse_duckduckgo_results(&html)?;
-
-        if results.is_empty() {
-            tracing::warn!(query = %query, "DuckDuckGo returned 0 parseable results");
-        }
-
-        tracing::debug!(count = results.len(), query = %query, "DuckDuckGo search results parsed");
-
-        Ok(results)
-    }
-
-    fn parse_duckduckgo_results(&self, html: &str) -> Result<Vec<WebSearchResult>> {
-        let document = Html::parse_document(html);
-        let mut results = Vec::new();
-
-        let result_selector = Selector::parse(".result").unwrap();
-        let title_selector = Selector::parse(".result__a").unwrap();
-        let snippet_selector = Selector::parse(".result__snippet").unwrap();
-        let url_selector = Selector::parse(".result__url").unwrap();
-
-        for result in document.select(&result_selector) {
-            let title_elem = result.select(&title_selector).next();
-            let snippet_elem = result.select(&snippet_selector).next();
-            let url_elem = result.select(&url_selector).next();
-
-            if let Some(title_el) = title_elem {
-                let title = title_el.text().collect::<String>().trim().to_string();
-
-                let url = if let Some(href) = title_el.value().attr("href") {
-                    self.extract_url_from_ddg_redirect(href)
-                        .unwrap_or_else(|| href.to_string())
-                } else if let Some(url_el) = url_elem {
-                    let url_text = url_el.text().collect::<String>().trim().to_string();
-                    if !url_text.starts_with("http") {
-                        format!("https://{}", url_text)
-                    } else {
-                        url_text
-                    }
-                } else {
-                    continue;
-                };
-
-                let description = snippet_elem
-                    .map(|el| el.text().collect::<String>().trim().to_string())
-                    .unwrap_or_default();
-
-                if url.contains("duckduckgo.com") || title.is_empty() {
-                    continue;
-                }
-
-                results.push(WebSearchResult {
-                    title,
-                    url,
-                    description,
-                    category: SourceCategory::default(),
-                });
-            }
-        }
-
-        results.truncate(MAX_SEARCH_RESULTS);
-        Ok(results)
-    }
-
-    fn extract_url_from_ddg_redirect(&self, redirect_url: &str) -> Option<String> {
-        if redirect_url.contains("uddg=") {
-            let parts: Vec<&str> = redirect_url.split("uddg=").collect();
-            if parts.len() > 1 {
-                let encoded = parts[1].split('&').next()?;
-                return urlencoding::decode(encoded).ok().map(|s| s.into_owned());
-            }
-        }
-        None
-    }
 }
 
 /// Extract a readable source name from a domain

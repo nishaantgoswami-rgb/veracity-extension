@@ -11,9 +11,7 @@ use crate::types::{LlmConnectionStatus, LlmSettings, OllamaStatus, SearxngStatus
 /// Get the current search provider setting.
 pub async fn get_searxng_url(state: &ServiceState) -> ServiceResult<Option<String>> {
     let settings = state.settings.read().await;
-    if settings.search_provider == "duckduckgo" {
-        Ok(Some("duckduckgo".to_string()))
-    } else if settings.search_provider == "searxng" {
+    if settings.search_provider == "searxng" {
         Ok(settings.searxng_url.clone())
     } else {
         Ok(Some("veracity_cloud".to_string()))
@@ -22,7 +20,7 @@ pub async fn get_searxng_url(state: &ServiceState) -> ServiceResult<Option<Strin
 
 /// Set the search provider URL.
 ///
-/// Accepts "duckduckgo", "veracity_cloud", or a SearXNG URL.
+/// Accepts "veracity_cloud" or a SearXNG URL.
 /// Calls `persist_fn` to save settings to platform-specific storage.
 pub async fn set_searxng_url(
     state: &ServiceState,
@@ -33,10 +31,7 @@ pub async fn set_searxng_url(
     let trimmed = url.trim();
 
     if trimmed.is_empty() || trimmed == "veracity_cloud" {
-        settings.search_provider = "duckduckgo".to_string();
-        settings.searxng_url = None;
-    } else if trimmed == "duckduckgo" {
-        settings.search_provider = "duckduckgo".to_string();
+        settings.search_provider = "veracity_cloud".to_string();
         settings.searxng_url = None;
     } else {
         let _ = Url::parse(trimmed)

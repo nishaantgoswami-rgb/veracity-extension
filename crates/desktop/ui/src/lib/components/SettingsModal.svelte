@@ -73,15 +73,14 @@
 
   // SearXNG section state
   let searxngUrl = $state('');
-  let searchProvider: string = $state('duckduckgo');
+  let searchProvider: string = $state('searxng');
   let searxngStatus = $state<any>(null);
   let isTestingSearxng = $state(false);
 
   // Search provider options
   const searchProviders = [
-    { id: 'duckduckgo', name: 'DuckDuckGo', description: 'Free, no setup required' },
+    { id: 'searxng', name: 'SearXNG', description: 'Privacy-respecting metasearch (recommended)' },
     { id: 'veracity_cloud', name: 'Veracity Cloud', description: 'Cloud search (when available)' },
-    { id: 'searxng', name: 'Self-hosted SearXNG', description: 'Run your own search instance' },
   ];
 
   // App info
@@ -167,10 +166,7 @@
   async function loadSearxngUrl() {
     try {
       const url = await getSearxngUrl();
-      if (url === 'duckduckgo') {
-        searchProvider = 'duckduckgo';
-        searxngUrl = '';
-      } else if (url === 'veracity_cloud') {
+      if (url === 'veracity_cloud') {
         searchProvider = 'veracity_cloud';
         searxngUrl = '';
       } else if (url) {
@@ -178,11 +174,11 @@
         searxngUrl = url;
       } else {
         // Default
-        searchProvider = 'duckduckgo';
+        searchProvider = 'searxng';
         searxngUrl = '';
       }
     } catch {
-      searchProvider = 'duckduckgo';
+      searchProvider = 'searxng';
       searxngUrl = '';
     }
   }
@@ -707,10 +703,7 @@
             {/if}
 
             <div class="info-box">
-              {#if searchProvider === 'duckduckgo'}
-                <h4>DuckDuckGo (Recommended)</h4>
-                <p>Free, no setup required. Searches the web using DuckDuckGo's HTML interface.</p>
-              {:else if searchProvider === 'veracity_cloud'}
+              {#if searchProvider === 'veracity_cloud'}
                 <h4>Veracity Cloud</h4>
                 <p>Cloud-based search service. Requires an active subscription.</p>
               {:else}

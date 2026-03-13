@@ -239,10 +239,6 @@ pub async fn search_and_discover(
 pub fn create_web_search_from_settings(settings: &AppSettings) -> WebSearch {
     let provider = &settings.search_provider;
 
-    if provider == "duckduckgo" {
-        return WebSearch::with_duckduckgo();
-    }
-
     let searxng_url = settings.searxng_url.as_deref().unwrap_or("");
     if !searxng_url.is_empty() {
         return WebSearch::with_searxng(searxng_url);
@@ -252,7 +248,8 @@ pub fn create_web_search_from_settings(settings: &AppSettings) -> WebSearch {
         return WebSearch::new();
     }
 
-    WebSearch::with_duckduckgo()
+    // Default: SearXNG at localhost
+    WebSearch::with_searxng("http://localhost:8888")
 }
 
 async fn discover_feeds_for_result(
