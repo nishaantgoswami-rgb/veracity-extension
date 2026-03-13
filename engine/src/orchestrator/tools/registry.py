@@ -1,9 +1,9 @@
 """Tool registry: maps tool names to implementations."""
 from .base import BaseTool
-from .search_web import SearchWebTool
-from .scrape_url import ScrapeUrlTool
-from .knowledge import AddToKnowledgeTool, SearchKnowledgeTool
 from .extract_claims import ExtractClaimsTool
+from .knowledge import AddToKnowledgeTool, SearchKnowledgeTool
+from .scrape_url import ScrapeUrlTool
+from .search_web import SearchWebTool
 
 
 class ToolRegistry:

@@ -1,5 +1,6 @@
 """SearXNG web search tool."""
 from pydantic import BaseModel, Field
+
 from .base import BaseTool
 
 
