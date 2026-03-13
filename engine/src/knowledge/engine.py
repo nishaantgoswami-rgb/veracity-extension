@@ -1,11 +1,10 @@
 """Cognee knowledge engine initialization and operations."""
 import logging
 
-import cognee
-from cognee.api import cognify as cognee_cognify
 from cognee.api import add as cognee_add
-from cognee.api import search as cognee_search
+from cognee.api import cognify as cognee_cognify
 from cognee.api import delete as cognee_delete
+from cognee.api import search as cognee_search
 from cognee.shared.settings import config as cognee_config
 
 from ..config import settings

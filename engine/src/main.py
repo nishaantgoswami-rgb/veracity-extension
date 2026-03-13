@@ -1,7 +1,7 @@
 """FastAPI application entry point."""
+import logging
 from contextlib import asynccontextmanager
 
-import logging
 from fastapi import FastAPI
 
 from .api import router as api_router

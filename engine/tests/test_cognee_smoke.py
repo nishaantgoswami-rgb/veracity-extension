@@ -1,7 +1,7 @@
 """Smoke test: verify Cognee add/cognify/search works end-to-end."""
 import pytest
 
-from src.knowledge.engine import add_content, cognify, search_knowledge, reset_dataset
+from src.knowledge.engine import add_content, cognify, reset_dataset, search_knowledge
 
 
 @pytest.mark.asyncio
