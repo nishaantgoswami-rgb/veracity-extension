@@ -68,6 +68,10 @@ pub struct Config {
     /// SearXNG instance URL for search
     pub searxng_url: String,
 
+    // Investigation Engine
+    /// Investigation engine URL (Python service)
+    pub investigation_engine_url: String,
+
     // Rate limiting
     /// Rate limit: requests per hour for free tier
     pub rate_limit_free: u32,
@@ -147,6 +151,10 @@ impl Config {
             // Search
             searxng_url: std::env::var("SEARXNG_URL")
                 .unwrap_or_else(|_| "http://localhost:8888".to_string()),
+
+            // Investigation Engine
+            investigation_engine_url: std::env::var("INVESTIGATION_ENGINE_URL")
+                .unwrap_or_else(|_| "http://investigation-engine:8000".to_string()),
 
             // Rate limiting
             rate_limit_free: std::env::var("RATE_LIMIT_FREE")

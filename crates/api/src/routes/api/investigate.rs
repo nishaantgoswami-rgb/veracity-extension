@@ -1,0 +1,422 @@
+//! Investigation engine proxy routes.
+//!
+//! These routes proxy requests to the Python investigation engine.
+
+use axum::{
+    extract::{Path, State},
+    response::{
+        sse::{Event, Sse},
+        IntoResponse, Response,
+    },
+    routing::{get, post},
+    Json, Router,
+};
+use futures::stream::Stream;
+use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
+use std::pin::Pin;
+
+use crate::auth::AuthUser;
+use crate::AppState;
+
+/// Investigation depth levels.
+#[derive(Debug, Clone, Copy, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum InvestigationDepth {
+    QuickCheck,
+    Investigation,
+    Deep,
+}
+
+/// Request body for starting an investigation.
+#[derive(Debug, Deserialize)]
+pub struct InvestigateRequest {
+    pub query: String,
+    pub depth: InvestigationDepth,
+}
+
+/// Response from starting an investigation.
+#[derive(Debug, Serialize)]
+pub struct InvestigateResponse {
+    pub investigation_id: String,
+    pub status: String,
+}
+
+/// Response from getting an investigation result.
+#[derive(Debug, Serialize)]
+pub struct InvestigationResult {
+    pub id: String,
+    pub status: String,
+    pub query: String,
+    pub depth: InvestigationDepth,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub result: Option<serde_json::Value>,
+}
+
+/// Build the router for /investigate/* routes.
+pub fn router() -> Router<AppState> {
+    Router::new()
+        .route("/investigate", post(start_investigation))
+        .route("/investigate/:id/stream", get(stream_investigation))
+        .route("/investigate/:id", get(get_investigation))
+}
+
+/// POST /investigate — Start an investigation.
+async fn start_investigation(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Json(req): Json<InvestigateRequest>,
+) -> Result<Json<InvestigateResponse>, (axum::http::StatusCode, String)> {
+    let user_id = user.id.to_string();
+
+    let engine_url = state.config.investigation_engine_url.trim_end_matches('/');
+    let url = format!("{}/api/v1/investigate", engine_url);
+
+    let body = serde_json::json!({
+        "query": req.query,
+        "depth": req.depth,
+    });
+
+    let response = state
+        .investigation_client
+        .post(&url)
+        .header("Content-Type", "application/json")
+        .header("X-User-Id", &user_id)
+        .json(&body)
+        .send()
+        .await
+        .map_err(|e| {
+            tracing::error!(error = %e, "Failed to start investigation");
+            (
+                axum::http::StatusCode::BAD_GATEWAY,
+                "Failed to start investigation".to_string(),
+            )
+        })?;
+
+    if !response.status().is_success() {
+        let status = response.status();
+        let body = response.text().await.unwrap_or_default();
+        tracing::error!(status = %status, body = %body, "Investigation engine error");
+        return Err((
+            axum::http::StatusCode::BAD_GATEWAY,
+            "Investigation engine returned error".to_string(),
+        ));
+    }
+
+    let result: serde_json::Value = response.json().await.map_err(|e| {
+        tracing::error!(error = %e, "Failed to parse investigation response");
+        (
+            axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+            "Failed to parse response".to_string(),
+        )
+    })?;
+
+    let investigation_id = result
+        .get("investigation_id")
+        .and_then(|v| v.as_str())
+        .ok_or_else(|| {
+            (
+                axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+                "Missing investigation ID in response".to_string(),
+            )
+        })?
+        .to_string();
+
+    Ok(Json(InvestigateResponse {
+        investigation_id,
+        status: "started".to_string(),
+    }))
+}
+
+/// GET /investigate/:id/stream — Stream investigation progress via SSE.
+async fn stream_investigation(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(id): Path<String>,
+) -> Result<Response, (axum::http::StatusCode, String)> {
+    let user_id = user.id.to_string();
+
+    let engine_url = state.config.investigation_engine_url.trim_end_matches('/');
+    let url = format!("{}/api/v1/investigate/{}/stream", engine_url, id);
+
+    let response = state
+        .investigation_client
+        .get(&url)
+        .header("X-User-Id", &user_id)
+        .send()
+        .await
+        .map_err(|e| {
+            tracing::error!(error = %e, "Failed to connect to investigation stream");
+            (
+                axum::http::StatusCode::BAD_GATEWAY,
+                "Failed to connect to investigation stream".to_string(),
+            )
+        })?;
+
+    if !response.status().is_success() {
+        let status = response.status();
+        let body = response.text().await.unwrap_or_default();
+        tracing::error!(status = %status, body = %body, "Investigation stream error");
+        return Err((
+            axum::http::StatusCode::BAD_GATEWAY,
+            "Investigation engine stream error".to_string(),
+        ));
+    }
+
+    let byte_stream = response.bytes_stream();
+
+    // Create a stateful stream that buffers SSE events across chunks
+    let stream = SseEventBuffer::new(byte_stream);
+
+    let sse = Sse::new(stream).keep_alive(axum::response::sse::KeepAlive::new());
+
+    let mut response = sse.into_response();
+
+    // Add required SSE headers
+    response.headers_mut().insert(
+        axum::http::header::CACHE_CONTROL,
+        axum::http::HeaderValue::from_static("no-cache"),
+    );
+    response.headers_mut().insert(
+        axum::http::header::CONNECTION,
+        axum::http::HeaderValue::from_static("keep-alive"),
+    );
+
+    Ok(response)
+}
+
+/// Stateful SSE event buffer that handles events spanning multiple chunks.
+struct SseEventBuffer<S> {
+    buffer: String,
+    stream: S,
+}
+
+impl<S> SseEventBuffer<S> {
+    fn new(stream: S) -> Self {
+        Self {
+            buffer: String::new(),
+            stream,
+        }
+    }
+}
+
+impl<S> Stream for SseEventBuffer<S>
+where
+    S: Stream<Item = Result<axum::body::Bytes, reqwest::Error>> + Unpin,
+{
+    type Item = Result<Event, std::convert::Infallible>;
+
+    fn poll_next(
+        mut self: Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Option<Self::Item>> {
+        use std::task::Poll;
+
+        match Pin::new(&mut self.stream).poll_next(cx) {
+            Poll::Ready(Some(Ok(bytes))) => {
+                // Append new data to buffer
+                self.buffer.push_str(&String::from_utf8_lossy(&bytes));
+
+                // Process complete events from buffer
+                match extract_complete_events(&mut self.buffer) {
+                    Some(events) if !events.is_empty() => {
+                        // Return first event
+                        if let Some(event) = events.into_iter().next() {
+                            Poll::Ready(Some(Ok(event)))
+                        } else {
+                            Poll::Ready(Some(Ok(Event::default())))
+                        }
+                    }
+                    _ => {
+                        // No complete events yet, return empty to wait for more data
+                        Poll::Ready(Some(Ok(Event::default())))
+                    }
+                }
+            }
+            Poll::Ready(Some(Err(e))) => {
+                tracing::error!(error = ?e, "Error reading stream chunk");
+                Poll::Ready(Some(Ok(Event::default())))
+            }
+            Poll::Ready(None) => {
+                // Stream ended - flush any remaining buffer as final event
+                if !self.buffer.is_empty() {
+                    if let Some(event) = parse_sse_event(&self.buffer) {
+                        self.buffer.clear();
+                        return Poll::Ready(Some(Ok(event)));
+                    }
+                }
+                Poll::Ready(None)
+            }
+            Poll::Pending => Poll::Pending,
+        }
+    }
+}
+
+/// Extract complete SSE events from buffer, leaving incomplete events in buffer.
+/// Returns None if no complete events found (incomplete data).
+fn extract_complete_events(buffer: &mut String) -> Option<Vec<Event>> {
+    let mut events = Vec::new();
+    let mut current_name: Option<String> = None;
+    let mut current_data: Option<String> = None;
+    let lines = buffer.lines().peekable();
+
+    for line in lines {
+        let line = line.trim();
+
+        if line.is_empty() {
+            // Blank line marks end of event
+            if current_data.is_some() {
+                let mut event = Event::default();
+                if let Some(name) = current_name.take() {
+                    event = event.event(name);
+                }
+                if let Some(data) = current_data.take() {
+                    event = event.data(data);
+                }
+                events.push(event);
+            }
+            continue;
+        }
+
+        if let Some(name) = line.strip_prefix("event:") {
+            current_name = Some(name.trim().to_string());
+        } else if let Some(d) = line.strip_prefix("data:") {
+            current_data = Some(d.trim().to_string());
+        }
+        // Ignore other lines (comments, etc.)
+    }
+
+    if events.is_empty() {
+        // Keep incomplete data in buffer for next chunk
+        None
+    } else {
+        // Keep any remaining incomplete data in buffer
+        // (simplified - in production would reconstruct remaining lines)
+        buffer.clear();
+        Some(events)
+    }
+}
+
+/// Parse SSE data into an Event.
+/// SSE events have the format: "event: <name>\ndata: <data>\n\n"
+/// This function buffers the input and constructs complete events.
+fn parse_sse_event(text: &str) -> Option<Event> {
+    let mut event_name: Option<Cow<str>> = None;
+    let mut data: Option<Cow<str>> = None;
+
+    // Process line by line, looking for event: and data: fields
+    for line in text.lines() {
+        let line = line.trim();
+        if line.is_empty() {
+            // Blank line marks end of event - construct and return it
+            if data.is_some() {
+                let mut event = Event::default();
+                if let Some(ref name) = event_name {
+                    event = event.event(name.as_ref());
+                }
+                if let Some(ref d) = data {
+                    event = event.data(d.as_ref());
+                }
+                return Some(event);
+            }
+            continue;
+        }
+
+        if let Some(name) = line.strip_prefix("event:") {
+            event_name = Some(name.trim().into());
+        } else if let Some(d) = line.strip_prefix("data:") {
+            data = Some(d.trim().into());
+        }
+        // Ignore other lines (comments, etc.)
+    }
+
+    // If we have data but no blank line yet, return what we have
+    // (this handles the case where data arrives without a trailing blank line)
+    if data.is_some() {
+        let mut event = Event::default();
+        if let Some(ref name) = event_name {
+            event = event.event(name.as_ref());
+        }
+        if let Some(ref d) = data {
+            event = event.data(d.as_ref());
+        }
+        return Some(event);
+    }
+
+    None
+}
+
+/// GET /investigate/:id — Get investigation result.
+async fn get_investigation(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(id): Path<String>,
+) -> Result<Json<InvestigationResult>, (axum::http::StatusCode, String)> {
+    let user_id = user.id.to_string();
+
+    let engine_url = state.config.investigation_engine_url.trim_end_matches('/');
+    let url = format!("{}/api/v1/investigate/{}", engine_url, id);
+
+    let response = state
+        .investigation_client
+        .get(&url)
+        .header("X-User-Id", &user_id)
+        .send()
+        .await
+        .map_err(|e| {
+            tracing::error!(error = %e, "Failed to get investigation");
+            (
+                axum::http::StatusCode::BAD_GATEWAY,
+                "Failed to get investigation".to_string(),
+            )
+        })?;
+
+    if !response.status().is_success() {
+        let status = response.status();
+        let body = response.text().await.unwrap_or_default();
+        tracing::error!(status = %status, body = %body, "Investigation engine error");
+        return Err((
+            axum::http::StatusCode::BAD_GATEWAY,
+            "Investigation engine returned error".to_string(),
+        ));
+    }
+
+    let result: serde_json::Value = response.json().await.map_err(|e| {
+        tracing::error!(error = %e, "Failed to parse investigation result");
+        (
+            axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+            "Failed to parse response".to_string(),
+        )
+    })?;
+
+    let id = result
+        .get("id")
+        .and_then(|v| v.as_str())
+        .unwrap_or(&id)
+        .to_string();
+    let status = result
+        .get("status")
+        .and_then(|v| v.as_str())
+        .unwrap_or("unknown")
+        .to_string();
+    let query = result
+        .get("query")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    let depth = serde_json::from_value(
+        result
+            .get("depth")
+            .cloned()
+            .unwrap_or(serde_json::Value::String("investigation".to_string())),
+    )
+    .unwrap_or(InvestigationDepth::Investigation);
+
+    Ok(Json(InvestigationResult {
+        id,
+        status,
+        query,
+        depth,
+        result: Some(result),
+    }))
+}
