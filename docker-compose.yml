@@ -214,25 +214,19 @@ services:
       - data
 
   # ============================================================================
-  # Neo4j 5 — graph store for Cognee knowledge engine
+  # FalkorDB — graph + vector store for Cognee knowledge engine
   # ============================================================================
-  neo4j:
-    image: neo4j:5-community
+  falkordb:
+    image: falkordb/falkordb:latest
     restart: unless-stopped
     ports:
-      - "7474:7474"   # HTTP browser
-      - "7687:7687"   # Bolt protocol
-    environment:
-      NEO4J_AUTH: neo4j/${NEO4J_PASSWORD:-veracity_graph}
-      NEO4J_PLUGINS: '["apoc"]'
-      NEO4J_server_memory_heap_initial__size: 512m
-      NEO4J_server_memory_heap_max__size: 1G
+      - "6381:6379"
     volumes:
-      - neo4j_data:/data
+      - falkordb_data:/data
     healthcheck:
-      test: ["CMD", "cypher-shell", "-u", "neo4j", "-p", "${NEO4J_PASSWORD:-veracity_graph}", "RETURN 1"]
+      test: ["CMD", "redis-cli", "ping"]
       interval: 15s
-      timeout: 10s
+      timeout: 5s
       retries: 5
     networks:
       - data
@@ -248,18 +242,17 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-      neo4j:
+      falkordb:
         condition: service_healthy
     environment:
       VERACITY_HOST: 0.0.0.0
       VERACITY_PORT: 8000
       VERACITY_POSTGRES_URL: postgresql://veracity:${POSTGRES_PASSWORD}@postgres:5432/veracity
-      VERACITY_NEO4J_URL: bolt://neo4j:7687
-      VERACITY_NEO4J_USER: neo4j
-      VERACITY_NEO4J_PASSWORD: ${NEO4J_PASSWORD:-veracity_graph}
+      VERACITY_FALKORDB_HOST: falkordb
+      VERACITY_FALKORDB_PORT: 6379
       VERACITY_LANCEDB_PATH: /app/data/lancedb
-      VERACITY_LLM_API_KEY: ${LLM_API_KEY:-}
-      VERACITY_LLM_MODEL: ${LLM_MODEL:-gpt-4o-mini}
+      MINIMAX_API_KEY: ${MINIMAX_API_KEY:-}
+      VERACITY_LLM_MODEL: ${LLM_MODEL:-minimax/MiniMax-M2.5-highspeed}
       SEARXNG_URL: http://searxng:8080
     volumes:
       - engine_data:/app/data
@@ -330,7 +323,7 @@ volumes:
   searxng_data:
   caddy_data:
   caddy_config:
-  neo4j_data:
+  falkordb_data:
   engine_data:
 
 networks:

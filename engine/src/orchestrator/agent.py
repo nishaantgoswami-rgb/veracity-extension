@@ -68,7 +68,7 @@ class InvestigationOrchestrator:
                     messages=messages,
                     tools=tools if tool_calls_made < budget else None,
                     tool_choice="auto" if tool_calls_made < budget else "none",
-                    api_key=settings.llm_api_key,
+
                 )
             except Exception as e:
                 yield {"event": "error", "message": f"LLM call failed: {e}"}
@@ -163,7 +163,7 @@ class InvestigationOrchestrator:
             response = await litellm.acompletion(
                 model=self.model,
                 messages=messages,
-                api_key=settings.llm_api_key,
+
             )
             content = response.choices[0].message.content or ""
             try:

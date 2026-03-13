@@ -145,7 +145,6 @@ Return ONLY the JSON array."""
                     )},
                     {"role": "user", "content": prompt},
                 ],
-                api_key=settings.llm_api_key,
                 temperature=0.1,
             )
 

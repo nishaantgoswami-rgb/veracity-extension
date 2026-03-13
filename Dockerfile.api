@@ -16,21 +16,14 @@ COPY crates/core/Cargo.toml crates/core/
 COPY crates/service/Cargo.toml crates/service/
 COPY crates/api/Cargo.toml crates/api/
 COPY crates/desktop/Cargo.toml crates/desktop/
-COPY crates/typedb/Cargo.toml crates/typedb/
-COPY crates/migrate/Cargo.toml crates/migrate/
-COPY crates/cdc-worker/Cargo.toml crates/cdc-worker/
 
 # Create stub lib.rs/main.rs files so cargo can resolve the dependency graph
 # without building the actual source code yet
-RUN mkdir -p crates/core/src crates/service/src crates/api/src crates/desktop/src \
-    crates/typedb/src crates/migrate/src crates/cdc-worker/src && \
+RUN mkdir -p crates/core/src crates/service/src crates/api/src crates/desktop/src && \
     echo "fn main() {}" > crates/api/src/main.rs && \
     echo "" > crates/core/src/lib.rs && \
     echo "" > crates/service/src/lib.rs && \
-    echo "fn main() {}" > crates/desktop/src/main.rs && \
-    echo "" > crates/typedb/src/lib.rs && \
-    echo "fn main() {}" > crates/migrate/src/main.rs && \
-    echo "fn main() {}" > crates/cdc-worker/src/main.rs
+    echo "fn main() {}" > crates/desktop/src/main.rs
 
 # Pre-fetch dependencies
 RUN cargo fetch
@@ -39,7 +32,6 @@ RUN cargo fetch
 COPY crates/core/src crates/core/src
 COPY crates/service/src crates/service/src
 COPY crates/api/src crates/api/src
-COPY crates/typedb/src crates/typedb/src
 
 # Build release binary
 RUN cargo build --release -p veracity-api

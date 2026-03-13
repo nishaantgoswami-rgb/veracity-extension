@@ -9,16 +9,14 @@ class Settings(BaseSettings):
     host: str = "0.0.0.0"
     port: int = 8000
 
-    # Database URLs (populated later by Veracity-2x7.3)
+    # Database URLs
     postgres_url: str = ""
-    neo4j_url: str = ""
-    neo4j_user: str = "neo4j"
-    neo4j_password: str = ""
+    falkordb_host: str = "localhost"
+    falkordb_port: int = 6379
     lancedb_path: str = "/app/data/lancedb"
 
-    # LLM (populated later by Veracity-9vp)
-    llm_api_key: str = ""
-    llm_model: str = "gpt-4o-mini"
+    # LLM — API keys read from env by LiteLLM (e.g. MINIMAX_API_KEY)
+    llm_model: str = "minimax/MiniMax-M2.5-highspeed"
 
     model_config = {"env_prefix": "VERACITY_"}
 

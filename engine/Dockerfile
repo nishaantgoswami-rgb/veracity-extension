@@ -9,7 +9,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # Install Python dependencies
 COPY pyproject.toml .
-RUN pip install --no-cache-dir -e ".[dev]"
+RUN pip install --no-cache-dir -e ".[dev]" && \
+    pip install --no-cache-dir --force-reinstall "mistralai>=1.6.0,<2.0.0"
 
 # Copy source
 COPY src/ src/

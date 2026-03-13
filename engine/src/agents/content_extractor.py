@@ -190,7 +190,6 @@ Return ONLY the JSON array, no other text."""
                     },
                     {"role": "user", "content": prompt},
                 ],
-                api_key=settings.llm_api_key,
                 temperature=0.1,  # low temperature for extraction accuracy
             )
 

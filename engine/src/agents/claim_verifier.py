@@ -191,7 +191,6 @@ Return ONLY the JSON object."""
                     )},
                     {"role": "user", "content": prompt},
                 ],
-                api_key=settings.llm_api_key,
                 temperature=0.1,
             )
 
