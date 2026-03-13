@@ -90,6 +90,7 @@ pub struct AppState {
     pub config: Arc<Config>,
     pub jwt_keys: Arc<JwtKeys>,
     pub http_client: reqwest::Client,
+    pub investigation_client: reqwest::Client,
     pub search: Arc<SearchService>,
     pub rate_limiter: Arc<RateLimiterState>,
     pub sync_worker: Arc<SyncWorker>,
@@ -191,6 +192,12 @@ async fn main() -> anyhow::Result<()> {
         .timeout(std::time::Duration::from_secs(30))
         .build()?;
 
+    // Create HTTP client for investigation engine requests (longer timeout for investigations)
+    let investigation_client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(300))
+        .build()
+        .expect("Failed to build investigation HTTP client");
+
     // Initialize ServiceState — config-driven: PostgreSQL or SQLite
     let settings_file = std::env::var("SETTINGS_PATH")
         .map(PathBuf::from)
@@ -286,6 +293,7 @@ async fn main() -> anyhow::Result<()> {
         config: Arc::new(config.clone()),
         jwt_keys,
         http_client,
+        investigation_client,
         search,
         rate_limiter,
         sync_worker,
