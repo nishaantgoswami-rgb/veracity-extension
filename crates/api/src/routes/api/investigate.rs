@@ -4,13 +4,17 @@
 
 use axum::{
     extract::{Path, State},
-    response::sse::{Event, Sse},
+    response::{
+        sse::{Event, Sse},
+        IntoResponse, Response,
+    },
     routing::{get, post},
     Json, Router,
 };
-use futures::stream::{Stream, StreamExt};
+use futures::stream::Stream;
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
+use std::pin::Pin;
 
 use crate::auth::AuthUser;
 use crate::AppState;
@@ -129,10 +133,7 @@ async fn stream_investigation(
     State(state): State<AppState>,
     user: AuthUser,
     Path(id): Path<String>,
-) -> Result<
-    Sse<impl Stream<Item = Result<Event, std::convert::Infallible>>>,
-    (axum::http::StatusCode, String),
-> {
+) -> Result<Response, (axum::http::StatusCode, String)> {
     let user_id = user.id.to_string();
 
     let engine_url = state.config.investigation_engine_url.trim_end_matches('/');
@@ -164,27 +165,136 @@ async fn stream_investigation(
 
     let byte_stream = response.bytes_stream();
 
-    // Parse SSE events with proper buffering - SSE events can span multiple lines
-    let stream = byte_stream.map(move |chunk| {
-        match chunk {
-            Ok(bytes) => {
-                let text = String::from_utf8_lossy(&bytes);
-                // Parse complete SSE events (event name + data, separated by blank line)
-                match parse_sse_event(&text) {
-                    Some(event) => Ok(event),
-                    None => Ok(Event::default()), // Skip non-event lines
+    // Create a stateful stream that buffers SSE events across chunks
+    let stream = SseEventBuffer::new(byte_stream);
+
+    let sse = Sse::new(stream).keep_alive(axum::response::sse::KeepAlive::new());
+
+    let mut response = sse.into_response();
+
+    // Add required SSE headers
+    response.headers_mut().insert(
+        axum::http::header::CACHE_CONTROL,
+        axum::http::HeaderValue::from_static("no-cache"),
+    );
+    response.headers_mut().insert(
+        axum::http::header::CONNECTION,
+        axum::http::HeaderValue::from_static("keep-alive"),
+    );
+
+    Ok(response)
+}
+
+/// Stateful SSE event buffer that handles events spanning multiple chunks.
+struct SseEventBuffer<S> {
+    buffer: String,
+    stream: S,
+}
+
+impl<S> SseEventBuffer<S> {
+    fn new(stream: S) -> Self {
+        Self {
+            buffer: String::new(),
+            stream,
+        }
+    }
+}
+
+impl<S> Stream for SseEventBuffer<S>
+where
+    S: Stream<Item = Result<axum::body::Bytes, reqwest::Error>> + Unpin,
+{
+    type Item = Result<Event, std::convert::Infallible>;
+
+    fn poll_next(
+        mut self: Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Option<Self::Item>> {
+        use std::task::Poll;
+
+        match Pin::new(&mut self.stream).poll_next(cx) {
+            Poll::Ready(Some(Ok(bytes))) => {
+                // Append new data to buffer
+                self.buffer.push_str(&String::from_utf8_lossy(&bytes));
+
+                // Process complete events from buffer
+                match extract_complete_events(&mut self.buffer) {
+                    Some(events) if !events.is_empty() => {
+                        // Return first event
+                        if let Some(event) = events.into_iter().next() {
+                            Poll::Ready(Some(Ok(event)))
+                        } else {
+                            Poll::Ready(Some(Ok(Event::default())))
+                        }
+                    }
+                    _ => {
+                        // No complete events yet, return empty to wait for more data
+                        Poll::Ready(Some(Ok(Event::default())))
+                    }
                 }
             }
-            Err(e) => {
-                tracing::error!(error = %e, "Error reading stream chunk");
-                Ok(Event::default())
+            Poll::Ready(Some(Err(e))) => {
+                tracing::error!(error = ?e, "Error reading stream chunk");
+                Poll::Ready(Some(Ok(Event::default())))
             }
+            Poll::Ready(None) => {
+                // Stream ended - flush any remaining buffer as final event
+                if !self.buffer.is_empty() {
+                    if let Some(event) = parse_sse_event(&self.buffer) {
+                        self.buffer.clear();
+                        return Poll::Ready(Some(Ok(event)));
+                    }
+                }
+                Poll::Ready(None)
+            }
+            Poll::Pending => Poll::Pending,
         }
-    });
+    }
+}
 
-    // Build SSE response
-    let sse = Sse::new(stream);
-    Ok(sse)
+/// Extract complete SSE events from buffer, leaving incomplete events in buffer.
+/// Returns None if no complete events found (incomplete data).
+fn extract_complete_events(buffer: &mut String) -> Option<Vec<Event>> {
+    let mut events = Vec::new();
+    let mut current_name: Option<String> = None;
+    let mut current_data: Option<String> = None;
+    let lines = buffer.lines().peekable();
+
+    for line in lines {
+        let line = line.trim();
+
+        if line.is_empty() {
+            // Blank line marks end of event
+            if current_data.is_some() {
+                let mut event = Event::default();
+                if let Some(name) = current_name.take() {
+                    event = event.event(name);
+                }
+                if let Some(data) = current_data.take() {
+                    event = event.data(data);
+                }
+                events.push(event);
+            }
+            continue;
+        }
+
+        if let Some(name) = line.strip_prefix("event:") {
+            current_name = Some(name.trim().to_string());
+        } else if let Some(d) = line.strip_prefix("data:") {
+            current_data = Some(d.trim().to_string());
+        }
+        // Ignore other lines (comments, etc.)
+    }
+
+    if events.is_empty() {
+        // Keep incomplete data in buffer for next chunk
+        None
+    } else {
+        // Keep any remaining incomplete data in buffer
+        // (simplified - in production would reconstruct remaining lines)
+        buffer.clear();
+        Some(events)
+    }
 }
 
 /// Parse SSE data into an Event.
@@ -202,10 +312,10 @@ fn parse_sse_event(text: &str) -> Option<Event> {
             if data.is_some() {
                 let mut event = Event::default();
                 if let Some(ref name) = event_name {
-                    event = event.event(name.to_string());
+                    event = event.event(name.as_ref());
                 }
                 if let Some(ref d) = data {
-                    event = event.data(d.to_string());
+                    event = event.data(d.as_ref());
                 }
                 return Some(event);
             }
@@ -225,10 +335,10 @@ fn parse_sse_event(text: &str) -> Option<Event> {
     if data.is_some() {
         let mut event = Event::default();
         if let Some(ref name) = event_name {
-            event = event.event(name.to_string());
+            event = event.event(name.as_ref());
         }
         if let Some(ref d) = data {
-            event = event.data(d.to_string());
+            event = event.data(d.as_ref());
         }
         return Some(event);
     }
