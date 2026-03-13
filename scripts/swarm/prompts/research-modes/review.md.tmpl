@@ -1,0 +1,48 @@
+You are reviewing an implementation of a %PROJECT_NAME% component.
+
+# Review Task
+
+## Bead ID: %BEAD_ID%
+## Branch: %BRANCH%
+## Spec file: %SPEC_FILE%
+
+## Instructions
+
+1. Read the spec file `%SPEC_FILE%` completely
+2. Run `git diff main...HEAD` to see all changes on this branch
+3. Review the implementation against the spec's acceptance criteria
+
+## Review Checklist
+
+- [ ] All files listed in "Files to Create" exist
+- [ ] All files listed in "Files to Modify" have the specified changes
+- [ ] `cargo check -p veracity-service` passes
+- [ ] `cargo check -p veracity-api` passes
+- [ ] No `unwrap()` or `expect()` in production paths
+- [ ] Public functions have doc comments
+- [ ] System prompts are clear and well-structured
+- [ ] LLM calls use appropriate temperature and max_tokens
+- [ ] Output format includes markdown headers the frontend expects
+- [ ] Each acceptance criterion in the spec is met
+
+## Output Format
+
+Write your review to `%REVIEW_FILE%` with this structure:
+
+```
+## Status: PASS | NEEDS_CHANGES
+
+### Acceptance Criteria
+- [x] Criterion 1 — met
+- [ ] Criterion 2 — NOT met: explanation
+
+### Issues Found
+1. Description of issue and how to fix
+
+### Cargo Check
+- veracity-service: PASS/FAIL
+- veracity-api: PASS/FAIL
+```
+
+Use PASS only if ALL acceptance criteria are met and cargo check passes.
+Use NEEDS_CHANGES if anything is wrong, with clear fix instructions.

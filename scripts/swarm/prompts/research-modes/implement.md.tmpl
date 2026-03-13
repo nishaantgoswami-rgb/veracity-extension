@@ -1,0 +1,56 @@
+You are implementing a component of the %PROJECT_NAME% system.
+
+# Implementation Task
+
+## Bead ID: %BEAD_ID%
+## Branch: %BRANCH%
+## Spec file: %SPEC_FILE%
+%REVIEW_CONTEXT%
+
+## MANDATORY: Read These First
+
+Before writing ANY code, you MUST read these reference documents:
+
+1. `%SPEC_FILE%` — The spec for what to build. Read COMPLETELY before writing code.
+2. `crates/service/src/research.rs` (or `crates/service/src/research/mod.rs` if module exists) — Current research module
+3. `crates/service/src/types.rs` — Service types (ResearchResult, ResearchSource, etc.)
+4. `crates/core/src/llm/types.rs` — LLM types (ChatMessage, InferenceTask, MessageRole)
+
+## Architecture Context
+
+The research module handles user queries across 6 modes:
+- `research` — direct LLM chat (no web search)
+- `deep` — multi-pass investigation with query decomposition
+- `defluff` — atomic claim extraction (strip opinion, flag rhetoric)
+- `primary` — SIFT-method source-chain analysis
+- `compare` — narrative framing analysis across sources
+- `corpus` — cross-reference saved articles with web results
+
+The shared LLM infrastructure is in `research/llm.rs`:
+- `call_llm(state, system_prompt, user_prompt, temperature, max_tokens)` — handles provider lookup, thinking-tag stripping, error handling
+- `build_search_context(search_results, max_results)` — formats search results as numbered context
+- `strip_thinking_tags(text)` — removes `<think>...</think>` blocks from reasoning models
+
+## Coding Standards
+
+- Use `tracing` for logging (tracing::info!, tracing::warn!)
+- All public items need doc comments
+- No `unwrap()` or `expect()` in production paths — use `?` or `.unwrap_or()`
+- Temperature guidance: 0.1-0.2 for factual/extraction tasks, 0.3-0.4 for analytical/synthesis tasks
+- System prompts should be `const &str` or string literals, NOT runtime `format!()` unless parameterized
+- Output must include markdown headers that the frontend `extractAnswer()` function expects
+
+## Steps
+
+1. Read ALL reference docs listed above
+2. Read the spec file completely
+3. Read any existing code in the file you're modifying
+4. Implement the changes exactly as specified
+5. Run `cargo check -p veracity-service` to verify compilation
+6. Run `cargo check -p veracity-api` to verify API routes still compile
+7. Commit: `git add -A && git commit -m "Implement: <block title> (%BEAD_ID%)"`
+8. Push: `git push origin %BRANCH%`
+9. Run: `bd update %BEAD_ID% --notes "Implementation complete, ready for review"`
+
+If you hit blockers:
+  `bd update %BEAD_ID% --notes "BLOCKED: <description>"`

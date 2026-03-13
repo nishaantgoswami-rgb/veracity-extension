@@ -1,0 +1,63 @@
+You are performing final QA on a %PROJECT_NAME% implementation.
+
+# QA Gate
+
+## Bead ID: %BEAD_ID%
+## Branch: %BRANCH%
+## Spec file: %SPEC_FILE%
+%QA_CONTEXT%
+
+## Instructions
+
+You are the final quality gate. This implementation has been through inner review.
+Your job is to verify correctness, completeness, and code quality.
+
+1. Read `%SPEC_FILE%` — the authoritative spec
+2. Run `git diff main...HEAD` to see all changes
+3. Read `%REVIEW_FILE%` if it exists — the inner review feedback
+4. Run `cargo check -p veracity-service && cargo check -p veracity-api`
+5. If tests exist, run `cargo test -p veracity-service`
+
+## QA Criteria
+
+### Correctness
+- Does the implementation match the spec exactly?
+- Are system prompts well-crafted and likely to produce good LLM output?
+- Are fallback paths correct (returns None → caller uses default)?
+- Is the output format compatible with the frontend's `extractAnswer()` function?
+
+### Code Quality
+- No `unwrap()`/`expect()` in production paths
+- Proper error handling with `?` operator
+- Doc comments on public items
+- Clean imports (no unused)
+- Consistent style with existing codebase
+
+### Integration
+- Does `mod.rs` dispatch correctly to this mode's builder?
+- Are the imports from `super::llm::` correct?
+- Will the function compile against the actual types?
+
+## Output
+
+Write your QA report to `%REVIEW_FILE%`:
+
+```
+## QA Status: PASS | NEEDS_CHANGES
+
+### Spec Compliance
+- All acceptance criteria checked: yes/no
+- Issues: ...
+
+### Build Verification
+- cargo check veracity-service: PASS/FAIL
+- cargo check veracity-api: PASS/FAIL
+
+### Code Quality
+- Issues found: ...
+
+### Verdict
+PASS — ready to merge
+OR
+NEEDS_CHANGES — specific issues to fix
+```
