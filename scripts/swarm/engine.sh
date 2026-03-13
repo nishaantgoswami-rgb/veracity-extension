@@ -51,6 +51,8 @@ SWARM_BACKOFF_MAX="${SWARM_BACKOFF_MAX:-600}"
 SWARM_PROBE_INTERVAL="${SWARM_PROBE_INTERVAL:-900}"  # 15 min between probes
 SWARM_SPEC_VALIDATION="${SWARM_SPEC_VALIDATION:-warn}"  # "strict" | "warn" | "off"
 SWARM_MAX_BEAD_SPAWNS="${SWARM_MAX_BEAD_SPAWNS:-12}"  # Park bead after this many total spawns
+SWARM_AGENT_TIMEOUT="${SWARM_AGENT_TIMEOUT:-600}"      # Kill agent after N seconds with 0-byte log (10 min)
+SWARM_AGENT_LIVENESS_GRACE="${SWARM_AGENT_LIVENESS_GRACE:-120}" # Grace period before liveness checks kick in (2 min)
 
 SWARM_IMPLEMENT_PROVIDER="${SWARM_IMPLEMENT_PROVIDER:-minimax}"
 SWARM_IMPLEMENT_MODEL="${SWARM_IMPLEMENT_MODEL:-MiniMax-M2.5-highspeed}"
@@ -95,6 +97,7 @@ ROLLING_WINDOW=10                       # How many results to track
 
 declare -A BEAD_SPAWN_COUNT=()          # bead_id → total spawns across all phases
 declare -A PARKED_BEADS=()              # bead_id → reason (excluded from ready beads)
+declare -A MERGED_BEADS=()              # bead_id → 1 (tracks beads already merged, prevents re-processing)
 MERGE_IN_PROGRESS=false                 # Guard against re-entrant merge queue processing
 
 # ── Diagnostic metrics (rolling window, logged every 5 min) ──
@@ -176,21 +179,64 @@ is_rate_limited() {
 }
 
 # Check if an agent produced meaningful output (not empty/error-only)
+# Some agents (e.g. Pi in background mode) produce 0 bytes stdout but still
+# modify files via tools. Check worktree for uncommitted changes as fallback.
 _is_output_empty() {
-  local log_file="$1"
-  [[ ! -f "$log_file" ]] && return 0
+  local log_file="$1" worktree_path="${2:-}"
+  [[ ! -f "$log_file" ]] && { _is_worktree_clean "$worktree_path"; return; }
   local size
   size=$(stat -c '%s' "$log_file" 2>/dev/null || echo "0")
-  # Less than 50 bytes is effectively empty (just a header or error)
-  [[ "$size" -lt 50 ]]
+  if [[ "$size" -lt 50 ]]; then
+    # Fallback: check if agent made worktree changes despite empty stdout
+    _is_worktree_clean "$worktree_path"
+    return
+  fi
+  return 1  # Not empty
+}
+
+# Returns 0 (true) if worktree has no uncommitted changes, 1 if it does
+_is_worktree_clean() {
+  local worktree_path="$1"
+  [[ -z "$worktree_path" || ! -d "$worktree_path" ]] && return 0
+  local changes
+  changes=$(cd "$worktree_path" && git diff --stat 2>/dev/null | wc -l || echo "0")
+  [[ "$changes" -eq 0 ]]
+}
+
+# Check if an agent process is actually alive (has working child processes).
+# The tracked PID is a bash subshell; the real work is done by `pi` or `claude`
+# child processes. If the subshell is alive but has no children, the CLI died
+# silently (e.g., API timeout, crash).
+# Returns 0 if agent appears alive, 1 if it looks dead.
+_agent_is_alive() {
+  local pid="$1" worktree_path="${2:-}"
+
+  # If the PID itself is dead, definitely not alive
+  kill -0 "$pid" 2>/dev/null || return 1
+
+  # Check for child processes (pi, claude, node, etc.)
+  local children
+  children=$(ps --ppid "$pid" -o pid= 2>/dev/null | wc -l)
+  if [[ "$children" -gt 0 ]]; then
+    return 0  # Has children = alive
+  fi
+
+  # No children — check if worktree has been modified (agent may have
+  # finished its work and the subshell is in cleanup)
+  if [[ -n "$worktree_path" ]] && ! _is_worktree_clean "$worktree_path"; then
+    return 0  # Worktree modified = did work
+  fi
+
+  # Subshell alive but no children and no worktree changes = likely dead
+  return 1
 }
 
 # Classify the result of an agent run into a structured verdict.
-# Usage: classify_agent_result <log_file> <exit_code> <phase>
+# Usage: classify_agent_result <log_file> <exit_code> <phase> [<worktree_path>]
 # Prints one of: SUCCESS | RATE_LIMITED | EMPTY_OUTPUT | TRANSIENT_FAILURE | HARD_FAILURE
 # Check order matters: rate limit takes priority over exit code (MiniMax can exit 0 on rate limit)
 classify_agent_result() {
-  local log_file="$1" exit_code="$2" phase="$3"
+  local log_file="$1" exit_code="$2" phase="$3" worktree_path="${4:-}"
 
   # 1. Rate limit check (highest priority — even exit=0 can be rate limited)
   if is_rate_limited "$log_file"; then
@@ -198,13 +244,13 @@ classify_agent_result() {
     return
   fi
 
-  # 2. Empty output check (exit=0 but no meaningful content)
-  if [[ "$exit_code" -eq 0 ]] && _is_output_empty "$log_file"; then
+  # 2. Empty output check (exit=0 but no meaningful content AND no worktree changes)
+  if [[ "$exit_code" -eq 0 ]] && _is_output_empty "$log_file" "$worktree_path"; then
     echo "EMPTY_OUTPUT"
     return
   fi
 
-  # 3. Success (exit=0 with content)
+  # 3. Success (exit=0 with content OR worktree changes)
   if [[ "$exit_code" -eq 0 ]]; then
     echo "SUCCESS"
     return
@@ -217,7 +263,7 @@ classify_agent_result() {
   fi
 
   # 5. Non-zero exit — check if log has content (real failure vs crash)
-  if _is_output_empty "$log_file"; then
+  if _is_output_empty "$log_file" "$worktree_path"; then
     echo "TRANSIENT_FAILURE"
   else
     echo "HARD_FAILURE"
@@ -544,12 +590,27 @@ _process_merge_queue() {
     METRICS_BEADS_COMPLETED=$((METRICS_BEADS_COMPLETED + 1))
     _unlock_files "$bead_id"
 
+    # Flush any pending QA queue entries for this bead
+    set +u
+    local new_qa_queue=()
+    for qentry in "${QA_QUEUE[@]}"; do
+      [[ -z "$qentry" ]] && continue
+      local qbid="${qentry%%|*}"
+      [[ "$qbid" != "$bead_id" ]] && new_qa_queue+=("$qentry")
+    done
+    QA_QUEUE=("${new_qa_queue[@]}")
+    set -u
+
+    # Track merged bead to prevent re-processing
+    MERGED_BEADS[$bead_id]=1
+
     log "  Rebasing active worktrees after merge of $bead_id..."
     _rebase_active_worktrees "$bead_id"
   else
     log "  Merge failed for $bead_id — marking for re-implementation"
     _unlock_files "$bead_id"
     bd update "$bead_id" --status open --notes "MERGE_CONFLICT: re-queued for re-implementation" 2>/dev/null || true
+    BEAD_SPAWN_COUNT[$bead_id]=0
     OUTCOME_LOG[$bead_id]="MERGE_CONFLICT_REIMPL"
   fi
 
@@ -563,6 +624,12 @@ _check_circuit_breaker() {
 
   # Already parked?
   [[ -n "${PARKED_BEADS[$bead_id]+x}" ]] && return 1
+
+  # Don't count spawns for beads that were previously merged (zombie cycles)
+  if [[ -n "${MERGED_BEADS[$bead_id]:-}" ]]; then
+    log "  Skipping spawn count for zombie bead $bead_id (already merged)"
+    return 0
+  fi
 
   local count="${BEAD_SPAWN_COUNT[$bead_id]:-0}"
   count=$((count + 1))
@@ -596,24 +663,25 @@ _check_capability_mismatch() {
   # Only check on early cycles (1-2) — later cycles are handled by stall detection
   [[ $cycle -gt 2 ]] && return 1
 
-  # Compute the branch divergence point from main (not HEAD~1, which may be a main commit)
-  local merge_base
-  merge_base=$(cd "$worktree_path" && git merge-base HEAD main 2>/dev/null || echo "HEAD~1")
-
-  # Collect ALL changes: committed (branch vs main) + staged + unstaged
-  local all_changed_files
-  all_changed_files=$(cd "$worktree_path" && {
-    git diff --name-only "$merge_base" HEAD 2>/dev/null
-    git diff --name-only --cached 2>/dev/null
-    git diff --name-only 2>/dev/null
-    git ls-files --others --exclude-standard 2>/dev/null
-  } | sort -u || true)
-
   # Signal 1: Tiny output — agent doesn't understand the task
-  local diff_bytes
-  diff_bytes=$(echo "$all_changed_files" | wc -c || echo "0")
-  if [[ $diff_bytes -lt 10 ]]; then
-    log "  CAPABILITY MISMATCH: $bead_id produced no file changes at cycle $cycle"
+  # Use --shortstat to count actual insertions, not stat output bytes
+  local diff_lines
+  diff_lines=$(cd "$worktree_path" && {
+    committed=$(git diff --shortstat HEAD~1 2>/dev/null | grep -oP '\d+ insertion' | grep -oP '\d+' || echo "0")
+    uncommitted=$(git diff --shortstat 2>/dev/null | grep -oP '\d+ insertion' | grep -oP '\d+' || echo "0")
+    echo $(( ${committed:-0} + ${uncommitted:-0} ))
+  })
+  # If worktree has substantial existing changes vs master, the work may already be done
+  local total_diff
+  total_diff=$(cd "$worktree_path" && git diff "$MAIN_BRANCH" --shortstat 2>/dev/null | grep -oP '\d+ insertion' | grep -oP '\d+' || echo '0')
+  if [[ ${total_diff:-0} -ge 20 ]]; then
+    # Worktree has significant changes vs master — implementation likely already exists
+    log "  Implementation appears complete (total diff vs master: ${total_diff} insertions)"
+    return 1  # 1 = no mismatch, proceed normally
+  fi
+
+  if [[ ${diff_lines:-0} -lt 5 ]]; then
+    log "  CAPABILITY MISMATCH: $bead_id produced <5 insertions at cycle $cycle (got ${diff_lines:-0})"
     return 0
   fi
 
@@ -621,7 +689,11 @@ _check_capability_mismatch() {
   local target_files
   target_files=$(_extract_target_files "$bead_id")
   if [[ -n "$target_files" ]]; then
-    local changed_files="$all_changed_files"
+    local changed_files
+    changed_files=$(cd "$worktree_path" && {
+      git diff --name-only HEAD~1 2>/dev/null
+      git diff --name-only 2>/dev/null
+    } | sort -u || true)
     if [[ -n "$changed_files" ]]; then
       # Check if ANY target file appears in the changed set
       local has_overlap=false
@@ -886,6 +958,51 @@ render_prompt() {
 }
 
 # ── Worktree management ──
+# Check if a worktree is in a healthy state (no unmerged files, not in detached HEAD).
+# Returns 0 if healthy, 1 if unhealthy.
+_worktree_is_healthy() {
+  local wt_path="$1"
+  [[ -d "$wt_path" ]] || return 1
+
+  # Check for unmerged files (conflicts from rebase/merge)
+  local unmerged
+  unmerged=$(cd "$wt_path" && git diff --name-only --diff-filter=U 2>/dev/null)
+  if [[ -n "$unmerged" ]]; then
+    # If all conflicts are in .beads/backup, just remove them from the index
+    local non_beads_conflicts
+    non_beads_conflicts=$(echo "$unmerged" | grep -v '^\.beads/backup' || true)
+    if [[ -z "$non_beads_conflicts" ]]; then
+      log "  Worktree $wt_path has conflicts only in .beads/backup — dropping"
+      (cd "$wt_path" && git rm -r --cached --quiet .beads/backup 2>/dev/null || true)
+      (cd "$wt_path" && git add -A 2>/dev/null && git commit --no-edit -m 'chore: drop .beads/backup from worktree' 2>/dev/null || true)
+    else
+      log "  Worktree $wt_path has unmerged files — auto-resolving"
+      (cd "$wt_path" && git checkout --theirs $unmerged 2>/dev/null && git add $unmerged && git commit --no-edit -m 'chore: auto-resolve rebase conflicts' 2>/dev/null) || return 1
+    fi
+  fi
+
+  # Check for detached HEAD
+  local branch
+  branch=$(cd "$wt_path" && git symbolic-ref --short HEAD 2>/dev/null)
+  if [[ -z "$branch" ]]; then
+    log "  Worktree $wt_path has detached HEAD"
+    return 1
+  fi
+
+  return 0
+}
+
+_worktree_exclude_beads_backup() {
+  local wt_path="$1"
+  local exclude_file="$wt_path/.git/info/exclude"
+  mkdir -p "$(dirname "$exclude_file")" 2>/dev/null || true
+  if ! grep -qF '.beads/backup' "$exclude_file" 2>/dev/null; then
+    echo '.beads/backup/' >> "$exclude_file"
+  fi
+  # Remove any tracked .beads/backup files from worktree index
+  (cd "$wt_path" && git rm -r --cached --quiet .beads/backup 2>/dev/null || true)
+}
+
 create_worktree() {
   local bead_id="$1"
   local branch_name="${SWARM_BRANCH_PREFIX}/${bead_id}"
@@ -899,17 +1016,43 @@ create_worktree() {
       if (cd "$worktree_path" && git merge "$MAIN_BRANCH" --no-edit >/dev/null 2>&1); then
         log "  Merge successful — commits preserved"
       else
-        log "  Merge also failed — resetting worktree (WARNING: implementation commits lost)"
-        (cd "$worktree_path" && git merge --abort >/dev/null 2>&1 || true; git reset --hard "$MAIN_BRANCH" >/dev/null 2>&1) || {
+        log "  Rebase and merge failed — cherry-picking implementation commits onto updated master"
+        (cd "$worktree_path" && git merge --abort >/dev/null 2>&1 || true)
+        # Cherry-pick strategy: save current commits, save original main, reset, then cherry-pick back
+        local saved_head
+        saved_head=$(cd "$worktree_path" && git rev-parse HEAD 2>/dev/null || echo "")
+        local original_main_head
+        original_main_head=$(cd "$worktree_path" && git rev-parse "$MAIN_BRANCH" 2>/dev/null || echo "")
+        (cd "$worktree_path" && git stash 2>/dev/null || true)
+        (cd "$worktree_path" && git reset --hard "$MAIN_BRANCH" >/dev/null 2>&1)
+        if [[ -n "$saved_head" && -n "$original_main_head" ]]; then
+          (cd "$worktree_path" && git cherry-pick "$original_main_head..$saved_head" --no-commit 2>/dev/null || true)
+          # If cherry-pick has conflicts, accept theirs
+          (cd "$worktree_path" && git checkout --theirs . 2>/dev/null || true)
+          (cd "$worktree_path" && git add -A 2>/dev/null || true)
+          (cd "$worktree_path" && git stash pop 2>/dev/null || true)
+        else
           log "  Worktree corrupted — recreating from scratch"
           cd "$PROJECT_DIR"
           git worktree remove "$worktree_path" --force 2>/dev/null || true
           git branch -D "$branch_name" 2>/dev/null || true
           git branch "$branch_name" "$MAIN_BRANCH" 2>/dev/null || true
           git worktree add "$worktree_path" "$branch_name" >/dev/null 2>&1
-        }
+        fi
       fi
     fi
+
+    # Verify worktree health after rebase/merge/reset
+    if ! _worktree_is_healthy "$worktree_path"; then
+      log "  Worktree unhealthy after rebase — recreating from scratch"
+      cd "$PROJECT_DIR"
+      git worktree remove "$worktree_path" --force 2>/dev/null || true
+      git branch -D "$branch_name" 2>/dev/null || true
+      git branch "$branch_name" "$MAIN_BRANCH" 2>/dev/null || true
+      git worktree add "$worktree_path" "$branch_name" >/dev/null 2>&1
+    fi
+
+    _worktree_exclude_beads_backup "$worktree_path"
     echo "$worktree_path"
     return 0
   fi
@@ -917,6 +1060,7 @@ create_worktree() {
   cd "$PROJECT_DIR"
   git branch "$branch_name" "$MAIN_BRANCH" 2>/dev/null || true
   git worktree add "$worktree_path" "$branch_name" >/dev/null 2>&1
+  _worktree_exclude_beads_backup "$worktree_path"
   echo "$worktree_path"
 }
 
@@ -998,6 +1142,21 @@ spawn_implement() {
   local bead_id="$1" spec_file="$2" worktree_path="$3"
   local log_file="${LOG_DIR}/${bead_id}-implement-$(date '+%Y%m%d-%H%M%S').log"
 
+  # Check worktree health before spawning agent
+  if ! _worktree_is_healthy "$worktree_path"; then
+    log "  WARNING: Worktree $worktree_path unhealthy — recreating from scratch"
+    local branch_name="${SWARM_BRANCH_PREFIX}/${bead_id}"
+    cd "$PROJECT_DIR"
+    git worktree remove "$worktree_path" --force 2>/dev/null || true
+    git branch -D "$branch_name" 2>/dev/null || true
+    git branch "$branch_name" "$MAIN_BRANCH" 2>/dev/null || true
+    git worktree add "$worktree_path" "$branch_name" >/dev/null 2>&1
+    if ! _worktree_is_healthy "$worktree_path"; then
+      log "  ERROR: Failed to create healthy worktree for $bead_id"
+      return 1
+    fi
+  fi
+
   # Build review context for re-implementation cycles
   local review_context=""
   local review_file="${SWARM_REVIEW_DIR}/${bead_id}-review.md"
@@ -1008,12 +1167,23 @@ IMPORTANT: This is a re-implementation cycle. Previous review feedback is at:
 Read the review file FIRST and address ALL issues marked in 'Critical Issues' before proceeding."
   fi
 
+  # Check for prior implementation context (lost due to worktree reset)
+  local prior_context=""
+  local prior_log=$(ls -t "${LOG_DIR}/${bead_id}-implement-"*.log 2>/dev/null | head -1)
+  if [[ -n "$prior_log" ]] && [[ -s "$prior_log" ]]; then
+    local prior_size=$(wc -c < "$prior_log")
+    if [[ $prior_size -gt 100 ]]; then
+      prior_context="\n\nIMPORTANT CONTEXT: A prior implementation attempt produced this work (which was lost due to a git rebase conflict). Use this as a reference for what needs to be built:\n---\n$(tail -80 "$prior_log")\n---"
+    fi
+  fi
+
   local prompt
   prompt=$(render_prompt "${PROMPT_DIR}/implement.md.tmpl" \
     "BEAD_ID=${bead_id}" \
     "BRANCH=${SWARM_BRANCH_PREFIX}/${bead_id}" \
     "SPEC_FILE=${spec_file}" \
-    "REVIEW_CONTEXT=${review_context}")
+    "REVIEW_CONTEXT=${review_context}" \
+    "PRIOR_CONTEXT=${prior_context}")
 
   # Allow project config to inject extra context (e.g. copy files, set env)
   if declare -f swarm_pre_implement_hook >/dev/null 2>&1; then
@@ -1051,6 +1221,21 @@ spawn_inner_review() {
   local log_file="${LOG_DIR}/${bead_id}-review-$(date '+%Y%m%d-%H%M%S').log"
   local review_output="${REVIEW_DIR}/${bead_id}-review.md"
 
+  # Check worktree health before spawning agent
+  if ! _worktree_is_healthy "$worktree_path"; then
+    log "  WARNING: Worktree $worktree_path unhealthy — recreating from scratch"
+    local branch_name="${SWARM_BRANCH_PREFIX}/${bead_id}"
+    cd "$PROJECT_DIR"
+    git worktree remove "$worktree_path" --force 2>/dev/null || true
+    git branch -D "$branch_name" 2>/dev/null || true
+    git branch "$branch_name" "$MAIN_BRANCH" 2>/dev/null || true
+    git worktree add "$worktree_path" "$branch_name" >/dev/null 2>&1
+    if ! _worktree_is_healthy "$worktree_path"; then
+      log "  ERROR: Failed to create healthy worktree for $bead_id"
+      return 1
+    fi
+  fi
+
   local prompt
   prompt=$(render_prompt "${PROMPT_DIR}/review.md.tmpl" \
     "BEAD_ID=${bead_id}" \
@@ -1083,6 +1268,21 @@ spawn_inner_review() {
 spawn_qa() {
   local bead_id="$1" spec_file="$2" worktree_path="$3" reason="$4"
   local log_file="${LOG_DIR}/${bead_id}-qa-$(date '+%Y%m%d-%H%M%S').log"
+
+  # Check worktree health before spawning agent
+  if ! _worktree_is_healthy "$worktree_path"; then
+    log "  WARNING: Worktree $worktree_path unhealthy — recreating from scratch"
+    local branch_name="${SWARM_BRANCH_PREFIX}/${bead_id}"
+    cd "$PROJECT_DIR"
+    git worktree remove "$worktree_path" --force 2>/dev/null || true
+    git branch -D "$branch_name" 2>/dev/null || true
+    git branch "$branch_name" "$MAIN_BRANCH" 2>/dev/null || true
+    git worktree add "$worktree_path" "$branch_name" >/dev/null 2>&1
+    if ! _worktree_is_healthy "$worktree_path"; then
+      log "  ERROR: Failed to create healthy worktree for $bead_id"
+      return 1
+    fi
+  fi
 
   local qa_context
   if [[ "$reason" == "stalled" ]]; then
@@ -1128,6 +1328,16 @@ merge_branch() {
 
   cd "$PROJECT_DIR"
 
+  # Check for unmerged files from previous failed stash pop and resolve
+  local dirty_files
+  dirty_files=$(git diff --name-only --diff-filter=U 2>/dev/null)
+  if [[ -n "$dirty_files" ]]; then
+    log "  WARNING: Master has unmerged files, resolving before merge"
+    git checkout --theirs $dirty_files 2>/dev/null || true
+    git add $dirty_files
+    git commit --no-edit -m 'chore: auto-resolve stash pop conflicts' 2>/dev/null || true
+  fi
+
   # Stash uncommitted changes in main repo before merge
   local had_stash=false
   if ! git diff --quiet 2>/dev/null || ! git diff --cached --quiet 2>/dev/null; then
@@ -1153,12 +1363,17 @@ merge_branch() {
   fi
 
   local merge_output
-  if merge_output=$(git merge "$branch_name" --no-ff -m "$merge_msg" 2>&1); then
+  if merge_output=$(git merge "$branch_name" --no-ff -X theirs -m "$merge_msg" 2>&1); then
     log "  Merge successful"
     remove_worktree "$bead_id"
     find "${SWARM_REVIEW_DIR}/" .beads/ -name '*.swarm-bak' -delete 2>/dev/null || true
     if $had_stash; then
-      git stash pop >/dev/null 2>&1 || log "  Warning: stash pop had conflicts"
+      if ! git stash pop >/dev/null 2>&1; then
+        log "  Warning: stash pop had conflicts — auto-resolving"
+        git checkout --theirs . 2>/dev/null || true
+        git add -A
+        git commit --no-edit -m 'chore: resolve stash pop conflicts after merge' 2>/dev/null || true
+      fi
     fi
     return 0
   else
@@ -1166,7 +1381,12 @@ merge_branch() {
     log_err "  $merge_output"
     git merge --abort 2>/dev/null || true
     if $had_stash; then
-      git stash pop >/dev/null 2>&1 || log "  Warning: stash pop had conflicts"
+      if ! git stash pop >/dev/null 2>&1; then
+        log "  Warning: stash pop had conflicts — auto-resolving"
+        git checkout --theirs . 2>/dev/null || true
+        git add -A
+        git commit --no-edit -m 'chore: resolve stash pop conflicts after merge' 2>/dev/null || true
+      fi
     fi
     bd update "$bead_id" --notes "MERGE_CONFLICT: QA passed but merge has conflicts. Resolve manually." 2>/dev/null || true
     OUTCOME_LOG[$bead_id]="MERGE_CONFLICT"
@@ -1277,7 +1497,7 @@ check_completions() {
         latest_log=$(_get_latest_log "$bead_id" "implement")
 
         local impl_verdict
-        impl_verdict=$(classify_agent_result "$latest_log" "$exit_code" "implement")
+        impl_verdict=$(classify_agent_result "$latest_log" "$exit_code" "implement" "$worktree_path")
         _track_result "$impl_verdict"
         _record_spawn "$impl_verdict" "$elapsed"
         case "$impl_verdict" in
@@ -1303,6 +1523,18 @@ check_completions() {
           SUCCESS)
             _reset_backoff
             RETRY_COUNT[$bead_id]=0
+            # Auto-commit uncommitted changes (Pi background mode may skip commit)
+            if [[ -d "$worktree_path" ]]; then
+              (cd "$worktree_path" && \
+                if ! git diff --quiet 2>/dev/null || ! git diff --cached --quiet 2>/dev/null; then
+                  git add -A 2>/dev/null
+                  local bead_title
+                  bead_title=$(bd show "$bead_id" --json 2>/dev/null | \
+                    python3 -c "import json,sys; d=json.load(sys.stdin); print(d[0].get('title','') if isinstance(d,list) else d.get('title',''))" 2>/dev/null || echo "$bead_id")
+                  git commit -m "Implement: ${bead_title} ($bead_id)" 2>/dev/null
+                  log "  Auto-committed uncommitted changes in worktree"
+                fi) || true
+            fi
             # Early escalation: check if inner model can't handle this bead
             if _check_capability_mismatch "$bead_id" "$worktree_path"; then
               log "  Escalating $bead_id to QA early (capability mismatch at cycle ${INNER_CYCLE_COUNT[$bead_id]:-1})"
@@ -1339,7 +1571,7 @@ check_completions() {
         local latest_review_log
         latest_review_log=$(_get_latest_log "$bead_id" "review")
         local review_verdict
-        review_verdict=$(classify_agent_result "$latest_review_log" "$exit_code" "review")
+        review_verdict=$(classify_agent_result "$latest_review_log" "$exit_code" "review" "$worktree_path")
         _record_spawn "$review_verdict" "$elapsed"
         if [[ "$review_verdict" == "RATE_LIMITED" ]]; then
           _activate_backoff
@@ -1390,11 +1622,20 @@ check_completions() {
         unset "RUNNING_PHASES[$bead_id]"
         unset "RUNNING_START_TIMES[$bead_id]"
 
+        # Guard: check if bead is already closed/merged (worktree may be deleted)
+        set +u
+        if [[ -n "${MERGED_BEADS[$bead_id]+x}" ]]; then
+          log "  Skipping QA result for already-merged bead $bead_id"
+          set -u
+          continue
+        fi
+        set -u
+
         # Rate limit check for QA phase (Claude Code: "You've hit your limit")
         local latest_qa_log
         latest_qa_log=$(_get_latest_log "$bead_id" "qa")
         local qa_verdict
-        qa_verdict=$(classify_agent_result "$latest_qa_log" "$exit_code" "qa")
+        qa_verdict=$(classify_agent_result "$latest_qa_log" "$exit_code" "qa" "$worktree_path")
         _record_spawn "$qa_verdict" "$elapsed"
         if [[ "$qa_verdict" == "RATE_LIMITED" ]]; then
           _activate_backoff
@@ -1603,6 +1844,9 @@ swarm_main() {
       # Skip if already running
       set +u; [[ -n "${RUNNING_PIDS[$bead_id]+x}" ]] && { set -u; continue; }; set -u
 
+      # Skip if already merged (may have pending QA result from deleted worktree)
+      set +u; [[ -n "${MERGED_BEADS[$bead_id]+x}" ]] && { set -u; continue; }; set -u
+
       # Skip if parked by circuit breaker
       if _is_parked "$bead_id"; then
         continue
@@ -1704,9 +1948,35 @@ swarm_main() {
               local rphase="${RUNNING_PHASES[$bid]}"
               local rstart="${RUNNING_START_TIMES[$bid]:-0}"
               local relapsed=$(( $(date +%s) - rstart ))
-              local log_size
-              log_size=$(wc -c < "$(ls -t "${LOG_DIR}/${bid}-${rphase}-"*.log 2>/dev/null | head -1)" 2>/dev/null || echo 0)
+              local log_size rpid rlog_file
+              rlog_file=$(ls -t "${LOG_DIR}/${bid}-${rphase}-"*.log 2>/dev/null | head -1)
+              log_size=$(wc -c < "$rlog_file" 2>/dev/null || echo 0)
               log "    $bid ($rphase, $(_fmt_elapsed $relapsed), ${log_size} bytes)"
+
+              rpid="${RUNNING_PIDS[$bid]}"
+
+              # Agent liveness check: detect dead agents early (no child processes + 0-byte log)
+              if [[ "$log_size" -eq 0 && "$relapsed" -ge "$SWARM_AGENT_LIVENESS_GRACE" ]]; then
+                local wt_path="${WORKTREE_BASE}/${bid}"
+                if ! _agent_is_alive "$rpid" "$wt_path"; then
+                  log "  LIVENESS: $bid appears dead (no children, no worktree changes, 0 bytes) after $(_fmt_elapsed $relapsed) — killing PID $rpid"
+                  kill "$rpid" 2>/dev/null || true
+                  sleep 2
+                  kill -9 "$rpid" 2>/dev/null || true
+                  echo "LIVENESS: killed after ${relapsed}s — agent had no child processes and 0-byte log" > "$rlog_file"
+                  continue
+                fi
+              fi
+
+              # Deadman timeout: hard kill agents stuck with 0-byte logs past absolute timeout
+              if [[ "$log_size" -eq 0 && "$relapsed" -ge "$SWARM_AGENT_TIMEOUT" ]]; then
+                log "  DEADMAN: $bid produced 0 bytes after $(_fmt_elapsed $relapsed) — killing PID $rpid"
+                kill "$rpid" 2>/dev/null || true
+                sleep 2
+                kill -9 "$rpid" 2>/dev/null || true
+                # Write a marker so classify_agent_result sees it as EMPTY_OUTPUT
+                echo "DEADMAN: killed after ${relapsed}s with 0-byte log" > "$rlog_file"
+              fi
             done
             set -u
           fi

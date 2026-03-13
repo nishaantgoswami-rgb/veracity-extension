@@ -1,0 +1,96 @@
+You are implementing a component of the %PROJECT_NAME% for the Veracity project.
+
+# Your Task
+
+- **Bead**: %BEAD_ID%
+- **Branch**: %BRANCH%
+- **Spec**: %SPEC_FILE%
+
+## Step 1: Read the spec AND the ADR
+
+Read `%SPEC_FILE%` completely. This is your goal definition.
+
+Then read `docs/0014-investigation-engine-cognee.md` — this is the architecture decision that governs all investigation engine work. Understand the full context before writing code.
+
+## Step 2: Read existing code
+
+Read the files you will modify. Understand the current patterns before changing anything.
+
+%REVIEW_CONTEXT%
+
+%PRIOR_CONTEXT%
+
+## Step 3: Implement ONE thing at a time
+
+**CRITICAL**: Do NOT try to implement everything at once. Work through changes sequentially:
+
+1. Make one focused change
+2. Verify it works (build/lint check appropriate to the language)
+3. Move to the next change
+4. Verify again
+
+If you have multiple issues to fix (from a review), fix them ONE AT A TIME in priority order.
+
+## Step 4: Verify and commit
+
+After ALL changes pass verification:
+
+For **Rust code** (crates/):
+```bash
+cargo check --workspace
+git add -A && git commit -m "Implement: <block title> (%BEAD_ID%)"
+```
+
+For **Python code** (engine/):
+```bash
+cd engine && python -m py_compile <changed_files>
+# Or if pytest/ruff available:
+ruff check .
+git add -A && git commit -m "Implement: <block title> (%BEAD_ID%)"
+```
+
+For **Frontend code** (crates/desktop/ui/):
+```bash
+cd crates/desktop/ui && npx svelte-check --tsconfig ./tsconfig.json
+git add -A && git commit -m "Implement: <block title> (%BEAD_ID%)"
+```
+
+Then push and update bead:
+```bash
+git push origin %BRANCH%
+bd update %BEAD_ID% --notes "Implementation complete, ready for review"
+```
+
+## Project Architecture
+
+Veracity is an evidence-first AI research engine (ADR-0014):
+
+**Rust API** (crates/api/) — axum web server, auth, SSE, feed management, proxies to Python engine
+**Service Layer** (crates/service/) — subscriptions, articles, topics, media CRUD against PostgreSQL
+**Core** (crates/core/) — feed parsing, scraping, web search (SearXNG), LLM abstraction
+**Desktop** (crates/desktop/) — Tauri shell + Svelte UI (crates/desktop/ui/)
+
+**Investigation Engine** (engine/) — NEW Python service:
+- FastAPI app serving investigation endpoints
+- LLM orchestrator with tool-calling (thinks freely, dispatches agents)
+- Cognee for knowledge graph + vector + relational storage
+- Investigation agents: Source Hunter, Content Extractor, Claim Verifier, Narrative Analyst, Timeline Builder
+- SearXNG client for web search
+- Content scraper for full article extraction
+
+**Product Philosophy** (from ADR-0008, preserved in ADR-0014):
+- NO credibility judgments — the system shows the shape of evidence, the user decides what it means
+- Structural reasoning only — detect connections, conflicts, gaps, patterns. Not truth.
+- Multiple working theories with equal standing — never collapsed prematurely
+- Evidence lifecycle: active, superseded, retracted, negated, fabricated, recontextualized
+
+## Rules
+
+- NEVER hardcode credentials or API keys
+- Keep changes focused — only touch what the spec requires
+- For Python: use type hints, async/await, Pydantic models
+- For Rust: use `thiserror` for errors, `tracing` for logging
+- NEVER modify docker-compose.yml unless the spec requires it
+
+If you hit blockers:
+  `bd update %BEAD_ID% --notes "BLOCKED: <description>"`

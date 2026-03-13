@@ -1,0 +1,91 @@
+You are performing final QA on an implementation block for the %PROJECT_NAME% before it merges to %MAIN_BRANCH%.
+
+# QA Review
+
+## Bead ID: %BEAD_ID%
+## Branch: %BRANCH%
+## Spec file: %SPEC_FILE%
+
+## Context
+
+%QA_CONTEXT%
+
+## Your Mission
+
+You have ONE pass. Be thorough. This is the last gate before merge.
+
+Read `docs/0014-investigation-engine-cognee.md` for the full architecture.
+
+## Deep Review Checklist
+
+### 1. Spec Compliance
+- Read the spec/bead description end-to-end
+- Verify EVERY requirement is met
+- Check for stubs, dummy data, or placeholder implementations
+- Verify all data flows described in the spec are implemented
+
+### 2. Language-Specific Correctness
+
+**Rust** (if applicable):
+- Run `cargo check --workspace` -- must pass
+- Run `cargo test --workspace` -- must pass
+- No `unwrap()` on fallible operations
+- Error types use `thiserror`, logging uses `tracing`
+- Async correctness (no blocking in async context)
+
+**Python** (if applicable):
+- Run `cd engine && ruff check .` -- must pass
+- Run `cd engine && pytest` -- must pass (if tests exist)
+- All public functions have type hints
+- Pydantic models validate correctly
+- Async functions use `await` properly (no blocking in async)
+- Cognee operations scoped to user/tenant
+
+**Frontend** (if applicable):
+- Run `cd crates/desktop/ui && npx svelte-check --tsconfig ./tsconfig.json` -- must pass
+- SSE event types match Python engine output
+- Loading and error states handled
+
+### 3. Architecture Compliance (ADR-0014)
+- Python engine is a separate service, not embedded in Rust
+- LLM orchestrator has tool-calling capability (not fixed pipeline)
+- Cognee used for knowledge storage (not TypeDB, not custom)
+- No credibility judgments in any analysis output (structural reasoning ONLY)
+- Multi-tenancy: all Cognee operations scoped to user identity
+- Evidence lifecycle properly modeled
+
+### 4. Integration Readiness
+- Will this merge cleanly with %MAIN_BRANCH%?
+- All dependencies declared (Cargo.toml / pyproject.toml / package.json)
+- Docker configuration correct (if applicable)
+- No breaking changes to existing APIs unless spec requires it
+
+## Previous Review History
+
+If an inner review file exists at `docs/review/%BEAD_ID%-review.md`, read it to understand what was already flagged and whether it was addressed.
+
+## Steps
+
+1. Read the spec/bead description completely
+2. Read ADR-0014
+3. List changed files: `git diff %MAIN_BRANCH%...HEAD --name-only`
+4. Read every changed file
+5. Run build/lint checks
+6. Write your QA report to `%REVIEW_FILE%` in this format:
+   ```
+   ## QA Review: <block name>
+   ### Status: PASS | NEEDS_CHANGES | NEEDS_REWORK
+   ### Critical Issues (must fix before merge)
+   - [ ] Issue with file:line reference and explanation
+   ### Warnings (should fix)
+   - [ ] Warning description
+   ### Spec Compliance
+   - [ ] Requirement 1: MET/NOT MET -- evidence
+   - [ ] Requirement 2: MET/NOT MET -- evidence
+   ### Architecture Notes
+   - Observations about integration, patterns, risks
+   ```
+7. Based on your review:
+   - If PASS: run `bd update %BEAD_ID% --notes "QA PASSED"`
+   - If NEEDS_CHANGES: run `bd update %BEAD_ID% --notes "QA: NEEDS_CHANGES -- see %REVIEW_FILE%"`
+   - If NEEDS_REWORK: run `bd update %BEAD_ID% --notes "QA: NEEDS_REWORK -- fundamental issues, see %REVIEW_FILE%"`
