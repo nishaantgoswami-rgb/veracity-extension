@@ -177,6 +177,7 @@ class AssistantResearcher(BaseAgent):
             data = json.loads(content)
             for item in data.get("evaluations", []):
                 ev = InquiryEvaluation(
+                    loi_id=item.get("loi_id", ""),
                     advanced_understanding=item.get("advanced_understanding", False),
                     key_findings=item.get("key_findings", []),
                     gaps_remaining=item.get("gaps_remaining", []),
