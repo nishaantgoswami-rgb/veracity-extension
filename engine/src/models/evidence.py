@@ -11,7 +11,7 @@ from uuid import uuid4
 
 from pydantic import BaseModel, Field
 
-from .claim import Claim
+from .claim import Claim, EvidenceLink
 from .enums import EvidenceLifecycle
 
 
@@ -113,12 +113,13 @@ class EvidenceStore:
             claim = self._claims.get(claim_id)
             if not claim:
                 return
-            if supporting:
-                if evidence_id not in claim.supporting_evidence_ids:
-                    claim.supporting_evidence_ids.append(evidence_id)
-            else:
-                if evidence_id not in claim.contradicting_evidence_ids:
-                    claim.contradicting_evidence_ids.append(evidence_id)
+            # Create an EvidenceLink and add it to the claim's evidence chain
+            link = EvidenceLink(
+                source_id=evidence_id,
+                supports=supporting,
+                confidence=0.5,
+            )
+            claim.evidence_chain.append(link)
 
     async def get_evidence(self, evidence_id: str) -> EvidenceItem | None:
         """Get an evidence item by ID.
