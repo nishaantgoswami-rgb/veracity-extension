@@ -17,6 +17,7 @@ from .investigation import (
     WorkingModel,
 )
 from .narrative import NarrativeFrame
+from .request import InvestigationDepth, InvestigationRequest
 from .source import Source
 from .theory import TheoryEvidenceLink, WorkingTheory
 from .timeline import TimelineEvent
@@ -46,4 +47,7 @@ __all__ = [
     "QueryType",
     "StabilityState",
     "WorkingModel",
+    # Request
+    "InvestigationDepth",
+    "InvestigationRequest",
 ]
