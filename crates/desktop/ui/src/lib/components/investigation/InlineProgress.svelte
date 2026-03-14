@@ -14,7 +14,63 @@
     phase:    { color: '#7ab8e6', label: 'Phase' },
     delegate: { color: '#c084fc', label: 'Delegate' },
     thinking: { color: '#7ab8e6', label: 'Thinking' },
+    classify: { color: '#818cf8', label: 'Classify' },
+    plan:     { color: '#38bdf8', label: 'Plan' },
+    evaluate: { color: '#fb923c', label: 'Evaluate' },
+    critique: { color: '#f472b6', label: 'Critique' },
+    evidence: { color: '#34d399', label: 'Evidence' },
   };
+
+  // v2 LOI tracking
+  interface LiveLOI {
+    id: string;
+    question: string;
+    status: 'planned' | 'active' | 'complete' | 'dead_end';
+    priority: number;
+    evidenceCount: number;
+    claimCount: number;
+  }
+
+  let lois = $state<LiveLOI[]>([]);
+  let workingModel = $state({ confidence: 0, stability: 'shifting', iteration: 0, keyClaimsCount: 0 });
+  let critiqueResult = $state<{ passed: boolean; quality: number; issues: string[] } | null>(null);
+
+  // Update LOI state from activities
+  $effect(() => {
+    for (const a of message.activities) {
+      if (a.kind === 'plan' && a.detail) {
+        try {
+          const d = JSON.parse(a.detail);
+          if (d.id && !lois.find(l => l.id === d.id)) {
+            lois = [...lois, { id: d.id, question: d.question || a.message, status: 'planned', priority: d.priority || 5, evidenceCount: 0, claimCount: 0 }];
+          }
+        } catch { /* ignore */ }
+      } else if (a.kind === 'search' && a.detail) {
+        try {
+          const d = JSON.parse(a.detail);
+          if (d.id) lois = lois.map(l => l.id === d.id ? { ...l, status: 'active' as const } : l);
+        } catch { /* ignore */ }
+      } else if (a.kind === 'evidence' && a.detail) {
+        try {
+          const d = JSON.parse(a.detail);
+          if (d.id) {
+            lois = lois.map(l => l.id === d.id ? { ...l, status: 'complete' as const, evidenceCount: d.evidence_count || 0, claimCount: d.claim_count || 0 } : l);
+          }
+        } catch { /* ignore */ }
+      } else if (a.kind === 'evaluate' && a.detail) {
+        try {
+          const d = JSON.parse(a.detail);
+          if (d.confidence !== undefined) {
+            workingModel = { confidence: d.confidence, stability: d.stability || 'shifting', iteration: d.iteration || 0, keyClaimsCount: d.key_claims_count || 0 };
+          }
+        } catch { /* ignore */ }
+      } else if (a.kind === 'critique' && a.detail) {
+        try {
+          critiqueResult = JSON.parse(a.detail);
+        } catch { /* ignore */ }
+      }
+    }
+  });
 
   let reversedActivities = $derived([...message.activities].reverse());
   let isComplete = $derived(message.phase === 'complete');
@@ -109,7 +165,43 @@
       </div>
     {/if}
 
-    <!-- Row 3: Activity feed (last few entries) -->
+    <!-- Row 3: LOI cards (v2) -->
+    {#if lois.length > 0}
+      <div class="ilp-loi-section">
+        <div class="ilp-loi-header">Lines of Inquiry</div>
+        <div class="ilp-loi-cards">
+          {#each lois as loi (loi.id)}
+            <div class="ilp-loi-card" class:ilp-loi-active={loi.status === 'active'} class:ilp-loi-complete={loi.status === 'complete'} class:ilp-loi-dead={loi.status === 'dead_end'}>
+              <span class="ilp-loi-dot" style="background: {loi.status === 'planned' ? '#60a5fa' : loi.status === 'active' ? '#fbbf24' : loi.status === 'complete' ? '#34d399' : '#f87171'}"></span>
+              <span class="ilp-loi-question">{loi.question}</span>
+              {#if loi.status === 'complete'}
+                <span class="ilp-loi-stats">{loi.evidenceCount}e {loi.claimCount}c</span>
+              {/if}
+            </div>
+          {/each}
+        </div>
+      </div>
+    {/if}
+
+    <!-- Row 4: Working model + critique (v2) -->
+    {#if workingModel.confidence > 0}
+      <div class="ilp-wm">
+        <div class="ilp-wm-bar">
+          <div class="ilp-wm-fill" style="width: {workingModel.confidence * 100}%"></div>
+        </div>
+        <span class="ilp-wm-badge">{workingModel.stability}</span>
+        <span class="ilp-wm-iter">cycle {workingModel.iteration}</span>
+      </div>
+    {/if}
+
+    {#if critiqueResult}
+      <div class="ilp-critique" class:ilp-critique-pass={critiqueResult.passed} class:ilp-critique-fail={!critiqueResult.passed}>
+        {critiqueResult.passed ? 'Quality check passed' : 'Quality issues found'}
+        ({Math.round(critiqueResult.quality * 100)}%)
+      </div>
+    {/if}
+
+    <!-- Row 5: Activity feed (last few entries) -->
     {#if reversedActivities.length > 0 && !isComplete}
       <div class="ilp-feed">
         {#each reversedActivities.slice(0, 6) as entry (entry.id)}
@@ -386,6 +478,30 @@
     padding-left: 1rem;
     font-style: italic;
   }
+
+  /* ── LOI cards (v2) ── */
+  .ilp-loi-section { margin-top: 2px; }
+  .ilp-loi-header { font-size: 0.6rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 4px; }
+  .ilp-loi-cards { display: flex; flex-direction: column; gap: 3px; }
+  .ilp-loi-card { display: flex; align-items: center; gap: 6px; font-size: 0.73rem; padding: 3px 6px; border-radius: 4px; background: rgba(255,255,255,0.03); }
+  .ilp-loi-active { background: rgba(251,191,36,0.08); }
+  .ilp-loi-complete { opacity: 0.7; }
+  .ilp-loi-dead { opacity: 0.4; text-decoration: line-through; }
+  .ilp-loi-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
+  .ilp-loi-question { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; color: var(--text-secondary); }
+  .ilp-loi-stats { font-size: 0.6rem; color: var(--text-muted); flex-shrink: 0; }
+
+  /* ── Working model (v2) ── */
+  .ilp-wm { display: flex; align-items: center; gap: 8px; font-size: 0.65rem; }
+  .ilp-wm-bar { flex: 1; height: 4px; background: var(--bg-tertiary); border-radius: 2px; overflow: hidden; }
+  .ilp-wm-fill { height: 100%; background: #60a5fa; transition: width 0.5s ease; border-radius: 2px; }
+  .ilp-wm-badge { color: var(--text-muted); }
+  .ilp-wm-iter { color: var(--text-muted); opacity: 0.7; }
+
+  /* ── Critique (v2) ── */
+  .ilp-critique { font-size: 0.65rem; padding: 4px 8px; border-radius: 4px; }
+  .ilp-critique-pass { background: rgba(52,211,153,0.1); color: #34d399; }
+  .ilp-critique-fail { background: rgba(248,113,113,0.1); color: #f87171; }
 
   /* ── Complete state ── */
   .ilp-card--complete {
