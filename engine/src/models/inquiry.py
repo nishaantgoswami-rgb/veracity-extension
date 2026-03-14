@@ -22,6 +22,7 @@ class InquiryRecommendation(StrEnum):
 
 class InquiryEvaluation(BaseModel):
     """Assistant's evaluation of a junior's findings for one LOI."""
+    loi_id: str = ""  # ID of the LineOfInquiry being evaluated
     advanced_understanding: bool = False  # did this LOI advance our understanding?
     key_findings: list[str] = Field(default_factory=list)
     gaps_remaining: list[str] = Field(default_factory=list)
