@@ -44,10 +44,10 @@ ADDITIONAL SYNTHESIS RULES:
 - Write all output in the user's language
 """
 
-    def __init__(self, event_bus: EventBus):
+    def __init__(self, event_bus: EventBus, model: str | None = None):
         # Synthesizer uses empty registry — no tools, just reasoning
         super().__init__(
-            model=settings.llm_model,
+            model=model or settings.strong_model,
             registry=ToolRegistry(),  # Empty registry — no tools
             event_bus=event_bus,
             agent_id="synthesizer",

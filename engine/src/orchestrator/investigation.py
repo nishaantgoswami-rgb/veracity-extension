@@ -49,24 +49,16 @@ class InvestigationRunner:
         junior_registry = create_default_registry(language=search_lang, model="")
         empty_registry = ToolRegistry()
 
-        # Create agents
+        # Create agents (match each agent's __init__ signature)
         assistant = AssistantResearcher(
             model=settings.strong_model,
-            registry=empty_registry,
             event_bus=event_bus,
-            agent_id="assistant",
-        )
-        synthesizer = Synthesizer(
-            model=settings.strong_model,
             registry=empty_registry,
-            event_bus=event_bus,
-            agent_id="synthesizer",
         )
+        synthesizer = Synthesizer(event_bus=event_bus)
         critic = Critic(
             model=settings.strong_model,
-            registry=empty_registry,
             event_bus=event_bus,
-            agent_id="critic",
         )
 
         state = InvestigationState(
