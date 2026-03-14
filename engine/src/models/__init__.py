@@ -13,7 +13,13 @@ from .claim import Claim as CognifyClaim
 from .claim import EvidenceLink
 from .enums import ClaimStatus as CognifyClaimStatus
 from .enums import EvidenceLifecycle, SourceType, TheoryStatus
-from .evidence import Claim, ClaimStatus, EvidenceItem
+from .evidence import Claim, ClaimStatus, EvidenceItem, EvidenceSnapshot, EvidenceStore
+from .inquiry import (
+    InquiryEvaluation,
+    InquiryRecommendation,
+    InquiryStatus,
+    LineOfInquiry,
+)
 from .investigation import (
     Contradiction,
     InvestigationPhase,
@@ -24,6 +30,7 @@ from .investigation import (
 )
 from .narrative import NarrativeFrame
 from .request import InvestigationDepth, InvestigationRequest
+from .results import ClaimResult, InvestigationResult, SourceResult
 from .source import Source
 from .theory import TheoryEvidenceLink, WorkingTheory
 from .timeline import TimelineEvent
@@ -33,6 +40,8 @@ __all__ = [
     "ClaimStatus",
     "Claim",
     "EvidenceItem",
+    "EvidenceSnapshot",
+    "EvidenceStore",
     # Cognee DataPoint models
     "CognifyClaimStatus",
     "CognifyClaim",
@@ -42,6 +51,11 @@ __all__ = [
     "EvidenceLifecycle",
     # Claim
     "EvidenceLink",
+    # Inquiry
+    "InquiryEvaluation",
+    "InquiryRecommendation",
+    "InquiryStatus",
+    "LineOfInquiry",
     # Source
     "Source",
     # Narrative
@@ -61,4 +75,8 @@ __all__ = [
     # Request
     "InvestigationDepth",
     "InvestigationRequest",
+    # Results
+    "ClaimResult",
+    "InvestigationResult",
+    "SourceResult",
 ]
