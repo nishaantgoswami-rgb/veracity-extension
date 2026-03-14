@@ -12,6 +12,7 @@ from .content_extractor import (
     ContentExtractorOutput,
     ExtractionResult,
 )
+from .junior import JuniorReport, JuniorResearcher
 from .narrative_analyst import (
     FrameDetection,
     NarrativeAnalyst,
@@ -37,6 +38,8 @@ __all__ = [
     "AssistantResearcher",
     "AssistantDecision",
     "NextAction",
+    "JuniorResearcher",
+    "JuniorReport",
     "SourceHunter",
     "SourceHunterOutput",
     "HunterResult",
