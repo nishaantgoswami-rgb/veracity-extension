@@ -37,7 +37,7 @@ SWARM_MERGE_MSG="Merge: %BRANCH% — %PROJECT% (Veracity-ala)"
 MAIN_BRANCH="main"
 
 # ── Beads Discovery ──
-SWARM_MOL_ROOT="Veracity-ala"
+SWARM_MOL_ROOT="Veracity-mol-hmu9"
 
 # ============================================================
 # Hook Functions (required by engine.sh)

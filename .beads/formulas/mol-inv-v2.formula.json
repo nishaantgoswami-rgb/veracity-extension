@@ -1,0 +1,208 @@
+{
+  "formula": "mol-inv-v2",
+  "description": "Investigation Engine v2 — Living Entity Architecture. Agent hierarchy (Assistant/Junior/Synthesizer/Critic), two-tier models, evaluation loops, critic quality gate.",
+  "variables": {
+    "project_dir": {
+      "description": "Project root directory",
+      "default": "."
+    }
+  },
+  "steps": [
+    {
+      "id": "evidence-models",
+      "title": "models/evidence.py — EvidenceItem, Claim, ClaimStatus",
+      "description": "Create engine/src/models/evidence.py with EvidenceItem, Claim, ClaimStatus Pydantic models. Pure data models only — EvidenceStore is a separate step. Update models/__init__.py exports.",
+      "type": "task",
+      "priority": 1,
+      "labels": ["inv-v2", "models", "wave-1"],
+      "spec_file": ".swarm/specs/Veracity-ala.1.md"
+    },
+    {
+      "id": "evidence-store",
+      "title": "models/evidence.py — EvidenceStore + EvidenceSnapshot",
+      "description": "Add EvidenceStore class and EvidenceSnapshot model to engine/src/models/evidence.py. Thread-safe in-memory store using asyncio.Lock. Methods: add_evidence(), add_claim(), link_evidence(), get_evidence(), get_claim(), snapshot(). Update models/__init__.py exports.",
+      "type": "task",
+      "priority": 1,
+      "labels": ["inv-v2", "models", "wave-1"],
+      "depends_on": ["evidence-models"],
+      "spec_file": ".swarm/specs/Veracity-ala.1.md"
+    },
+    {
+      "id": "inquiry-models",
+      "title": "models/inquiry.py — LineOfInquiry, InquiryEvaluation",
+      "description": "Create engine/src/models/inquiry.py with LineOfInquiry, InquiryEvaluation, InquiryStatus, InquiryRecommendation. Pure Pydantic models with StrEnum types. Update models/__init__.py exports.",
+      "type": "task",
+      "priority": 1,
+      "labels": ["inv-v2", "models", "wave-1"],
+      "spec_file": ".swarm/specs/Veracity-ala.2.md"
+    },
+    {
+      "id": "investigation-models",
+      "title": "models/investigation.py — WorkingModel, InvestigationState, QueryType",
+      "description": "Create engine/src/models/investigation.py with QueryType, StabilityState, Contradiction, WorkingModel, InvestigationPhase (v2 lifecycle), InvestigationState. Pure Pydantic. Update models/__init__.py exports.",
+      "type": "task",
+      "priority": 1,
+      "labels": ["inv-v2", "models", "wave-1"],
+      "spec_file": ".swarm/specs/Veracity-ala.3.md"
+    },
+    {
+      "id": "event-bus",
+      "title": "orchestrator/event_bus.py — EventBus asyncio.Queue wrapper",
+      "description": "Create engine/src/orchestrator/event_bus.py. EventBus wraps asyncio.Queue. Methods: emit(event_type, data), subscribe() -> AsyncGenerator, drain() -> list, close(). One class, ~60 lines.",
+      "type": "task",
+      "priority": 1,
+      "labels": ["inv-v2", "orchestrator", "wave-1"],
+      "spec_file": ".swarm/specs/Veracity-ala.4.md"
+    },
+    {
+      "id": "request-models",
+      "title": "models/request.py — Move InvestigationRequest + InvestigationDepth",
+      "description": "Create engine/src/models/request.py. Move InvestigationRequest and InvestigationDepth from engine/src/orchestrator/types.py. Identical code, just new file location. Update models/__init__.py exports.",
+      "type": "task",
+      "priority": 1,
+      "labels": ["inv-v2", "models", "wave-2"],
+      "depends_on": ["evidence-models", "inquiry-models", "investigation-models"],
+      "spec_file": ".swarm/specs/Veracity-ala.5.md"
+    },
+    {
+      "id": "result-models",
+      "title": "models/results.py — Move InvestigationResult + re-export from types.py",
+      "description": "Create engine/src/models/results.py. Move InvestigationResult, ClaimResult, SourceResult, InvestigationPhase (v1) from engine/src/orchestrator/types.py. Then replace types.py contents with re-exports so existing imports still work. Update models/__init__.py.",
+      "type": "task",
+      "priority": 1,
+      "labels": ["inv-v2", "models", "wave-2"],
+      "depends_on": ["request-models"],
+      "spec_file": ".swarm/specs/Veracity-ala.5.md"
+    },
+    {
+      "id": "base-agent",
+      "title": "agents/base.py — BaseAgent with tool-calling loop",
+      "description": "Create engine/src/agents/base.py. BaseAgent class with run_tool_loop(system_prompt, messages, max_tool_calls) and _call_llm(system_prompt, user_content) methods. Extracts the tool-calling loop pattern from engine/src/orchestrator/agent.py lines 91-196. Uses litellm, EventBus, ToolRegistry.",
+      "type": "task",
+      "priority": 1,
+      "labels": ["inv-v2", "agents", "wave-2"],
+      "depends_on": ["event-bus", "result-models"],
+      "spec_file": ".swarm/specs/Veracity-ala.6.md"
+    },
+    {
+      "id": "junior-agent",
+      "title": "agents/junior.py — JuniorResearcher gathering agent",
+      "description": "Create engine/src/agents/junior.py. JuniorResearcher extends BaseAgent. Has tools (search_web, scrape_url, etc). Runs tool loop for one LineOfInquiry, writes to EvidenceStore. Returns JuniorReport with evidence_ids, claim_ids, key_findings, gaps. ~100 lines.",
+      "type": "task",
+      "priority": 1,
+      "labels": ["inv-v2", "agents", "wave-3"],
+      "depends_on": ["base-agent", "evidence-store", "inquiry-models"],
+      "spec_file": ".swarm/specs/Veracity-ala.7.md"
+    },
+    {
+      "id": "assistant-classify-plan",
+      "title": "agents/assistant.py — AssistantResearcher classify + plan methods",
+      "description": "Create engine/src/agents/assistant.py with AssistantResearcher class. Implement TWO methods only: classify_query(query) -> (QueryType, strategy) and plan(query, query_type, strategy) -> list[LineOfInquiry]. Each is a single _call_llm() call with JSON response parsing. Define NextAction enum and AssistantDecision model in same file.",
+      "type": "task",
+      "priority": 1,
+      "labels": ["inv-v2", "agents", "wave-3"],
+      "depends_on": ["base-agent", "inquiry-models", "investigation-models"],
+      "spec_file": ".swarm/specs/Veracity-ala.8.md"
+    },
+    {
+      "id": "assistant-evaluate-decide",
+      "title": "agents/assistant.py — Add evaluate + decide + update methods",
+      "description": "Add THREE methods to existing AssistantResearcher class in engine/src/agents/assistant.py: evaluate_findings(reports, working_model, snapshot) -> list[InquiryEvaluation], update_working_model(working_model, evaluations, snapshot) -> WorkingModel, decide_next_action(working_model, evaluations) -> AssistantDecision. Each is a single _call_llm() call.",
+      "type": "task",
+      "priority": 1,
+      "labels": ["inv-v2", "agents", "wave-3"],
+      "depends_on": ["assistant-classify-plan", "evidence-store"],
+      "spec_file": ".swarm/specs/Veracity-ala.8.md"
+    },
+    {
+      "id": "synthesizer-agent",
+      "title": "agents/synthesizer.py — Synthesizer evidence-to-result agent",
+      "description": "Create engine/src/agents/synthesizer.py. One method: synthesize(evidence_snapshot, working_model, request) -> InvestigationResult. Uses _OUTPUT_SCHEMA from orchestrator/prompts.py in its system prompt. Reuses _parse_result() logic from agent.py. ~80 lines.",
+      "type": "task",
+      "priority": 1,
+      "labels": ["inv-v2", "agents", "wave-3"],
+      "depends_on": ["base-agent", "evidence-store", "result-models"],
+      "spec_file": ".swarm/specs/Veracity-ala.9.md"
+    },
+    {
+      "id": "critic-agent",
+      "title": "agents/critic.py — Critic quality gate agent",
+      "description": "Create engine/src/agents/critic.py. CritiqueResult model (passed, issues, unsupported_claims, missing_perspectives, overall_quality). Critic class with one method: critique(result, evidence_snapshot) -> CritiqueResult. Single _call_llm() call. ~80 lines.",
+      "type": "task",
+      "priority": 1,
+      "labels": ["inv-v2", "agents", "wave-3"],
+      "depends_on": ["base-agent", "evidence-store", "result-models"],
+      "spec_file": ".swarm/specs/Veracity-ala.10.md"
+    },
+    {
+      "id": "runner-scaffold",
+      "title": "orchestrator/investigation.py — InvestigationRunner phases 0-2",
+      "description": "Create engine/src/orchestrator/investigation.py. InvestigationRunner class with run() async generator. Implement phases 0 (Understanding: classify_query), 1 (Planning: plan into LOIs), and 2 (Gathering: spawn JuniorResearchers via asyncio.gather). Include EventBus drain pattern between phases. Stub phases 3-5 as pass-through to synthesis.",
+      "type": "task",
+      "priority": 1,
+      "labels": ["inv-v2", "orchestrator", "wave-4"],
+      "depends_on": ["junior-agent", "assistant-classify-plan", "synthesizer-agent"],
+      "spec_file": ".swarm/specs/Veracity-ala.11.md"
+    },
+    {
+      "id": "runner-loop",
+      "title": "orchestrator/investigation.py — Add phases 3-5 + gather-analyze loop",
+      "description": "Extend InvestigationRunner in engine/src/orchestrator/investigation.py. Add phase 3 (Analysis: evaluate_findings, update_working_model, decide_next_action), phase 4 (Synthesis: synthesizer.synthesize), phase 5 (Critique: critic.critique). Wire the gather-analyze loop: if decision is spawn_inquiries, loop back to phase 2. Max max_gather_cycles iterations.",
+      "type": "task",
+      "priority": 1,
+      "labels": ["inv-v2", "orchestrator", "wave-4"],
+      "depends_on": ["runner-scaffold", "assistant-evaluate-decide", "critic-agent"],
+      "spec_file": ".swarm/specs/Veracity-ala.11.md"
+    },
+    {
+      "id": "events-v2",
+      "title": "events.py — Add v2 SSE event types",
+      "description": "Extend engine/src/events.py. Add 11 new SSEEventType enum values (QUERY_CLASSIFIED, INQUIRY_PLANNED, INQUIRY_STARTED, EVIDENCE_FOUND, INQUIRY_COMPLETE, INQUIRY_KILLED, EVALUATION_COMPLETE, CONTRADICTION_DETECTED, WORKING_MODEL_UPDATED, SYNTHESIS_STARTED, CRITIQUE_RESULT). Extend orchestrator_event_to_sse() with elif branches for each new type. Keep all existing event handling.",
+      "type": "task",
+      "priority": 1,
+      "labels": ["inv-v2", "integration", "wave-5"],
+      "depends_on": ["runner-loop"],
+      "spec_file": ".swarm/specs/Veracity-ala.12.md"
+    },
+    {
+      "id": "config-v2",
+      "title": "config.py — Multi-model config + investigation limits",
+      "description": "Modify engine/src/config.py. Add to Settings: fast_model (default minimax/MiniMax-M2.5-highspeed), strong_model (default anthropic/claude-sonnet-4-20250514), max_gather_cycles (3), max_parallel_juniors (4), junior_tool_budget (8). Keep existing llm_model for backward compat. ~10 lines added.",
+      "type": "task",
+      "priority": 1,
+      "labels": ["inv-v2", "integration", "wave-5"],
+      "depends_on": ["runner-loop"],
+      "spec_file": ".swarm/specs/Veracity-ala.12.md"
+    },
+    {
+      "id": "api-main-swap",
+      "title": "api.py + main.py — Swap to InvestigationRunner",
+      "description": "Modify engine/src/api.py: change import from InvestigationOrchestrator to InvestigationRunner, rename global var, change run_investigation() to call runner.run(). Modify engine/src/main.py: instantiate InvestigationRunner in lifespan instead of InvestigationOrchestrator. ~10 lines changed per file.",
+      "type": "task",
+      "priority": 1,
+      "labels": ["inv-v2", "integration", "wave-5"],
+      "depends_on": ["events-v2", "config-v2"],
+      "spec_file": ".swarm/specs/Veracity-ala.12.md"
+    },
+    {
+      "id": "frontend-types-api",
+      "title": "Frontend — v2 TypeScript types + API event dispatch",
+      "description": "Modify crates/desktop/ui/src/lib/types/investigation.ts: add 11 new SSEEventType values and callback interfaces. Modify crates/desktop/ui/src/lib/api/investigation.ts: add switch cases for new event types in streamInvestigation(). Modify crates/desktop/ui/src/lib/types/thread.ts: add new ActivityKind values (classify, plan, evaluate, critique, evidence).",
+      "type": "task",
+      "priority": 2,
+      "labels": ["inv-v2", "frontend", "wave-6"],
+      "depends_on": ["api-main-swap"],
+      "spec_file": ".swarm/specs/Veracity-ala.13.md"
+    },
+    {
+      "id": "frontend-dashboard",
+      "title": "Frontend — InlineProgress LOI cards + working model display",
+      "description": "Modify crates/desktop/ui/src/lib/components/investigation/InlineProgress.svelte: add LiveLOI interface and lois state array, render LOIs as compact cards with status dots (blue=planned, yellow=active, green=complete, red=dead_end). Add working model confidence bar + stability badge. Add critique result pass/fail display. Map new events to LOI state updates.",
+      "type": "task",
+      "priority": 2,
+      "labels": ["inv-v2", "frontend", "wave-6"],
+      "depends_on": ["frontend-types-api"],
+      "spec_file": ".swarm/specs/Veracity-ala.13.md"
+    }
+  ]
+}
