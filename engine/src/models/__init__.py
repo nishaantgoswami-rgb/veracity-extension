@@ -9,11 +9,9 @@ The module also contains plain Pydantic models (in evidence.py) for use
 outside of Cognee storage, such as API request/response handling.
 """
 
-from .claim import Claim as CognifyClaim
-from .claim import EvidenceLink
-from .enums import ClaimStatus as CognifyClaimStatus
-from .enums import EvidenceLifecycle, SourceType, TheoryStatus
-from .evidence import Claim, ClaimStatus, EvidenceItem, EvidenceSnapshot, EvidenceStore
+from .claim import Claim, EvidenceLink
+from .enums import ClaimStatus, EvidenceLifecycle, SourceType, TheoryStatus
+from .evidence import EvidenceItem, EvidenceSnapshot, EvidenceStore
 from .inquiry import (
     InquiryEvaluation,
     InquiryRecommendation,
@@ -36,21 +34,17 @@ from .theory import TheoryEvidenceLink, WorkingTheory
 from .timeline import TimelineEvent
 
 __all__ = [
-    # Evidence.py models (plain Pydantic BaseModel)
-    "ClaimStatus",
+    # Claim + Evidence
     "Claim",
+    "ClaimStatus",
+    "EvidenceLink",
     "EvidenceItem",
     "EvidenceSnapshot",
     "EvidenceStore",
-    # Cognee DataPoint models
-    "CognifyClaimStatus",
-    "CognifyClaim",
     # Enums
     "SourceType",
     "TheoryStatus",
     "EvidenceLifecycle",
-    # Claim
-    "EvidenceLink",
     # Inquiry
     "InquiryEvaluation",
     "InquiryRecommendation",
