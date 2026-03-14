@@ -2,13 +2,13 @@
 import json
 import logging
 
+import litellm
 from pydantic import BaseModel, Field
 
+from ..config import settings
 from ..models.evidence import EvidenceSnapshot
 from ..models.results import InvestigationResult
 from ..orchestrator.event_bus import EventBus
-from ..orchestrator.tools.registry import ToolRegistry
-from .base import BaseAgent
 
 logger = logging.getLogger(__name__)
 
@@ -56,23 +56,51 @@ Be strict but fair. A good investigation acknowledges its limitations.
 """
 
 
-class Critic(BaseAgent):
+class Critic:
     """Quality gate that evaluates synthesis against evidence."""
 
     def __init__(
         self,
         model: str | None = None,
         event_bus: EventBus | None = None,
-        registry: ToolRegistry | None = None,
     ):
         """Initialize the Critic agent.
 
         Args:
             model: LLM model to use. Defaults to settings.llm_model.
             event_bus: Event bus for emitting events.
-            registry: Tool registry (passed but not used - Critic has no tools).
         """
-        super().__init__(model=model, event_bus=event_bus, registry=registry)
+        self.model = model or settings.llm_model
+        self.event_bus = event_bus
+
+    async def _call_llm(
+        self,
+        system_prompt: str,
+        user_content: str,
+        response_format: dict | None = None,
+    ) -> str:
+        """Single LLM call with no tools. Used by thinking-only agents."""
+        try:
+            kwargs = {
+                "model": self.model,
+                "messages": [
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_content},
+                ],
+                "max_tokens": 8192,
+            }
+            if response_format:
+                kwargs["response_format"] = response_format
+            response = await litellm.acompletion(**kwargs)
+            return response.choices[0].message.content or ""
+        except Exception as e:
+            logger.error("Critic LLM call failed: %s", e)
+            if self.event_bus:
+                await self.event_bus.emit("error", {
+                    "agent_id": "critic",
+                    "message": f"LLM call failed: {e}",
+                })
+            return ""
 
     async def critique(
         self,
@@ -109,10 +137,11 @@ class Critic(BaseAgent):
             logger.warning("Failed to parse critique: %s", e)
             critique = CritiqueResult(passed=True, overall_quality=0.5)
 
-        await self.event_bus.emit("critique_result", {
-            "passed": critique.passed,
-            "quality": critique.overall_quality,
-            "issues": critique.issues[:5],
-        })
+        if self.event_bus:
+            await self.event_bus.emit("critique_result", {
+                "passed": critique.passed,
+                "quality": critique.overall_quality,
+                "issues": critique.issues[:5],
+            })
 
         return critique
