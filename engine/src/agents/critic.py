@@ -64,14 +64,11 @@ class Critic:
         model: str | None = None,
         event_bus: EventBus | None = None,
     ):
-        """Initialize the Critic agent.
-
-        Args:
-            model: LLM model to use. Defaults to settings.llm_model.
-            event_bus: Event bus for emitting events.
-        """
-        self.model = model or settings.llm_model
-        self.event_bus = event_bus
+        super().__init__(
+            model=model or settings.strong_model,
+            event_bus=event_bus,
+            agent_id="critic",
+        )
 
     async def _call_llm(
         self,

@@ -43,15 +43,13 @@ class AssistantResearcher(BaseAgent):
         event_bus: EventBus | None = None,
         registry: ToolRegistry | None = None,
     ):
-        """Initialize the AssistantResearcher.
-
-        Args:
-            model: LLM model to use. Defaults to settings.llm_model.
-            event_bus: Event bus for emitting events. Defaults to global instance.
-            registry: Tool registry (available for future use in evaluate/decide).
-        """
-        super().__init__(model=model, event_bus=event_bus)
-        self.registry = registry
+        from ..config import settings
+        super().__init__(
+            model=model or settings.strong_model,
+            event_bus=event_bus,
+            registry=registry,
+            agent_id="assistant",
+        )
 
     async def classify_query(self, query: str) -> tuple[QueryType, dict]:
         """Phase 0: Classify query type and determine strategy. 1 LLM call."""

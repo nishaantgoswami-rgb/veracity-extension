@@ -22,12 +22,12 @@ class BaseAgent:
     def __init__(
         self,
         model: str,
-        registry: ToolRegistry,
         event_bus: EventBus,
+        registry: ToolRegistry | None = None,
         agent_id: str | None = None,
     ):
         self.model = model
-        self.registry = registry
+        self.registry = registry or ToolRegistry()
         self.event_bus = event_bus
         self.agent_id = agent_id or str(uuid.uuid4())[:8]
 
