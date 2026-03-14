@@ -8,6 +8,7 @@ and structural reasoning patterns from ADR-0008.
 
 from .claim import Claim, EvidenceLink
 from .enums import ClaimStatus, EvidenceLifecycle, SourceType, TheoryStatus
+from .inquiry import InquiryEvaluation, InquiryRecommendation, InquiryStatus, LineOfInquiry
 from .investigation import (
     Contradiction,
     InvestigationPhase,
@@ -32,6 +33,11 @@ __all__ = [
     "EvidenceLink",
     # Source
     "Source",
+    # Inquiry
+    "InquiryStatus",
+    "InquiryRecommendation",
+    "InquiryEvaluation",
+    "LineOfInquiry",
     # Narrative
     "NarrativeFrame",
     # Theory
