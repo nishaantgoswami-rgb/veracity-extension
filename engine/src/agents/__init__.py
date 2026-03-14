@@ -25,6 +25,7 @@ from .source_hunter import (
     SourceHunter,
     SourceHunterOutput,
 )
+from .synthesizer import Synthesizer
 from .timeline_builder import (
     PublicationCluster,
     TimelineBuilder,
@@ -62,4 +63,5 @@ __all__ = [
     "TimelineEventResult",
     "TimelineConflict",
     "PublicationCluster",
+    "Synthesizer",
 ]
