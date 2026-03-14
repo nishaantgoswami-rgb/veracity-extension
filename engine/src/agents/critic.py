@@ -9,6 +9,7 @@ from ..config import settings
 from ..models.evidence import EvidenceSnapshot
 from ..models.results import InvestigationResult
 from ..orchestrator.event_bus import EventBus
+from .base import BaseAgent
 
 logger = logging.getLogger(__name__)
 
@@ -56,7 +57,7 @@ Be strict but fair. A good investigation acknowledges its limitations.
 """
 
 
-class Critic:
+class Critic(BaseAgent):
     """Quality gate that evaluates synthesis against evidence."""
 
     def __init__(
