@@ -10,13 +10,14 @@ from .claim import Claim, EvidenceLink
 from .enums import ClaimStatus, EvidenceLifecycle, SourceType, TheoryStatus
 from .investigation import (
     Contradiction,
-    InvestigationPhase,
     InvestigationState,
     QueryType,
     StabilityState,
     WorkingModel,
 )
 from .narrative import NarrativeFrame
+from .request import InvestigationDepth, InvestigationRequest
+from .results import ClaimResult, InvestigationPhase, InvestigationResult, SourceResult
 from .source import Source
 from .theory import TheoryEvidenceLink, WorkingTheory
 from .timeline import TimelineEvent
@@ -34,6 +35,14 @@ __all__ = [
     "Source",
     # Narrative
     "NarrativeFrame",
+    # Request
+    "InvestigationDepth",
+    "InvestigationRequest",
+    # Results
+    "ClaimResult",
+    "InvestigationPhase",
+    "InvestigationResult",
+    "SourceResult",
     # Theory
     "WorkingTheory",
     "TheoryEvidenceLink",
@@ -41,7 +50,6 @@ __all__ = [
     "TimelineEvent",
     # Investigation State
     "Contradiction",
-    "InvestigationPhase",
     "InvestigationState",
     "QueryType",
     "StabilityState",
