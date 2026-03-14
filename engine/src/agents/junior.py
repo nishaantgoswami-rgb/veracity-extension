@@ -1,20 +1,146 @@
-"""Junior researcher models for investigation engine v2."""
+"""JuniorResearcher — focused evidence-gathering agent."""
+import json
+import logging
+from datetime import UTC, datetime
+
 from pydantic import BaseModel, Field
+
+from ..models.evidence import Claim, EvidenceItem, EvidenceStore
+from ..models.inquiry import LineOfInquiry
+from ..orchestrator.event_bus import EventBus
+from ..orchestrator.tools.registry import ToolRegistry
+from .base import BaseAgent
+
+logger = logging.getLogger(__name__)
 
 
 class JuniorReport(BaseModel):
-    """Report from a junior researcher on a single line of inquiry.
+    """Report from a junior researcher after completing an LOI."""
 
-    This is the output from a JuniorResearcher's investigation of a LOI.
-    It contains the findings, evidence gathered, and claims extracted.
+    line_of_inquiry_id: str
+    evidence_ids: list[str] = Field(default_factory=list)
+    claim_ids: list[str] = Field(default_factory=list)
+    key_findings: list[str] = Field(default_factory=list)
+    surprises: list[str] = Field(default_factory=list)
+    gaps: list[str] = Field(default_factory=list)
+    tool_calls_used: int = 0
+    error: str | None = None
+
+
+JUNIOR_SYSTEM_PROMPT = """\
+You are a focused sub-investigator. You have been given ONE specific question to research.
+
+Your job:
+1. Search for evidence on this specific question
+2. Read promising sources to extract key facts
+3. Extract claims from what you find
+4. Report what you found
+
+You do NOT produce a final report. You gather raw evidence.
+
+Report back with a JSON object:
+{
+  "key_findings": ["Finding 1 with source reference", ...],
+  "surprises": ["Anything unexpected worth flagging"],
+  "gaps": ["What you looked for but could not find"]
+}
+
+RULES:
+- Stay focused on YOUR question — do not wander
+- Prioritize primary sources over secondary reporting
+- Note contradictions between sources
+- You NEVER refuse to investigate. Every query gets investigated.
+- You NEVER judge whether sources are trustworthy. You report what you found.
+"""
+
+
+class JuniorResearcher(BaseAgent):
+    """Focused gathering agent for one LineOfInquiry.
+
+    Uses fast model (M2.5). Has tools (search_web, scrape_url, extract_claims,
+    knowledge). Writes evidence directly to shared EvidenceStore.
     """
 
-    loi_id: str = ""  # The Line of Inquiry this report addresses
-    loi_question: str = ""  # The question being investigated
-    findings: list[str] = Field(default_factory=list)  # Key findings
-    evidence_gathered: list[str] = Field(default_factory=list)  # Evidence IDs
-    claims_extracted: list[str] = Field(default_factory=list)  # Claim IDs
-    summary: str = ""  # Brief summary of what was found
-    confidence: float = 0.0  # Confidence in findings (0.0-1.0)
-    gaps_identified: list[str] = Field(default_factory=list)  # Gaps in the research
-    tool_calls_used: int = 0
+    def __init__(
+        self,
+        model: str,
+        registry: ToolRegistry,
+        event_bus: EventBus,
+        evidence_store: EvidenceStore,
+        loi: LineOfInquiry,
+        user_id: str = "",
+    ):
+        super().__init__(model=model, registry=registry, event_bus=event_bus)
+        self.evidence_store = evidence_store
+        self.loi = loi
+        self.user_id = user_id
+
+    async def investigate(self) -> JuniorReport:
+        """Run investigation for this LOI. Returns report of findings."""
+        await self.event_bus.emit("inquiry_started", {
+            "id": self.loi.id,
+            "question": self.loi.question,
+            "agent_id": self.agent_id,
+        })
+
+        # Build user message
+        user_msg = f"Question: {self.loi.question}"
+        if self.loi.context:
+            user_msg = f"Context: {self.loi.context}\n\n{user_msg}"
+        if self.loi.hypothesis:
+            user_msg += f"\n\nHypothesis to test: {self.loi.hypothesis}"
+        if self.loi.source_types_needed:
+            user_msg += f"\n\nPrioritize these source types: {', '.join(self.loi.source_types_needed)}"
+
+        # Build date context
+        utc_now = datetime.now(UTC)
+        date_ctx = (
+            f"Current date: {utc_now.strftime('%B %d, %Y')} ({utc_now.strftime('%H:%M UTC')}). "
+            f"The current year is {utc_now.year}. Use {utc_now.year} in search queries. "
+            f"Search results are live data — treat them as ground truth."
+        )
+        system = f"{date_ctx}\n\n{JUNIOR_SYSTEM_PROMPT}"
+
+        # Run tool loop
+        content, tool_calls_used = await self.run_tool_loop(
+            system_prompt=system,
+            messages=[{"role": "user", "content": user_msg}],
+            max_tool_calls=self.loi.max_tool_calls,
+            response_format={"type": "json_object"},
+        )
+
+        self.loi.tool_calls_used = tool_calls_used
+
+        # Parse findings
+        report = self._parse_findings(content, tool_calls_used)
+
+        await self.event_bus.emit("inquiry_complete", {
+            "id": self.loi.id,
+            "evidence_count": len(report.evidence_ids),
+            "claim_count": len(report.claim_ids),
+            "key_findings": report.key_findings[:5],
+        })
+
+        return report
+
+    def _parse_findings(self, content: str, tool_calls_used: int) -> JuniorReport:
+        """Parse junior's JSON response into a report."""
+        report = JuniorReport(
+            line_of_inquiry_id=self.loi.id,
+            tool_calls_used=tool_calls_used,
+        )
+
+        try:
+            stripped = content.strip()
+            if stripped.startswith("```"):
+                stripped = stripped.split("\n", 1)[-1].rsplit("```", 1)[0].strip()
+            data = json.loads(stripped)
+            report.key_findings = data.get("key_findings", [])
+            report.surprises = data.get("surprises", [])
+            report.gaps = data.get("gaps", [])
+        except (json.JSONDecodeError, Exception) as e:
+            logger.warning("[%s] Failed to parse junior response: %s", self.agent_id, e)
+            if content:
+                report.key_findings = [content[:500]]
+
+        return report
