@@ -3,15 +3,15 @@
 # Investigation Engine — Swarm Project Config
 # ============================================================
 #
-# Builds the Python investigation engine backed by Cognee,
-# replacing TypeDB + Rust research modes per ADR-0014.
+# Investigation Engine v2 — Living Entity Architecture.
+# Hierarchy of specialized agents (Assistant/Junior/Synthesizer/Critic).
 #
-# Parent epic: Veracity-d7g
+# Parent epic: Veracity-ala (v2), supersedes Veracity-d7g (v1, closed)
 # ============================================================
 
 # ── Identity ──
-SWARM_PROJECT_NAME="Investigation Engine"
-SWARM_BRANCH_PREFIX="investigation"
+SWARM_PROJECT_NAME="Investigation Engine v2"
+SWARM_BRANCH_PREFIX="inv-v2"
 
 # ── Directories (relative to PROJECT_DIR) ──
 SWARM_REVIEW_DIR="docs/review"
@@ -31,13 +31,13 @@ SWARM_POLL_INTERVAL=30
 SWARM_PROBE_INTERVAL=60
 
 # ── Merge message ──
-SWARM_MERGE_MSG="Merge: %BRANCH% — %PROJECT% (ADR-0014)"
+SWARM_MERGE_MSG="Merge: %BRANCH% — %PROJECT% (Veracity-ala)"
 
 # ── Main branch ──
 MAIN_BRANCH="main"
 
 # ── Beads Discovery ──
-SWARM_MOL_ROOT="Veracity-d7g"
+SWARM_MOL_ROOT="Veracity-ala"
 
 # ============================================================
 # Hook Functions (required by engine.sh)
