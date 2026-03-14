@@ -113,7 +113,12 @@ class EvidenceStore:
             claim = self._claims.get(claim_id)
             if not claim:
                 return
-            # Create an EvidenceLink and add it to the claim's evidence chain
+            # Dedup guard: prevent duplicate links from concurrent juniors
+            if any(
+                lnk.source_id == evidence_id and lnk.supports == supporting
+                for lnk in claim.evidence_chain
+            ):
+                return
             link = EvidenceLink(
                 source_id=evidence_id,
                 supports=supporting,
