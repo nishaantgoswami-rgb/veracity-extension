@@ -252,7 +252,10 @@ services:
       VERACITY_FALKORDB_PORT: 6379
       VERACITY_LANCEDB_PATH: /app/data/lancedb
       MINIMAX_API_KEY: ${MINIMAX_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       VERACITY_LLM_MODEL: ${LLM_MODEL:-minimax/MiniMax-M2.5-highspeed}
+      VERACITY_FAST_MODEL: ${FAST_MODEL:-minimax/MiniMax-M2.5-highspeed}
+      VERACITY_STRONG_MODEL: ${STRONG_MODEL:-gemini/gemini-3.1-pro-preview}
       SEARXNG_URL: http://searxng:8080
     volumes:
       - engine_data:/app/data

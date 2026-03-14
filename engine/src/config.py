@@ -20,7 +20,7 @@ class Settings(BaseSettings):
 
     # Two-tier model config
     fast_model: str = "minimax/MiniMax-M2.5-highspeed"      # juniors
-    strong_model: str = "anthropic/claude-sonnet-4-20250514"   # assistant, synthesizer, critic
+    strong_model: str = "gemini/gemini-3.1-pro-preview"   # assistant, synthesizer, critic
 
     # Investigation limits
     max_gather_cycles: int = 3
