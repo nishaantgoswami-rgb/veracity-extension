@@ -8,13 +8,14 @@ from pydantic import BaseModel
 
 from .events import orchestrator_event_to_sse
 from .investigation_store import InvestigationStore
-from .orchestrator import InvestigationDepth, InvestigationOrchestrator, InvestigationRequest
-from .orchestrator.types import InvestigationResult
+from .models.request import InvestigationDepth, InvestigationRequest
+from .models.results import InvestigationResult
+from .orchestrator.investigation import InvestigationRunner
 
 router = APIRouter()
 
 # These will be set by main.py lifespan
-orchestrator: InvestigationOrchestrator | None = None
+runner: InvestigationRunner | None = None
 store: InvestigationStore | None = None
 
 
@@ -34,9 +35,9 @@ async def start_investigation(
     x_user_id: str = Header(default="anonymous"),
 ):
     """Start a new investigation. Returns an investigation ID for streaming."""
-    global orchestrator, store
-    if orchestrator is None or store is None:
-        raise HTTPException(status_code=503, detail="Orchestrator not initialized")
+    global runner, store
+    if runner is None or store is None:
+        raise HTTPException(status_code=503, detail="Runner not initialized")
 
     investigation_id = str(uuid.uuid4())
     store.create_queue(investigation_id)
@@ -51,7 +52,7 @@ async def start_investigation(
     # Run investigation in background task
     async def _run():
         try:
-            async for event in orchestrator.investigate(request):
+            async for event in runner.run(request):
                 await store.publish_event(investigation_id, event)
                 if event.get("event") == "complete":
                     result_data = event.get("result", {})
@@ -77,7 +78,7 @@ async def stream_investigation(
     x_user_id: str = Header(default="anonymous"),
 ):
     """SSE stream of investigation progress events."""
-    global orchestrator, store
+    global runner, store
     if store is None:
         raise HTTPException(status_code=503, detail="Store not initialized")
 

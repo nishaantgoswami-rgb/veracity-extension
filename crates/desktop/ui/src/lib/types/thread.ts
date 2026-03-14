@@ -1,6 +1,6 @@
 import type { InvestigationDepth, InvestigationPhase, InvestigationResult } from './investigation';
 
-export type ActivityKind = 'search' | 'read' | 'extract' | 'graph' | 'crossref' | 'source' | 'claim' | 'phase' | 'delegate' | 'thinking';
+export type ActivityKind = 'search' | 'read' | 'extract' | 'graph' | 'crossref' | 'source' | 'claim' | 'phase' | 'delegate' | 'thinking' | 'classify' | 'plan' | 'evaluate' | 'critique' | 'evidence';
 
 export interface ActivityEntry {
   id: number;

@@ -122,11 +122,36 @@ export type SSEEventType =
   | 'analysis_update'
   | 'synthesis_complete'
   | 'complete'
-  | 'error';
+  | 'error'
+  // v2 investigation events
+  | 'query_classified'
+  | 'inquiry_planned'
+  | 'inquiry_started'
+  | 'evidence_found'
+  | 'inquiry_complete'
+  | 'inquiry_killed'
+  | 'evaluation_complete'
+  | 'contradiction_detected'
+  | 'working_model_updated'
+  | 'synthesis_started'
+  | 'critique_result';
 
 export interface SSEProgressEvent {
   event: SSEEventType;
   data: Record<string, unknown>;
+}
+
+// ── v2 Investigation Callback Types ──
+
+export interface InvestigationV2Callbacks {
+  onQueryClassified?: (data: { type: string; strategy: Record<string, unknown> }) => void;
+  onInquiryPlanned?: (data: { id: string; question: string; priority: number; hypothesis: string }) => void;
+  onInquiryStarted?: (data: { id: string; question: string; agent_id: string }) => void;
+  onEvidenceFound?: (data: { id: string; source_url: string; title: string; excerpt: string; loi_id: string }) => void;
+  onInquiryComplete?: (data: { id: string; evidence_count: number; claim_count: number; key_findings: string[] }) => void;
+  onInquiryKilled?: (data: { id: string; reason: string }) => void;
+  onWorkingModelUpdated?: (data: { confidence: number; stability: string; iteration: number; key_claims_count: number }) => void;
+  onCritiqueResult?: (data: { passed: boolean; quality: number; issues: string[] }) => void;
 }
 
 // ── Depth Display Config ─-

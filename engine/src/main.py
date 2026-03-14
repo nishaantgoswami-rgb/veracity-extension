@@ -9,7 +9,7 @@ import src.api as api_module
 from .api import router as api_router
 from .investigation_store import InvestigationStore
 from .knowledge.engine import init_cognee
-from .orchestrator import InvestigationOrchestrator
+from .orchestrator.investigation import InvestigationRunner
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -26,9 +26,9 @@ async def lifespan(app: FastAPI):
         logger.warning(f"Cognee initialization skipped: {e}")
 
     # Initialize the orchestrator and investigation store
-    api_module.orchestrator = InvestigationOrchestrator()
+    api_module.runner = InvestigationRunner()
     api_module.store = InvestigationStore()
-    logger.info("Investigation orchestrator initialized")
+    logger.info("Investigation runner v2 initialized")
 
     yield
     logger.info("Shutting down Investigation Engine...")

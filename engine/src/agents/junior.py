@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 
 from pydantic import BaseModel, Field
 
-from ..models.evidence import Claim, EvidenceItem, EvidenceStore
+from ..models.evidence import EvidenceStore
 from ..models.inquiry import LineOfInquiry
 from ..orchestrator.event_bus import EventBus
 from ..orchestrator.tools.registry import ToolRegistry
