@@ -1,6 +1,6 @@
 """LLM orchestrator for investigation."""
-from .agent import InvestigationOrchestrator
-from .event_bus import EventBus, get_event_bus
+from .event_bus import EventBus
+from .investigation import InvestigationRunner
 from .tools.registry import ToolRegistry, create_default_registry
 from .types import (
     InvestigationDepth,
@@ -10,9 +10,8 @@ from .types import (
 )
 
 __all__ = [
-    "InvestigationOrchestrator",
+    "InvestigationRunner",
     "EventBus",
-    "get_event_bus",
     "InvestigationDepth",
     "InvestigationPhase",
     "InvestigationRequest",
