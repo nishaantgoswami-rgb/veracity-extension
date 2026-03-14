@@ -4,10 +4,16 @@ This module contains custom Cognee DataPoint subclasses that model the
 Veracity investigation domain. These types are the schema for all knowledge
 stored in Cognee, expressing the evidence lifecycle, provenance chains,
 and structural reasoning patterns from ADR-0008.
+
+The module also contains plain Pydantic models (in evidence.py) for use
+outside of Cognee storage, such as API request/response handling.
 """
 
-from .claim import Claim, EvidenceLink
-from .enums import ClaimStatus, EvidenceLifecycle, SourceType, TheoryStatus
+from .claim import Claim as CognifyClaim
+from .claim import EvidenceLink
+from .enums import ClaimStatus as CognifyClaimStatus
+from .enums import EvidenceLifecycle, SourceType, TheoryStatus
+from .evidence import Claim, ClaimStatus, EvidenceItem
 from .investigation import (
     Contradiction,
     InvestigationPhase,
@@ -22,13 +28,18 @@ from .theory import TheoryEvidenceLink, WorkingTheory
 from .timeline import TimelineEvent
 
 __all__ = [
-    # Enums
+    # Evidence.py models (plain Pydantic BaseModel)
     "ClaimStatus",
+    "Claim",
+    "EvidenceItem",
+    # Cognee DataPoint models
+    "CognifyClaimStatus",
+    "CognifyClaim",
+    # Enums
     "SourceType",
     "TheoryStatus",
     "EvidenceLifecycle",
     # Claim
-    "Claim",
     "EvidenceLink",
     # Source
     "Source",
