@@ -1,4 +1,6 @@
 """Investigation agents."""
+from .assistant import AssistantDecision, AssistantResearcher, NextAction
+from .base import BaseAgent
 from .claim_verifier import (
     ClaimVerifier,
     ClaimVerifierOutput,
@@ -31,6 +33,10 @@ from .timeline_builder import (
 )
 
 __all__ = [
+    "BaseAgent",
+    "AssistantResearcher",
+    "AssistantDecision",
+    "NextAction",
     "SourceHunter",
     "SourceHunterOutput",
     "HunterResult",
