@@ -15,6 +15,8 @@ class InvestigationRequest(BaseModel):
     depth: InvestigationDepth = InvestigationDepth.INVESTIGATION
     user_id: str = ""
     investigation_id: str = ""  # assigned by the API layer
+    timezone: str = ""  # e.g. "Asia/Kolkata"
+    language: str = ""  # e.g. "en-US"
 
 
 class InvestigationPhase(StrEnum):

@@ -154,7 +154,7 @@
 
 <style>
   .cp {
-    max-width: 800px;
+    max-width: 100%;
   }
 
   .cp-empty {
@@ -243,15 +243,15 @@
 
   /* ── Claim cards ── */
   .cp-list {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
+    gap: 10px;
   }
 
   .cp-card {
-    padding: 16px;
+    padding: 12px 14px;
     border: 1px solid var(--glass-border);
-    border-radius: 10px;
+    border-radius: 8px;
     background: var(--bg-secondary);
     transition: border-color 0.15s;
   }

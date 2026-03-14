@@ -165,12 +165,15 @@ impl Config {
                 .ok()
                 .and_then(|s| s.parse().ok())
                 .unwrap_or(10000),
-            api_keys: std::env::var("API_KEYS").ok().map(|s| {
-                s.split(',')
-                    .map(|k| k.trim().to_string())
-                    .filter(|k| !k.is_empty())
-                    .collect()
-            }),
+            api_keys: std::env::var("API_KEYS")
+                .ok()
+                .filter(|s| !s.trim().is_empty())
+                .map(|s| {
+                    s.split(',')
+                        .map(|k| k.trim().to_string())
+                        .filter(|k| !k.is_empty())
+                        .collect()
+                }),
 
             // CORS
             cors_origins: std::env::var("CORS_ORIGINS").ok(),

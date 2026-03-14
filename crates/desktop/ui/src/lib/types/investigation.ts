@@ -12,13 +12,10 @@ export type ClaimStatus = 'verified' | 'disputed' | 'unverified' | 'opinion';
 /** Status of a working theory */
 export type TheoryStatus = 'active' | 'refined' | 'abandoned';
 
-/** Investigation phase */
+/** Investigation phase — progressive model, not a linear pipeline */
 export type InvestigationPhase =
-  | 'decompose'
-  | 'search'
-  | 'extract'
-  | 'analyze'
-  | 'synthesize'
+  | 'investigating'
+  | 'synthesizing'
   | 'complete';
 
 /** Source type classification for investigation sources */
@@ -90,6 +87,8 @@ export interface TimelineConflict {
 export interface InvestigateRequest {
   query: string;
   depth: InvestigationDepth;
+  timezone?: string;
+  language?: string;
 }
 
 export interface InvestigateResponse {

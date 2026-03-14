@@ -94,7 +94,9 @@
               <span class="tv-date" class:approximate={precClass === 'approximate'}>
                 {event.date}
               </span>
-              <span class="tv-precision">{event.date_precision}</span>
+              {#if event.date_precision && event.date_precision !== 'approximate'}
+                <span class="tv-precision">{event.date_precision}</span>
+              {/if}
               {#if isConflicting}
                 <span class="tv-conflict-badge">
                   <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor">
@@ -111,9 +113,11 @@
               <span class="tv-source-count">
                 {event.source_urls.length} source{event.source_urls.length !== 1 ? 's' : ''}
               </span>
-              <span class="tv-confidence">
-                {Math.round(event.confidence * 100)}% confidence
-              </span>
+              {#if event.confidence && event.confidence !== 0.5}
+                <span class="tv-confidence">
+                  {Math.round(event.confidence * 100)}% confidence
+                </span>
+              {/if}
             </div>
 
             {#if event.source_urls.length > 0}
@@ -151,7 +155,7 @@
 
 <style>
   .tv {
-    max-width: 750px;
+    max-width: 100%;
   }
 
   .tv-empty {
@@ -223,13 +227,14 @@
 
   /* ── Vertical timeline ── */
   .tv-timeline {
-    display: flex;
-    flex-direction: column;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(400px, 1fr));
+    gap: 8px;
   }
 
   .tv-node {
     display: flex;
-    gap: 16px;
+    gap: 10px;
     position: relative;
   }
 
@@ -238,18 +243,18 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    width: 16px;
+    width: 12px;
     flex-shrink: 0;
     position: relative;
   }
 
   .tv-dot {
-    width: 10px;
-    height: 10px;
+    width: 8px;
+    height: 8px;
     border-radius: 50%;
     background: var(--accent-primary);
     border: 2px solid var(--bg-primary);
-    box-shadow: 0 0 0 2px var(--accent-primary);
+    box-shadow: 0 0 0 1.5px var(--accent-primary);
     flex-shrink: 0;
     z-index: 1;
     margin-top: 6px;
@@ -257,33 +262,19 @@
 
   .tv-dot.conflict {
     background: var(--accent-danger);
-    box-shadow: 0 0 0 2px var(--accent-danger);
+    box-shadow: 0 0 0 1.5px var(--accent-danger);
   }
 
   .tv-connector {
-    flex: 1;
-    width: 2px;
-    background: var(--glass-border);
-    min-height: 24px;
-  }
-
-  .tv-connector.approximate {
-    background: repeating-linear-gradient(
-      to bottom,
-      var(--glass-border) 0px,
-      var(--glass-border) 4px,
-      transparent 4px,
-      transparent 8px
-    );
+    display: none;
   }
 
   /* ── Content card ── */
   .tv-content {
     flex: 1;
-    padding: 12px 16px;
-    margin-bottom: 12px;
+    padding: 10px 14px;
     border: 1px solid var(--glass-border);
-    border-radius: 10px;
+    border-radius: 8px;
     background: var(--bg-secondary);
     transition: border-color 0.15s;
     min-width: 0;

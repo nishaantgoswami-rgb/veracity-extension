@@ -33,6 +33,10 @@ pub enum InvestigationDepth {
 pub struct InvestigateRequest {
     pub query: String,
     pub depth: InvestigationDepth,
+    #[serde(default)]
+    pub timezone: Option<String>,
+    #[serde(default)]
+    pub language: Option<String>,
 }
 
 /// Response from starting an investigation.
@@ -75,6 +79,8 @@ async fn start_investigation(
     let body = serde_json::json!({
         "query": req.query,
         "depth": req.depth,
+        "timezone": req.timezone,
+        "language": req.language,
     });
 
     let response = state

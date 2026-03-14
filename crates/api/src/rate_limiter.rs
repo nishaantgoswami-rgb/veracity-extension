@@ -9,7 +9,7 @@ use std::{
 
 use axum::{
     extract::{Request, State},
-    http::{header, StatusCode},
+    http::StatusCode,
     middleware::Next,
     response::{IntoResponse, Response},
     Json,
@@ -156,20 +156,13 @@ fn extract_client_ip(req: &Request) -> Option<IpAddr> {
 }
 
 fn extract_api_key(req: &Request) -> Option<String> {
+    // Only check x-api-key header for API keys.
+    // Authorization: Bearer tokens are JWTs handled by the auth middleware,
+    // not API keys for rate limiting.
     if let Some(key) = req.headers().get("x-api-key") {
         if let Ok(value) = key.to_str() {
             if !value.is_empty() {
                 return Some(value.to_string());
-            }
-        }
-    }
-
-    if let Some(auth) = req.headers().get(header::AUTHORIZATION) {
-        if let Ok(value) = auth.to_str() {
-            if let Some(key) = value.strip_prefix("Bearer ") {
-                if !key.is_empty() {
-                    return Some(key.to_string());
-                }
             }
         }
     }

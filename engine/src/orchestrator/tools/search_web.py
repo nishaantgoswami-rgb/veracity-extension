@@ -27,8 +27,9 @@ class SearchWebTool(BaseTool):
         "Use for finding sources on a topic."
     )
 
-    def __init__(self, searxng_url: str = "http://searxng:8080"):
+    def __init__(self, searxng_url: str = "http://searxng:8080", language: str = "en"):
         self.searxng_url = searxng_url
+        self.language = language
 
     async def execute(self, input: SearchWebInput) -> SearchWebOutput:
         import httpx
@@ -39,7 +40,8 @@ class SearchWebTool(BaseTool):
                 params={
                     "q": input.query,
                     "format": "json",
-                    "engines": "google,bing,duckduckgo",
+                    "language": self.language,
+                    "engines": "google,duckduckgo,brave",
                 },
                 timeout=30.0,
             )

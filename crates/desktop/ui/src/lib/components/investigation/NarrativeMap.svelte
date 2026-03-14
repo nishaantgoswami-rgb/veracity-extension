@@ -86,7 +86,7 @@
 
 <style>
   .nm {
-    max-width: 900px;
+    max-width: 100%;
   }
 
   .nm-empty {
@@ -103,8 +103,8 @@
   /* ── Grid layout: 2-col desktop, 1-col mobile ── */
   .nm-grid {
     display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 16px;
+    grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+    gap: 12px;
   }
 
   /* ── Frame card ── */

@@ -37,6 +37,13 @@ search:
     - html
     - json
 
+# Bing's SearXNG module ignores the API `language` parameter and returns
+# results in the server's locale. Disable it — Google and DuckDuckGo
+# respect per-request language correctly.
+engines:
+  - name: bing
+    disabled: true
+
 # Allow API access without UI (for programmatic use)
 # Requests must include format=json
 outgoing:
