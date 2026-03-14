@@ -12,6 +12,7 @@ from .content_extractor import (
     ContentExtractorOutput,
     ExtractionResult,
 )
+from .critic import Critic, CritiqueResult
 from .narrative_analyst import (
     FrameDetection,
     NarrativeAnalyst,
@@ -48,6 +49,8 @@ __all__ = [
     "ClaimVerifierOutput",
     "EvidenceChainLink",
     "VerifiedClaim",
+    "Critic",
+    "CritiqueResult",
     "NarrativeAnalyst",
     "NarrativeAnalystOutput",
     "FrameDetection",
