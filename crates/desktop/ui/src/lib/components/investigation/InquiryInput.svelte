@@ -1,14 +1,15 @@
 <script lang="ts">
   import type { InvestigationDepth } from '../../types/investigation';
 
-  let { isRunning, queueLength, onSubmit }: {
+  let { isRunning, queueLength, showDepth = false, depth = $bindable('quick_check'), onSubmit }: {
     isRunning: boolean;
     queueLength: number;
+    showDepth?: boolean;
+    depth?: InvestigationDepth;
     onSubmit: (query: string, depth: InvestigationDepth) => void;
   } = $props();
 
   let query: string = $state('');
-  let depth: InvestigationDepth = $state('investigation');
   let textareaEl: HTMLTextAreaElement | undefined = $state(undefined);
   let focused = $state(false);
 
@@ -22,7 +23,7 @@
 
   function handleSubmit() {
     if (!query.trim()) return;
-    onSubmit(query.trim(), depth);
+    onSubmit(query.trim(), depth ?? 'quick_check');
     query = '';
   }
 
@@ -48,13 +49,15 @@
 <div class="ti" class:ti-focused={focused}>
   <div class="ti-chrome">
     <div class="ti-row">
-      <button class="ti-depth-btn" onclick={cycleDepth} title="Click to cycle depth">
-        <span class="ti-depth-letter">{depthMeta[depth].letter}</span>
-        <span class="ti-depth-label">{depthMeta[depth].label}</span>
-        <svg class="ti-depth-chevron" width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
-      </button>
+      {#if showDepth}
+        <button class="ti-depth-btn" onclick={cycleDepth} title="Click to cycle depth">
+          <span class="ti-depth-letter">{depthMeta[depth].letter}</span>
+          <span class="ti-depth-label">{depthMeta[depth].label}</span>
+          <svg class="ti-depth-chevron" width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+        </button>
+      {/if}
 
-      <div class="ti-field">
+      <div class="ti-field" class:ti-field-full={!showDepth}>
         <textarea
           bind:this={textareaEl}
           bind:value={query}
@@ -168,6 +171,10 @@
   .ti-field {
     flex: 1;
     min-width: 0;
+  }
+
+  .ti-field-full textarea {
+    padding-left: 14px;
   }
 
   .ti-field textarea {

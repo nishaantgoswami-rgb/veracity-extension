@@ -2,6 +2,7 @@
   import type { InvestigationDepth, InvestigationPhase } from '../types/investigation';
   import type { ActivityEntry } from '../types/inquiry';
   import { investigate } from '../api/investigation';
+  import { streamInquiry } from '../api/inquiry';
   import { investigations } from '../stores/investigations';
   import { inquiryStore } from '../stores/inquiries.svelte';
   import { transformResult } from '../utils/transformResult';
@@ -13,6 +14,7 @@
   // ── State ──
   let activeInquiryId: string | null = $state(null);
   let activitySeq = 0;
+  let currentDepth: InvestigationDepth = $state('quick_check'); // Default to inquiry fast path
 
   // Track abort functions per inquiry (for concurrent investigations)
   let activeAborts: Map<string, () => void> = $state(new Map());
@@ -251,13 +253,108 @@
     }
   }
 
+  // ── Inquiry Fast Path (no depth, no InlineProgress) ──
+  async function runInquiry(inquiryId: string, query: string) {
+    // 1. Add query message (without depth - inquiry mode doesn't have depth)
+    inquiryStore.addMessage(inquiryId, {
+      kind: 'query',
+      id: 'q_' + Date.now(),
+      query,
+      ts: Date.now(),
+    });
+
+    // 2. Add chat response placeholder (streaming)
+    const chatId = 'chat_' + Date.now();
+    inquiryStore.addMessage(inquiryId, {
+      kind: 'chat',
+      id: chatId,
+      text: '',
+      sources: [],
+      ts: Date.now(),
+      isStreaming: true,
+    });
+
+    try {
+      // 3. Stream inquiry response
+      const lang = navigator.language;
+      const { abort, done } = streamInquiry(
+        query,
+        {
+          onStart(inquiryId) {
+            console.log('Inquiry started:', inquiryId);
+          },
+          onSearchResults(results) {
+            console.log('Search results:', results);
+          },
+          onChunk(text) {
+            // Append chunk to existing chat message
+            const inquiry = inquiryStore.inquiries.find(i => i.id === inquiryId);
+            const chatMsg = inquiry?.messages.find(m => m.id === chatId);
+            if (chatMsg && chatMsg.kind === 'chat') {
+              // Update by replacing the message
+              inquiryStore.addMessage(inquiryId, {
+                ...chatMsg,
+                text: chatMsg.text + text,
+              });
+            }
+          },
+          onComplete(response, sources) {
+            // Finalize chat message
+            const inquiry = inquiryStore.inquiries.find(i => i.id === inquiryId);
+            const chatMsg = inquiry?.messages.find(m => m.id === chatId);
+            if (chatMsg && chatMsg.kind === 'chat') {
+              inquiryStore.addMessage(inquiryId, {
+                ...chatMsg,
+                text: response,
+                sources: sources,
+                isStreaming: false,
+              });
+            }
+          },
+          onError(message) {
+            inquiryStore.addMessage(inquiryId, {
+              kind: 'error',
+              id: 'err_' + Date.now(),
+              message,
+              ts: Date.now(),
+            });
+          },
+        },
+        lang
+      );
+
+      activeAborts.set(inquiryId, abort);
+
+      await done;
+    } catch (e) {
+      inquiryStore.addMessage(inquiryId, {
+        kind: 'error',
+        id: 'err_' + Date.now(),
+        message: e instanceof Error ? e.message : 'Failed to run inquiry',
+        ts: Date.now(),
+      });
+    }
+
+    activeAborts.delete(inquiryId);
+  }
+
   // ── Handlers ──
   function handleSubmit(query: string, depth: InvestigationDepth) {
     if (!activeInquiryId) return;
+
+    // Check if depth is explicitly set to something other than default (investigation)
+    // If depth is investigation or deep, use full investigation pipeline
+    // Otherwise (quick_check or undefined), use inquiry fast path
+    const useFastPath = depth === 'quick_check';
+
     if (activeInquiry?.activeInvestigationId) {
       // Queue it
       inquiryStore.enqueue(activeInquiryId, { query, depth });
+    } else if (useFastPath) {
+      // Use inquiry fast path (no depth, no InlineProgress)
+      runInquiry(activeInquiryId, query);
     } else {
+      // Use full investigation pipeline
       runInvestigation(activeInquiryId, query, depth);
     }
   }
@@ -337,6 +434,8 @@
         <InquiryInput
           {isRunning}
           {queueLength}
+          showDepth={currentDepth !== 'quick_check'}
+          bind:depth={currentDepth}
           onSubmit={handleSubmit}
         />
       {/key}
