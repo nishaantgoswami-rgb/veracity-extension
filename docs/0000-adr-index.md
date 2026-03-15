@@ -15,7 +15,8 @@ This directory contains Architectural Decision Records for the Veracity project.
 - [ADR-0011: Security Hardening — SSRF Protection and Prompt Injection Scanning](0011-security-hardening.md)
 - [ADR-0012: LLM Cost Routing](0012-llm-cost-routing.md)
 - [ADR-0013: Health Diagnostics and System Observability](0013-health-diagnostics.md)
-- [ADR-0014: Investigation Engine with Cognee Knowledge Memory](0014-investigation-engine-cognee.md)
+- [ADR-0014: Investigation Engine with Cognee Knowledge Memory](0014-investigation-engine-cognee.md) *(Superseded by ADR-0015)*
+- [ADR-0015: Three-Mode Architecture — Inquiry, Research, Investigation](0015-search-research-investigation.md)
 
 ## ADR format
 Each ADR follows the Nygard template: Title, Status, Context, Decision, Consequences.
