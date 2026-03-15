@@ -3,7 +3,7 @@
   import type { ActivityEntry } from '../types/thread';
   import { investigate } from '../api/investigation';
   import { investigations } from '../stores/investigations';
-  import { threadStore } from '../stores/threads';
+  import { threadStore } from '../stores/threads.svelte';
   import { transformResult } from '../utils/transformResult';
 
   import ThreadSidebar from './investigation/ThreadSidebar.svelte';
@@ -18,7 +18,7 @@
   let activeAborts: Map<string, () => void> = $state(new Map());
 
   // ── Derived ──
-  let threads = $derived($threadStore);
+  let threads = $derived(threadStore.threads);
   let activeThread = $derived(threads.find(t => t.id === activeThreadId) ?? null);
   let isRunning = $derived(activeThread?.activeInvestigationId !== null);
   let queueLength = $derived(activeThread?.queue.length ?? 0);
