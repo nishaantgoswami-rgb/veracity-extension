@@ -1,5 +1,4 @@
 import type { Inquiry, InquiryMessage, ProgressMessage, ActivityEntry, QueuedQuery } from '../types/inquiry';
-import type { InvestigationPhase } from '../types/investigation';
 
 const STORAGE_KEY = 'veracity_inquiries';
 const MAX_INQUIRIES = 30;
