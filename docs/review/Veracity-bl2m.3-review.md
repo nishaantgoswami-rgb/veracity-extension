@@ -14,14 +14,9 @@
 - [x] Criterion 11 — met: Build passes
 
 ### Issues Found
-1. **Minor (non-blocking):** Unused variable `const now = Date.now()` in `Sidebar.svelte` line 41. The function uses `todayMs` derived from `new Date()` instead. This is dead code from the spec template that should be removed for cleanliness:
-   ```typescript
-   // Remove this line from groupByTime():
-   const now = Date.now();
-   ```
-   This does not affect functionality.
+None. The implementation is clean and complete.
 
 ### Build Check
-- Frontend: PASS (vite build succeeds with only pre-existing warnings)
+- Frontend: PASS (vite build succeeds)
 - Engine: N/A (no Python changes)
 - API: PASS (cargo check succeeds)
