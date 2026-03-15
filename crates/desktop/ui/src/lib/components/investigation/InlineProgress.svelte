@@ -154,15 +154,55 @@
       {/if}
     </div>
 
-    <!-- Investigation Map -->
     {#if !isComplete}
-      <InvestigationOrganism
-        {query}
-        {lois}
-        phase={message.phase}
-        confidence={workingModel.confidence}
-        stability={workingModel.stability}
-      />
+      <!-- Activity bar -->
+      {#if activitySegments.length > 0}
+        <div class="ilp-viz">
+          <div class="ilp-bar">
+            {#each activitySegments as seg (seg.id)}
+              <div class="ilp-seg" style="background: {seg.color}"></div>
+            {/each}
+            <div class="ilp-seg-cursor"></div>
+          </div>
+          <div class="ilp-legend">
+            {#each activeKinds as [kind, count]}
+              <div class="ilp-legend-item">
+                <div class="ilp-legend-dot" style="background: {KIND_META[kind]?.color ?? '#7ab8e6'}"></div>
+                <span class="ilp-legend-count">{count}</span>
+                <span class="ilp-legend-label">{KIND_META[kind]?.label ?? kind}</span>
+              </div>
+            {/each}
+          </div>
+        </div>
+      {/if}
+
+      <!-- Live activity feed -->
+      {#if reversedActivities.length > 0}
+        <div class="ilp-feed">
+          {#each reversedActivities.slice(0, 10) as entry (entry.id)}
+            <div class="ilp-entry">
+              <div class="ilp-entry-dot" style="--kind-color: {KIND_META[entry.kind]?.color ?? '#7ab8e6'}; background: var(--kind-color)"></div>
+              <span class="ilp-entry-msg">{entry.message}</span>
+            </div>
+          {/each}
+          {#if reversedActivities.length > 10}
+            <div class="ilp-entry-more">+{reversedActivities.length - 10} earlier</div>
+          {/if}
+        </div>
+      {/if}
+
+      <!-- Organism: transitions in when LOIs exist (analysis/synthesis phase) -->
+      {#if lois.length > 0}
+        <div class="ilp-organism">
+          <InvestigationOrganism
+            {query}
+            {lois}
+            phase={message.phase}
+            confidence={workingModel.confidence}
+            stability={workingModel.stability}
+          />
+        </div>
+      {/if}
     {/if}
 
     <!-- Evidence Stream + Stats -->
@@ -302,6 +342,20 @@
     border-color: var(--accent-danger);
   }
 
+  /* ── Organism (appears during analysis/synthesis) ── */
+  .ilp-organism {
+    height: 220px;
+    border-radius: 8px;
+    overflow: hidden;
+    background: rgba(0, 0, 0, 0.12);
+    animation: ilp-organism-in 0.5s ease-out;
+  }
+
+  @keyframes ilp-organism-in {
+    from { opacity: 0; transform: scale(0.95); }
+    to   { opacity: 1; transform: scale(1); }
+  }
+
   /* ── Activity visualization ── */
   .ilp-viz {
     display: flex;
@@ -391,7 +445,7 @@
 
   /* ── Activity feed ── */
   .ilp-feed {
-    max-height: 140px;
+    max-height: 280px;
     overflow-y: auto;
     display: flex;
     flex-direction: column;

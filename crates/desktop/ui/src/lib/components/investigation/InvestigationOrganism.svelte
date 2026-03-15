@@ -30,7 +30,7 @@
   // ── Engine instance ──
 
   let canvasEl: HTMLCanvasElement | undefined = $state();
-  let engine: OrganismEngine | null = null;
+  let engine: OrganismEngine | null = $state(null);
 
   // Track which LOI ids have been added to engine
   let knownLoiIds = new Set<string>();
@@ -82,51 +82,61 @@
   });
 
   // ── Reactive Effects ──
+  // NOTE: Always read reactive deps (query, lois, confidence, engine) BEFORE
+  // any early return, so Svelte 5 tracks them for re-runs.
 
   // Query changes
   $effect(() => {
-    engine?.setQuery(query);
+    const q = query;
+    const e = engine;
+    e?.setQuery(q);
   });
 
   // Confidence changes
   $effect(() => {
-    engine?.setConfidence(confidence);
+    const c = confidence;
+    const e = engine;
+    e?.setConfidence(c);
   });
 
   // Phase changes (combine backend phase + LOI inference)
   $effect(() => {
-    const inferredPhase = inferPhaseFromLois(lois);
-    engine?.setPhase(inferredPhase);
+    const currentLois = lois;
+    const e = engine;
+    if (!e) return;
+    e.setPhase(inferPhaseFromLois(currentLois));
   });
 
   // LOI changes — diff against known set, call engine methods
   $effect(() => {
-    if (!engine) return;
+    const currentLois = lois;
+    const e = engine;
+    if (!e || currentLois.length === 0) return;
 
-    // Add new LOIs via addTendrils (batch call with {id, label})
-    const newLois = lois.filter(loi => !knownLoiIds.has(loi.id));
+    // Add new tendrils (preserves existing ones)
+    const newLois = currentLois.filter(loi => !knownLoiIds.has(loi.id));
     if (newLois.length > 0) {
-      engine.addTendrils(newLois.map(loi => ({ id: loi.id, label: loi.question })));
+      e.addTendrils(currentLois.map(loi => ({ id: loi.id, label: loi.question })));
       for (const loi of newLois) {
         knownLoiIds.add(loi.id);
       }
     }
 
     // Update status transitions for all known LOIs
-    for (const loi of lois) {
+    for (const loi of currentLois) {
       if (loi.status === 'active') {
-        engine.activateTendril(loi.id);
+        e.activateTendril(loi.id);
       } else if (loi.status === 'complete') {
-        engine.completeTendril(loi.id, loi.evidenceCount, loi.claimCount);
+        e.completeTendril(loi.id, loi.evidenceCount, loi.claimCount);
       } else if (loi.status === 'dead_end') {
-        engine.killTendril(loi.id);
+        e.killTendril(loi.id);
       }
     }
 
     // Spawn evidence particles for active LOIs that have evidence
-    for (const loi of lois) {
+    for (const loi of currentLois) {
       if (loi.status === 'active' && loi.evidenceCount > 0) {
-        engine.addEvidence(loi.id);
+        e.addEvidence(loi.id);
       }
     }
   });
@@ -139,8 +149,7 @@
 <style>
   .organism-wrap {
     width: 100%;
-    min-height: 250px;
-    flex: 1;
+    height: 100%;
     position: relative;
     overflow: hidden;
     border-radius: 8px;

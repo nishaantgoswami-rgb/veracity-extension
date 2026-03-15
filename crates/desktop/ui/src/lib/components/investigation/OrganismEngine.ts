@@ -258,16 +258,16 @@ export class OrganismEngine {
     this.targetConfidence = Math.max(0, Math.min(1, value));
   }
 
-  /** Register lines of inquiry; call once after planning */
+  /** Register lines of inquiry; preserves existing tendrils, redistributes angles */
   addTendrils(lois: Array<{ id: string; label: string }>): void {
-    this.tendrils.clear();
-    const count = lois.length;
-    lois.forEach(({ id, label }, i) => {
+    // Add only new tendrils, preserve existing ones (and their growth progress)
+    for (const { id, label } of lois) {
+      if (this.tendrils.has(id)) continue;
       this.tendrils.set(id, {
         id,
         label: label.length > 35 ? label.slice(0, 33) + '...' : label,
         status: 'planned',
-        angle: (2 * Math.PI * i) / count - Math.PI / 2,
+        angle: 0, // reassigned below
         growthProgress: 0,
         targetGrowth: 1,
         pulsePhase: Math.random() * Math.PI * 2,
@@ -277,7 +277,14 @@ export class OrganismEngine {
         color: STATUS_COLORS.planned,
         targetColor: STATUS_COLORS.planned,
       });
-    });
+    }
+    // Redistribute angles evenly across all tendrils
+    const total = this.tendrils.size;
+    let idx = 0;
+    for (const t of this.tendrils.values()) {
+      t.angle = (2 * Math.PI * idx) / total - Math.PI / 2;
+      idx++;
+    }
   }
 
   /** Activate a tendril (start gathering) */
