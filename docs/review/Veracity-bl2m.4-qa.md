@@ -1,6 +1,6 @@
 ## QA Status: PASS
 
-> Final QA gate — independent verification (not inner reviewer self-assessment).
+> Final QA gate — independent verification against spec and live builds.
 
 ### Spec Compliance
 - All acceptance criteria checked: **yes**
@@ -8,41 +8,40 @@
 | # | Criterion | Status | Notes |
 |---|-----------|--------|-------|
 | 1 | `WorkspaceStore` class at correct path | ✅ | `stores/workspaces.svelte.ts` |
-| 2 | All types exported from `types/workspace.ts` | ✅ | All 11 types + 3 factory fns |
-| 3 | `$state` class pattern with `mutate()` helper | ✅ | Matches `inquiries.svelte.ts` exactly |
-| 4 | CRUD: `create`, `get`, `update`, `delete` | ✅ | Correct signatures |
-| 5 | Inquiry association: `addInquiry`, `removeInquiry` | ✅ | Guards against duplicate adds |
-| 6 | KG mutations: `addClaim`, `updateClaim`, `addEvidence`, `addSource`, `addConnection` | ✅ | All present |
-| 7 | `updateKnowledgeGraph` merges + deduplicates sources by URL | ✅ | `deduplicateSources` keeps higher-reliability entry |
-| 8 | `updateWorkingModel` updates working model | ✅ | Merges partial, stamps `lastUpdated` |
-| 9 | `setEngineStatus` sets researcher engine status | ✅ | Delegates to `update()`, `updatedAt` stamped |
-| 10 | Persists to localStorage under `veracity_workspaces` | ✅ | MAX_WORKSPACES=50, QuotaExceeded pruning |
+| 2 | All types exported from `types/workspace.ts` | ✅ | 5 type aliases, 6 interfaces, 3 factory fns |
+| 3 | `$state` class pattern with `mutate()` helper | ✅ | Private `mutate()` always calls `persistToStorage` — no bypass path |
+| 4 | CRUD: `create`, `get`, `update`, `delete` | ✅ | Correct signatures; `create` returns new ID |
+| 5 | Inquiry association: `addInquiry`, `removeInquiry` | ✅ | `addInquiry` guards against duplicate adds |
+| 6 | KG mutations: `addClaim`, `updateClaim`, `addEvidence`, `addSource`, `addConnection` | ✅ | All present; `addSource` deduplicates by URL inline |
+| 7 | `updateKnowledgeGraph` merges + deduplicates sources by URL | ✅ | Module-level `deduplicateSources` keeps higher-reliability entry on collision |
+| 8 | `updateWorkingModel` updates working model | ✅ | Merges partial, stamps `lastUpdated: Date.now()` |
+| 9 | `setEngineStatus` sets researcher engine status | ✅ | Delegates to `update()`; `updatedAt` stamped automatically |
+| 10 | Persists to localStorage under `veracity_workspaces` | ✅ | `MAX_WORKSPACES=50`; QuotaExceeded handler prunes completed workspaces then retries |
 | 11 | `getByType()` filters workspaces by type | ✅ | |
 | 12 | `getForInquiry()` finds workspace for inquiry | ✅ | |
-| 13 | No naming conflict with legacy `Workspace` in `types.ts` | ✅ | Separate file, separate import path |
-| 14 | Build passes | ✅ | Verified fresh — see below |
+| 13 | No naming conflict with legacy `Workspace` in `types.ts` | ✅ | New type at `types/workspace.ts`; distinct import path |
+| 14 | Build passes | ✅ | Verified live — see below |
 
-**Minor deltas vs spec template (both acceptable):**
-- Store doesn't import `createEmptyKnowledgeGraph` / `createEmptyWorkingModel` — correct, they're used internally by `createWorkspace` which is imported.
-- `setEngineStatus` parameter typed as inline `'active' | 'paused' | 'complete'` rather than `ResearcherEngineStatus` alias — structurally identical, not a defect.
+**Acceptable deviations from spec template:**
+- Store imports only `createWorkspace` (not `createEmptyKnowledgeGraph`/`createEmptyWorkingModel`), which is correct — the latter two are used internally by `createWorkspace`.
+- `setEngineStatus` parameter typed as inline union `'active' | 'paused' | 'complete'` rather than `ResearcherEngineStatus` alias — structurally identical, not a defect.
 
 ### Build Verification
-Fresh builds run as part of this QA pass:
+Live builds run as part of this QA pass:
 
-- Frontend: **PASS** — `npm run build` succeeded. Unused CSS selector warnings in `InlineProgress.svelte` are pre-existing, unrelated to this task.
-- Engine (Python): **PASS** — `py_compile src/main.py` exited OK.
-- API (Rust): **PASS** — `cargo check -p veracity-api` finished `dev` profile in 0.12s, no errors.
+- **Frontend**: PASS — `npm run build` exited 0, built in 2.15s (201 modules). All warnings (unused CSS selectors in `InlineProgress.svelte`, `SettingsModal.svelte`; a11y issues in existing components) are pre-existing and unrelated to this task's files.
+- **Engine (Python)**: N/A — no engine changes in this task.
+- **API (Rust)**: PASS — `cargo check -p veracity-api` finished `dev` profile in 0.19s, no errors or warnings.
 
 ### Code Quality
-- Svelte 5: `$state` used correctly in class body. No `$effect` present — none needed. No reactive dependency ordering issues.
-- `mutate()` helper is private, always calls `persistToStorage` — no path bypasses persistence.
-- `deduplicateSources` is a pure module-level function (not a method), correctly keeping the higher-reliability entry on URL collision.
-- `researcherEngineStatus` initialised to `'active'` only for `investigation` type — `research` type gets `undefined`, matching spec.
-- Storage overflow path double-catches and gracefully degrades (prunes completed workspaces to ~50% then retries), matching spec's localStorage size guidance.
-- Imports clean: only used symbols imported, no unused imports.
-- No Rust changes → no `unwrap`/`expect` concern. No Python changes → no blocking-call concern.
+- Svelte 5: `$state` used correctly in class body; no `$effect` needed or present.
+- All imports used; no unused symbols.
+- `deduplicateSources` is a pure module-level function — keeps higher-reliability source on URL collision, correctly applied in both `addSource` (early-return skip) and bulk `updateKnowledgeGraph`.
+- `researcherEngineStatus` initialised to `'active'` only for `investigation` type; `research` type gets `undefined` — matches spec intent exactly.
+- Storage overflow double-catches gracefully (prune → retry → give up), matching spec guidance.
+- No Rust changes → no `unwrap`/`expect` concern.
 
 ### Verdict
 **PASS — ready to merge.**
 
-All 14 acceptance criteria met. All three build targets pass. No code quality issues. The two minor deviations from the spec template are improvements, not defects.
+All 14 acceptance criteria met. Frontend and API build targets pass. No code quality issues. Implementation is a faithful realisation of the spec.
