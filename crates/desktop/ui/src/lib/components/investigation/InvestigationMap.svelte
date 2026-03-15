@@ -109,10 +109,10 @@
   {/each}
 
   <circle cx={CX} cy={CY} r="30" class="center-node" />
-  <text x={CX} y={CY - 4} class="center-label" text-anchor="middle">
-    {truncate(query, 25)}
+  <text x={CX} y={CY + 4} class="center-label" text-anchor="middle">
+    {truncate(query || 'Query', 20)}
   </text>
-  <text x={CX} y={CY + 12} class="center-phase" text-anchor="middle">
+  <text x={CX} y={CY + 48} class="center-phase" text-anchor="middle">
     {phase || 'starting'}
   </text>
 </svg>
