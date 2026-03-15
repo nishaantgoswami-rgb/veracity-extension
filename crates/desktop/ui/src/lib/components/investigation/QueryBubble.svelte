@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { QueryMessage } from '../../types/thread';
+  import type { QueryMessage } from '../../types/inquiry';
 
   let { message }: { message: QueryMessage } = $props();
 
