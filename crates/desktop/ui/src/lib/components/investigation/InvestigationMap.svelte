@@ -79,28 +79,55 @@
       class="confidence-ring" />
   {/if}
 
+  <!-- Radar sweep (constant motion while investigating) -->
+  {#if phase !== 'complete'}
+    <line x1={CX} y1={CY} x2={CX} y2={CY - RADIUS - 20}
+      stroke="#60a5fa" stroke-width="1" opacity="0.15" class="radar-sweep" />
+    <circle cx={CX} cy={CY} r={RADIUS * 0.6}
+      fill="none" stroke="#60a5fa" stroke-width="0.5" opacity="0.08" class="radar-ring" />
+    <circle cx={CX} cy={CY} r={RADIUS}
+      fill="none" stroke="#60a5fa" stroke-width="0.5" opacity="0.05" />
+  {/if}
+
   {#each loiPositions as loi (loi.id)}
+    <!-- Branch line -->
     <line
       x1={CX} y1={CY} x2={loi.x} y2={loi.y}
       class="branch branch-{loi.status}"
     />
 
+    <!-- Particle flowing along active branch -->
+    {#if loi.status === 'active'}
+      <circle r="2.5" fill="#fbbf24" class="branch-particle">
+        <animateMotion dur="2s" repeatCount="indefinite"
+          path="M{CX},{CY} L{loi.x},{loi.y}" />
+      </circle>
+      <circle r="2" fill="#fbbf24" opacity="0.5" class="branch-particle">
+        <animateMotion dur="2s" repeatCount="indefinite" begin="1s"
+          path="M{CX},{CY} L{loi.x},{loi.y}" />
+      </circle>
+    {/if}
+
+    <!-- Evidence dots -->
     {#each evidenceDots(loi) as dot}
       <circle cx={dot.cx} cy={dot.cy} r="3"
         fill={statusColor(loi.status)} opacity="0.6"
         class="evidence-dot" />
     {/each}
 
+    <!-- LOI node -->
     <circle cx={loi.x} cy={loi.y} r="8"
       fill={statusColor(loi.status)}
       class="loi-node loi-node-{loi.status}" />
 
+    <!-- LOI label -->
     <text
       x={loi.x} y={loi.y + 22}
       class="loi-label"
       text-anchor="middle"
     >{truncate(loi.question, 35)}</text>
 
+    <!-- Stats badge -->
     {#if loi.status === 'complete' && loi.evidenceCount > 0}
       <text x={loi.x} y={loi.y - 14} class="loi-badge" text-anchor="middle">
         {loi.evidenceCount}e {loi.claimCount}c
@@ -108,6 +135,8 @@
     {/if}
   {/each}
 
+  <!-- Center node (drawn last to be on top) -->
+  <circle cx={CX} cy={CY} r="32" fill="none" stroke="#60a5fa" stroke-width="1" opacity="0.2" class="center-pulse" />
   <circle cx={CX} cy={CY} r="30" class="center-node" />
   <text x={CX} y={CY + 5} class="center-label" text-anchor="middle">
     {truncate(query || 'Query', 18)}
@@ -191,5 +220,38 @@
     transition: stroke-dasharray 0.8s ease;
     transform-origin: center;
     transform: rotate(-90deg);
+  }
+
+  /* ── Radar sweep — constant rotation ── */
+  .radar-sweep {
+    transform-origin: 300px 200px;
+    animation: radar-rotate 4s linear infinite;
+  }
+  @keyframes radar-rotate {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+  }
+
+  .radar-ring {
+    animation: radar-ring-pulse 3s ease-in-out infinite;
+  }
+  @keyframes radar-ring-pulse {
+    0%, 100% { opacity: 0.05; r: 90; }
+    50% { opacity: 0.12; r: 95; }
+  }
+
+  /* ── Center pulse — breathing effect ── */
+  .center-pulse {
+    animation: center-breathe 3s ease-in-out infinite;
+  }
+  @keyframes center-breathe {
+    0%, 100% { r: 32; opacity: 0.15; }
+    50% { r: 40; opacity: 0.05; }
+  }
+
+  /* ── Branch particles — flowing dots ── */
+  .branch-particle {
+    opacity: 0.8;
+    filter: blur(0.5px);
   }
 </style>
