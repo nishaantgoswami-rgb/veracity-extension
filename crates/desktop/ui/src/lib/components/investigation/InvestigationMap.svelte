@@ -96,10 +96,10 @@
       class="loi-node loi-node-{loi.status}" />
 
     <text
-      x={loi.x} y={loi.y + 20}
+      x={loi.x} y={loi.y + 22}
       class="loi-label"
       text-anchor="middle"
-    >{truncate(loi.question, 40)}</text>
+    >{truncate(loi.question, 35)}</text>
 
     {#if loi.status === 'complete' && loi.evidenceCount > 0}
       <text x={loi.x} y={loi.y - 14} class="loi-badge" text-anchor="middle">
@@ -109,10 +109,10 @@
   {/each}
 
   <circle cx={CX} cy={CY} r="30" class="center-node" />
-  <text x={CX} y={CY + 4} class="center-label" text-anchor="middle">
-    {truncate(query || 'Query', 20)}
+  <text x={CX} y={CY + 5} class="center-label" text-anchor="middle">
+    {truncate(query || 'Query', 18)}
   </text>
-  <text x={CX} y={CY + 48} class="center-phase" text-anchor="middle">
+  <text x={CX} y={CY + 52} class="center-phase" text-anchor="middle">
     {phase || 'starting'}
   </text>
 </svg>
@@ -131,15 +131,16 @@
 
   .center-label {
     fill: var(--text-primary, #e2e8f0);
-    font-size: 11px;
-    font-weight: 600;
+    font-size: 13px;
+    font-weight: 700;
   }
 
   .center-phase {
     fill: var(--text-muted, #64748b);
-    font-size: 9px;
+    font-size: 10px;
     text-transform: uppercase;
-    letter-spacing: 0.05em;
+    letter-spacing: 0.08em;
+    font-weight: 500;
   }
 
   .branch {
@@ -169,12 +170,12 @@
 
   .loi-label {
     fill: var(--text-secondary, #94a3b8);
-    font-size: 8px;
+    font-size: 11px;
   }
 
   .loi-badge {
     fill: var(--text-muted, #64748b);
-    font-size: 8px;
+    font-size: 10px;
     font-weight: 600;
   }
 
