@@ -14,9 +14,14 @@
 - [x] Criterion 11 — met: Build passes
 
 ### Issues Found
-None. The implementation correctly follows the spec. The status indicator CSS (for active/paused/complete investigations) is included in the component but not rendered since workspaces are placeholders - this is expected behavior per the spec's note that these features will work when task 4-6 provide real workspace data.
+1. **Minor (non-blocking):** Unused variable `const now = Date.now()` in `Sidebar.svelte` line 41. The function uses `todayMs` derived from `new Date()` instead. This is dead code from the spec template that should be removed for cleanliness:
+   ```typescript
+   // Remove this line from groupByTime():
+   const now = Date.now();
+   ```
+   This does not affect functionality.
 
 ### Build Check
-- Frontend: PASS
+- Frontend: PASS (vite build succeeds with only pre-existing warnings)
 - Engine: N/A (no Python changes)
-- API: PASS
+- API: PASS (cargo check succeeds)

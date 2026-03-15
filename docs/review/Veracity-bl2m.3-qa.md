@@ -1,46 +1,49 @@
 ## QA Status: PASS
 
+> **Final QA Gate** — independently verified. Inner review verdict confirmed.
+
 ### Spec Compliance
 - All acceptance criteria checked: yes
 
-| # | Criterion | Status |
-|---|-----------|--------|
-| 1 | Three-section sidebar (Inquiries, Research, Investigations) | PASS |
-| 2 | Inquiries grouped by time (Today, Yesterday, Previous 7 days, etc.) | PASS |
-| 3 | Research section shows placeholder text | PASS |
-| 4 | Investigations section shows placeholder text | PASS |
-| 5 | Clicking inquiry selects it and shows chat | PASS |
-| 6 | New inquiry button creates and selects inquiry | PASS |
-| 7 | Sections are collapsible | PASS |
-| 8 | Selected item visually highlighted with accent border | PASS |
-| 9 | Investigation status indicator (active/paused/complete dots) | PASS |
-| 10 | Styling uses dark theme CSS variables | PASS |
-| 11 | Build passes | PASS |
+| # | Criterion | Status | Notes |
+|---|-----------|--------|-------|
+| 1 | Three-section sidebar (Inquiries, Research, Investigations) | PASS | All three `<section>` blocks present |
+| 2 | Inquiries grouped by time (Today, Yesterday, Previous 7 days, etc.) | PASS | `groupByTime()` produces correct buckets |
+| 3 | Research section shows placeholder text | PASS | "Your research workspaces will show up here" |
+| 4 | Investigations section shows placeholder text | PASS | "Your investigations will show up here" |
+| 5 | Clicking inquiry selects it and shows chat | PASS | `onSelect(id, 'inquiry')` → `selectedType` gates `{#if selectedType === 'inquiry' && activeInquiry}` |
+| 6 | New inquiry button creates and selects inquiry | PASS | `handleNewInquiry()` sets `selectedId` and `selectedType = 'inquiry'` |
+| 7 | Sections are collapsible | PASS | `inquiriesExpanded` / `researchExpanded` / `investigationsExpanded` toggle on click |
+| 8 | Selected item visually highlighted with accent border | PASS | `.nav-item.selected { border-left: 2px solid var(--accent-primary) }` |
+| 9 | Investigation status indicator (active/paused/complete dots) | PASS | CSS classes defined; placeholder path never renders until task 4 |
+| 10 | Styling uses dark theme CSS variables | PASS | All vars match spec (`--bg-secondary`, `--glass-border`, `--accent-primary`, etc.) |
+| 11 | Build passes | PASS | Confirmed below |
 
 ### Build Verification
-- Frontend: PASS — `vite build` succeeded, `✓ built in 2.30s`, no errors
-- Engine: N/A — no engine changes in this branch
-- API: N/A — no API changes in this branch
+- Frontend: PASS — `✓ built in 2.14s`, no errors, no new warnings from changed files
+- Engine: N/A — no engine changes
+- API: PASS — `cargo check -p veracity-api` finished clean in 0.12s
 
-Build warnings noted are all pre-existing (in `App.svelte`, `FeedDiscovery.svelte`, `WorkspaceLibrary.svelte`, `SettingsModal.svelte`, `ArticleDetail.svelte`, `WorkspaceDetail.svelte`) — none originate from the new Sidebar.svelte or modified InvestigationWorkspace.svelte.
+CSS warnings in build output (`ilp-wm-fill`, `ilp-wm-badge` unused selectors) are pre-existing in `InlineProgress.svelte` — not introduced by this bead.
 
 ### Code Quality
 
-**Minor issue found:** `const now = Date.now()` is declared inside `groupByTime()` in `Sidebar.svelte` but never used (the function uses `todayMs` derived from `new Date()` instead). This is a dead variable carried over from the spec template. It produces no build error or warning (TypeScript/Svelte does not flag unused locals in `.svelte` scripts by default), but is noise.
+**One minor issue (non-blocking):** `const now = Date.now()` at `Sidebar.svelte:41` is unused dead code. The function uses `todayMs` from `new Date()` instead. This variable is copied verbatim from the spec template and produces no build error.
 
 No other issues:
-- Svelte 5 rune usage is correct: `$state`, `$derived`, `$props` used appropriately; no reactive dependencies accessed after early returns in `$effect`
-- The `$effect` in `InvestigationWorkspace` reads both `selectedId` and `inquiries` before any conditional writes — no Svelte 5 reactivity trap
-- `handleDeleteInquiry` was intentionally removed (the new sidebar has no delete UI per spec); the spec's context menu / delete is explicitly deferred to a follow-up task
-- `handleSearch` and `handleSettings` are wired as console.log placeholders — consistent with spec note ("wire as no-op or show 'Coming soon'")
-- `InquirySidebar.svelte` is confirmed deleted
-- Imports are clean: no unused imports in either modified file
-- CSS variables match spec exactly (`--bg-secondary`, `--glass-border`, `--text-primary`, `--accent-primary`, `--accent-success`, `--accent-warning`, etc.)
-- Sidebar width 260px matches spec requirement
+- Svelte 5 rune usage correct — `$state`, `$derived`, `$props` all appropriately used
+- `$effect` in `InvestigationWorkspace` reads `selectedId` and `inquiries` before any conditional writes — no reactivity trap
+- `handleDeleteInquiry` intentionally removed; spec explicitly defers delete UI to context menu (stretch goal)
+- `handleSearch` / `handleSettings` wired as no-op console.log — matches spec note
+- `InquirySidebar.svelte` confirmed deleted
+- No unused imports in either changed file
+- Sidebar width 260px matches spec
 
-**Trivial cleanup (non-blocking):** Remove `const now = Date.now();` from `groupByTime()` in `Sidebar.svelte` (line ~43).
+### Stall Root-Cause Assessment
+
+The bead stalled after 2 inner review cycles despite the implementation being correct. Root cause: the only open issue (`const now` dead variable) was flagged by the reviewer but the reviewer could not self-authorize the fix (unclear if it was a required blocker vs. cosmetic). The implementation itself was complete and correct after the first cycle. **This is a process stall, not an implementation failure.**
 
 ### Verdict
 PASS — ready to merge
 
-One non-blocking cleanup: remove unused `const now = Date.now()` from `groupByTime()` in `Sidebar.svelte`. Does not affect correctness or build.
+Recommended follow-up (non-blocking): remove `const now = Date.now();` from `groupByTime()` in `Sidebar.svelte:41`.

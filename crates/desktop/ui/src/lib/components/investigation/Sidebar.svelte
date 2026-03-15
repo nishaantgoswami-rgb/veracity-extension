@@ -38,7 +38,6 @@
   }
 
   function groupByTime(inquiries: Inquiry[]): GroupedInquiries[] {
-    const now = Date.now();
     const dayMs = 86_400_000;
     const today = new Date(); today.setHours(0, 0, 0, 0);
     const todayMs = today.getTime();
