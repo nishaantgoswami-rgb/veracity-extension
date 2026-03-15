@@ -1,9 +1,9 @@
 <script lang="ts">
-  import type { Thread } from '../../types/thread';
+  import type { Inquiry } from '../../types/inquiry';
 
-  let { threads, activeThreadId, onSelect, onNew, onDelete }: {
-    threads: Thread[];
-    activeThreadId: string | null;
+  let { inquiries, activeInquiryId, onSelect, onNew, onDelete }: {
+    inquiries: Inquiry[];
+    activeInquiryId: string | null;
     onSelect: (id: string) => void;
     onNew: () => void;
     onDelete: (id: string) => void;
@@ -19,8 +19,8 @@
     return new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
   }
 
-  function resultCount(thread: Thread): number {
-    return thread.messages.filter(m => (m as any).role === 'assistant').length;
+  function resultCount(inquiry: Inquiry): number {
+    return inquiry.messages.filter(m => (m as any).role === 'assistant').length;
   }
 </script>
 
@@ -36,35 +36,35 @@
   </div>
 
   <div class="ts-list">
-    {#if threads.length === 0}
+    {#if inquiries.length === 0}
       <div class="ts-empty">
         <span>Start your first investigation</span>
       </div>
     {:else}
-      {#each threads as thread (thread.id)}
+      {#each inquiries as inquiry (inquiry.id)}
         <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
         <div
           class="ts-item"
-          class:ts-item--active={thread.id === activeThreadId}
-          onclick={() => onSelect(thread.id)}
+          class:ts-item--active={inquiry.id === activeInquiryId}
+          onclick={() => onSelect(inquiry.id)}
         >
           <div class="ts-item-main">
             <div class="ts-item-title-row">
-              {#if thread.activeInvestigationId !== null}
+              {#if inquiry.activeInvestigationId !== null}
                 <span class="ts-running-dot" title="Investigation running"></span>
               {/if}
-              <span class="ts-item-title">{thread.title}</span>
+              <span class="ts-item-title">{inquiry.title}</span>
             </div>
             <div class="ts-item-meta">
-              <span class="ts-item-count">{resultCount(thread)} result{resultCount(thread) !== 1 ? 's' : ''}</span>
+              <span class="ts-item-count">{resultCount(inquiry)} result{resultCount(inquiry) !== 1 ? 's' : ''}</span>
               <span class="ts-item-sep">·</span>
-              <span class="ts-item-time">{formatTimeAgo(thread.updatedAt)}</span>
+              <span class="ts-item-time">{formatTimeAgo(inquiry.updatedAt)}</span>
             </div>
           </div>
           <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
           <div
             class="ts-delete-btn"
-            onclick={(e) => { e.stopPropagation(); onDelete(thread.id); }}
+            onclick={(e) => { e.stopPropagation(); onDelete(inquiry.id); }}
             title="Delete"
           >
             <svg width="12" height="12" viewBox="0 0 12 12" fill="none" xmlns="http://www.w3.org/2000/svg">

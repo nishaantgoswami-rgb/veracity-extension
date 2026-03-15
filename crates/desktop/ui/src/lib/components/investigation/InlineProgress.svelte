@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { ProgressMessage, ActivityKind } from '../../types/thread';
+  import type { ProgressMessage, ActivityKind } from '../../types/inquiry';
   import InvestigationOrganism from './InvestigationOrganism.svelte';
   import EvidenceStream from './EvidenceStream.svelte';
 

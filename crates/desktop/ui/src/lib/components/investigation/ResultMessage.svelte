@@ -1,6 +1,6 @@
 <script lang="ts">
   import { marked } from 'marked';
-  import type { ResultMessage as ResultMsg } from '../../types/thread';
+  import type { ResultMessage as ResultMsg } from '../../types/inquiry';
   import { DEPTH_CONFIGS } from '../../types/investigation';
   import ClaimsPanel from './ClaimsPanel.svelte';
   import EvidenceBoard from './EvidenceBoard.svelte';

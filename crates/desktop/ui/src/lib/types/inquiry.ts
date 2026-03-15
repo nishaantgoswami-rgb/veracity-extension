@@ -15,8 +15,8 @@ export interface QueuedQuery {
   depth: InvestigationDepth;
 }
 
-// Discriminated union for thread messages
-export type ThreadMessage =
+// Discriminated union for inquiry messages
+export type InquiryMessage =
   | QueryMessage
   | ProgressMessage
   | ResultMessage
@@ -57,12 +57,13 @@ export interface ErrorMessage {
   ts: number;
 }
 
-export interface Thread {
+export interface Inquiry {
   id: string;
   title: string;
   createdAt: number;
   updatedAt: number;
-  messages: ThreadMessage[];
+  messages: InquiryMessage[];
   queue: QueuedQuery[];
   activeInvestigationId: string | null;
+  workspaceId: string | null;
 }

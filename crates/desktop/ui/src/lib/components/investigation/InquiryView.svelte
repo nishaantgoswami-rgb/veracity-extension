@@ -1,14 +1,14 @@
 <script lang="ts">
   import { tick } from 'svelte';
-  import type { Thread } from '../../types/thread';
+  import type { Inquiry } from '../../types/inquiry';
   import type { InvestigationDepth } from '../../types/investigation';
   import QueryBubble from './QueryBubble.svelte';
   import InlineProgress from './InlineProgress.svelte';
   import ResultMessage from './ResultMessage.svelte';
   import ErrorMessage from './ErrorMessage.svelte';
 
-  let { thread, onFollowUp, onAbort, onRetry }: {
-    thread: Thread;
+  let { inquiry, onFollowUp, onAbort, onRetry }: {
+    inquiry: Inquiry;
     onFollowUp: (query: string, depth: InvestigationDepth) => void;
     onAbort: (investigationId: string) => void;
     onRetry?: () => void;
@@ -17,7 +17,7 @@
   let scrollContainer: HTMLDivElement;
 
   $effect(() => {
-    const _len = thread.messages.length;
+    const _len = inquiry.messages.length;
     tick().then(() => {
       if (scrollContainer) {
         scrollContainer.scrollTo({ top: scrollContainer.scrollHeight, behavior: 'smooth' });
@@ -34,7 +34,7 @@
 
 <div class="thv" bind:this={scrollContainer}>
   <div class="thv-inner">
-    {#if thread.messages.length === 0}
+    {#if inquiry.messages.length === 0}
       <div class="thv-empty">
         <!-- Grid background -->
         <div class="thv-grid-bg"></div>
@@ -111,7 +111,7 @@
       </div>
     {:else}
       <div class="thv-messages">
-        {#each thread.messages as msg (msg.id)}
+        {#each inquiry.messages as msg (msg.id)}
           <div class="thv-msg-wrapper">
             {#if msg.kind === 'query'}
               <QueryBubble message={msg} />
@@ -127,11 +127,11 @@
       </div>
     {/if}
 
-    {#if thread.queue.length > 0}
+    {#if inquiry.queue.length > 0}
       <div class="thv-queue">
         <span class="thv-queue-label">Queued</span>
         <div class="thv-queue-pills">
-          {#each thread.queue as item, i}
+          {#each inquiry.queue as item, i}
             <span class="thv-queue-pill">
               <span class="thv-queue-num">{i + 1}</span>
               {item.query}

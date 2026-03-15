@@ -1,35 +1,35 @@
 <script lang="ts">
   import type { InvestigationDepth, InvestigationPhase } from '../types/investigation';
-  import type { ActivityEntry } from '../types/thread';
+  import type { ActivityEntry } from '../types/inquiry';
   import { investigate } from '../api/investigation';
   import { investigations } from '../stores/investigations';
-  import { threadStore } from '../stores/threads.svelte';
+  import { inquiryStore } from '../stores/inquiries.svelte';
   import { transformResult } from '../utils/transformResult';
 
-  import ThreadSidebar from './investigation/ThreadSidebar.svelte';
-  import ThreadView from './investigation/ThreadView.svelte';
-  import ThreadInput from './investigation/ThreadInput.svelte';
+  import InquirySidebar from './investigation/InquirySidebar.svelte';
+  import InquiryView from './investigation/InquiryView.svelte';
+  import InquiryInput from './investigation/InquiryInput.svelte';
 
   // ── State ──
-  let activeThreadId: string | null = $state(null);
+  let activeInquiryId: string | null = $state(null);
   let activitySeq = 0;
 
-  // Track abort functions per thread (for concurrent investigations)
+  // Track abort functions per inquiry (for concurrent investigations)
   let activeAborts: Map<string, () => void> = $state(new Map());
 
   // ── Derived ──
-  let threads = $derived(threadStore.threads);
-  let activeThread = $derived(threads.find(t => t.id === activeThreadId) ?? null);
-  let isRunning = $derived(activeThread?.activeInvestigationId !== null);
-  let queueLength = $derived(activeThread?.queue.length ?? 0);
+  let inquiries = $derived(inquiryStore.inquiries);
+  let activeInquiry = $derived(inquiries.find(t => t.id === activeInquiryId) ?? null);
+  let isRunning = $derived(activeInquiry?.activeInvestigationId !== null);
+  let queueLength = $derived(activeInquiry?.queue.length ?? 0);
 
-  // ── Init: select most recent thread or create one ──
+  // ── Init: select most recent inquiry or create one ──
   $effect(() => {
-    if (activeThreadId === null) {
-      if (threads.length > 0) {
-        activeThreadId = threads[0].id;
+    if (activeInquiryId === null) {
+      if (inquiries.length > 0) {
+        activeInquiryId = inquiries[0].id;
       } else {
-        activeThreadId = threadStore.createThread();
+        activeInquiryId = inquiryStore.createInquiry();
       }
     }
   });
@@ -78,11 +78,11 @@
     }
   }
 
-  // ── Core: run an investigation in a thread ──
-  async function runInvestigation(threadId: string, query: string, depth: InvestigationDepth, skipQuery = false) {
+  // ── Core: run an investigation in an inquiry ──
+  async function runInvestigation(inquiryId: string, query: string, depth: InvestigationDepth, skipQuery = false) {
     // 1. Append query message (unless retrying — query already shown)
     if (!skipQuery) {
-      threadStore.addMessage(threadId, {
+      inquiryStore.addMessage(inquiryId, {
         kind: 'query',
         id: 'q_' + Date.now(),
         query,
@@ -94,7 +94,7 @@
     // 2. Append progress message (placeholder investigationId until API responds)
     const progressId = 'prog_' + Date.now();
     const tempInvId = 'pending_' + Date.now();
-    threadStore.addMessage(threadId, {
+    inquiryStore.addMessage(inquiryId, {
       kind: 'progress',
       id: progressId,
       investigationId: tempInvId,
@@ -118,70 +118,70 @@
             const uiPhase = (phase === 'synthesis' || phase === 'synthesizing' || phase === 'critique')
               ? 'synthesizing' as InvestigationPhase
               : 'investigating' as InvestigationPhase;
-            threadStore.updateProgressMessage(threadId, investigationId, { phase: uiPhase });
-            threadStore.appendActivity(threadId, investigationId, makeActivity('phase', phaseLabel));
+            inquiryStore.updateProgressMessage(inquiryId, investigationId, { phase: uiPhase });
+            inquiryStore.appendActivity(inquiryId, investigationId, makeActivity('phase', phaseLabel));
           },
           onToolCall(tool, input) {
-            threadStore.appendActivity(threadId, investigationId, toolToActivity(tool, input));
+            inquiryStore.appendActivity(inquiryId, investigationId, toolToActivity(tool, input));
           },
           onSourcesFound(count, sources) {
             const previews = (sources as Array<{ url: string; title: string }>) ?? [];
-            threadStore.updateProgressMessage(threadId, investigationId, { sourcesFound: count });
+            inquiryStore.updateProgressMessage(inquiryId, investigationId, { sourcesFound: count });
             for (const s of previews.slice(0, 3)) {
-              threadStore.appendActivity(threadId, investigationId, makeActivity('source', s.title, s.url));
+              inquiryStore.appendActivity(inquiryId, investigationId, makeActivity('source', s.title, s.url));
             }
             if (previews.length > 3) {
-              threadStore.appendActivity(threadId, investigationId, makeActivity('source', `...and ${previews.length - 3} more sources`));
+              inquiryStore.appendActivity(inquiryId, investigationId, makeActivity('source', `...and ${previews.length - 3} more sources`));
             }
           },
           onClaimsExtracted(count, claims) {
             const items = (claims as Array<{ text: string }>) ?? [];
-            threadStore.updateProgressMessage(threadId, investigationId, { claimsExtracted: count });
+            inquiryStore.updateProgressMessage(inquiryId, investigationId, { claimsExtracted: count });
             for (const c of items.slice(0, 2)) {
-              threadStore.appendActivity(threadId, investigationId, makeActivity('claim', c.text));
+              inquiryStore.appendActivity(inquiryId, investigationId, makeActivity('claim', c.text));
             }
             if (items.length > 2) {
-              threadStore.appendActivity(threadId, investigationId, makeActivity('claim', `...and ${items.length - 2} more claims`));
+              inquiryStore.appendActivity(inquiryId, investigationId, makeActivity('claim', `...and ${items.length - 2} more claims`));
             }
           },
           onAnalysisUpdate() {
-            threadStore.appendActivity(threadId, investigationId, makeActivity('thinking', 'Cross-referencing findings...'));
+            inquiryStore.appendActivity(inquiryId, investigationId, makeActivity('thinking', 'Cross-referencing findings...'));
           },
           // ── v2 event handlers ──
           onQueryClassified(data) {
-            threadStore.appendActivity(threadId, investigationId,
+            inquiryStore.appendActivity(inquiryId, investigationId,
               makeActivity('classify', `Query type: ${data.type}`, JSON.stringify(data)));
           },
           onInquiryPlanned(data) {
-            threadStore.appendActivity(threadId, investigationId,
+            inquiryStore.appendActivity(inquiryId, investigationId,
               makeActivity('plan', `LOI: ${data.question}`, JSON.stringify(data)));
           },
           onInquiryStarted(data) {
-            threadStore.appendActivity(threadId, investigationId,
+            inquiryStore.appendActivity(inquiryId, investigationId,
               makeActivity('search', `Investigating: ${data.question}`, JSON.stringify(data)));
           },
           onEvidenceFound(data) {
-            threadStore.appendActivity(threadId, investigationId,
+            inquiryStore.appendActivity(inquiryId, investigationId,
               makeActivity('evidence', `Found: ${data.title || data.source_url}`, JSON.stringify(data)));
           },
           onInquiryComplete(data) {
-            threadStore.updateProgressMessage(threadId, investigationId, {
+            inquiryStore.updateProgressMessage(inquiryId, investigationId, {
               sourcesFound: data.evidence_count,
               claimsExtracted: data.claim_count,
             });
-            threadStore.appendActivity(threadId, investigationId,
+            inquiryStore.appendActivity(inquiryId, investigationId,
               makeActivity('evidence', `LOI complete: ${data.evidence_count} evidence, ${data.claim_count} claims`, JSON.stringify(data)));
           },
           onInquiryKilled(data) {
-            threadStore.appendActivity(threadId, investigationId,
+            inquiryStore.appendActivity(inquiryId, investigationId,
               makeActivity('thinking', `Dead end: ${data.reason}`, JSON.stringify(data)));
           },
           onWorkingModelUpdated(data) {
-            threadStore.appendActivity(threadId, investigationId,
+            inquiryStore.appendActivity(inquiryId, investigationId,
               makeActivity('evaluate', `Confidence: ${Math.round(data.confidence * 100)}% (${data.stability})`, JSON.stringify(data)));
           },
           onCritiqueResult(data) {
-            threadStore.appendActivity(threadId, investigationId,
+            inquiryStore.appendActivity(inquiryId, investigationId,
               makeActivity('critique', data.passed
                 ? `Quality passed (${Math.round(data.quality * 100)}%)`
                 : `Quality issues: ${data.issues?.[0] || 'needs improvement'}`, JSON.stringify(data)));
@@ -189,9 +189,9 @@
           onComplete(r) {
             const result = transformResult(r as unknown as Record<string, unknown>);
             // Mark progress as complete before adding result
-            threadStore.updateProgressMessage(threadId, investigationId, { phase: 'complete' as InvestigationPhase });
+            inquiryStore.updateProgressMessage(inquiryId, investigationId, { phase: 'complete' as InvestigationPhase });
             // Append result message
-            threadStore.addMessage(threadId, {
+            inquiryStore.addMessage(inquiryId, {
               kind: 'result',
               id: 'res_' + Date.now(),
               investigationId,
@@ -201,64 +201,64 @@
             // Persist to legacy store
             investigations.save(result);
             // Clear active
-            threadStore.setActiveInvestigation(threadId, null);
-            activeAborts.delete(threadId);
+            inquiryStore.setActiveInvestigation(inquiryId, null);
+            activeAborts.delete(inquiryId);
             // Dequeue next
-            const next = threadStore.dequeue(threadId);
+            const next = inquiryStore.dequeue(inquiryId);
             if (next) {
-              runInvestigation(threadId, next.query, next.depth);
+              runInvestigation(inquiryId, next.query, next.depth);
             }
           },
           onError(msg) {
-            threadStore.addMessage(threadId, {
+            inquiryStore.addMessage(inquiryId, {
               kind: 'error',
               id: 'err_' + Date.now(),
               message: msg,
               ts: Date.now(),
             });
-            threadStore.setActiveInvestigation(threadId, null);
-            activeAborts.delete(threadId);
+            inquiryStore.setActiveInvestigation(inquiryId, null);
+            activeAborts.delete(inquiryId);
             // Dequeue next
-            const next = threadStore.dequeue(threadId);
+            const next = inquiryStore.dequeue(inquiryId);
             if (next) {
-              runInvestigation(threadId, next.query, next.depth);
+              runInvestigation(inquiryId, next.query, next.depth);
             }
           },
         }
       );
 
       // 4. Update progress message with real investigationId
-      threadStore.updateProgressMessage(threadId, tempInvId, { investigationId });
-      threadStore.setActiveInvestigation(threadId, investigationId);
-      activeAborts.set(threadId, abort);
+      inquiryStore.updateProgressMessage(inquiryId, tempInvId, { investigationId });
+      inquiryStore.setActiveInvestigation(inquiryId, investigationId);
+      activeAborts.set(inquiryId, abort);
 
       await done;
     } catch (e) {
       // Network error before SSE started
-      threadStore.addMessage(threadId, {
+      inquiryStore.addMessage(inquiryId, {
         kind: 'error',
         id: 'err_' + Date.now(),
         message: e instanceof Error ? e.message : 'Failed to start investigation',
         ts: Date.now(),
       });
-      threadStore.setActiveInvestigation(threadId, null);
-      activeAborts.delete(threadId);
+      inquiryStore.setActiveInvestigation(inquiryId, null);
+      activeAborts.delete(inquiryId);
       // Dequeue next
-      const next = threadStore.dequeue(threadId);
+      const next = inquiryStore.dequeue(inquiryId);
       if (next) {
-        runInvestigation(threadId, next.query, next.depth);
+        runInvestigation(inquiryId, next.query, next.depth);
       }
     }
   }
 
   // ── Handlers ──
   function handleSubmit(query: string, depth: InvestigationDepth) {
-    if (!activeThreadId) return;
-    if (activeThread?.activeInvestigationId) {
+    if (!activeInquiryId) return;
+    if (activeInquiry?.activeInvestigationId) {
       // Queue it
-      threadStore.enqueue(activeThreadId, { query, depth });
+      inquiryStore.enqueue(activeInquiryId, { query, depth });
     } else {
-      runInvestigation(activeThreadId, query, depth);
+      runInvestigation(activeInquiryId, query, depth);
     }
   }
 
@@ -267,11 +267,11 @@
   }
 
   function handleAbort(investigationId: string) {
-    if (!activeThreadId) return;
-    activeAborts.get(activeThreadId)?.();
-    activeAborts.delete(activeThreadId);
-    threadStore.setActiveInvestigation(activeThreadId, null);
-    threadStore.addMessage(activeThreadId, {
+    if (!activeInquiryId) return;
+    activeAborts.get(activeInquiryId)?.();
+    activeAborts.delete(activeInquiryId);
+    inquiryStore.setActiveInvestigation(activeInquiryId, null);
+    inquiryStore.addMessage(activeInquiryId, {
       kind: 'error',
       id: 'abort_' + Date.now(),
       message: 'Investigation aborted.',
@@ -280,61 +280,61 @@
   }
 
   function handleRetry() {
-    if (!activeThreadId || !activeThread) return;
-    const msgs = activeThread.messages;
+    if (!activeInquiryId || !activeInquiry) return;
+    const msgs = activeInquiry.messages;
     const lastQuery = [...msgs].reverse().find(m => m.kind === 'query');
     if (!lastQuery || lastQuery.kind !== 'query') return;
 
     // Remove everything after the last query (failed progress + error), keep the query
-    threadStore.removeMessagesAfter(activeThreadId, lastQuery.id);
+    inquiryStore.removeMessagesAfter(activeInquiryId, lastQuery.id);
     // Re-run — skip adding query message since it's already there
-    runInvestigation(activeThreadId, lastQuery.query, lastQuery.depth, true);
+    runInvestigation(activeInquiryId, lastQuery.query, lastQuery.depth, true);
   }
 
-  function handleNewThread() {
-    activeThreadId = threadStore.createThread();
+  function handleNewInquiry() {
+    activeInquiryId = inquiryStore.createInquiry();
   }
 
-  function handleSelectThread(id: string) {
-    activeThreadId = id;
+  function handleSelectInquiry(id: string) {
+    activeInquiryId = id;
   }
 
-  function handleDeleteThread(id: string) {
+  function handleDeleteInquiry(id: string) {
     // Abort if running
     activeAborts.get(id)?.();
     activeAborts.delete(id);
-    threadStore.deleteThread(id);
-    // Select another thread
-    if (activeThreadId === id) {
-      const remaining = threads.filter(t => t.id !== id);
+    inquiryStore.deleteInquiry(id);
+    // Select another inquiry
+    if (activeInquiryId === id) {
+      const remaining = inquiries.filter(t => t.id !== id);
       if (remaining.length > 0) {
-        activeThreadId = remaining[0].id;
+        activeInquiryId = remaining[0].id;
       } else {
-        activeThreadId = threadStore.createThread();
+        activeInquiryId = inquiryStore.createInquiry();
       }
     }
   }
 </script>
 
 <div class="iw">
-  <ThreadSidebar
-    {threads}
-    {activeThreadId}
-    onSelect={handleSelectThread}
-    onNew={handleNewThread}
-    onDelete={handleDeleteThread}
+  <InquirySidebar
+    {inquiries}
+    activeInquiryId={activeInquiryId}
+    onSelect={handleSelectInquiry}
+    onNew={handleNewInquiry}
+    onDelete={handleDeleteInquiry}
   />
 
   <div class="iw-main">
-    {#if activeThread}
-      {#key activeThreadId}
-        <ThreadView
-          thread={activeThread}
+    {#if activeInquiry}
+      {#key activeInquiryId}
+        <InquiryView
+          inquiry={activeInquiry}
           onFollowUp={handleFollowUp}
           onAbort={handleAbort}
           onRetry={handleRetry}
         />
-        <ThreadInput
+        <InquiryInput
           {isRunning}
           {queueLength}
           onSubmit={handleSubmit}

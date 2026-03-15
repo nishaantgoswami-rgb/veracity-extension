@@ -1,0 +1,162 @@
+import type { Inquiry, InquiryMessage, ProgressMessage, ActivityEntry, QueuedQuery } from '../types/inquiry';
+
+const STORAGE_KEY = 'veracity_inquiries';
+const MAX_INQUIRIES = 30;
+
+function loadFromStorage(): Inquiry[] {
+  try {
+    // Migrate from old key if needed
+    const oldRaw = localStorage.getItem('veracity_threads');
+    if (oldRaw) {
+      localStorage.setItem('veracity_inquiries', oldRaw);
+      localStorage.removeItem('veracity_threads');
+    }
+
+    const raw = localStorage.getItem(STORAGE_KEY);
+    const inquiries: Inquiry[] = raw ? JSON.parse(raw) : [];
+    for (const inquiry of inquiries) {
+      // Add workspaceId if missing (migration)
+      if (!('workspaceId' in inquiry)) {
+        (inquiry as any).workspaceId = null;
+      }
+      if (inquiry.messages.length > 0) {
+        const last = inquiry.messages[inquiry.messages.length - 1];
+        if (last.kind === 'progress') {
+          inquiry.messages.push({
+            kind: 'error',
+            id: 'err_' + Date.now(),
+            message: 'Investigation interrupted.',
+            ts: Date.now(),
+          });
+        }
+      }
+      inquiry.activeInvestigationId = null;
+    }
+    return inquiries;
+  } catch {
+    return [];
+  }
+}
+
+function persistToStorage(items: Inquiry[]) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+  } catch {
+    try {
+      const pruned = items.slice(0, Math.floor(items.length / 2));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(pruned));
+    } catch { /* give up */ }
+  }
+}
+
+class InquiryStore {
+  inquiries = $state<Inquiry[]>(loadFromStorage());
+
+  private mutate(fn: (inquiries: Inquiry[]) => Inquiry[]) {
+    this.inquiries = fn(this.inquiries);
+    persistToStorage(this.inquiries);
+  }
+
+  createInquiry(): string {
+    const id = 'inq_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+    const inquiry: Inquiry = {
+      id,
+      title: 'New Inquiry',
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+      messages: [],
+      queue: [],
+      activeInvestigationId: null,
+      workspaceId: null,
+    };
+    this.mutate(inquiries => [inquiry, ...inquiries].slice(0, MAX_INQUIRIES));
+    return id;
+  }
+
+  addMessage(inquiryId: string, message: InquiryMessage) {
+    this.mutate(inquiries => inquiries.map(t => {
+      if (t.id !== inquiryId) return t;
+      const title = t.title === 'New Inquiry' && message.kind === 'query'
+        ? message.query.slice(0, 60)
+        : t.title;
+      return { ...t, title, updatedAt: Date.now(), messages: [...t.messages, message] };
+    }));
+  }
+
+  updateProgressMessage(inquiryId: string, investigationId: string, patch: Partial<ProgressMessage>) {
+    this.mutate(inquiries => inquiries.map(t => {
+      if (t.id !== inquiryId) return t;
+      return {
+        ...t,
+        updatedAt: Date.now(),
+        messages: t.messages.map(m =>
+          m.kind === 'progress' && m.investigationId === investigationId
+            ? { ...m, ...patch }
+            : m
+        ),
+      };
+    }));
+  }
+
+  appendActivity(inquiryId: string, investigationId: string, entry: ActivityEntry) {
+    this.mutate(inquiries => inquiries.map(t => {
+      if (t.id !== inquiryId) return t;
+      return {
+        ...t,
+        messages: t.messages.map(m =>
+          m.kind === 'progress' && m.investigationId === investigationId
+            ? { ...m, activities: [...m.activities, entry] }
+            : m
+        ),
+      };
+    }));
+  }
+
+  setActiveInvestigation(inquiryId: string, investigationId: string | null) {
+    this.mutate(inquiries => inquiries.map(t =>
+      t.id === inquiryId ? { ...t, activeInvestigationId: investigationId } : t
+    ));
+  }
+
+  enqueue(inquiryId: string, item: QueuedQuery) {
+    this.mutate(inquiries => inquiries.map(t =>
+      t.id === inquiryId ? { ...t, queue: [...t.queue, item] } : t
+    ));
+  }
+
+  dequeue(inquiryId: string): QueuedQuery | null {
+    let result: QueuedQuery | null = null;
+    this.mutate(inquiries => inquiries.map(t => {
+      if (t.id !== inquiryId || t.queue.length === 0) return t;
+      result = t.queue[0];
+      return { ...t, queue: t.queue.slice(1) };
+    }));
+    return result;
+  }
+
+  removeMessagesAfter(inquiryId: string, messageId: string) {
+    this.mutate(inquiries => inquiries.map(t => {
+      if (t.id !== inquiryId) return t;
+      const idx = t.messages.findIndex(m => m.id === messageId);
+      if (idx === -1) return t;
+      return { ...t, messages: t.messages.slice(0, idx + 1) };
+    }));
+  }
+
+  deleteInquiry(inquiryId: string) {
+    this.mutate(inquiries => inquiries.filter(t => t.id !== inquiryId));
+  }
+
+  setWorkspaceId(inquiryId: string, workspaceId: string | null) {
+    this.mutate(inquiries => inquiries.map(inq =>
+      inq.id === inquiryId ? { ...inq, workspaceId } : inq
+    ));
+  }
+
+  clear() {
+    this.inquiries = [];
+    persistToStorage([]);
+  }
+}
+
+export const inquiryStore = new InquiryStore();

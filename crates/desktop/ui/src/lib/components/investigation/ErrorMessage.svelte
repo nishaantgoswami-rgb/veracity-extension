@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { ErrorMessage as ErrorMsg } from '../../types/thread';
+  import type { ErrorMessage as ErrorMsg } from '../../types/inquiry';
 
   let { message, onRetry }: { message: ErrorMsg; onRetry?: () => void } = $props();
 </script>
