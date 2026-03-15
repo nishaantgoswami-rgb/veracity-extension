@@ -40,6 +40,12 @@
   }
 
   const PHASE_MESSAGES: Record<string, string> = {
+    understanding: 'Classifying query...',
+    planning: 'Planning lines of inquiry...',
+    gathering: 'Gathering evidence...',
+    analysis: 'Analyzing findings...',
+    synthesis: 'Synthesizing report...',
+    critique: 'Quality check...',
     decompose: 'Building working model...',
     investigating: 'Investigating...',
     synthesizing: 'Synthesizing findings...',
@@ -95,7 +101,7 @@
       phase: 'investigating' as InvestigationPhase,
       sourcesFound: 0,
       claimsExtracted: 0,
-      activities: [makeActivity('phase', 'Building working model...')],
+      activities: [makeActivity('phase', 'Starting investigation...')],
       sourcePreviews: [],
       claimPreviews: [],
     });
@@ -107,10 +113,13 @@
       const { investigationId, abort, done } = await investigate(
         { query, depth, timezone: tz, language: lang },
         {
-          onPhaseStart(_phase) {
-            // Map any backend phase to our simplified model
-            threadStore.updateProgressMessage(threadId, investigationId, { phase: 'investigating' as InvestigationPhase });
-            threadStore.appendActivity(threadId, investigationId, makeActivity('phase', 'Building working model...'));
+          onPhaseStart(phase) {
+            const phaseLabel = PHASE_MESSAGES[phase] || `Phase: ${phase}`;
+            const uiPhase = (phase === 'synthesis' || phase === 'synthesizing' || phase === 'critique')
+              ? 'synthesizing' as InvestigationPhase
+              : 'investigating' as InvestigationPhase;
+            threadStore.updateProgressMessage(threadId, investigationId, { phase: uiPhase });
+            threadStore.appendActivity(threadId, investigationId, makeActivity('phase', phaseLabel));
           },
           onToolCall(tool, input) {
             threadStore.appendActivity(threadId, investigationId, toolToActivity(tool, input));
@@ -137,6 +146,45 @@
           },
           onAnalysisUpdate() {
             threadStore.appendActivity(threadId, investigationId, makeActivity('thinking', 'Cross-referencing findings...'));
+          },
+          // ── v2 event handlers ──
+          onQueryClassified(data) {
+            threadStore.appendActivity(threadId, investigationId,
+              makeActivity('classify', `Query type: ${data.type}`, JSON.stringify(data)));
+          },
+          onInquiryPlanned(data) {
+            threadStore.appendActivity(threadId, investigationId,
+              makeActivity('plan', `LOI: ${data.question}`, JSON.stringify(data)));
+          },
+          onInquiryStarted(data) {
+            threadStore.appendActivity(threadId, investigationId,
+              makeActivity('search', `Investigating: ${data.question}`, JSON.stringify(data)));
+          },
+          onEvidenceFound(data) {
+            threadStore.appendActivity(threadId, investigationId,
+              makeActivity('evidence', `Found: ${data.title || data.source_url}`, JSON.stringify(data)));
+          },
+          onInquiryComplete(data) {
+            threadStore.updateProgressMessage(threadId, investigationId, {
+              sourcesFound: data.evidence_count,
+              claimsExtracted: data.claim_count,
+            });
+            threadStore.appendActivity(threadId, investigationId,
+              makeActivity('evidence', `LOI complete: ${data.evidence_count} evidence, ${data.claim_count} claims`, JSON.stringify(data)));
+          },
+          onInquiryKilled(data) {
+            threadStore.appendActivity(threadId, investigationId,
+              makeActivity('thinking', `Dead end: ${data.reason}`, JSON.stringify(data)));
+          },
+          onWorkingModelUpdated(data) {
+            threadStore.appendActivity(threadId, investigationId,
+              makeActivity('evaluate', `Confidence: ${Math.round(data.confidence * 100)}% (${data.stability})`, JSON.stringify(data)));
+          },
+          onCritiqueResult(data) {
+            threadStore.appendActivity(threadId, investigationId,
+              makeActivity('critique', data.passed
+                ? `Quality passed (${Math.round(data.quality * 100)}%)`
+                : `Quality issues: ${data.issues?.[0] || 'needs improvement'}`, JSON.stringify(data)));
           },
           onComplete(r) {
             const result = transformResult(r as unknown as Record<string, unknown>);
