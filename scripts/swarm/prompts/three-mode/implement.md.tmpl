@@ -1,0 +1,66 @@
+You are implementing a component of the %PROJECT_NAME% system.
+
+# Implementation Task
+
+## Bead ID: %BEAD_ID%
+## Branch: %BRANCH%
+## Spec file: %SPEC_FILE%
+%REVIEW_CONTEXT%
+
+## MANDATORY: Read These First
+
+Before writing ANY code, you MUST read these reference documents:
+
+1. `%SPEC_FILE%` — The spec for what to build. Read COMPLETELY before writing code.
+2. `docs/0015-search-research-investigation.md` — The ADR describing the overall architecture.
+
+## Architecture Context
+
+This project implements a three-mode architecture for Veracity:
+- **Inquiry** — Chat with web search (default). Like Perplexity. Fast.
+- **Research** — User-driven workspace with static knowledge graph. Claim decomposition + parallel evidence.
+- **Investigation** — Autonomous workspace with evolving knowledge graph. Researcher Engine runs in background.
+
+The codebase spans three layers:
+- **Frontend**: Svelte 5 (runes: $state, $derived, $effect, $props) at `crates/desktop/ui/src/lib/`
+- **API**: Rust/Axum at `crates/api/` — proxies to Python engine
+- **Engine**: Python/FastAPI at `engine/` — LLM orchestration, search, knowledge memory
+
+## Coding Standards
+
+### Svelte 5 (Frontend)
+- Use runes: `$state()`, `$derived()`, `$effect()`, `$props()`
+- Store pattern: class with `$state` fields (see `stores/threads.svelte.ts` for example)
+- Store files use `.svelte.ts` extension
+- In `$effect()`, ALWAYS read reactive deps BEFORE any early return (Svelte 5 tracks reads per execution path)
+- CSS: use existing theme variables (`var(--bg-secondary)`, `var(--text-primary)`, `var(--glass-border)`, `var(--accent-primary)`, etc.)
+- Build check: `cd crates/desktop/ui && npm run build`
+
+### Python (Engine)
+- Async/await throughout
+- Type hints on all functions
+- Use existing patterns from `engine/src/orchestrator/investigation.py`
+- SSE streaming via `sse-starlette`
+- Build check: `cd engine && python -m py_compile src/main.py`
+
+### Rust (API)
+- Use `?` operator, no `unwrap()` in production paths
+- Build check: `cargo check -p veracity-api`
+
+## Steps
+
+1. Read ALL reference docs listed above
+2. Read the spec file completely — pay attention to "Files to Create" and "Files to Modify"
+3. Read any existing code in files you're modifying
+4. Implement the changes exactly as specified
+5. Run the appropriate build check for your changes:
+   - Frontend: `cd crates/desktop/ui && npm run build`
+   - Engine: `cd engine && python -m py_compile src/main.py`
+   - API: `cargo check -p veracity-api`
+6. Verify all acceptance criteria from the spec are met
+7. Commit: `git add -A && git commit -m "Implement: <task title> (%BEAD_ID%)"`
+8. Push: `git push origin %BRANCH%`
+9. Run: `bd update %BEAD_ID% --notes "Implementation complete, ready for review"`
+
+If you hit blockers:
+  `bd update %BEAD_ID% --notes "BLOCKED: <description>"`

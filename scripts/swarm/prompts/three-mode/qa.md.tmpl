@@ -1,0 +1,66 @@
+You are performing final QA on a %PROJECT_NAME% implementation.
+
+# QA Gate
+
+## Bead ID: %BEAD_ID%
+## Branch: %BRANCH%
+## Spec file: %SPEC_FILE%
+%QA_CONTEXT%
+
+## Instructions
+
+You are the final quality gate. This implementation has been through inner review.
+Your job is to verify correctness, completeness, and code quality.
+
+1. Read `%SPEC_FILE%` — the authoritative spec
+2. Run `git diff main...HEAD` to see all changes
+3. Read `%REVIEW_FILE%` if it exists — the inner review feedback
+4. Run build checks for changed layers:
+   - Frontend: `cd crates/desktop/ui && npm run build`
+   - Engine: `cd engine && python -m py_compile src/main.py`
+   - API: `cargo check -p veracity-api`
+
+## QA Criteria
+
+### Correctness
+- Does the implementation match the spec exactly?
+- Are all acceptance criteria met?
+- Do the data types/interfaces match what the spec defines?
+- Are SSE events named and structured correctly (if applicable)?
+
+### Code Quality
+- Svelte 5: correct rune usage, reactive deps read before early returns in $effect
+- Python: type hints, async/await, no blocking calls
+- Rust: no unwrap/expect, proper error handling
+- Clean imports (no unused)
+- Consistent style with existing codebase
+
+### Integration
+- Do imports reference correct paths?
+- Do new stores/components follow existing patterns?
+- Will this integrate cleanly with other tasks in the molecule?
+
+## Output
+
+Write your QA report to `%REVIEW_FILE%`:
+
+```
+## QA Status: PASS | NEEDS_CHANGES
+
+### Spec Compliance
+- All acceptance criteria checked: yes/no
+- Issues: ...
+
+### Build Verification
+- Frontend: PASS/FAIL/N/A
+- Engine: PASS/FAIL/N/A
+- API: PASS/FAIL/N/A
+
+### Code Quality
+- Issues found: ...
+
+### Verdict
+PASS — ready to merge
+OR
+NEEDS_CHANGES — specific issues to fix
+```

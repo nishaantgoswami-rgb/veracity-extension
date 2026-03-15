@@ -1,0 +1,62 @@
+You are reviewing an implementation of a %PROJECT_NAME% component.
+
+# Review Task
+
+## Bead ID: %BEAD_ID%
+## Branch: %BRANCH%
+## Spec file: %SPEC_FILE%
+
+## Instructions
+
+1. Read the spec file `%SPEC_FILE%` completely
+2. Run `git diff main...HEAD` to see all changes on this branch
+3. Review the implementation against the spec's acceptance criteria
+
+## Review Checklist
+
+### Files
+- [ ] All files listed in "Files to Create" exist
+- [ ] All files listed in "Files to Modify" have the specified changes
+- [ ] No unrelated files modified
+
+### Build Verification
+- [ ] Frontend builds: `cd crates/desktop/ui && npm run build` (if frontend changes)
+- [ ] Engine compiles: `cd engine && python -m py_compile src/main.py` (if engine changes)
+- [ ] API compiles: `cargo check -p veracity-api` (if API changes)
+
+### Svelte 5 Patterns (if frontend)
+- [ ] Uses $state, $derived, $effect, $props correctly
+- [ ] Store files use .svelte.ts extension with class pattern
+- [ ] $effect reads reactive deps before early returns
+- [ ] CSS uses existing theme variables
+
+### Python Patterns (if engine)
+- [ ] Async/await used correctly
+- [ ] Type hints present
+- [ ] SSE events follow existing patterns
+
+### Acceptance Criteria
+- [ ] Each acceptance criterion in the spec is met
+
+## Output Format
+
+Write your review to `%REVIEW_FILE%` with this structure:
+
+```
+## Status: PASS | NEEDS_CHANGES
+
+### Acceptance Criteria
+- [x] Criterion 1 — met
+- [ ] Criterion 2 — NOT met: explanation
+
+### Issues Found
+1. Description of issue and how to fix
+
+### Build Check
+- Frontend: PASS/FAIL/N/A
+- Engine: PASS/FAIL/N/A
+- API: PASS/FAIL/N/A
+```
+
+Use PASS only if ALL acceptance criteria are met and builds pass.
+Use NEEDS_CHANGES if anything is wrong, with clear fix instructions.
