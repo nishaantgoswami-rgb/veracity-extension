@@ -327,17 +327,19 @@
 
   <div class="iw-main">
     {#if activeThread}
-      <ThreadView
-        thread={activeThread}
-        onFollowUp={handleFollowUp}
-        onAbort={handleAbort}
-        onRetry={handleRetry}
-      />
-      <ThreadInput
-        {isRunning}
-        {queueLength}
-        onSubmit={handleSubmit}
-      />
+      {#key activeThreadId}
+        <ThreadView
+          thread={activeThread}
+          onFollowUp={handleFollowUp}
+          onAbort={handleAbort}
+          onRetry={handleRetry}
+        />
+        <ThreadInput
+          {isRunning}
+          {queueLength}
+          onSubmit={handleSubmit}
+        />
+      {/key}
     {/if}
   </div>
 </div>

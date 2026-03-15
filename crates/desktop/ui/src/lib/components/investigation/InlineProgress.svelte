@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { ProgressMessage, ActivityKind } from '../../types/thread';
-  import InvestigationMap from './InvestigationMap.svelte';
+  import InvestigationOrganism from './InvestigationOrganism.svelte';
   import EvidenceStream from './EvidenceStream.svelte';
 
   let { message, onAbort, query = '' }: { message: ProgressMessage; onAbort?: () => void; query?: string } = $props();
@@ -156,7 +156,7 @@
 
     <!-- Investigation Map -->
     {#if !isComplete}
-      <InvestigationMap
+      <InvestigationOrganism
         {query}
         {lois}
         phase={message.phase}

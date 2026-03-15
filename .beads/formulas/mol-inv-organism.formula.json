@@ -1,0 +1,50 @@
+{
+  "formula": "mol-inv-organism",
+  "description": "Canvas-based living entity visualization for investigation progress — organic tendrils, particle flows, phase transitions",
+  "variables": {},
+  "steps": [
+    {
+      "id": "animation-engine",
+      "title": "OrganismEngine — Canvas animation loop + entity system",
+      "description": "Create crates/desktop/ui/src/lib/components/investigation/OrganismEngine.ts. Pure TypeScript, no Svelte. Exports OrganismEngine class with: constructor(canvas), start(), stop(), resize(w,h). Internal rAF loop calling update(dt) and render(ctx). Entity types: Seed (center, radius, glow, pulsePhase), Tendril (bezier control points, growthProgress 0-1, status, particles[]), Particle (pos, velocity, alpha, color, target). Methods: setSeed(query), addTendril(id, angle, question), activateTendril(id), completeTendril(id, evidenceCount), killTendril(id), spawnParticle(tendrilId), updateWorkingModel(confidence, stability), startSynthesis(), showCritique(passed). All state changes animate via easing — nothing jumps. ~250 lines.",
+      "type": "task",
+      "priority": 1,
+      "labels": ["inv-organism", "frontend"],
+      "spec_file": ".swarm/specs/organism-engine.md",
+      "review_model": "sonnet"
+    },
+    {
+      "id": "organism-render",
+      "title": "OrganismEngine render — Canvas drawing (tendrils, glow, particles)",
+      "description": "Add render methods to OrganismEngine in crates/desktop/ui/src/lib/components/investigation/OrganismEngine.ts. Private methods: _renderSeed(ctx) — radial gradient glow, breathing circle. _renderTendril(ctx, tendril) — bezier curve with strokeStyle based on status, organic waviness via sin offset. _renderParticle(ctx, particle) — small glowing circle with trail. _renderCrossLinks(ctx) — faint lines between connected tendrils. _renderText(ctx) — LOI labels fade in after tendril grows, phase label below seed. Use compositeOperation 'lighter' for glow blending. ~150 lines added to existing file.",
+      "type": "task",
+      "priority": 1,
+      "labels": ["inv-organism", "frontend"],
+      "depends_on": ["animation-engine"],
+      "spec_file": ".swarm/specs/organism-render.md",
+      "review_model": "sonnet"
+    },
+    {
+      "id": "organism-svelte",
+      "title": "InvestigationOrganism.svelte — Svelte wrapper + SSE event binding",
+      "description": "Create crates/desktop/ui/src/lib/components/investigation/InvestigationOrganism.svelte. Canvas element with ResizeObserver. Props: query (string), lois (LiveLOI[]), phase (string), confidence (number), stability (string), recentEvidence (array). Creates OrganismEngine on mount, destroys on unmount. $effect watches props and calls engine methods: when lois change → addTendril/activateTendril/completeTendril/killTendril. When phase changes → engine phase transitions. When evidence arrives → spawnParticle. ~80 lines.",
+      "type": "task",
+      "priority": 1,
+      "labels": ["inv-organism", "frontend"],
+      "depends_on": ["organism-render"],
+      "spec_file": ".swarm/specs/organism-svelte.md",
+      "review_model": "sonnet"
+    },
+    {
+      "id": "organism-wire",
+      "title": "Replace InvestigationMap with InvestigationOrganism in InlineProgress",
+      "description": "Modify crates/desktop/ui/src/lib/components/investigation/InlineProgress.svelte. Replace 'import InvestigationMap' with 'import InvestigationOrganism'. Replace <InvestigationMap> tag with <InvestigationOrganism> passing same props. Delete InvestigationMap.svelte. ~5 lines changed.",
+      "type": "task",
+      "priority": 1,
+      "labels": ["inv-organism", "frontend"],
+      "depends_on": ["organism-svelte"],
+      "spec_file": ".swarm/specs/organism-wire.md",
+      "review_model": "sonnet"
+    }
+  ]
+}
