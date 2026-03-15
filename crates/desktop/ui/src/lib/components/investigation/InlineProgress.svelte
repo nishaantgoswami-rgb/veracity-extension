@@ -1,7 +1,9 @@
 <script lang="ts">
   import type { ProgressMessage, ActivityKind } from '../../types/thread';
+  import InvestigationMap from './InvestigationMap.svelte';
+  import EvidenceStream from './EvidenceStream.svelte';
 
-  let { message, onAbort }: { message: ProgressMessage; onAbort?: () => void } = $props();
+  let { message, onAbort, query = '' }: { message: ProgressMessage; onAbort?: () => void; query?: string } = $props();
 
   const KIND_META: Record<string, { color: string; label: string }> = {
     search:   { color: '#7ab8e6', label: 'Search' },
@@ -74,6 +76,24 @@
 
   let reversedActivities = $derived([...message.activities].reverse());
   let isComplete = $derived(message.phase === 'complete');
+
+  // Build recent evidence from activities
+  let recentEvidence = $derived(
+    message.activities
+      .filter(a => a.kind === 'evidence' && a.detail)
+      .map(a => {
+        try {
+          const d = JSON.parse(a.detail!);
+          return { id: d.id || String(a.id), title: d.title || a.message, source_url: d.source_url || '', ts: a.ts };
+        } catch { return null; }
+      })
+      .filter((e): e is NonNullable<typeof e> => e !== null)
+  );
+
+  // Show v2 map as soon as any v2 event arrives
+  let hasV2Data = $derived(
+    message.activities.some(a => ['classify', 'plan', 'evaluate', 'critique', 'evidence'].includes(a.kind))
+  );
   let isSynthesizing = $derived(message.phase === 'synthesizing');
 
   // Build the activity segments for the visual bar
@@ -134,85 +154,31 @@
       {/if}
     </div>
 
-    <!-- Row 2: Activity visualization bar -->
-    {#if !isComplete && activitySegments.length > 0}
-      <div class="ilp-viz">
-        <!-- The pulse bar — each segment is an action, colored by type -->
-        <div class="ilp-bar">
-          {#each activitySegments as seg (seg.id)}
-            <div
-              class="ilp-seg"
-              style="background: {seg.color}"
-              title="{seg.kind}"
-            ></div>
-          {/each}
-          <!-- Trailing pulse to show it's still active -->
-          {#if !isSynthesizing}
-            <div class="ilp-seg-cursor"></div>
-          {/if}
-        </div>
-
-        <!-- Activity type legend -->
-        <div class="ilp-legend">
-          {#each activeKinds as [kind, count]}
-            <div class="ilp-legend-item">
-              <span class="ilp-legend-dot" style="background: {KIND_META[kind]?.color ?? '#7ab8e6'}"></span>
-              <span class="ilp-legend-label">{KIND_META[kind]?.label ?? kind}</span>
-              <span class="ilp-legend-count">{count}</span>
-            </div>
-          {/each}
-        </div>
-      </div>
+    <!-- Investigation Map -->
+    {#if !isComplete}
+      <InvestigationMap
+        {query}
+        {lois}
+        phase={message.phase}
+        confidence={workingModel.confidence}
+        stability={workingModel.stability}
+      />
     {/if}
 
-    <!-- Row 3: LOI cards (v2) -->
-    {#if lois.length > 0}
-      <div class="ilp-loi-section">
-        <div class="ilp-loi-header">Lines of Inquiry</div>
-        <div class="ilp-loi-cards">
-          {#each lois as loi (loi.id)}
-            <div class="ilp-loi-card" class:ilp-loi-active={loi.status === 'active'} class:ilp-loi-complete={loi.status === 'complete'} class:ilp-loi-dead={loi.status === 'dead_end'}>
-              <span class="ilp-loi-dot" style="background: {loi.status === 'planned' ? '#60a5fa' : loi.status === 'active' ? '#fbbf24' : loi.status === 'complete' ? '#34d399' : '#f87171'}"></span>
-              <span class="ilp-loi-question">{loi.question}</span>
-              {#if loi.status === 'complete'}
-                <span class="ilp-loi-stats">{loi.evidenceCount}e {loi.claimCount}c</span>
-              {/if}
-            </div>
-          {/each}
-        </div>
-      </div>
-    {/if}
+    <!-- Evidence Stream + Stats -->
+    <EvidenceStream
+      sourcesFound={message.sourcesFound}
+      claimsExtracted={message.claimsExtracted}
+      confidence={workingModel.confidence}
+      stability={workingModel.stability}
+      {recentEvidence}
+    />
 
-    <!-- Row 4: Working model + critique (v2) -->
-    {#if workingModel.confidence > 0}
-      <div class="ilp-wm">
-        <div class="ilp-wm-bar">
-          <div class="ilp-wm-fill" style="width: {workingModel.confidence * 100}%"></div>
-        </div>
-        <span class="ilp-wm-badge">{workingModel.stability}</span>
-        <span class="ilp-wm-iter">cycle {workingModel.iteration}</span>
-      </div>
-    {/if}
-
+    <!-- Critique result -->
     {#if critiqueResult}
       <div class="ilp-critique" class:ilp-critique-pass={critiqueResult.passed} class:ilp-critique-fail={!critiqueResult.passed}>
         {critiqueResult.passed ? 'Quality check passed' : 'Quality issues found'}
         ({Math.round(critiqueResult.quality * 100)}%)
-      </div>
-    {/if}
-
-    <!-- Row 5: Activity feed (last few entries) -->
-    {#if reversedActivities.length > 0 && !isComplete}
-      <div class="ilp-feed">
-        {#each reversedActivities.slice(0, 6) as entry (entry.id)}
-          <div class="ilp-entry" style="--kind-color: {KIND_META[entry.kind]?.color ?? '#7ab8e6'}">
-            <span class="ilp-entry-dot"></span>
-            <span class="ilp-entry-msg">{entry.message}</span>
-          </div>
-        {/each}
-        {#if reversedActivities.length > 6}
-          <div class="ilp-entry-more">...and {reversedActivities.length - 6} earlier actions</div>
-        {/if}
       </div>
     {/if}
   </div>
