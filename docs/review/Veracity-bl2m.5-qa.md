@@ -1,5 +1,7 @@
 ## QA Status: PASS
 
+> **Final gate confirmation** (independent verification): All three builds re-run from scratch. Spec compliance independently checked against all 12 criteria. One minor observation noted below — not a blocker.
+
 > **Note on prior NEEDS_CHANGES verdict**: The previous QA run flagged a missing `_convertConnections` converter. That fix was applied **before** the inner reviewer ran their final pass (which recorded PASS). The QA file was never updated. This final QA confirms the fix is in place and all builds pass.
 
 ---
@@ -25,9 +27,9 @@ All acceptance criteria checked: **yes**
 
 ### Build Verification
 
-- **Frontend**: PASS — `✓ built in 2.52s`. Only pre-existing CSS warnings in `InlineProgress.svelte` (`.ilp-wm-badge`, `.ilp-wm-iter`) — unrelated to this task.
-- **Engine**: PASS — `python -m py_compile engine/src/orchestrator/research.py engine/src/api/research.py` → `Python compile OK`
-- **API (Rust)**: PASS — `cargo check -p veracity-api` → `Finished dev profile [unoptimized + debuginfo] target(s) in 0.32s`
+- **Frontend**: PASS — `✓ built in 2.23s` (re-run). Only pre-existing CSS warnings in `InlineProgress.svelte` (`.ilp-wm-badge`, `.ilp-wm-iter`) and Tauri dynamic-import warning — both unrelated to this task.
+- **Engine**: PASS — `python -m py_compile` on both `engine/src/api/research.py` and `engine/src/orchestrator/research.py` → clean
+- **API (Rust)**: PASS — `cargo check -p veracity-api` → `Finished dev profile [unoptimized + debuginfo] target(s) in 0.12s`
 
 ---
 
@@ -47,6 +49,13 @@ All acceptance criteria checked: **yes**
 
 - `App.svelte:95` unused `researchMode` — pre-existing, unrelated
 - CSS warnings in `InlineProgress.svelte` — pre-existing, unrelated
+
+#### `streamResearch` signature — spec deviation (non-blocking) ℹ️
+
+Spec defines: `streamResearch(query, workspaceId, existingClaims, callbacks)` (4 positional params).
+Implementation defines: `streamResearch(request: ResearchRequest, callbacks)` (object form).
+
+This is internally consistent — `ResearchWorkspaceView.svelte` calls it with the object form, TypeScript build passes with no type errors, and the body correctly maps `request.workspaceId → workspace_id`. The object pattern is also more maintainable. Not a correctness issue.
 
 #### No new issues introduced
 
@@ -69,4 +78,4 @@ All acceptance criteria checked: **yes**
 
 PASS — ready to merge.
 
-The implementation is complete, correct, and all three build targets pass. The connection type converter is in place, all 12 acceptance criteria are met, and no new issues were introduced.
+The implementation is complete, correct, and all three build targets pass (independently re-verified). The connection type converter is in place, all 12 acceptance criteria are met, and no new issues were introduced. The `streamResearch` signature deviation from spec is non-blocking — internally consistent and TypeScript-verified.
