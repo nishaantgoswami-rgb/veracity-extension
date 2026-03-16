@@ -4,7 +4,7 @@ from fastapi import APIRouter, Header, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
-from .orchestrator.inquiry import run_inquiry
+from ..orchestrator.inquiry import run_inquiry
 
 router = APIRouter()
 

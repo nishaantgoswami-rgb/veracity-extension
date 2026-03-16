@@ -6,19 +6,23 @@ from fastapi import APIRouter, Header, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
-from .events import orchestrator_event_to_sse
-from .investigation_store import InvestigationStore
-from .models.request import InvestigationDepth, InvestigationRequest
-from .models.results import InvestigationResult
-from .orchestrator.investigation import InvestigationRunner
+from ..events import orchestrator_event_to_sse
+from ..investigation_store import InvestigationStore
+from ..models.request import InvestigationDepth, InvestigationRequest
+from ..models.results import InvestigationResult
+from ..orchestrator.investigation import InvestigationRunner
 
-from .api.inquiry import router as inquiry_router
-from .api.investigation_engine import router as investigation_engine_router
+from .inquiry import router as inquiry_router
+from .investigation_engine import router as investigation_engine_router
+from .research import router as research_router
 
 router = APIRouter()
 
 # Include inquiry fast path router
 router.include_router(inquiry_router)
+
+# Include research pipeline router
+router.include_router(research_router)
 
 # Include researcher engine router
 router.include_router(investigation_engine_router)

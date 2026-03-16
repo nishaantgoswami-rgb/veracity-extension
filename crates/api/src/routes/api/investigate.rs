@@ -64,6 +64,7 @@ pub fn router() -> Router<AppState> {
         .route("/investigate/{id}/stream", get(stream_investigation))
         .route("/investigate/{id}", get(get_investigation))
         .route("/inquiry", post(inquiry_handler))
+        .route("/research", post(research_handler))
         // Researcher Engine proxy routes
         .route("/investigation/{workspace_id}/start", post(start_engine))
         .route("/investigation/{workspace_id}/pause", post(pause_engine))
@@ -480,6 +481,80 @@ async fn inquiry_handler(
         return Err((
             axum::http::StatusCode::BAD_GATEWAY,
             "Inquiry engine returned error".to_string(),
+        ));
+    }
+
+    // Stream SSE response back to client
+    let stream = response.bytes_stream();
+
+    let response = Response::builder()
+        .header("Content-Type", "text/event-stream")
+        .header("Cache-Control", "no-cache")
+        .header("Connection", "keep-alive")
+        .header("X-Accel-Buffering", "no")
+        .body(axum::body::Body::from_stream(stream))
+        .map_err(|e| {
+            (
+                axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+                format!("Failed to create response: {}", e),
+            )
+        })?;
+
+    Ok(response.into_response())
+}
+
+/// Request body for research pipeline.
+#[derive(Debug, Deserialize)]
+pub struct ResearchRequest {
+    pub query: String,
+    #[serde(default)]
+    pub workspace_id: Option<String>,
+    #[serde(default)]
+    pub existing_claims: Option<Vec<serde_json::Value>>,
+    #[serde(default)]
+    pub language: Option<String>,
+}
+
+/// POST /research — Research pipeline with claim extraction and cross-referencing.
+async fn research_handler(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Json(body): Json<ResearchRequest>,
+) -> Result<impl IntoResponse, (axum::http::StatusCode, String)> {
+    let engine_url = state.config.investigation_engine_url.trim_end_matches('/');
+    let url = format!("{}/api/v1/research", engine_url);
+
+    let request_body = serde_json::json!({
+        "query": body.query,
+        "workspace_id": body.workspace_id,
+        "existing_claims": body.existing_claims.unwrap_or_default(),
+        "language": body.language.unwrap_or_else(|| "en".to_string()),
+        "user_id": auth.id.to_string(),
+    });
+
+    let response = state
+        .investigation_client
+        .post(&url)
+        .header("Content-Type", "application/json")
+        .header("X-User-Id", auth.id.to_string())
+        .json(&request_body)
+        .send()
+        .await
+        .map_err(|e| {
+            tracing::error!(error = %e, "Failed to start research pipeline");
+            (
+                axum::http::StatusCode::BAD_GATEWAY,
+                "Failed to start research pipeline".to_string(),
+            )
+        })?;
+
+    if !response.status().is_success() {
+        let status = response.status();
+        let body = response.text().await.unwrap_or_default();
+        tracing::error!(status = %status, body = %body, "Research engine error");
+        return Err((
+            axum::http::StatusCode::BAD_GATEWAY,
+            "Research engine returned error".to_string(),
         ));
     }
 

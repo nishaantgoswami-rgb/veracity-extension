@@ -4,8 +4,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-import src.api as api_module
-
+from . import api as api_module
 from .api import router as api_router
 from .investigation_store import InvestigationStore
 from .knowledge.engine import init_cognee
