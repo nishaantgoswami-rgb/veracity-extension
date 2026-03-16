@@ -27,6 +27,11 @@ class Settings(BaseSettings):
     max_parallel_juniors: int = 4
     junior_tool_budget: int = 8
 
+    # Researcher Engine
+    researcher_poll_interval: int = 300     # seconds between cycles (5 min)
+    researcher_max_cycles: int = 100        # stop after N cycles
+    researcher_max_gaps_per_cycle: int = 3  # max gaps to research per cycle
+
     model_config = {"env_prefix": "VERACITY_"}
 
 

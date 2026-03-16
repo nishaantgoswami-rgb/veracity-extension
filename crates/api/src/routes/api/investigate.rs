@@ -64,6 +64,13 @@ pub fn router() -> Router<AppState> {
         .route("/investigate/{id}/stream", get(stream_investigation))
         .route("/investigate/{id}", get(get_investigation))
         .route("/inquiry", post(inquiry_handler))
+        // Researcher Engine proxy routes
+        .route("/investigation/{workspace_id}/start", post(start_engine))
+        .route("/investigation/{workspace_id}/pause", post(pause_engine))
+        .route("/investigation/{workspace_id}/resume", post(resume_engine))
+        .route("/investigation/{workspace_id}/stop", post(stop_engine))
+        .route("/investigation/{workspace_id}/stream", get(stream_engine))
+        .route("/investigation/{workspace_id}/status", get(engine_status))
 }
 
 /// POST /investigate — Start an investigation.
@@ -493,4 +500,299 @@ async fn inquiry_handler(
         })?;
 
     Ok(response.into_response())
+}
+
+// ── Researcher Engine Proxy Routes ──
+
+/// Request body for starting a researcher engine.
+#[derive(Debug, Deserialize)]
+pub struct StartEngineRequest {
+    pub workspace_id: String,
+    #[serde(default)]
+    pub initial_kg: Option<serde_json::Value>,
+    #[serde(default)]
+    pub initial_model: Option<serde_json::Value>,
+    #[serde(default = "default_poll_interval")]
+    pub poll_interval: i32,
+}
+
+fn default_poll_interval() -> i32 {
+    300
+}
+
+/// POST /investigation/:workspace_id/start — Start a researcher engine.
+async fn start_engine(
+    State(state): State<AppState>,
+    Path(workspace_id): Path<String>,
+    Json(req): Json<StartEngineRequest>,
+) -> Result<Json<serde_json::Value>, (axum::http::StatusCode, String)> {
+    let engine_url = state.config.investigation_engine_url.trim_end_matches('/');
+    let url = format!("{}/api/v1/investigation/{}/start", engine_url, workspace_id);
+
+    let body = serde_json::json!({
+        "workspace_id": req.workspace_id,
+        "initial_kg": req.initial_kg,
+        "initial_model": req.initial_model,
+        "poll_interval": req.poll_interval,
+    });
+
+    let response = state
+        .investigation_client
+        .post(&url)
+        .header("Content-Type", "application/json")
+        .json(&body)
+        .send()
+        .await
+        .map_err(|e| {
+            tracing::error!(error = %e, "Failed to start researcher engine");
+            (
+                axum::http::StatusCode::BAD_GATEWAY,
+                "Failed to start researcher engine".to_string(),
+            )
+        })?;
+
+    if !response.status().is_success() {
+        let status = response.status();
+        let body = response.text().await.unwrap_or_default();
+        tracing::error!(status = %status, body = %body, "Researcher engine error");
+        return Err((
+            axum::http::StatusCode::BAD_GATEWAY,
+            "Researcher engine returned error".to_string(),
+        ));
+    }
+
+    let result: serde_json::Value = response.json().await.map_err(|e| {
+        tracing::error!(error = %e, "Failed to parse engine start response");
+        (
+            axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+            "Failed to parse response".to_string(),
+        )
+    })?;
+
+    Ok(Json(result))
+}
+
+/// POST /investigation/:workspace_id/pause — Pause a researcher engine.
+async fn pause_engine(
+    State(state): State<AppState>,
+    Path(workspace_id): Path<String>,
+) -> Result<Json<serde_json::Value>, (axum::http::StatusCode, String)> {
+    let engine_url = state.config.investigation_engine_url.trim_end_matches('/');
+    let url = format!("{}/api/v1/investigation/{}/pause", engine_url, workspace_id);
+
+    let response = state
+        .investigation_client
+        .post(&url)
+        .send()
+        .await
+        .map_err(|e| {
+            tracing::error!(error = %e, "Failed to pause researcher engine");
+            (
+                axum::http::StatusCode::BAD_GATEWAY,
+                "Failed to pause researcher engine".to_string(),
+            )
+        })?;
+
+    if !response.status().is_success() {
+        let status = response.status();
+        let body = response.text().await.unwrap_or_default();
+        tracing::error!(status = %status, body = %body, "Researcher engine error");
+        return Err((
+            axum::http::StatusCode::BAD_GATEWAY,
+            "Researcher engine returned error".to_string(),
+        ));
+    }
+
+    let result: serde_json::Value = response.json().await.map_err(|e| {
+        tracing::error!(error = %e, "Failed to parse engine pause response");
+        (
+            axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+            "Failed to parse response".to_string(),
+        )
+    })?;
+
+    Ok(Json(result))
+}
+
+/// POST /investigation/:workspace_id/resume — Resume a researcher engine.
+async fn resume_engine(
+    State(state): State<AppState>,
+    Path(workspace_id): Path<String>,
+) -> Result<Json<serde_json::Value>, (axum::http::StatusCode, String)> {
+    let engine_url = state.config.investigation_engine_url.trim_end_matches('/');
+    let url = format!(
+        "{}/api/v1/investigation/{}/resume",
+        engine_url, workspace_id
+    );
+
+    let response = state
+        .investigation_client
+        .post(&url)
+        .send()
+        .await
+        .map_err(|e| {
+            tracing::error!(error = %e, "Failed to resume researcher engine");
+            (
+                axum::http::StatusCode::BAD_GATEWAY,
+                "Failed to resume researcher engine".to_string(),
+            )
+        })?;
+
+    if !response.status().is_success() {
+        let status = response.status();
+        let body = response.text().await.unwrap_or_default();
+        tracing::error!(status = %status, body = %body, "Researcher engine error");
+        return Err((
+            axum::http::StatusCode::BAD_GATEWAY,
+            "Researcher engine returned error".to_string(),
+        ));
+    }
+
+    let result: serde_json::Value = response.json().await.map_err(|e| {
+        tracing::error!(error = %e, "Failed to parse engine resume response");
+        (
+            axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+            "Failed to parse response".to_string(),
+        )
+    })?;
+
+    Ok(Json(result))
+}
+
+/// POST /investigation/:workspace_id/stop — Stop a researcher engine.
+async fn stop_engine(
+    State(state): State<AppState>,
+    Path(workspace_id): Path<String>,
+) -> Result<Json<serde_json::Value>, (axum::http::StatusCode, String)> {
+    let engine_url = state.config.investigation_engine_url.trim_end_matches('/');
+    let url = format!("{}/api/v1/investigation/{}/stop", engine_url, workspace_id);
+
+    let response = state
+        .investigation_client
+        .post(&url)
+        .send()
+        .await
+        .map_err(|e| {
+            tracing::error!(error = %e, "Failed to stop researcher engine");
+            (
+                axum::http::StatusCode::BAD_GATEWAY,
+                "Failed to stop researcher engine".to_string(),
+            )
+        })?;
+
+    if !response.status().is_success() {
+        let status = response.status();
+        let body = response.text().await.unwrap_or_default();
+        tracing::error!(status = %status, body = %body, "Researcher engine error");
+        return Err((
+            axum::http::StatusCode::BAD_GATEWAY,
+            "Researcher engine returned error".to_string(),
+        ));
+    }
+
+    let result: serde_json::Value = response.json().await.map_err(|e| {
+        tracing::error!(error = %e, "Failed to parse engine stop response");
+        (
+            axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+            "Failed to parse response".to_string(),
+        )
+    })?;
+
+    Ok(Json(result))
+}
+
+/// GET /investigation/:workspace_id/stream — Stream researcher engine events via SSE.
+async fn stream_engine(
+    State(state): State<AppState>,
+    Path(workspace_id): Path<String>,
+) -> Result<Response, (axum::http::StatusCode, String)> {
+    let engine_url = state.config.investigation_engine_url.trim_end_matches('/');
+    let url = format!(
+        "{}/api/v1/investigation/{}/stream",
+        engine_url, workspace_id
+    );
+
+    let response = state
+        .investigation_client
+        .get(&url)
+        .send()
+        .await
+        .map_err(|e| {
+            tracing::error!(error = %e, "Failed to connect to researcher engine stream");
+            (
+                axum::http::StatusCode::BAD_GATEWAY,
+                "Failed to connect to researcher engine stream".to_string(),
+            )
+        })?;
+
+    if !response.status().is_success() {
+        let status = response.status();
+        let body = response.text().await.unwrap_or_default();
+        tracing::error!(status = %status, body = %body, "Researcher engine stream error");
+        return Err((
+            axum::http::StatusCode::BAD_GATEWAY,
+            "Researcher engine stream error".to_string(),
+        ));
+    }
+
+    let byte_stream = response.bytes_stream();
+    let stream = SseEventBuffer::new(byte_stream);
+    let sse = Sse::new(stream).keep_alive(axum::response::sse::KeepAlive::new());
+    let mut response = sse.into_response();
+
+    response.headers_mut().insert(
+        axum::http::header::CACHE_CONTROL,
+        axum::http::HeaderValue::from_static("no-cache"),
+    );
+    response.headers_mut().insert(
+        axum::http::header::CONNECTION,
+        axum::http::HeaderValue::from_static("keep-alive"),
+    );
+
+    Ok(response)
+}
+
+/// GET /investigation/:workspace_id/status — Get researcher engine status.
+async fn engine_status(
+    State(state): State<AppState>,
+    Path(workspace_id): Path<String>,
+) -> Result<Json<serde_json::Value>, (axum::http::StatusCode, String)> {
+    let engine_url = state.config.investigation_engine_url.trim_end_matches('/');
+    let url = format!(
+        "{}/api/v1/investigation/{}/status",
+        engine_url, workspace_id
+    );
+
+    let response = state
+        .investigation_client
+        .get(&url)
+        .send()
+        .await
+        .map_err(|e| {
+            tracing::error!(error = %e, "Failed to get researcher engine status");
+            (
+                axum::http::StatusCode::BAD_GATEWAY,
+                "Failed to get researcher engine status".to_string(),
+            )
+        })?;
+
+    if !response.status().is_success() {
+        let status = response.status();
+        let body = response.text().await.unwrap_or_default();
+        tracing::error!(status = %status, body = %body, "Researcher engine error");
+        return Err((
+            axum::http::StatusCode::BAD_GATEWAY,
+            "Researcher engine returned error".to_string(),
+        ));
+    }
+
+    let result: serde_json::Value = response.json().await.map_err(|e| {
+        tracing::error!(error = %e, "Failed to parse engine status response");
+        (
+            axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+            "Failed to parse response".to_string(),
+        )
+    })?;
+
+    Ok(Json(result))
 }
