@@ -33,6 +33,7 @@ import type {
   MonitorUpdate,
   ResearchMode,
   ResearchSource,
+  InvestigateRequest,
 } from './types';
 
 let transport: Transport | null = null;
@@ -311,6 +312,18 @@ export async function researchQuery(input: ResearchQueryInput): Promise<Research
 
 export async function deepResearch(query: string, maxDepth?: number): Promise<ResearchResult> {
   return getTransport().deepResearch(query, maxDepth);
+}
+
+/**
+ * Start an investigation (Researcher Engine).
+ * Returns the investigation ID that can be used to stream results.
+ */
+export async function startInvestigation(
+  query: string,
+  depth: 'quick_check' | 'investigation' | 'deep' = 'investigation'
+): Promise<{ investigationId: string; status: string }> {
+  const result = await getTransport().startInvestigation({ query, depth });
+  return { investigationId: result.investigation_id, status: result.status };
 }
 
 /**

@@ -28,6 +28,8 @@ import type {
   WorkspaceNoteInfo,
   MonitorUpdate,
   ResearchMode,
+  InvestigateRequest,
+  InvestigateResponse,
 } from '../types';
 
 import type {
@@ -75,6 +77,8 @@ export type {
   WorkspaceNoteInfo,
   MonitorUpdate,
   ResearchMode,
+  InvestigateRequest,
+  InvestigateResponse,
 };
 
 export type {
@@ -167,6 +171,7 @@ export interface Transport {
   startOAuthServer(signal?: AbortSignal): Promise<number>;
   researchQuery(input: ResearchQueryInput, signal?: AbortSignal): Promise<ResearchResult>;
   deepResearch(query: string, maxDepth?: number, signal?: AbortSignal): Promise<ResearchResult>;
+  startInvestigation(input: InvestigateRequest, signal?: AbortSignal): Promise<InvestigateResponse>;
   createWorkspace(name: string, description?: string | null, signal?: AbortSignal): Promise<Workspace>;
   getWorkspaces(signal?: AbortSignal): Promise<Workspace[]>;
   deleteWorkspace(id: string, signal?: AbortSignal): Promise<boolean>;

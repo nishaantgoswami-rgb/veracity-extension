@@ -7,8 +7,10 @@
 
 import { inquiryStore } from '../stores/inquiries.svelte';
 import { workspaceStore } from '../stores/workspaces.svelte';
+import { streamResearchQuerySSE, startInvestigation } from '../api';
 import type { Inquiry } from '../types/inquiry';
 import type { WorkspaceType } from '../types/workspace';
+import type { ResearchResult } from '../types';
 
 export interface EscalationResult {
   workspaceId: string;
@@ -41,6 +43,71 @@ function deriveFocus(inquiry: Inquiry): string {
 }
 
 /**
+ * Run the initial research pipeline for a Research workspace.
+ * Uses the streamResearchQuerySSE to get research results.
+ */
+async function runInitialResearchPipeline(
+  workspaceId: string,
+  focus: string,
+  onUpdate?: (result: ResearchResult) => void
+): Promise<void> {
+  return new Promise((resolve) => {
+    const { abort, done } = streamResearchQuerySSE(
+      {
+        query: focus,
+        mode: 'research',
+      },
+      {
+        onStatus: (status) => {
+          console.log('[Research] Status:', status);
+        },
+        onSources: (sources) => {
+          console.log('[Research] Sources found:', sources.length);
+        },
+        onAnswer: (answer) => {
+          console.log('[Research] Answer received:', answer.slice(0, 100) + '...');
+        },
+        onDone: (result) => {
+          console.log('[Research] Research complete:', result);
+          // Update workspace with research results
+          if (result.claims && result.claims.length > 0) {
+            workspaceStore.updateKnowledgeGraph(workspaceId, {
+              claims: result.claims.map((c) => ({
+                id: crypto.randomUUID(),
+                text: c.text,
+                status: c.status || 'unverified',
+                confidence: c.confidence || 0.5,
+                sources: c.sources || [],
+                createdAt: Date.now(),
+                updatedAt: Date.now(),
+              })),
+              evidence: [],
+              sources: result.sources?.map((s) => ({
+                id: crypto.randomUUID(),
+                url: s.url,
+                title: s.title,
+                reliability: s.reliability || 0.5,
+                createdAt: Date.now(),
+              })) || [],
+              connections: [],
+            });
+          }
+          onUpdate?.(result);
+          resolve();
+        },
+        onError: (error) => {
+          console.error('[Research] Error:', error);
+          resolve(); // Don't fail the escalation on research errors
+        },
+      }
+    );
+
+    // Store abort function for cleanup if needed
+    (window as unknown as { __researchAbort?: () => void }).__researchAbort = abort;
+  });
+}
+
+/**
  * Escalate an inquiry to a Research workspace.
  * Returns the new workspace ID.
  * 
@@ -60,21 +127,11 @@ export async function escalateToResearch(inquiryId: string): Promise<EscalationR
   // 2. Link inquiry to workspace (bidirectional)
   inquiryStore.setWorkspaceId(inquiryId, workspaceId);
 
-  // 3. TODO: Run initial research pipeline (async, non-blocking)
-  // The caller should set up stream callbacks to update the workspace
-  // This function returns the workspace ID for navigation
-  // 
-  // Example usage:
-  // const { abort, done } = streamResearch(
-  //   focus,
-  //   workspaceId,
-  //   workspace.knowledgeGraph.claims,
-  //   {
-  //     onComplete: (data) => {
-  //       workspaceStore.updateKnowledgeGraph(workspaceId, data);
-  //     },
-  //   },
-  // );
+  // 3. Run initial research pipeline (async, non-blocking)
+  // This runs in the background and updates the workspace when complete
+  runInitialResearchPipeline(workspaceId, focus).catch((err) => {
+    console.error('Failed to run initial research pipeline:', err);
+  });
 
   return { workspaceId, type: 'research' };
 }
@@ -99,16 +156,18 @@ export async function escalateToInvestigation(inquiryId: string): Promise<Escala
   // 2. Link inquiry to workspace (bidirectional)
   inquiryStore.setWorkspaceId(inquiryId, workspaceId);
 
-  // 3. TODO: Start the Researcher Engine on the backend
-  // This should be called via API. For now, we just create the workspace.
-  // 
-  // Example usage:
-  // try {
-  //   await startEngine(workspaceId);
-  // } catch (e) {
-  //   console.error('Failed to start researcher engine:', e);
-  //   // Don't fail the escalation -- workspace was created
-  // }
+  // 3. Start the Researcher Engine on the backend
+  try {
+    const result = await startInvestigation(focus, 'investigation');
+    console.log('[Investigation] Engine started:', result.investigationId);
+    // Mark the engine as active in the workspace
+    workspaceStore.setEngineStatus(workspaceId, 'active');
+  } catch (e) {
+    console.error('Failed to start researcher engine:', e);
+    // Don't fail the escalation -- workspace was created, engine can be started later
+    // Set status to paused so user can retry
+    workspaceStore.setEngineStatus(workspaceId, 'paused');
+  }
 
   return { workspaceId, type: 'investigation' };
 }
