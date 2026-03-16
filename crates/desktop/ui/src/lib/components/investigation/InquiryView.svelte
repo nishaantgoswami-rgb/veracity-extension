@@ -6,6 +6,7 @@
   import InlineProgress from './InlineProgress.svelte';
   import ResultMessage from './ResultMessage.svelte';
   import ErrorMessage from './ErrorMessage.svelte';
+  import InquiryChatResponse from './InquiryChatResponse.svelte';
 
   let { inquiry, onFollowUp, onAbort, onRetry }: {
     inquiry: Inquiry;
@@ -121,6 +122,8 @@
               <ResultMessage message={msg} onFollowUp={(q) => onFollowUp(q, 'investigation')} />
             {:else if msg.kind === 'error'}
               <ErrorMessage message={msg} onRetry={onRetry} />
+            {:else if msg.kind === 'chat'}
+              <InquiryChatResponse message={msg} />
             {/if}
           </div>
         {/each}

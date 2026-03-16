@@ -63,6 +63,7 @@ pub fn router() -> Router<AppState> {
         .route("/investigate", post(start_investigation))
         .route("/investigate/{id}/stream", get(stream_investigation))
         .route("/investigate/{id}", get(get_investigation))
+        .route("/inquiry", post(inquiry_handler))
 }
 
 /// POST /investigate — Start an investigation.
@@ -425,4 +426,71 @@ async fn get_investigation(
         depth,
         result: Some(result),
     }))
+}
+
+/// Request body for inquiry fast path.
+#[derive(Debug, Deserialize)]
+pub struct InquiryRequest {
+    pub query: String,
+    #[serde(default)]
+    pub language: Option<String>,
+}
+
+/// POST /inquiry — Fast path inquiry with web search.
+async fn inquiry_handler(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Json(body): Json<InquiryRequest>,
+) -> Result<impl IntoResponse, (axum::http::StatusCode, String)> {
+    let engine_url = state.config.investigation_engine_url.trim_end_matches('/');
+    let url = format!("{}/api/v1/inquiry", engine_url);
+
+    let request_body = serde_json::json!({
+        "query": body.query,
+        "language": body.language.unwrap_or_else(|| "en".to_string()),
+    });
+
+    let response = state
+        .investigation_client
+        .post(&url)
+        .header("Content-Type", "application/json")
+        .header("X-User-Id", auth.id.to_string())
+        .json(&request_body)
+        .send()
+        .await
+        .map_err(|e| {
+            tracing::error!(error = %e, "Failed to start inquiry");
+            (
+                axum::http::StatusCode::BAD_GATEWAY,
+                "Failed to start inquiry".to_string(),
+            )
+        })?;
+
+    if !response.status().is_success() {
+        let status = response.status();
+        let body = response.text().await.unwrap_or_default();
+        tracing::error!(status = %status, body = %body, "Inquiry engine error");
+        return Err((
+            axum::http::StatusCode::BAD_GATEWAY,
+            "Inquiry engine returned error".to_string(),
+        ));
+    }
+
+    // Stream SSE response back to client
+    let stream = response.bytes_stream();
+
+    let response = Response::builder()
+        .header("Content-Type", "text/event-stream")
+        .header("Cache-Control", "no-cache")
+        .header("Connection", "keep-alive")
+        .header("X-Accel-Buffering", "no")
+        .body(axum::body::Body::from_stream(stream))
+        .map_err(|e| {
+            (
+                axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+                format!("Failed to create response: {}", e),
+            )
+        })?;
+
+    Ok(response.into_response())
 }

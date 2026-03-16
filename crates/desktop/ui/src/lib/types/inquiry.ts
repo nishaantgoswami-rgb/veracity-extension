@@ -20,13 +20,14 @@ export type InquiryMessage =
   | QueryMessage
   | ProgressMessage
   | ResultMessage
-  | ErrorMessage;
+  | ErrorMessage
+  | InquiryChatMessage;
 
 export interface QueryMessage {
   kind: 'query';
   id: string;
   query: string;
-  depth: InvestigationDepth;
+  depth?: InvestigationDepth; // Optional - depth is for investigations, not inquiry
   ts: number;
 }
 
@@ -55,6 +56,15 @@ export interface ErrorMessage {
   id: string;
   message: string;
   ts: number;
+}
+
+export interface InquiryChatMessage {
+  kind: 'chat';
+  id: string;
+  text: string;
+  sources: Array<{ url: string; title: string; snippet?: string }>;
+  ts: number;
+  isStreaming?: boolean;
 }
 
 export interface Inquiry {
