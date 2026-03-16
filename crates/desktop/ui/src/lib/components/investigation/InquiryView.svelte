@@ -68,15 +68,6 @@
     onNavigate?.(linkedWorkspace.id, linkedWorkspace.type);
   }
 
-  $effect(() => {
-    const _len = inquiry.messages.length;
-    tick().then(() => {
-      if (scrollContainer) {
-        scrollContainer.scrollTo({ top: scrollContainer.scrollHeight, behavior: 'smooth' });
-      }
-    });
-  });
-
   const starters = [
     { icon: 'M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M9 5a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2M9 5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2', text: 'What are the key claims about this topic and where do they come from?', tag: 'Claims' },
     { icon: 'M21 21l-6-6m2-5a7 7 0 1 1-14 0 7 7 0 0 1 14 0z', text: 'How do different sources frame this story differently?', tag: 'Framing' },

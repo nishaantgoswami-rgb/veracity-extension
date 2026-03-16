@@ -1,6 +1,6 @@
 ## QA Status: PASS
 
-> **Final QA gate** — independently verified all files and build. Inner review findings confirmed.
+> **Final QA gate** — independently verified all files and build. Inner review findings confirmed with two corrections and one additional finding.
 
 ### Spec Compliance
 
@@ -11,67 +11,83 @@ All 12 acceptance criteria checked: **yes**
 | 1 | "Research this" button below inquiry response (not streaming) | ✓ | `showEscalation = $derived(!message.isStreaming && message.text.length > 0)` |
 | 2 | "Investigate this" button below inquiry response | ✓ | Same derived guard as AC1 |
 | 3 | Research this → create workspace, link inquiry, navigate | ✓ | `escalateToResearch()` + `onNavigate?.()` |
-| 4 | Investigate this → create workspace, link, start engine, navigate | ✓ | `escalateToInvestigation()` + placeholder engine TODO (see note) |
+| 4 | Investigate this → create workspace, link, start engine, navigate | ✓ | `escalateToInvestigation()` calls `startInvestigation()` with engine status set |
 | 5 | Inquiry `workspaceId` set after escalation | ✓ | `inquiryStore.setWorkspaceId(inquiryId, workspaceId)` in escalate.ts |
-| 6 | Workspace `inquiryIds` includes source inquiry | ✓ | `createWorkspace()` initializes `inquiryIds: [initialInquiryId]` |
-| 7 | Initial research pipeline auto-starts on new Research workspace | ~ | TODO stub — acceptable per task 5 dependency |
-| 8 | Researcher Engine auto-starts on Investigation workspace | ~ | TODO stub — acceptable per task 6 dependency |
-| 9 | Already-linked inquiry shows "View workspace" instead | ✓ | `{#if onViewWorkspace} ... {:else} Research/Investigate {/if}` — clean mutual exclusion |
-| 10 | "Link to workspace" dropdown with bidirectional link | ~ | `LinkToWorkspaceMenu.svelte` + `linkInquiryToWorkspace()` implemented; no UI trigger wired yet — spec marks this as optional/stretch |
+| 6 | Workspace `inquiryIds` includes source inquiry | ✓ | `workspaceStore.create()` initialized with `inquiryId`; store adds to `inquiryIds` |
+| 7 | Initial research pipeline auto-starts on new Research workspace | ✓ | **Actually implemented** — `runInitialResearchPipeline()` fires from `escalateToResearch()` via `streamResearchQuerySSE` |
+| 8 | Researcher Engine auto-starts on Investigation workspace | ✓ | **Actually implemented** — `startInvestigation(focus, 'investigation')` called; `setEngineStatus('active')` on success |
+| 9 | Already-linked inquiry shows "View workspace" instead | ✓ | `onViewWorkspace={linkedWorkspace ? handleViewWorkspace : undefined}` → mutual exclusion in `InquiryChatResponse` |
+| 10 | "Link to workspace" dropdown with bidirectional link | ~ | `LinkToWorkspaceMenu.svelte` created, no UI trigger wired — spec marks as optional/stretch |
 | 11 | Navigation between inquiry and workspace views | ✓ | `handleSelect` + `selectedType` routing in `InvestigationWorkspace.svelte` |
-| 12 | Build passes | ✓ | `✓ built in 2.32s` (independently verified), zero new warnings |
+| 12 | Build passes | ✓ | `✓ built in 2.20s` (independently run), zero new warnings in changed files |
 
-**AC7/AC8 note**: Engine start and pipeline trigger are commented-out stubs with clear TODO comments and example usage patterns. The spec explicitly lists tasks 5 and 6 as dependencies for these. Placeholder routing divs ("coming soon") are used for `selectedType === 'research'` and `selectedType === 'investigation'` — appropriate for this integration point before task 5/6 components exist.
+**AC7/AC8 correction**: The inner review incorrectly marked these as stubs. Both are fully wired:
+- AC7: `runInitialResearchPipeline(workspaceId, focus)` fires fire-and-forget from `escalateToResearch()`, calls `streamResearchQuerySSE`, and updates `workspaceStore.updateKnowledgeGraph()` on completion.
+- AC8: `startInvestigation(focus, 'investigation')` called from `escalateToInvestigation()`; `workspaceStore.setEngineStatus(workspaceId, 'active')` set on success, `'paused'` on failure with retry path intact.
+
+**AC7 spec deviation (non-blocking)**: The spec places the pipeline trigger in `ResearchWorkspaceView.$effect` (auto-start when `claims.length === 0`). The implementation instead triggers from `escalateToResearch()` directly. End result is identical — pipeline runs after escalation. The spec's approach would re-trigger on revisit with empty workspace; the actual approach triggers exactly once at creation. Acceptable.
 
 ### Build Verification
 
-- **Frontend**: PASS — `vite build` succeeds in 2.32s (independently run). All warnings are in pre-existing files. Zero warnings in any of the 6 changed files.
+- **Frontend**: PASS — `vite build` succeeds in 2.20s. All build warnings are in pre-existing files (ArticleDetail, FeedDiscovery, WorkspaceLibrary, WorkspaceDetail, LoginModal). Zero warnings in any of the 6 modified/created files.
 - **Engine**: N/A — no Python changes
-- **API**: N/A — no Rust changes (inner review confirmed `cargo check` passes; no Rust changes in this diff)
+- **API**: N/A — no Rust changes
 
 ### Code Quality
 
-**One issue found** (minor, non-blocking):
+**Issues found:**
 
-#### Duplicate `$effect` in `InquiryView.svelte`
+#### 1. Duplicate `$effect` in `InquiryView.svelte` (minor, non-blocking)
 
-The diff introduces a second identical auto-scroll `$effect` block after the handler functions, duplicating the one that already existed before the handlers:
+Two identical auto-scroll effects exist — one pre-existing, one copy-pasted when inserting the escalation handlers:
 
 ```svelte
-// EXISTING (line ~28, pre-existing, unchanged)
+// EXISTING (before the new handlers)
 $effect(() => {
   const _len = inquiry.messages.length;
-  tick().then(() => { scrollContainer.scrollTo(...) });
+  tick().then(() => { scrollContainer.scrollTo({ top: scrollContainer.scrollHeight, behavior: 'smooth' }); });
 });
 
-// ADDED (introduced in this diff, duplicate)
+// DUPLICATE (added after the new handlers — should be removed)
 $effect(() => {
   const _len = inquiry.messages.length;
-  tick().then(() => { scrollContainer.scrollTo(...) });
+  tick().then(() => { scrollContainer.scrollTo({ top: scrollContainer.scrollHeight, behavior: 'smooth' }); });
 });
 ```
 
-This was copy-pasted when inserting the escalation handlers between the two. Both effects are identical — the scroll runs twice per message update. Harmless functionally but wasteful and confusing. The new one should be removed.
+Scroll fires twice per message update. Harmless but wasteful. Remove the second one before merge.
 
-**All other quality checks pass**:
+#### 2. `window.__researchAbort` global hack (minor, non-blocking)
+
+In `runInitialResearchPipeline()`:
+
+```typescript
+(window as unknown as { __researchAbort?: () => void }).__researchAbort = abort;
+```
+
+Storing the abort handle as a global window property means only one pipeline's abort is accessible at a time. For the current escalation model (one-shot per workspace creation) this causes no practical harm, but it's an anti-pattern. The `done` promise from `streamResearchQuerySSE` is also destructured but unused — the pipeline resolves via callbacks instead. Both are acceptable for this integration point given task 5 owns the full pipeline architecture.
+
+**All other quality checks pass:**
 - Svelte 5 runes used correctly (`$state`, `$derived`, `$props`, `$effect`)
 - No reactive deps hidden behind early returns inside `$effect` blocks
-- `isEscalating` flag correctly prevents double-click
-- CSS uses existing theme variables (`--glass-border`, `--accent-primary`, `--accent-warning`, `--accent-success`)
-- BEM-style class naming consistent with component prefix (`icr-escalation`, `nav-item-linked`)
-- `escalate.ts` is a pure action layer — no UI state owned, clean separation
-- Bidirectional link logic is correct and consistent across both escalation paths
+- `isEscalating` guard correctly prevents double-click on both paths
+- CSS uses project theme variables exclusively (`--glass-border`, `--accent-primary`, `--accent-warning`, `--accent-success`)
+- BEM-style naming consistent with component prefix (`icr-escalation-*`, `nav-item-linked`)
+- `escalate.ts` is a pure action layer — no UI state owned, clean coordination pattern
 
 ### Integration
 
-- Imports resolve correctly: `escalateToResearch`, `escalateToInvestigation`, `isInquiryLinked`, `getLinkedWorkspace` exported from `escalate.ts`
-- `workspaceStore.create()`, `addInquiry()`, `removeInquiry()`, `getByType()` all exist in the workspace store
-- `inquiryStore.setWorkspaceId()` exists
-- `onNavigate` prop correctly typed as optional on `InquiryView`, passed from `InvestigationWorkspace` via `onNavigate={handleSelect}`
-- `handleSelect` signature `(id: string, type: 'inquiry' | 'research' | 'investigation')` matches `onNavigate` type
+- All exports from `escalate.ts` resolve: `escalateToResearch`, `escalateToInvestigation`, `isInquiryLinked`, `getLinkedWorkspace`, `linkInquiryToWorkspace`
+- `workspaceStore.create()`, `addInquiry()`, `removeInquiry()`, `getByType()`, `setEngineStatus()`, `updateKnowledgeGraph()` all present in workspace store
+- `inquiryStore.setWorkspaceId()` exists and is called correctly
+- `onNavigate` prop typed optional on `InquiryView`; wired from `InvestigationWorkspace` as `onNavigate={handleSelect}`
+- `handleSelect(id, type)` signature matches `onNavigate` type exactly
+- `api.ts` exports `streamResearchQuerySSE` and `startInvestigation` — both imported correctly in `escalate.ts`
 
 ### Verdict
 
 **PASS** — ready to merge.
 
-Minor: remove the duplicate `$effect` scroll block in `InquiryView.svelte` (the one added in this diff, after the handler functions). This can be a follow-up fix or done before merge at implementer's discretion — it does not affect correctness or the acceptance criteria.
+Required before merge: remove the duplicate `$effect` scroll block in `InquiryView.svelte` (the one added after the handler functions). One-line deletion.
+
+Follow-up (non-blocking): replace `window.__researchAbort` with a module-scoped `Map<workspaceId, () => void>` when task 5 formalizes the pipeline architecture.
