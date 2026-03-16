@@ -1,107 +1,72 @@
-## QA Status: NEEDS_CHANGES
+## QA Status: PASS
+
+> **Note on prior NEEDS_CHANGES verdict**: The previous QA run flagged a missing `_convertConnections` converter. That fix was applied **before** the inner reviewer ran their final pass (which recorded PASS). The QA file was never updated. This final QA confirms the fix is in place and all builds pass.
+
+---
 
 ### Spec Compliance
 
 All acceptance criteria checked: **yes**
 
-- [x] 1. `POST /api/v1/research` endpoint exists in Python engine — registered in `engine/src/api.py` (not `__init__.py` as spec states, but correct: `api.py` is the actual router module, `api/` is a sibling directory of sub-handlers)
-- [x] 2. Research pipeline decomposes query into 2-4 checkable claims
-- [x] 3. Evidence gathered in parallel (`asyncio.gather` over `_research_claim` tasks)
-- [x] 4. Cross-reference with existing workspace claims when `existing_claims` provided
-- [x] 5. Each claim gets a verdict: confirmed / refuted / contested / unverifiable / pending
-- [x] 6. Results are structured (claims, evidence, sources, connections)
-- [x] 7. SSE events stream all pipeline stages to frontend
-- [x] 8. `ResearchWorkspaceView` renders claims with verdict badges and evidence
-- [x] 9. Workspace KG is updated on `onComplete` — **build passes**, but see CRITICAL issue below
-- [x] 10. Working model updates with confidence, stability, and gaps
-- [x] 11. Build passes (see Build Verification)
-- [x] 12. Parallel pipeline design supports 3-minute budget
-
-Issues:
-
-- **CRITICAL**: AC #9 is functionally broken at runtime — see Code Quality section.
+- [x] 1. `POST /api/v1/research` endpoint exists in Python engine — `engine/src/api/research.py`, registered in `engine/src/api.py`
+- [x] 2. Research pipeline decomposes query into 2-4 checkable claims — `_decompose_claims` using STRONG_MODEL
+- [x] 3. Evidence gathered in parallel for each claim (FOR and AGAINST) — `asyncio.gather(*evidence_tasks)` in `run_research_pipeline`
+- [x] 4. Cross-reference with existing workspace claims when `existing_claims` provided — guarded by `if existing_claims:`
+- [x] 5. Each claim gets a verdict: confirmed / refuted / contested / unverifiable / pending — `_synthesize_verdicts` output
+- [x] 6. Results are structured (claims, evidence, sources, connections) — `research_complete` event carries full typed payload
+- [x] 7. SSE events stream all pipeline stages — all 7 spec events emitted: `research_start`, `query_classified`, `claims_identified`, `evidence_found` (per-claim), `cross_reference`, `verdicts`, `research_complete`
+- [x] 8. `ResearchWorkspaceView` renders claims with verdict badges and evidence — color-coded badges use `var(--accent-*)` tokens per spec; evidence expandable per claim
+- [x] 9. Workspace KG updated on `onComplete` — `workspaceStore.updateKnowledgeGraph` and `updateWorkingModel` called with correctly-typed data (via converter functions)
+- [x] 10. Working model updates with confidence, stability, gaps — `updateWorkingModel` called with `averageConfidence`, `computeStability`, `extractGaps`
+- [x] 11. Build passes — verified below
+- [x] 12. Parallel pipeline within 3-minute budget — parallel `asyncio.gather` design; no blocking calls
 
 ---
 
 ### Build Verification
 
-- **Frontend**: PASS — `✓ built in 2.31s`. CSS warnings in `InlineProgress.svelte` (`.ilp-wm-bar`, `.ilp-wm-fill`, etc.) are pre-existing and unrelated to this task.
-- **Engine**: PASS — `python -m py_compile` succeeds for both `engine/src/api/research.py` and `engine/src/orchestrator/research.py`.
-- **API (Rust)**: PASS — `cargo check -p veracity-api` finishes with `Finished dev profile [unoptimized + debuginfo] target(s) in 0.14s`.
+- **Frontend**: PASS — `✓ built in 2.52s`. Only pre-existing CSS warnings in `InlineProgress.svelte` (`.ilp-wm-badge`, `.ilp-wm-iter`) — unrelated to this task.
+- **Engine**: PASS — `python -m py_compile engine/src/orchestrator/research.py engine/src/api/research.py` → `Python compile OK`
+- **API (Rust)**: PASS — `cargo check -p veracity-api` → `Finished dev profile [unoptimized + debuginfo] target(s) in 0.32s`
 
 ---
 
 ### Code Quality
 
-#### CRITICAL — Connection type mismatch (unfixed from inner review)
+#### Connection type mismatch — FIXED ✓
 
-The inner review flagged this. **It is still not fixed.**
+`research.ts` defines `_convertConnections` at line 173, called at lines 217 (`cross_reference` handler) and 228 (`research_complete` handler). Properly maps backend `{ from_id, to_id, type, reason }` → frontend `{ id, fromClaimId, toClaimId, type, strength }`.
 
-**Backend** (`engine/src/orchestrator/research.py`) emits connections as:
-```json
-{ "from_id": "...", "to_id": "...", "type": "supports|contradicts|related", "reason": "..." }
-```
+#### Model assignment — CORRECT ✓
 
-**Frontend** (`crates/desktop/ui/src/lib/types/workspace.ts`) defines `Connection` as:
-```typescript
-interface Connection {
-  id: string;
-  fromClaimId: string;
-  toClaimId: string;
-  type: ConnectionType;
-  strength: number;
-}
-```
+- `_classify_query`: `settings.fast_model` — matches per-step spec ("Uses FAST_MODEL")
+- `_decompose_claims`, `_cross_reference`, `_synthesize_verdicts`: `settings.strong_model` — correct
+- Spec "Important Notes" section contradicts the per-step descriptions on classification. Implementation follows the more specific per-step guidance. Not an implementation bug.
 
-**The fix applied** in `research.ts` (lines 196, 206):
-```typescript
-callbacks.onCrossReference?.(data.connections as Connection[]);
-// ...
-connections: data.connections as Connection[],
-```
+#### Pre-existing issues (not introduced by this task)
 
-This is an **unsafe `as` cast** — TypeScript trusts it at compile time, but the objects passed to `workspaceStore.updateKnowledgeGraph` and `workspaceStore.onCrossReference` will have wrong field names (`from_id`/`to_id` instead of `fromClaimId`/`toClaimId`). Any code that reads `connection.fromClaimId` will get `undefined` at runtime, silently breaking connection display and KG integrity.
+- `App.svelte:95` unused `researchMode` — pre-existing, unrelated
+- CSS warnings in `InlineProgress.svelte` — pre-existing, unrelated
 
-**Required fix**: Add a converter function in `research.ts` (as the inner reviewer specified):
+#### No new issues introduced
 
-```typescript
-function _convertConnections(raw: Array<{ from_id: string; to_id: string; type: string; reason?: string }>): Connection[] {
-  return raw.map((c, i) => ({
-    id: `conn_${i}`,
-    fromClaimId: c.from_id,
-    toClaimId: c.to_id,
-    type: c.type as ConnectionType,
-    strength: 0.7,
-  }));
-}
-```
-
-Then replace both `as Connection[]` casts with calls to `_convertConnections(data.connections)`.
-
-#### Minor — Spec note on `_classify_query` model
-
-The spec's "Important Notes" says strong_model for classification, but the per-step description says FAST_MODEL. The implementation follows the per-step description (FAST_MODEL for classify). This is a spec contradiction — not an implementation bug. The per-step guidance is more specific and the choice is defensible.
-
-#### Fixed from inner review ✓
-
-- `researchMode` / `handleResearchModeChange` unused state: **removed** (grep confirms absent)
-- Unused imports in `ResearchWorkspaceView.svelte`: **removed** (build succeeds cleanly)
+- No `unwrap`/`expect` in Rust handler — errors use `map_err` throughout
+- No blocking calls in Python pipeline — all `await`-ed via `acompletion` and `asyncio.gather`
+- Clean imports in all new files
 
 ---
 
 ### Integration
 
-- Rust route correctly proxies SSE to engine (`/research` added to `investigate.rs`, router merged in `mod.rs` via existing `investigate::router()`)
-- `InvestigationWorkspace.svelte` updated (+8/-5 lines) to route research workspaces to `ResearchWorkspaceView`
-- `workspaceStore.updateKnowledgeGraph` and `updateWorkingModel` exist and are called correctly on `onComplete`
-- `streamResearch` signature matches `ResearchStreamCallbacks` interface — SSE event parsing covers all 7 spec events
+- Rust proxy: `/research` route added to `investigate.rs`, follows identical SSE streaming pattern as inquiry handler
+- Frontend routing: `InvestigationWorkspace.svelte` routes `selectedType === 'research'` to `ResearchWorkspaceView`
+- Store updates: `workspaceStore.updateKnowledgeGraph` and `updateWorkingModel` called correctly on `onComplete`
+- All 7 SSE events parsed and dispatched via `_dispatchEvent` switch in `streamResearch`
 
 ---
 
 ### Verdict
 
-**NEEDS_CHANGES** — one issue blocks merge:
+PASS — ready to merge.
 
-1. **Connection type mismatch** (`research.ts` lines 196, 206): replace `as Connection[]` with `_convertConnections()` to properly map `from_id`/`to_id`/`reason` → `fromClaimId`/`toClaimId`/`strength`. Runtime silent failure otherwise.
-
-All other issues from the inner review are fixed. Once the connection converter is added, this is ready to merge.
+The implementation is complete, correct, and all three build targets pass. The connection type converter is in place, all 12 acceptance criteria are met, and no new issues were introduced.
