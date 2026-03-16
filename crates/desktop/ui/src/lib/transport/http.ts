@@ -28,6 +28,7 @@ import type {
   WorkspaceNoteInfo,
   MonitorUpdate,
   SearxngStatus,
+  InvestigateRequest,
 } from '../types';
 import type {
   WorkspaceGraph,
@@ -385,6 +386,13 @@ export function createHttpTransport(config?: TransportConfig): Transport {
       return request<ResearchResult>('/api/research/deep', {
         method: 'POST',
         body: JSON.stringify({ query, max_depth: maxDepth }),
+      });
+    },
+
+    async startInvestigation(input: { query: string; depth: string }): Promise<{ investigation_id: string; status: string }> {
+      return request<{ investigation_id: string; status: string }>('/api/investigate', {
+        method: 'POST',
+        body: JSON.stringify(input),
       });
     },
 

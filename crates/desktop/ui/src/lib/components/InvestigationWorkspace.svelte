@@ -421,6 +421,7 @@
           onFollowUp={handleFollowUp}
           onAbort={handleAbort}
           onRetry={handleRetry}
+          onNavigate={handleSelect}
         />
         <InquiryInput
           {isRunning}
