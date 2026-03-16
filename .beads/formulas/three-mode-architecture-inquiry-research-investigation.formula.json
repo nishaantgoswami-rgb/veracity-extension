@@ -1,0 +1,76 @@
+{
+  "formula": "three-mode-architecture-inquiry-research-investigation",
+  "description": "Implement the three-mode architecture per ADR-0015. Each mode is a fundamentally different workflow. Inquiry = chat with web (default). Research = user-driven workspace with static KG. Investigation = autonomous workspace with evolving KG and Researcher Engine. See docs/design/ADR-0015-search-research-investigation.md",
+  "version": 1,
+  "type": "workflow",
+  "steps": [
+    {
+      "id": "workspace-data-model-persistence",
+      "title": "Workspace data model + persistence",
+      "description": "Why: Research and Investigation need persistent workspaces with knowledge graphs. What: Create Workspace entity with id, focus, type (research|investigation), knowledge graph (claims, evidence, sources, connections), working model (confidence, stability, gaps), associated inquiry IDs. Persist to localStorage initially, later to backend.",
+      "type": "task",
+      "priority": 1,
+      "depends_on": [
+        "rename-threads-to-inquiries-update-data-model"
+      ]
+    },
+    {
+      "id": "sidebar-redesign-inquiries-research-investigations",
+      "title": "Sidebar redesign: Inquiries / Research / Investigations",
+      "description": "Why: Current sidebar shows flat thread list. Need three-section navigation. What: Redesign sidebar with three nav sections — Inquiries (chat sessions), Research (workspaces with static KG), Investigations (workspaces with living KG + active indicator). Clean, minimal, like Claude's sidebar. Default screen = clean input box.",
+      "type": "task",
+      "priority": 1,
+      "depends_on": [
+        "rename-threads-to-inquiries-update-data-model"
+      ]
+    },
+    {
+      "id": "implement-inquiry-mode-fast-path-search",
+      "title": "Implement Inquiry mode fast path (Search)",
+      "description": "Why: Current pipeline takes an hour for what should take seconds. What: Build a fast path for Inquiry mode — direct LLM call with web search tool access. No LOIs, no agent hierarchy, no gather-analyze cycles. Just chat + web like Perplexity. This is the DEFAULT experience. New endpoint or mode flag in the investigation engine.",
+      "type": "task",
+      "priority": 1,
+      "depends_on": [
+        "rename-threads-to-inquiries-update-data-model"
+      ]
+    },
+    {
+      "id": "rename-threads-to-inquiries-update-data-model",
+      "title": "Rename threads to inquiries + update data model",
+      "description": "Why: Current 'thread' concept becomes 'inquiry' — the atomic chat session. What: Rename threadStore→inquiryStore, Thread→Inquiry types, update all references. Add optional workspaceId field to Inquiry for workspace association. This is the foundation for the three-mode architecture.",
+      "type": "task",
+      "priority": 1
+    },
+    {
+      "id": "escalation-flow-inquiry-research-investigation",
+      "title": "Escalation flow: Inquiry → Research / Investigation",
+      "description": "Why: Users need to promote inquiries to workspaces naturally. What: Add 'Research this' and 'Investigate this' actions to inquiry results. Creates workspace with focus derived from the inquiry. Associates the inquiry with the workspace. Later inquiries can be linked to existing workspaces.",
+      "type": "task",
+      "priority": 2,
+      "depends_on": [
+        "sidebar-redesign-inquiries-research-investigations",
+        "workspace-data-model-persistence"
+      ]
+    },
+    {
+      "id": "investigation-mode-researcher-engine-autonomous-loop",
+      "title": "Investigation mode: Researcher Engine autonomous loop",
+      "description": "Why: Investigation workspaces need autonomous enrichment — the knowledge graph should grow without user interaction. What: Build the Researcher Engine loop: Knowledge Graph → Identify Gaps → Search/Follow leads → Update Graph. Watches for new sources, follows citation chains, re-evaluates claims. The organism visualization renders this living state.",
+      "type": "task",
+      "priority": 2,
+      "depends_on": [
+        "workspace-data-model-persistence"
+      ]
+    },
+    {
+      "id": "research-mode-claim-decomposition-parallel-evidence-pipeline",
+      "title": "Research mode: claim decomposition + parallel evidence pipeline",
+      "description": "Why: Research needs a different pipeline than Inquiry or Investigation. What: When user escalates an inquiry to Research, create workspace. Pipeline: classify query → decompose into 2-4 claims → research each in parallel (evidence for AND against) → cross-reference → structured analysis. One gather cycle, no re-evaluation loops. Target: 2-5 minutes.",
+      "type": "task",
+      "priority": 2,
+      "depends_on": [
+        "workspace-data-model-persistence"
+      ]
+    }
+  ]
+}

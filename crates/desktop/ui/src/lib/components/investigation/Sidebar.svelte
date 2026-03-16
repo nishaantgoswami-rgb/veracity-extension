@@ -1,0 +1,374 @@
+<script lang="ts">
+  import { inquiryStore } from '../../stores/inquiries.svelte';
+  import type { Inquiry } from '../../types/inquiry';
+
+  // Workspace store will be imported once task 4 is complete
+  // import { workspaceStore } from '../../stores/workspaces.svelte';
+  
+  let {
+    selectedId,
+    onSelect,
+    onNewInquiry,
+    onSearch,
+    onSettings,
+  }: {
+    selectedId: string | null;
+    onSelect: (id: string, type: 'inquiry' | 'research' | 'investigation') => void;
+    onNewInquiry: () => void;
+    onSearch?: () => void;
+    onSettings?: () => void;
+  } = $props();
+
+  // Group inquiries by time period
+  let groupedInquiries = $derived(groupByTime(inquiryStore.inquiries));
+
+  // Collapsible sections
+  let inquiriesExpanded = $state(true);
+  let researchExpanded = $state(true);
+  let investigationsExpanded = $state(true);
+
+  // Placeholder data until task 4 provides workspaces
+  // These will be replaced with actual workspace data
+  let researchWorkspaces = $derived([]); // will be: workspaceStore.workspaces.filter(w => w.type === 'research')
+  let investigationWorkspaces = $derived([]); // will be: workspaceStore.workspaces.filter(w => w.type === 'investigation')
+
+  interface GroupedInquiries {
+    label: string;
+    items: Inquiry[];
+  }
+
+  function groupByTime(inquiries: Inquiry[]): GroupedInquiries[] {
+    const dayMs = 86_400_000;
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const todayMs = today.getTime();
+    const yesterdayMs = todayMs - dayMs;
+    const weekMs = todayMs - 7 * dayMs;
+    const monthMs = todayMs - 30 * dayMs;
+
+    const groups: GroupedInquiries[] = [];
+    const sorted = [...inquiries].sort((a, b) => b.updatedAt - a.updatedAt);
+
+    const todayItems = sorted.filter(i => i.updatedAt >= todayMs);
+    const yesterdayItems = sorted.filter(i => i.updatedAt >= yesterdayMs && i.updatedAt < todayMs);
+    const weekItems = sorted.filter(i => i.updatedAt >= weekMs && i.updatedAt < yesterdayMs);
+    const monthItems = sorted.filter(i => i.updatedAt >= monthMs && i.updatedAt < weekMs);
+    const olderItems = sorted.filter(i => i.updatedAt < monthMs);
+
+    if (todayItems.length) groups.push({ label: 'Today', items: todayItems });
+    if (yesterdayItems.length) groups.push({ label: 'Yesterday', items: yesterdayItems });
+    if (weekItems.length) groups.push({ label: 'Previous 7 days', items: weekItems });
+    if (monthItems.length) groups.push({ label: 'Previous 30 days', items: monthItems });
+    if (olderItems.length) groups.push({ label: 'Older', items: olderItems });
+
+    return groups;
+  }
+</script>
+
+<nav class="sidebar">
+  <!-- Header -->
+  <div class="sidebar-header">
+    <span class="sidebar-logo">Veracity</span>
+  </div>
+
+  <!-- Actions bar -->
+  <div class="sidebar-actions">
+    <button class="action-btn action-btn--primary" onclick={onNewInquiry}>
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M8 2v12M2 8h12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      New inquiry
+    </button>
+    <button class="action-btn action-btn--icon" onclick={onSearch} title="Search">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <circle cx="11" cy="11" r="8" stroke="currentColor" stroke-width="2"/>
+        <path d="m21 21-4.3-4.3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+    </button>
+    <button class="action-btn action-btn--icon" onclick={onSettings} title="Settings">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="2"/>
+        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" stroke="currentColor" stroke-width="2"/>
+      </svg>
+    </button>
+  </div>
+
+  <!-- Scrollable content -->
+  <div class="sidebar-content">
+
+    <!-- INQUIRIES section -->
+    <section class="sidebar-section">
+      <button class="section-header" onclick={() => inquiriesExpanded = !inquiriesExpanded}>
+        <span class="section-title">Inquiries</span>
+        <svg class="section-chevron" class:rotated={!inquiriesExpanded} width="12" height="12" viewBox="0 0 12 12" fill="currentColor">
+          <path d="M4 2l4 4-4 4V2z"/>
+        </svg>
+      </button>
+      {#if inquiriesExpanded}
+        {#if groupedInquiries.length === 0}
+          <p class="section-empty">Your inquiries will show up here</p>
+        {:else}
+          {#each groupedInquiries as group}
+            <div class="time-group">
+              <span class="time-label">{group.label}</span>
+              {#each group.items as inquiry}
+                <button
+                  class="nav-item"
+                  class:selected={selectedId === inquiry.id}
+                  onclick={() => onSelect(inquiry.id, 'inquiry')}
+                >
+                  <span class="nav-item-title">{inquiry.title}</span>
+                </button>
+              {/each}
+            </div>
+          {/each}
+        {/if}
+      {/if}
+    </section>
+
+    <!-- RESEARCH section -->
+    <section class="sidebar-section">
+      <button class="section-header" onclick={() => researchExpanded = !researchExpanded}>
+        <span class="section-title">Research</span>
+        <svg class="section-chevron" class:rotated={!researchExpanded} width="12" height="12" viewBox="0 0 12 12" fill="currentColor">
+          <path d="M4 2l4 4-4 4V2z"/>
+        </svg>
+      </button>
+      {#if researchExpanded}
+        {#if researchWorkspaces.length === 0}
+          <p class="section-empty">Your research workspaces will show up here</p>
+        {:else}
+          {#each researchWorkspaces as ws}
+            <button
+              class="nav-item"
+              class:selected={selectedId === ws.id}
+              onclick={() => onSelect(ws.id, 'research')}
+            >
+              <span class="nav-item-title">{ws.title}</span>
+              <!-- Placeholder for claim count -->
+            </button>
+          {/each}
+        {/if}
+      {/if}
+    </section>
+
+    <!-- INVESTIGATIONS section -->
+    <section class="sidebar-section">
+      <button class="section-header" onclick={() => investigationsExpanded = !investigationsExpanded}>
+        <span class="section-title">Investigations</span>
+        <svg class="section-chevron" class:rotated={!investigationsExpanded} width="12" height="12" viewBox="0 0 12 12" fill="currentColor">
+          <path d="M4 2l4 4-4 4V2z"/>
+        </svg>
+      </button>
+      {#if investigationsExpanded}
+        {#if investigationWorkspaces.length === 0}
+          <p class="section-empty">Your investigations will show up here</p>
+        {:else}
+          {#each investigationWorkspaces as ws}
+            <button
+              class="nav-item"
+              class:selected={selectedId === ws.id}
+              onclick={() => onSelect(ws.id, 'investigation')}
+            >
+              <!-- Placeholder for status indicator - will be added when workspace data is available -->
+              <span class="nav-item-title">{ws.title}</span>
+            </button>
+          {/each}
+        {/if}
+      {/if}
+    </section>
+
+  </div>
+</nav>
+
+<style>
+  .sidebar {
+    display: flex;
+    flex-direction: column;
+    width: 260px;
+    height: 100%;
+    background: var(--bg-secondary);
+    border-right: 1px solid var(--glass-border);
+    overflow: hidden;
+  }
+
+  .sidebar-header {
+    padding: 16px 16px 8px;
+    border-bottom: 1px solid var(--glass-border);
+  }
+
+  .sidebar-logo {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--text-primary);
+    letter-spacing: -0.01em;
+  }
+
+  .sidebar-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 8px 12px;
+  }
+
+  .action-btn {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border: none;
+    border-radius: 6px;
+    font-size: 13px;
+    cursor: pointer;
+    transition: background 0.15s ease;
+  }
+
+  .action-btn--primary {
+    flex: 1;
+    background: var(--bg-hover);
+    color: var(--text-primary);
+    border: 1px solid var(--glass-border);
+  }
+
+  .action-btn--primary:hover {
+    background: var(--bg-tertiary);
+    border-color: var(--accent-primary);
+  }
+
+  .action-btn--icon {
+    background: transparent;
+    color: var(--text-muted);
+    padding: 6px;
+  }
+
+  .action-btn--icon:hover {
+    color: var(--accent-primary);
+    background: var(--bg-hover);
+  }
+
+  .sidebar-content {
+    flex: 1;
+    overflow-y: auto;
+    padding: 4px 0;
+  }
+
+  .sidebar-section {
+    margin-bottom: 4px;
+  }
+
+  .section-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    padding: 8px 16px;
+    background: none;
+    border: none;
+    cursor: pointer;
+    color: var(--text-muted);
+  }
+
+  .section-header:hover {
+    color: var(--text-secondary);
+  }
+
+  .section-title {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+
+  .section-chevron {
+    width: 12px;
+    height: 12px;
+    transition: transform 0.15s ease;
+  }
+
+  .section-chevron.rotated {
+    transform: rotate(-90deg);
+  }
+
+  .section-empty {
+    padding: 8px 16px;
+    font-size: 12px;
+    color: var(--text-muted);
+    font-style: italic;
+  }
+
+  .time-group {
+    margin-bottom: 2px;
+  }
+
+  .time-label {
+    display: block;
+    padding: 4px 16px;
+    font-size: 11px;
+    color: var(--text-muted);
+    font-weight: 500;
+  }
+
+  .nav-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 8px 16px;
+    background: none;
+    border: none;
+    cursor: pointer;
+    text-align: left;
+    border-radius: 0;
+    transition: background 0.1s ease;
+  }
+
+  .nav-item:hover {
+    background: var(--bg-hover);
+  }
+
+  .nav-item.selected {
+    background: var(--bg-tertiary);
+    border-left: 2px solid var(--accent-primary);
+  }
+
+  .nav-item-title {
+    font-size: 13px;
+    color: var(--text-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    flex: 1;
+  }
+
+  .nav-item-meta {
+    font-size: 11px;
+    color: var(--text-muted);
+    white-space: nowrap;
+  }
+
+  /* Investigation status indicators */
+  .nav-item-status {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  .nav-item-status.active {
+    background: var(--accent-success);
+    box-shadow: 0 0 4px var(--accent-success);
+    animation: pulse 2s ease-in-out infinite;
+  }
+
+  .nav-item-status.paused {
+    background: var(--accent-warning);
+  }
+
+  .nav-item-status.complete {
+    background: var(--text-muted);
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.5; }
+  }
+</style>

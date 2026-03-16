@@ -7,12 +7,13 @@
   import { inquiryStore } from '../stores/inquiries.svelte';
   import { transformResult } from '../utils/transformResult';
 
-  import InquirySidebar from './investigation/InquirySidebar.svelte';
   import InquiryView from './investigation/InquiryView.svelte';
   import InquiryInput from './investigation/InquiryInput.svelte';
+  import Sidebar from './investigation/Sidebar.svelte';
 
   // ── State ──
-  let activeInquiryId: string | null = $state(null);
+  let selectedId: string | null = $state(null);
+  let selectedType: 'inquiry' | 'research' | 'investigation' = $state('inquiry');
   let activitySeq = 0;
   let currentDepth: InvestigationDepth = $state('quick_check'); // Default to inquiry fast path
 
@@ -21,17 +22,17 @@
 
   // ── Derived ──
   let inquiries = $derived(inquiryStore.inquiries);
-  let activeInquiry = $derived(inquiries.find(t => t.id === activeInquiryId) ?? null);
+  let activeInquiry = $derived(selectedType === 'inquiry' && selectedId ? inquiries.find(t => t.id === selectedId) ?? null : null);
   let isRunning = $derived(activeInquiry?.activeInvestigationId !== null);
   let queueLength = $derived(activeInquiry?.queue.length ?? 0);
 
   // ── Init: select most recent inquiry or create one ──
   $effect(() => {
-    if (activeInquiryId === null) {
+    if (selectedId === null && selectedType === 'inquiry') {
       if (inquiries.length > 0) {
-        activeInquiryId = inquiries[0].id;
+        selectedId = inquiries[0].id;
       } else {
-        activeInquiryId = inquiryStore.createInquiry();
+        selectedId = inquiryStore.createInquiry();
       }
     }
   });
@@ -339,23 +340,26 @@
   }
 
   // ── Handlers ──
-  function handleSubmit(query: string, depth: InvestigationDepth) {
-    if (!activeInquiryId) return;
+  function handleSelect(id: string, type: 'inquiry' | 'research' | 'investigation') {
+    selectedId = id;
+    selectedType = type;
+  }
 
-    // Check if depth is explicitly set to something other than default (investigation)
-    // If depth is investigation or deep, use full investigation pipeline
-    // Otherwise (quick_check or undefined), use inquiry fast path
+  function handleNewInquiry() {
+    selectedId = inquiryStore.createInquiry();
+    selectedType = 'inquiry';
+  }
+
+  function handleSubmit(query: string, depth: InvestigationDepth) {
+    if (!selectedId || selectedType !== 'inquiry') return;
     const useFastPath = depth === 'quick_check';
 
     if (activeInquiry?.activeInvestigationId) {
-      // Queue it
-      inquiryStore.enqueue(activeInquiryId, { query, depth });
+      inquiryStore.enqueue(selectedId, { query, depth });
     } else if (useFastPath) {
-      // Use inquiry fast path (no depth, no InlineProgress)
-      runInquiry(activeInquiryId, query);
+      runInquiry(selectedId, query);
     } else {
-      // Use full investigation pipeline
-      runInvestigation(activeInquiryId, query, depth);
+      runInvestigation(selectedId, query, depth);
     }
   }
 
@@ -364,11 +368,11 @@
   }
 
   function handleAbort(investigationId: string) {
-    if (!activeInquiryId) return;
-    activeAborts.get(activeInquiryId)?.();
-    activeAborts.delete(activeInquiryId);
-    inquiryStore.setActiveInvestigation(activeInquiryId, null);
-    inquiryStore.addMessage(activeInquiryId, {
+    if (!selectedId || selectedType !== 'inquiry') return;
+    activeAborts.get(selectedId)?.();
+    activeAborts.delete(selectedId);
+    inquiryStore.setActiveInvestigation(selectedId, null);
+    inquiryStore.addMessage(selectedId, {
       kind: 'error',
       id: 'abort_' + Date.now(),
       message: 'Investigation aborted.',
@@ -377,54 +381,40 @@
   }
 
   function handleRetry() {
-    if (!activeInquiryId || !activeInquiry) return;
+    if (!selectedId || !activeInquiry) return;
     const msgs = activeInquiry.messages;
     const lastQuery = [...msgs].reverse().find(m => m.kind === 'query');
     if (!lastQuery || lastQuery.kind !== 'query') return;
 
     // Remove everything after the last query (failed progress + error), keep the query
-    inquiryStore.removeMessagesAfter(activeInquiryId, lastQuery.id);
+    inquiryStore.removeMessagesAfter(selectedId, lastQuery.id);
     // Re-run — skip adding query message since it's already there
-    runInvestigation(activeInquiryId, lastQuery.query, lastQuery.depth, true);
+    runInvestigation(selectedId, lastQuery.query, lastQuery.depth, true);
   }
 
-  function handleNewInquiry() {
-    activeInquiryId = inquiryStore.createInquiry();
+  function handleSearch() {
+    // Placeholder for global search - to be implemented
+    console.log('Search coming soon');
   }
 
-  function handleSelectInquiry(id: string) {
-    activeInquiryId = id;
-  }
-
-  function handleDeleteInquiry(id: string) {
-    // Abort if running
-    activeAborts.get(id)?.();
-    activeAborts.delete(id);
-    inquiryStore.deleteInquiry(id);
-    // Select another inquiry
-    if (activeInquiryId === id) {
-      const remaining = inquiries.filter(t => t.id !== id);
-      if (remaining.length > 0) {
-        activeInquiryId = remaining[0].id;
-      } else {
-        activeInquiryId = inquiryStore.createInquiry();
-      }
-    }
+  function handleSettings() {
+    // Placeholder for settings - to be implemented
+    console.log('Settings coming soon');
   }
 </script>
 
 <div class="iw">
-  <InquirySidebar
-    {inquiries}
-    activeInquiryId={activeInquiryId}
-    onSelect={handleSelectInquiry}
-    onNew={handleNewInquiry}
-    onDelete={handleDeleteInquiry}
+  <Sidebar
+    selectedId={selectedId}
+    onSelect={handleSelect}
+    onNewInquiry={handleNewInquiry}
+    onSearch={handleSearch}
+    onSettings={handleSettings}
   />
 
   <div class="iw-main">
-    {#if activeInquiry}
-      {#key activeInquiryId}
+    {#if selectedType === 'inquiry' && activeInquiry}
+      {#key selectedId}
         <InquiryView
           inquiry={activeInquiry}
           onFollowUp={handleFollowUp}
@@ -439,6 +429,16 @@
           onSubmit={handleSubmit}
         />
       {/key}
+    {:else if selectedType === 'research'}
+      <div class="placeholder">
+        <h2>Research Workspace</h2>
+        <p>Research workspace view coming soon</p>
+      </div>
+    {:else if selectedType === 'investigation'}
+      <div class="placeholder">
+        <h2>Investigation Workspace</h2>
+        <p>Investigation workspace view coming soon</p>
+      </div>
     {/if}
   </div>
 </div>
@@ -457,5 +457,28 @@
     min-width: 0;
     min-height: 0;
     overflow: hidden;
+  }
+
+  .placeholder {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    padding: 32px;
+    text-align: center;
+  }
+
+  .placeholder h2 {
+    margin: 0 0 8px;
+    font-size: 18px;
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+
+  .placeholder p {
+    margin: 0;
+    font-size: 14px;
+    color: var(--text-muted);
   }
 </style>
