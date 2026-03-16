@@ -10,6 +10,7 @@
   import InquiryView from './investigation/InquiryView.svelte';
   import InquiryInput from './investigation/InquiryInput.svelte';
   import Sidebar from './investigation/Sidebar.svelte';
+  import ResearchWorkspaceView from './workspace/ResearchWorkspaceView.svelte';
 
   // ── State ──
   let selectedId: string | null = $state(null);
@@ -429,11 +430,8 @@
           onSubmit={handleSubmit}
         />
       {/key}
-    {:else if selectedType === 'research'}
-      <div class="placeholder">
-        <h2>Research Workspace</h2>
-        <p>Research workspace view coming soon</p>
-      </div>
+    {:else if selectedType === 'research' && selectedId}
+      <ResearchWorkspaceView workspaceId={selectedId} />
     {:else if selectedType === 'investigation'}
       <div class="placeholder">
         <h2>Investigation Workspace</h2>
