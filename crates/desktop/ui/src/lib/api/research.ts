@@ -1,5 +1,5 @@
 import { getAccessToken } from '../stores/auth';
-import type { Claim, Evidence, Source, Connection } from '../types/workspace';
+import type { Claim, Evidence, Source, Connection, ConnectionType } from '../types/workspace';
 
 const API_BASE = '/api';
 
@@ -165,6 +165,26 @@ export function streamResearch(
   };
 }
 
+/**
+ * Convert backend connection format to frontend Connection type.
+ * Backend sends: { from_id, to_id, type, reason }
+ * Frontend expects: { id, fromClaimId, toClaimId, type, strength }
+ */
+function _convertConnections(connections: Array<{
+  from_id: string;
+  to_id: string;
+  type: string;
+  reason?: string;
+}>): Connection[] {
+  return connections.map((c, i) => ({
+    id: `conn_${i}`,
+    fromClaimId: c.from_id,
+    toClaimId: c.to_id,
+    type: c.type as ConnectionType,
+    strength: 0.7, // Default strength since backend doesn't provide
+  }));
+}
+
 function _dispatchEvent(
   event: string,
   data: Record<string, unknown>,
@@ -193,7 +213,9 @@ function _dispatchEvent(
       });
       break;
     case 'cross_reference':
-      callbacks.onCrossReference?.(data.connections as Connection[]);
+      callbacks.onCrossReference?.(
+        _convertConnections(data.connections as Array<{ from_id: string; to_id: string; type: string; reason?: string }>)
+      );
       break;
     case 'verdicts':
       callbacks.onVerdicts?.(data.verdicts as ClaimVerdict[]);
@@ -203,7 +225,7 @@ function _dispatchEvent(
         claims: _convertClaims(data.claims as ClaimVerdict[]),
         evidence: _convertEvidence(data.evidence as ResearchEvidence[]),
         sources: _convertSources(data.sources as ResearchSource[]),
-        connections: data.connections as Connection[],
+        connections: _convertConnections(data.connections as Array<{ from_id: string; to_id: string; type: string; reason?: string }>),
       });
       break;
     case 'error':

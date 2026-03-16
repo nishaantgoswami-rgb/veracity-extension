@@ -1,6 +1,6 @@
 <script lang="ts">
   import { workspaceStore } from '../../stores/workspaces.svelte';
-  import { streamResearch, type ClaimVerdict, type ResearchSource, type ResearchEvidence } from '../../api/research';
+  import { streamResearch, type ClaimVerdict } from '../../api/research';
   import type { Workspace, Claim, Evidence, Source, Connection, ClaimVerdict as ClaimVerdictType } from '../../types/workspace';
   import { inquiryStore } from '../../stores/inquiries.svelte';
 
