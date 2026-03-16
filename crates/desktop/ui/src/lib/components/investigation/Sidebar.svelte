@@ -1,9 +1,8 @@
 <script lang="ts">
   import { inquiryStore } from '../../stores/inquiries.svelte';
+  import { workspaceStore } from '../../stores/workspaces.svelte';
   import type { Inquiry } from '../../types/inquiry';
-
-  // Workspace store will be imported once task 4 is complete
-  // import { workspaceStore } from '../../stores/workspaces.svelte';
+  import type { Workspace } from '../../types/workspace';
   
   let {
     selectedId,
@@ -27,10 +26,9 @@
   let researchExpanded = $state(true);
   let investigationsExpanded = $state(true);
 
-  // Placeholder data until task 4 provides workspaces
-  // These will be replaced with actual workspace data
-  let researchWorkspaces = $derived([]); // will be: workspaceStore.workspaces.filter(w => w.type === 'research')
-  let investigationWorkspaces = $derived([]); // will be: workspaceStore.workspaces.filter(w => w.type === 'investigation')
+  // Get workspaces from the store
+  let researchWorkspaces = $derived(workspaceStore.getByType('research'));
+  let investigationWorkspaces = $derived(workspaceStore.getByType('investigation'));
 
   interface GroupedInquiries {
     label: string;
@@ -61,6 +59,12 @@
     if (olderItems.length) groups.push({ label: 'Older', items: olderItems });
 
     return groups;
+  }
+
+  // Get the workspace type for display in linked badge
+  function getWorkspaceType(workspaceId: string): 'research' | 'investigation' | undefined {
+    const ws = workspaceStore.get(workspaceId);
+    return ws?.type;
   }
 </script>
 
@@ -117,6 +121,16 @@
                   onclick={() => onSelect(inquiry.id, 'inquiry')}
                 >
                   <span class="nav-item-title">{inquiry.title}</span>
+                  {#if inquiry.workspaceId}
+                    <span 
+                      class="nav-item-linked" 
+                      class:linked-research={getWorkspaceType(inquiry.workspaceId) === 'research'}
+                      class:linked-investigation={getWorkspaceType(inquiry.workspaceId) === 'investigation'}
+                      title="Linked to workspace"
+                    >
+                      {getWorkspaceType(inquiry.workspaceId) === 'research' ? 'R' : 'I'}
+                    </span>
+                  {/if}
                 </button>
               {/each}
             </div>
@@ -144,7 +158,9 @@
               onclick={() => onSelect(ws.id, 'research')}
             >
               <span class="nav-item-title">{ws.title}</span>
-              <!-- Placeholder for claim count -->
+              {#if ws.knowledgeGraph.claims.length > 0}
+                <span class="nav-item-meta">{ws.knowledgeGraph.claims.length} claims</span>
+              {/if}
             </button>
           {/each}
         {/if}
@@ -169,7 +185,13 @@
               class:selected={selectedId === ws.id}
               onclick={() => onSelect(ws.id, 'investigation')}
             >
-              <!-- Placeholder for status indicator - will be added when workspace data is available -->
+              {#if ws.researcherEngineStatus === 'active'}
+                <span class="nav-item-status active" title="Engine active"></span>
+              {:else if ws.researcherEngineStatus === 'paused'}
+                <span class="nav-item-status paused" title="Engine paused"></span>
+              {:else if ws.researcherEngineStatus === 'complete'}
+                <span class="nav-item-status complete" title="Complete"></span>
+              {/if}
               <span class="nav-item-title">{ws.title}</span>
             </button>
           {/each}
@@ -337,6 +359,28 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     flex: 1;
+  }
+
+  .nav-item-linked {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    border-radius: 3px;
+    font-size: 9px;
+    font-weight: 700;
+    flex-shrink: 0;
+  }
+
+  .nav-item-linked.linked-research {
+    background: color-mix(in srgb, var(--accent-primary) 20%, transparent);
+    color: var(--accent-primary);
+  }
+
+  .nav-item-linked.linked-investigation {
+    background: color-mix(in srgb, var(--accent-warning) 20%, transparent);
+    color: var(--accent-warning);
   }
 
   .nav-item-meta {

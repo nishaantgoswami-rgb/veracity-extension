@@ -2,20 +2,71 @@
   import { tick } from 'svelte';
   import type { Inquiry } from '../../types/inquiry';
   import type { InvestigationDepth } from '../../types/investigation';
+  import { escalateToResearch, escalateToInvestigation, isInquiryLinked, getLinkedWorkspace } from '../../actions/escalate';
   import QueryBubble from './QueryBubble.svelte';
   import InlineProgress from './InlineProgress.svelte';
   import ResultMessage from './ResultMessage.svelte';
   import ErrorMessage from './ErrorMessage.svelte';
   import InquiryChatResponse from './InquiryChatResponse.svelte';
 
-  let { inquiry, onFollowUp, onAbort, onRetry }: {
+  let { inquiry, onFollowUp, onAbort, onRetry, onNavigate }: {
     inquiry: Inquiry;
     onFollowUp: (query: string, depth: InvestigationDepth) => void;
     onAbort: (investigationId: string) => void;
     onRetry?: () => void;
+    onNavigate?: (id: string, type: 'inquiry' | 'research' | 'investigation') => void;
   } = $props();
 
+  // Track escalation state for double-click prevention
+  let isEscalating = $state(false);
+
+  // Check if inquiry is already linked to a workspace
+  let linkedWorkspace = $derived(isInquiryLinked(inquiry.id) ? getLinkedWorkspace(inquiry.id) : undefined);
+
   let scrollContainer: HTMLDivElement;
+
+  $effect(() => {
+    const _len = inquiry.messages.length;
+    tick().then(() => {
+      if (scrollContainer) {
+        scrollContainer.scrollTo({ top: scrollContainer.scrollHeight, behavior: 'smooth' });
+      }
+    });
+  });
+
+  // Handle escalation to Research
+  async function handleResearchThis() {
+    if (isEscalating) return;
+    isEscalating = true;
+    try {
+      const result = await escalateToResearch(inquiry.id);
+      onNavigate?.(result.workspaceId, 'research');
+    } catch (e) {
+      console.error('Failed to escalate to research:', e);
+    } finally {
+      isEscalating = false;
+    }
+  }
+
+  // Handle escalation to Investigation
+  async function handleInvestigateThis() {
+    if (isEscalating) return;
+    isEscalating = true;
+    try {
+      const result = await escalateToInvestigation(inquiry.id);
+      onNavigate?.(result.workspaceId, 'investigation');
+    } catch (e) {
+      console.error('Failed to escalate to investigation:', e);
+    } finally {
+      isEscalating = false;
+    }
+  }
+
+  // Handle viewing the linked workspace
+  function handleViewWorkspace() {
+    if (!linkedWorkspace) return;
+    onNavigate?.(linkedWorkspace.id, linkedWorkspace.type);
+  }
 
   $effect(() => {
     const _len = inquiry.messages.length;
@@ -123,7 +174,12 @@
             {:else if msg.kind === 'error'}
               <ErrorMessage message={msg} onRetry={onRetry} />
             {:else if msg.kind === 'chat'}
-              <InquiryChatResponse message={msg} />
+              <InquiryChatResponse 
+                message={msg}
+                onResearchThis={linkedWorkspace ? undefined : handleResearchThis}
+                onInvestigateThis={linkedWorkspace ? undefined : handleInvestigateThis}
+                onViewWorkspace={linkedWorkspace ? handleViewWorkspace : undefined}
+              />
             {/if}
           </div>
         {/each}

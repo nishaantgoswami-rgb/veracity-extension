@@ -2,12 +2,26 @@
   import { marked } from 'marked';
   import type { InquiryChatMessage } from '../../types/inquiry';
 
-  let { message }: { message: InquiryChatMessage } = $props();
+  let { 
+    message,
+    onResearchThis,
+    onInvestigateThis,
+    onViewWorkspace,
+  }: { 
+    message: InquiryChatMessage;
+    onResearchThis?: () => void;
+    onInvestigateThis?: () => void;
+    onViewWorkspace?: () => void;
+  } = $props();
 
   // Parse markdown to HTML
   let htmlContent = $derived(
     marked.parse(message.text, { async: false }) as string
   );
+
+  // Only show escalation buttons when the message is complete (not streaming)
+  // and there's actual content
+  let showEscalation = $derived(!message.isStreaming && message.text.length > 0);
 </script>
 
 <div class="icr">
@@ -33,6 +47,40 @@
           </li>
         {/each}
       </ul>
+    </div>
+  {/if}
+
+  <!-- Escalation buttons -->
+  {#if showEscalation}
+    <div class="icr-escalation">
+      <span class="icr-escalation-label">Go deeper</span>
+      {#if onViewWorkspace}
+        <button class="icr-escalation-btn icr-escalation-btn--view" onclick={onViewWorkspace}>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+            <circle cx="12" cy="12" r="3"/>
+          </svg>
+          View workspace
+        </button>
+      {:else}
+        <button class="icr-escalation-btn icr-escalation-btn--research" onclick={onResearchThis}>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 3h6v2H9zM10 5v6l-3 7h10l-3-7V5"/>
+            <path d="M9 3l1 2h4l1-2"/>
+          </svg>
+          Research this
+        </button>
+        <button class="icr-escalation-btn icr-escalation-btn--investigate" onclick={onInvestigateThis}>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="11" cy="11" r="9"/>
+            <path d="M21 21l-4.35-4.35"/>
+            <circle cx="11" cy="8" r="1.5" fill="currentColor"/>
+            <circle cx="8" cy="14" r="1.5" fill="currentColor"/>
+            <circle cx="14" cy="14" r="1.5" fill="currentColor"/>
+          </svg>
+          Investigate this
+        </button>
+      {/if}
     </div>
   {/if}
 
@@ -190,5 +238,74 @@
     50% {
       opacity: 0;
     }
+  }
+
+  /* ═══════════════════════════════════
+     ESCALATION BUTTONS
+     ═══════════════════════════════════ */
+  .icr-escalation {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--glass-border);
+    flex-wrap: wrap;
+  }
+
+  .icr-escalation-label {
+    font-size: 11px;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    margin-right: 4px;
+  }
+
+  .icr-escalation-btn {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 14px;
+    font-size: 12px;
+    font-weight: 500;
+    border-radius: 6px;
+    border: 1px solid var(--glass-border);
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+
+  .icr-escalation-btn:hover {
+    border-color: var(--accent-primary);
+  }
+
+  .icr-escalation-btn:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+
+  .icr-escalation-btn--research:hover {
+    background: color-mix(in srgb, var(--accent-primary) 12%, transparent);
+    border-color: var(--accent-primary);
+    color: var(--accent-primary);
+  }
+
+  .icr-escalation-btn--investigate:hover {
+    background: color-mix(in srgb, var(--accent-warning) 12%, transparent);
+    border-color: var(--accent-warning);
+    color: var(--accent-warning);
+  }
+
+  .icr-escalation-btn--view:hover {
+    background: color-mix(in srgb, var(--accent-success) 12%, transparent);
+    border-color: var(--accent-success);
+    color: var(--accent-success);
+  }
+
+  .icr-escalation-btn svg {
+    width: 14px;
+    height: 14px;
+    flex-shrink: 0;
   }
 </style>
