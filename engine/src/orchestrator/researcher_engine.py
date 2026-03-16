@@ -105,7 +105,16 @@ class ResearcherEngine:
         """The autonomous research loop."""
         while self.state == EngineState.ACTIVE:
             self._cycle_count += 1
-            cycle_id = f"cycle_{self._cycle_count}"
+
+            # Check if we've reached max cycles
+            if hasattr(settings, 'researcher_max_cycles') and self._cycle_count >= settings.researcher_max_cycles:
+                self.stop()
+                self._emit("engine_complete", {
+                    "workspace_id": self.workspace_id,
+                    "reason": "max_cycles_reached",
+                    "total_cycles": self._cycle_count,
+                })
+                break
 
             try:
                 self._emit("cycle_start", {
@@ -147,7 +156,7 @@ class ResearcherEngine:
                 })
 
                 # Step 5: Update knowledge graph
-                self._apply_updates(new_evidence, new_sources, updates)
+                await self._apply_updates(new_evidence, new_sources, updates)
                 self._emit("graph_updated", {
                     "total_claims": len(self._knowledge_graph["claims"]),
                     "total_evidence": len(self._knowledge_graph["evidence"]),
@@ -305,7 +314,7 @@ For each gap, generate search queries that would help fill that gap.
 Return a JSON array of objects with this structure:
 [{{"gap_id": 0, "gap_type": "...", "queries": ["query 1", "query 2"]}}]
 
-Focus on queries that will find高质量 sources and evidence."""
+Focus on queries that will find high-quality sources and evidence."""
 
         try:
             response = await acompletion(
@@ -420,10 +429,10 @@ Focus on queries that will find高质量 sources and evidence."""
 determine how the evidence relates to each claim.
 
 Existing Claims:
-{json.dumps(claims[:10], indent=2)}  # Limit to 10 for context
+{json.dumps(claims[:10], indent=2)}
 
 New Evidence:
-{json.dumps(evidence[:10], indent=2)}  # Limit to 10 for context
+{json.dumps(evidence[:10], indent=2)}
 
 For each piece of new evidence, determine:
 1. Which claim (if any) it relates to
