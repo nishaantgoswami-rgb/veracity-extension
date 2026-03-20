@@ -18,8 +18,12 @@ class SearchResults(BaseModel):
     provider: str = Field(description="Name of the provider that produced these results")
 
 
-class ProviderError(BaseModel):
-    """Error raised by a search provider."""
+class ProviderError(Exception, BaseModel):
+    """Error raised by a search provider.
+
+    Inherits from both Exception (so it can be raised) and BaseModel
+    (so it can be validated by Pydantic).
+    """
 
     provider: str = Field(description="Name of the provider that failed")
     message: str = Field(description="Human-readable error message")
