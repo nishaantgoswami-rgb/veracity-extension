@@ -33,10 +33,18 @@ class SourceHunterOutput(BaseModel):
 
 
 class SourceHunter:
-    """Multi-pass search agent that finds and classifies sources."""
+    """Multi-pass search agent that finds and classifies sources.
 
-    def __init__(self, searxng_url: str = "http://searxng:8080"):
-        self.search_tool = SearchWebTool(searxng_url=searxng_url)
+    Uses the search provider chain to find sources.
+    """
+
+    def __init__(self, language: str = "en"):
+        """Initialize the source hunter.
+
+        Args:
+            language: Language code for search results (default: en).
+        """
+        self.search_tool = SearchWebTool(language=language)
 
     async def hunt(
         self,
