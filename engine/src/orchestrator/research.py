@@ -180,7 +180,7 @@ async def _decompose_claims(query: str, query_type: str) -> list[dict]:
 
 async def _research_claim(claim: dict, language: str) -> tuple[list, list]:
     """Research a single claim: search for and against, evaluate sources."""
-    from ..orchestrator.tools.search_web import SearchWebTool
+    from ..orchestrator.tools.search_web import SearchWebInput, SearchWebTool
     
     search_lang = language.split("-")[0] if language else "en"
     search_tool = SearchWebTool(language=search_lang)
@@ -196,7 +196,7 @@ async def _research_claim(claim: dict, language: str) -> tuple[list, list]:
     supporting_queries = search_queries[:2]
     for sq in supporting_queries:
         try:
-            result = await search_tool.execute({"query": sq, "max_results": 3})
+            result = await search_tool.execute(SearchWebInput(query=sq, max_results=3))
             for r in result.results:
                 source_id = f"src_{uuid.uuid4().hex[:8]}"
                 source_list.append({
@@ -222,7 +222,7 @@ async def _research_claim(claim: dict, language: str) -> tuple[list, list]:
     negation_queries.append(f"{claim_text} false")
     for nq in negation_queries[:2]:
         try:
-            result = await search_tool.execute({"query": nq, "max_results": 2})
+            result = await search_tool.execute(SearchWebInput(query=nq, max_results=2))
             for r in result.results:
                 source_id = f"src_{uuid.uuid4().hex[:8]}"
                 source_list.append({

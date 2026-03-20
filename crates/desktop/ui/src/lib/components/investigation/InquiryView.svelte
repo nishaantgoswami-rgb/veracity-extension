@@ -26,7 +26,10 @@
   let scrollContainer: HTMLDivElement;
 
   $effect(() => {
+    // Track both message count and last message update to scroll on new messages AND streaming updates
     const _len = inquiry.messages.length;
+    const lastMsg = inquiry.messages[inquiry.messages.length - 1];
+    const _trigger = lastMsg?.kind === 'chat' && 'text' in lastMsg ? lastMsg.text.length : _len;
     tick().then(() => {
       if (scrollContainer) {
         scrollContainer.scrollTo({ top: scrollContainer.scrollHeight, behavior: 'smooth' });
@@ -164,8 +167,8 @@
               <ResultMessage message={msg} onFollowUp={(q) => onFollowUp(q, 'investigation')} />
             {:else if msg.kind === 'error'}
               <ErrorMessage message={msg} onRetry={onRetry} />
-            {:else if msg.kind === 'chat'}
-              <InquiryChatResponse 
+            {:else if msg.kind === 'chat' && msg.text}
+              <InquiryChatResponse
                 message={msg}
                 onResearchThis={linkedWorkspace ? undefined : handleResearchThis}
                 onInvestigateThis={linkedWorkspace ? undefined : handleInvestigateThis}

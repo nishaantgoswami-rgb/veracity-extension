@@ -31,6 +31,14 @@ function loadFromStorage(): Inquiry[] {
         }
       }
       inquiry.activeInvestigationId = null;
+      // Deduplicate messages by ID (keep last occurrence — it has the most content)
+      const seen = new Map<string, number>();
+      inquiry.messages.forEach((m, i) => seen.set(m.id, i));
+      inquiry.messages = inquiry.messages.filter((m, i) => seen.get(m.id) === i);
+      // Remove empty chat messages (leftover streaming placeholders)
+      inquiry.messages = inquiry.messages.filter(
+        m => m.kind !== 'chat' || (m.kind === 'chat' && 'text' in m && m.text)
+      );
     }
     return inquiries;
   } catch {
@@ -79,7 +87,12 @@ class InquiryStore {
       const title = t.title === 'New Inquiry' && message.kind === 'query'
         ? message.query.slice(0, 60)
         : t.title;
-      return { ...t, title, updatedAt: Date.now(), messages: [...t.messages, message] };
+      // Upsert: replace existing message with same ID, or append if new
+      const existing = t.messages.findIndex(m => m.id === message.id);
+      const messages = existing >= 0
+        ? t.messages.map((m, i) => i === existing ? message : m)
+        : [...t.messages, message];
+      return { ...t, title, updatedAt: Date.now(), messages };
     }));
   }
 

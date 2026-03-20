@@ -32,11 +32,16 @@ pub enum InvestigationDepth {
 #[derive(Debug, Deserialize)]
 pub struct InvestigateRequest {
     pub query: String,
+    #[serde(default = "default_depth")]
     pub depth: InvestigationDepth,
     #[serde(default)]
     pub timezone: Option<String>,
     #[serde(default)]
     pub language: Option<String>,
+}
+
+fn default_depth() -> InvestigationDepth {
+    InvestigationDepth::Investigation
 }
 
 /// Response from starting an investigation.

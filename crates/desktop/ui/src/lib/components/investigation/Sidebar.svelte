@@ -10,13 +10,33 @@
     onNewInquiry,
     onSearch,
     onSettings,
+    onDeleteInquiry,
   }: {
     selectedId: string | null;
     onSelect: (id: string, type: 'inquiry' | 'research' | 'investigation') => void;
     onNewInquiry: () => void;
     onSearch?: () => void;
     onSettings?: () => void;
+    onDeleteInquiry?: (id: string) => void;
   } = $props();
+
+  // Context menu state
+  let contextMenu: { x: number; y: number; inquiryId: string } | null = $state(null);
+
+  function handleContextMenu(e: MouseEvent, inquiryId: string) {
+    e.preventDefault();
+    contextMenu = { x: e.clientX, y: e.clientY, inquiryId };
+  }
+
+  function handleDeleteInquiry() {
+    if (!contextMenu) return;
+    onDeleteInquiry?.(contextMenu.inquiryId);
+    contextMenu = null;
+  }
+
+  function closeContextMenu() {
+    contextMenu = null;
+  }
 
   // Group inquiries by time period
   let groupedInquiries = $derived(groupByTime(inquiryStore.inquiries));
@@ -119,11 +139,12 @@
                   class="nav-item"
                   class:selected={selectedId === inquiry.id}
                   onclick={() => onSelect(inquiry.id, 'inquiry')}
+                  oncontextmenu={(e) => handleContextMenu(e, inquiry.id)}
                 >
                   <span class="nav-item-title">{inquiry.title}</span>
                   {#if inquiry.workspaceId}
-                    <span 
-                      class="nav-item-linked" 
+                    <span
+                      class="nav-item-linked"
                       class:linked-research={getWorkspaceType(inquiry.workspaceId) === 'research'}
                       class:linked-investigation={getWorkspaceType(inquiry.workspaceId) === 'investigation'}
                       title="Linked to workspace"
@@ -201,6 +222,18 @@
 
   </div>
 </nav>
+
+<!-- Context menu -->
+{#if contextMenu}
+  <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
+  <div class="ctx-backdrop" onclick={closeContextMenu}></div>
+  <div class="ctx-menu" style="left: {contextMenu.x}px; top: {contextMenu.y}px;">
+    <button class="ctx-item ctx-item--danger" onclick={handleDeleteInquiry}>
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+      Delete
+    </button>
+  </div>
+{/if}
 
 <style>
   .sidebar {
@@ -414,5 +447,50 @@
   @keyframes pulse {
     0%, 100% { opacity: 1; }
     50% { opacity: 0.5; }
+  }
+
+  /* Context menu */
+  .ctx-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 999;
+  }
+
+  .ctx-menu {
+    position: fixed;
+    z-index: 1000;
+    min-width: 140px;
+    background: var(--bg-secondary);
+    border: 1px solid var(--glass-border);
+    border-radius: 8px;
+    padding: 4px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  }
+
+  .ctx-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 8px 12px;
+    background: none;
+    border: none;
+    border-radius: 6px;
+    font-size: 13px;
+    cursor: pointer;
+    color: var(--text-secondary);
+    transition: background 0.1s ease;
+  }
+
+  .ctx-item:hover {
+    background: var(--bg-hover);
+  }
+
+  .ctx-item--danger {
+    color: var(--accent-error, #ef4444);
+  }
+
+  .ctx-item--danger:hover {
+    background: color-mix(in srgb, var(--accent-error, #ef4444) 12%, transparent);
   }
 </style>

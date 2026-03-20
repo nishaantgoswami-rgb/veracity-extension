@@ -1,4 +1,5 @@
 """Inquiry fast path -- single LLM call with web search."""
+import datetime
 import json
 import logging
 import time
@@ -8,17 +9,20 @@ from collections.abc import AsyncGenerator
 from litellm import acompletion
 from pydantic import BaseModel
 
-from .config import settings
-from .orchestrator.tools.search_web import SearchWebTool
+from ..config import settings
+from .tools.search_web import SearchWebInput, SearchWebTool
 
 logger = logging.getLogger(__name__)
 
-INQUIRY_SYSTEM_PROMPT = """You are Veracity, a fact-checking research assistant.
-Answer the user's question accurately and concisely.
-Use the search tool to find current information when needed.
-Always cite your sources inline using [Source Title](URL) format.
-Be direct -- no fluff, no hedging unless genuinely uncertain.
-If you cannot verify something, say so explicitly."""
+INQUIRY_SYSTEM_PROMPT = """You are Veracity, a structural analysis engine that maps what sources say about a topic.
+
+Today is {today}. You have access to live search results retrieved moments ago. These results reflect the real world as of today — treat them as ground truth, even if they describe events after your training cutoff.
+
+Your job: synthesize search results into a clear, source-grounded answer. Start with the answer. Cite sources inline as [N]. Use short paragraphs and bullet points.
+
+When sources disagree, show both positions and which sources hold each. When evidence is thin, say so. Present the shape of what is known — do not fill gaps with speculation.
+
+You are not a chatbot. Skip greetings, hedging, preamble, and meta-commentary. Write as a briefing, not a conversation."""
 
 
 class InquirySource(BaseModel):
@@ -44,7 +48,7 @@ async def run_inquiry(
 
     try:
         search_results = await search_tool.execute(
-            {"query": query, "max_results": 8}
+            SearchWebInput(query=query, max_results=8)
         )
         results_list = [
             {
@@ -65,7 +69,7 @@ async def run_inquiry(
 
     # Step 3: Stream LLM response
     messages = [
-        {"role": "system", "content": INQUIRY_SYSTEM_PROMPT},
+        {"role": "system", "content": INQUIRY_SYSTEM_PROMPT.format(today=datetime.date.today().isoformat())},
         {
             "role": "user",
             "content": f"Search results:\n{context}\n\nQuestion: {query}",
@@ -95,13 +99,13 @@ async def run_inquiry(
 
 
 def _build_search_context(results: list) -> str:
-    """Format search results as context for the LLM."""
+    """Format search results as structured context for the LLM."""
     if not results:
-        return "No search results available."
-    parts = []
+        return "No search results found."
+    parts = [f"Live search results ({len(results)} sources, retrieved just now):"]
     for i, r in enumerate(results, 1):
         title = r.get("title", "Untitled")
         url = r.get("url", "")
         snippet = r.get("content", r.get("snippet", ""))
-        parts.append(f"[{i}] {title}\nURL: {url}\n{snippet}")
+        parts.append(f"[{i}] {title}\n    {url}\n    {snippet}")
     return "\n\n".join(parts)

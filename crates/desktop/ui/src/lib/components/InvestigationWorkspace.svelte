@@ -389,8 +389,13 @@
 
     // Remove everything after the last query (failed progress + error), keep the query
     inquiryStore.removeMessagesAfter(selectedId, lastQuery.id);
-    // Re-run — skip adding query message since it's already there
-    runInvestigation(selectedId, lastQuery.query, lastQuery.depth, true);
+    // Re-run using the original mode — inquiry (no depth) goes fast path, investigation retries with depth
+    const depth = lastQuery.depth;
+    if (!depth || depth === 'quick_check') {
+      runInquiry(selectedId, lastQuery.query);
+    } else {
+      runInvestigation(selectedId, lastQuery.query, depth, true);
+    }
   }
 
   function handleSearch() {
@@ -402,6 +407,24 @@
     // Placeholder for settings - to be implemented
     console.log('Settings coming soon');
   }
+
+  function handleDeleteInquiry(id: string) {
+    // Abort any active investigation for this inquiry
+    activeAborts.get(id)?.();
+    activeAborts.delete(id);
+    // Delete from store
+    inquiryStore.deleteInquiry(id);
+    // If we deleted the selected inquiry, select the next one or create a new one
+    if (selectedId === id) {
+      const remaining = inquiryStore.inquiries;
+      if (remaining.length > 0) {
+        selectedId = remaining[0].id;
+      } else {
+        selectedId = inquiryStore.createInquiry();
+      }
+      selectedType = 'inquiry';
+    }
+  }
 </script>
 
 <div class="iw">
@@ -411,6 +434,7 @@
     onNewInquiry={handleNewInquiry}
     onSearch={handleSearch}
     onSettings={handleSettings}
+    onDeleteInquiry={handleDeleteInquiry}
   />
 
   <div class="iw-main">
