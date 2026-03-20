@@ -30,9 +30,9 @@ SWARM_PROMPT_DIR="scripts/swarm/prompts/my-project"
 
 # Inner loop: fast/cheap model via Pi CLI
 SWARM_IMPLEMENT_PROVIDER="minimax"          # Pi provider name
-SWARM_IMPLEMENT_MODEL="MiniMax-M2.5-highspeed"  # Pi model ID
+SWARM_IMPLEMENT_MODEL="MiniMax-M2.7-highspeed"  # Pi model ID
 SWARM_REVIEW_PROVIDER="minimax"
-SWARM_REVIEW_MODEL="MiniMax-M2.5-highspeed"
+SWARM_REVIEW_MODEL="MiniMax-M2.7-highspeed"
 
 # QA gate: strong model via Claude Code CLI
 SWARM_QA_MODEL="sonnet"

@@ -19,9 +19,9 @@ SWARM_PROMPT_DIR="scripts/swarm/prompts/investigation-engine"
 
 # ── Agent Config ──
 SWARM_IMPLEMENT_PROVIDER="minimax"
-SWARM_IMPLEMENT_MODEL="MiniMax-M2.5-highspeed"
+SWARM_IMPLEMENT_MODEL="MiniMax-M2.7-highspeed"
 SWARM_REVIEW_PROVIDER="minimax"
-SWARM_REVIEW_MODEL="MiniMax-M2.5-highspeed"
+SWARM_REVIEW_MODEL="MiniMax-M2.7-highspeed"
 SWARM_QA_MODEL="sonnet"
 
 SWARM_MAX_LANES=5
