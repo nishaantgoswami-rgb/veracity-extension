@@ -1,33 +1,43 @@
 """SearXNG web search tool.
 
-This tool is a thin wrapper around the search abstraction layer.
+This tool wraps the SearXNGProvider to provide a backward-compatible interface
+for existing code that uses SearchWebTool. New code should use SearXNGProvider
+directly.
 """
 from pydantic import BaseModel, Field
 
-from ...search import SearXNGProvider
+from src.search import SearXNGProvider
+
 from .base import BaseTool
 
 
 class SearchWebInput(BaseModel):
+    """Input schema for the SearchWebTool."""
+
     query: str = Field(description="Search query string")
     max_results: int = Field(default=10, description="Maximum number of results to return")
 
 
 class SearchResult(BaseModel):
+    """A single search result (kept for backward compatibility)."""
+
     url: str
     title: str
     snippet: str
 
 
 class SearchWebOutput(BaseModel):
+    """Output schema for the SearchWebTool (kept for backward compatibility)."""
+
     results: list[SearchResult]
     query: str  # echo back the query used
 
 
 class SearchWebTool(BaseTool):
-    """Search the web via SearXNG.
+    """Search web via SearXNG.
 
-    Delegates to the search abstraction layer for the actual HTTP logic.
+    This is a thin wrapper around SearXNGProvider that implements the
+    BaseTool interface for backward compatibility with existing code.
     """
 
     name = "search_web"
@@ -36,55 +46,41 @@ class SearchWebTool(BaseTool):
         "Use for finding sources on a topic."
     )
 
-    def __init__(
-        self,
-        searxng_url: str | None = None,
-        language: str | None = None,
-    ) -> None:
-        """Initialize the search tool.
+    def __init__(self, searxng_url: str = "http://searxng:8080", language: str = "en"):
+        """Initialize the SearchWebTool.
 
         Args:
-            searxng_url: Optional SearXNG URL override.
-            language: Optional language code for search results.
+            searxng_url: URL of the SearXNG instance (default: http://searxng:8080).
+            language: Language code for search results (default: en).
         """
-        self.searxng_url = searxng_url
-        self.language = language
-        self._provider: SearXNGProvider | None = None
-
-    def _get_provider(self) -> SearXNGProvider:
-        """Get or create the underlying provider instance."""
-        if self._provider is None:
-            self._provider = SearXNGProvider(searxng_url=self.searxng_url)
-        return self._provider
+        self._provider = SearXNGProvider(url=searxng_url, language=language)
 
     async def execute(self, input: SearchWebInput) -> SearchWebOutput:
-        """Execute the search tool.
+        """Execute a web search.
 
         Args:
-            input: Search input with query and max_results.
+            input: SearchWebInput containing the query and max_results.
 
         Returns:
-            Search output with results and query echo.
+            SearchWebOutput containing the search results.
         """
-        provider = self._get_provider()
-        search_results = await provider.search(
+        search_results = await self._provider.search(
             query=input.query,
             max_results=input.max_results,
-            language=self.language,
         )
 
-        # Map from SearchResults to SearchWebOutput
-        return SearchWebOutput(
-            results=[
-                SearchResult(
-                    url=r.url,
-                    title=r.title,
-                    snippet=r.snippet,
-                )
-                for r in search_results.results
-            ],
-            query=input.query,
-        )
+        # Convert SearchResult to the legacy SearchResult format
+        results = [
+            SearchResult(
+                url=r.url,
+                title=r.title,
+                snippet=r.snippet,
+            )
+            for r in search_results.results
+        ]
+
+        return SearchWebOutput(results=results, query=search_results.query)
 
     def input_schema(self) -> dict:
+        """Return the input JSON schema for this tool."""
         return SearchWebInput.model_json_schema()

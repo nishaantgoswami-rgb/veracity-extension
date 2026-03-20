@@ -1,141 +1,165 @@
-"""SearXNG search provider."""
-import logging
+"""SearXNG search provider for the search provider abstraction.
+
+SearXNG is a privacy-respecting metasearch engine that aggregates results
+from multiple search engines. This provider uses the SearXNG instance's
+JSON output format.
+
+API: GET {SEARXNG_URL}/search?q={query}&format=json
+Docs: https://docs.searxng.org/
+"""
+from __future__ import annotations
+
 import os
 from typing import Any
 
 import httpx
 
-from .types import ProviderError, SearchResult, SearchResults
+from .provider import BaseSearchProvider
+from .types import RateLimited, SearchResult, Unavailable
 
-logger = logging.getLogger(__name__)
 
+class SearXNGProvider(BaseSearchProvider):
+    """SearXNG metasearch engine provider.
 
-class SearXNGProvider:
-    """Search provider for SearXNG instances.
+    SearXNG is a self-hostable metasearch engine that aggregates results
+    from multiple upstream search providers without tracking users.
 
-    Wraps HTTP calls to a SearXNG instance and maps responses
-    to the standard SearchResult type.
-
-    Configuration:
+    Environment variables:
         SEARXNG_URL: Base URL of the SearXNG instance (default: http://searxng:8080)
     """
 
-    name: str = "searxng"
+    DEFAULT_URL = "http://searxng:8080"
+    DEFAULT_ENGINES = "google,duckduckgo,brave"
+    DEFAULT_LANGUAGE = "en"
 
     def __init__(
         self,
-        *,
-        searxng_url: str | None = None,
-        timeout: float = 30.0,
-        engines: list[str] | None = None,
+        url: str | None = None,
+        engines: str | None = None,
+        language: str | None = None,
     ) -> None:
         """Initialize the SearXNG provider.
 
         Args:
-            searxng_url: Base URL of the SearXNG instance.
-                        Defaults to SEARXNG_URL env var or http://searxng:8080.
-            timeout: Request timeout in seconds.
-            engines: List of engine names to use (e.g., ['google', 'duckduckgo']).
+            url: Base URL of the SearXNG instance. If None, reads from
+                 SEARXNG_URL environment variable (default: http://searxng:8080).
+            engines: Comma-separated list of search engines to query.
+                     If None, uses default (google,duckduckgo,brave).
+            language: Language code for search results (default: en).
         """
-        self.searxng_url = (
-            searxng_url
-            or os.environ.get("SEARXNG_URL", "http://searxng:8080")
-        )
-        self.timeout = timeout
-        self.engines = engines or ["google", "duckduckgo", "brave"]
+        self._url = url or os.environ.get("SEARXNG_URL", self.DEFAULT_URL)
+        self._engines = engines or self.DEFAULT_ENGINES
+        self._language = language or self.DEFAULT_LANGUAGE
 
-    async def search(
-        self,
-        query: str,
-        *,
-        max_results: int = 10,
-        language: str | None = None,
-    ) -> SearchResults:
-        """Execute a search via SearXNG.
+    @property
+    def name(self) -> str:
+        """Return the provider name."""
+        return "searxng"
+
+    async def _search_impl(self, query: str, max_results: int) -> list[SearchResult]:
+        """Execute a search against the SearXNG instance.
 
         Args:
-            query: Search query string.
+            query: The search query string.
             max_results: Maximum number of results to return.
-            language: Optional language code.
 
         Returns:
-            SearchResults with matched results.
+            List of SearchResult objects.
 
         Raises:
-            ProviderError: If the request fails or SearXNG returns an error.
+            RateLimited: When SearXNG returns a 429 response.
+            Unavailable: When the SearXNG instance is unreachable,
+                         returns an unexpected status code, or
+                         produces a malformed response.
         """
         params: dict[str, Any] = {
             "q": query,
             "format": "json",
-            "engines": ",".join(self.engines),
+            "language": self._language,
+            "engines": self._engines,
         }
-
-        if language:
-            params["language"] = language
 
         try:
             async with httpx.AsyncClient() as client:
-                resp = await client.get(
-                    f"{self.searxng_url}/search",
+                response = await client.get(
+                    f"{self._url}/search",
                     params=params,
-                    timeout=self.timeout,
+                    timeout=30.0,
                 )
-                resp.raise_for_status()
-                data = resp.json()
-
         except httpx.TimeoutException as e:
-            raise ProviderError(
+            raise Unavailable(
+                f"SearXNG request timed out after 30s: {e}",
                 provider=self.name,
-                message="SearXNG request timed out",
-                details=str(e),
             ) from e
-
-        except httpx.HTTPStatusError as e:
-            raise ProviderError(
-                provider=self.name,
-                message=f"SearXNG returned error status {e.response.status_code}",
-                details=str(e),
-            ) from e
-
         except httpx.RequestError as e:
-            raise ProviderError(
+            raise Unavailable(
+                f"SearXNG request failed: {e}",
                 provider=self.name,
-                message="Failed to connect to SearXNG",
-                details=str(e),
             ) from e
 
-        except Exception as e:
-            raise ProviderError(
+        if response.status_code == 429:
+            raise RateLimited(
+                f"SearXNG rate limit exceeded: {response.text}",
                 provider=self.name,
-                message="Unexpected error during SearXNG search",
-                details=str(e),
-            ) from e
-
-        # Parse results from SearXNG JSON response
-        if not isinstance(data, dict):
-            logger.warning("SearXNG response is not a dictionary")
-            raw_results = []
-        elif "results" not in data:
-            logger.warning("SearXNG response missing 'results' key")
-            raw_results = []
-        else:
-            raw_results = data["results"]
-
-        if not isinstance(raw_results, list):
-            logger.warning("SearXNG 'results' field is not a list")
-            raw_results = []
-
-        results = [
-            SearchResult(
-                url=r.get("url", "") if isinstance(r, dict) else "",
-                title=r.get("title", "") if isinstance(r, dict) else "",
-                snippet=r.get("content", "") if isinstance(r, dict) else "",
             )
-            for r in raw_results[:max_results]
-        ]
+        elif response.status_code >= 400:
+            raise Unavailable(
+                f"SearXNG returned status {response.status_code}: {response.text}",
+                provider=self.name,
+            )
 
-        return SearchResults(
-            results=results,
-            query=query,
-            provider=self.name,
-        )
+        try:
+            data = response.json()
+        except Exception as e:
+            raise Unavailable(
+                f"Failed to parse SearXNG JSON response: {e}",
+                provider=self.name,
+            ) from e
+
+        return self._parse_response(data, max_results)
+
+    def _parse_response(self, data: dict[str, Any], max_results: int) -> list[SearchResult]:
+        """Parse SearXNG JSON response into SearchResult objects.
+
+        Args:
+            data: JSON response from SearXNG.
+            max_results: Maximum number of results to return.
+
+        Returns:
+            List of SearchResult objects.
+        """
+        results: list[SearchResult] = []
+        raw_results = data.get("results", [])
+
+        for item in raw_results[:max_results]:
+            url = item.get("url", "")
+            title = item.get("title", "")
+            snippet = item.get("content", "")
+
+            if url:  # Skip entries without a URL
+                results.append(
+                    SearchResult(
+                        url=url,
+                        title=title,
+                        snippet=snippet,
+                    )
+                )
+
+        return results
+
+
+# Convenience factory for testing with env vars
+def create_searxng_provider(
+    engines: str | None = None,
+    language: str | None = None,
+) -> SearXNGProvider:
+    """Create a SearXNGProvider from environment variables.
+
+    Args:
+        engines: Comma-separated list of search engines to query.
+        language: Language code for search results.
+
+    Returns:
+        Configured SearXNGProvider instance.
+    """
+    return SearXNGProvider(engines=engines, language=language)
