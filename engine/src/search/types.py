@@ -1,4 +1,5 @@
 """Search result types and error models for the search provider abstraction."""
+
 from pydantic import BaseModel, Field
 
 
@@ -20,9 +21,7 @@ class SearchResults(BaseModel):
         default_factory=list,
         description="List of search results",
     )
-    query: str = Field(
-        description="Query echo - the search query that produced these results"
-    )
+    query: str = Field(description="Query echo - the search query that produced these results")
     provider_name: str = Field(
         description="Name of the search provider that produced these results"
     )

@@ -1,4 +1,5 @@
 """Brave Search API provider for the search provider abstraction."""
+
 import os
 from typing import Any
 

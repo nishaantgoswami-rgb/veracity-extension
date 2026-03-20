@@ -1,4 +1,5 @@
 """SearchProvider protocol defining the interface for search providers."""
+
 from abc import ABC, abstractmethod
 from typing import Protocol, runtime_checkable
 

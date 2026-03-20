@@ -1,4 +1,5 @@
 """SearXNG web search tool."""
+
 from pydantic import BaseModel, Field
 
 from .base import BaseTool
@@ -54,7 +55,7 @@ class SearchWebTool(BaseTool):
                 title=r.get("title", ""),
                 snippet=r.get("content", ""),
             )
-            for r in data.get("results", [])[:input.max_results]
+            for r in data.get("results", [])[: input.max_results]
         ]
 
         return SearchWebOutput(results=results, query=input.query)

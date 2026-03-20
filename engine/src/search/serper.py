@@ -5,6 +5,7 @@ API: POST https://google.serper.dev/search
 Auth: X-API-KEY header
 Docs: https://serper.dev/docs
 """
+
 from __future__ import annotations
 
 import os
