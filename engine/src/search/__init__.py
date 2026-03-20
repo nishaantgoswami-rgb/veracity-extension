@@ -9,6 +9,7 @@ Example:
     async def my_search(provider: SearchProvider, query: str) -> SearchResults:
         return await provider.search(query, max_results=10)
 """
+from .brave import BraveSearchProvider
 from .provider import BaseSearchProvider, SearchProvider
 from .types import (
     AuthFailed,
@@ -24,6 +25,8 @@ __all__ = [
     "SearchProvider",
     # Base class
     "BaseSearchProvider",
+    # Providers
+    "BraveSearchProvider",
     # Models
     "SearchResult",
     "SearchResults",
