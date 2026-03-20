@@ -1,35 +1,16 @@
-"""Search provider abstraction package.
+"""Search provider abstraction for Veracity.
 
-This package provides a provider-agnostic interface for web search operations.
-All search providers implement the SearchProvider protocol.
-
-Example:
-    from src.search import SearchProvider, SearchResults
-
-    async def my_search(provider: SearchProvider, query: str) -> SearchResults:
-        return await provider.search(query, max_results=10)
+Provides a provider-agnostic interface for web search with pluggable
+backends (SearXNG, Serper.dev, Brave Search, etc.).
 """
-from .provider import BaseSearchProvider, SearchProvider
-from .types import (
-    AuthFailed,
-    ProviderError,
-    RateLimited,
-    SearchResult,
-    SearchResults,
-    Unavailable,
-)
+from .provider import SearchProvider
+from .searxng import SearXNGProvider
+from .types import ProviderError, SearchResult, SearchResults
 
 __all__ = [
-    # Protocol
     "SearchProvider",
-    # Base class
-    "BaseSearchProvider",
-    # Models
+    "SearXNGProvider",
     "SearchResult",
     "SearchResults",
-    # Exceptions
     "ProviderError",
-    "RateLimited",
-    "AuthFailed",
-    "Unavailable",
 ]

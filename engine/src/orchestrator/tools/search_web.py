@@ -1,6 +1,10 @@
-"""SearXNG web search tool."""
+"""SearXNG web search tool.
+
+This tool is a thin wrapper around the search abstraction layer.
+"""
 from pydantic import BaseModel, Field
 
+from ...search import SearXNGProvider
 from .base import BaseTool
 
 
@@ -21,43 +25,66 @@ class SearchWebOutput(BaseModel):
 
 
 class SearchWebTool(BaseTool):
+    """Search the web via SearXNG.
+
+    Delegates to the search abstraction layer for the actual HTTP logic.
+    """
+
     name = "search_web"
     description = (
         "Search the web via SearXNG. Returns URLs, titles, and snippets. "
         "Use for finding sources on a topic."
     )
 
-    def __init__(self, searxng_url: str = "http://searxng:8080", language: str = "en"):
+    def __init__(
+        self,
+        searxng_url: str | None = None,
+        language: str | None = None,
+    ) -> None:
+        """Initialize the search tool.
+
+        Args:
+            searxng_url: Optional SearXNG URL override.
+            language: Optional language code for search results.
+        """
         self.searxng_url = searxng_url
         self.language = language
+        self._provider: SearXNGProvider | None = None
+
+    def _get_provider(self) -> SearXNGProvider:
+        """Get or create the underlying provider instance."""
+        if self._provider is None:
+            self._provider = SearXNGProvider(searxng_url=self.searxng_url)
+        return self._provider
 
     async def execute(self, input: SearchWebInput) -> SearchWebOutput:
-        import httpx
+        """Execute the search tool.
 
-        async with httpx.AsyncClient() as client:
-            resp = await client.get(
-                f"{self.searxng_url}/search",
-                params={
-                    "q": input.query,
-                    "format": "json",
-                    "language": self.language,
-                    "engines": "google,duckduckgo,brave",
-                },
-                timeout=30.0,
-            )
-            resp.raise_for_status()
-            data = resp.json()
+        Args:
+            input: Search input with query and max_results.
 
-        results = [
-            SearchResult(
-                url=r.get("url", ""),
-                title=r.get("title", ""),
-                snippet=r.get("content", ""),
-            )
-            for r in data.get("results", [])[:input.max_results]
-        ]
+        Returns:
+            Search output with results and query echo.
+        """
+        provider = self._get_provider()
+        search_results = await provider.search(
+            query=input.query,
+            max_results=input.max_results,
+            language=self.language,
+        )
 
-        return SearchWebOutput(results=results, query=input.query)
+        # Map from SearchResults to SearchWebOutput
+        return SearchWebOutput(
+            results=[
+                SearchResult(
+                    url=r.url,
+                    title=r.title,
+                    snippet=r.snippet,
+                )
+                for r in search_results.results
+            ],
+            query=input.query,
+        )
 
     def input_schema(self) -> dict:
         return SearchWebInput.model_json_schema()
