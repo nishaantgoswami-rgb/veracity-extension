@@ -2,7 +2,7 @@
 from abc import ABC, abstractmethod
 from typing import Protocol, runtime_checkable
 
-from .types import SearchResults
+from .types import SearchResult, SearchResults
 
 
 @runtime_checkable
@@ -72,7 +72,7 @@ class BaseSearchProvider(ABC):
         )
 
     @abstractmethod
-    async def _search_impl(self, query: str, max_results: int) -> list:
+    async def _search_impl(self, query: str, max_results: int) -> list[SearchResult]:
         """Provider-specific search implementation.
 
         Args:

@@ -36,7 +36,7 @@ class ProviderError(Exception):
         self.provider = provider
         super().__init__(message)
 
-    def __reduce__(self) -> tuple:
+    def __reduce__(self) -> tuple[type, tuple[str, str | None]]:
         return (self.__class__, (self.message, self.provider))
 
 

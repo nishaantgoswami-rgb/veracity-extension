@@ -2,8 +2,9 @@
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
-from ..orchestrator.engine_registry import EngineRegistry
+
 from ..config import settings
+from ..orchestrator.engine_registry import EngineRegistry
 
 router = APIRouter(prefix="/investigation")
 
