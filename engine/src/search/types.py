@@ -47,3 +47,39 @@ class ProviderError(Exception):
             f"message={self.message!r}, "
             f"details={self.details!r})"
         )
+
+
+class RateLimited(ProviderError):
+    """Raised when a provider returns a 429 Too Many Requests response."""
+
+    def __init__(
+        self,
+        message: str,
+        provider: str | None = None,
+        details: str | None = None,
+    ) -> None:
+        super().__init__(provider=provider or "", message=message, details=details)
+
+
+class AuthFailed(ProviderError):
+    """Raised when authentication fails (invalid API key, missing credentials)."""
+
+    def __init__(
+        self,
+        message: str,
+        provider: str | None = None,
+        details: str | None = None,
+    ) -> None:
+        super().__init__(provider=provider or "", message=message, details=details)
+
+
+class Unavailable(ProviderError):
+    """Raised when a provider is unavailable or returns an unexpected error."""
+
+    def __init__(
+        self,
+        message: str,
+        provider: str | None = None,
+        details: str | None = None,
+    ) -> None:
+        super().__init__(provider=provider or "", message=message, details=details)
