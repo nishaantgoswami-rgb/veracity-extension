@@ -39,6 +39,12 @@ MAIN_BRANCH="main"
 # ── Beads Discovery ──
 SWARM_MOL_ROOT="Veracity-mol-hmu9"
 
+# ── Search Provider Config (passed to engine via env) ──
+VERACITY_SEARCH_PROVIDERS="${VERACITY_SEARCH_PROVIDERS:-serper,brave,searxng}"
+SERPER_API_KEY="${SERPER_API_KEY:-}"
+BRAVE_SEARCH_API_KEY="${BRAVE_SEARCH_API_KEY:-}"
+VERACITY_SEARCH_CACHE_TTL_SECONDS="${VERACITY_SEARCH_CACHE_TTL_SECONDS:-300}"
+
 # ============================================================
 # Hook Functions (required by engine.sh)
 # ============================================================

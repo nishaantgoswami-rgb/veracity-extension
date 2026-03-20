@@ -261,6 +261,10 @@ services:
       VERACITY_FAST_MODEL: ${FAST_MODEL:-minimax/MiniMax-M2.5-highspeed}
       VERACITY_STRONG_MODEL: ${STRONG_MODEL:-gemini/gemini-3.1-pro-preview}
       SEARXNG_URL: http://searxng:8080
+      VERACITY_SEARCH_PROVIDERS: ${VERACITY_SEARCH_PROVIDERS:-serper,brave,searxng}
+      SERPER_API_KEY: ${SERPER_API_KEY:-}
+      BRAVE_SEARCH_API_KEY: ${BRAVE_SEARCH_API_KEY:-}
+      VERACITY_SEARCH_CACHE_TTL_SECONDS: ${VERACITY_SEARCH_CACHE_TTL_SECONDS:-300}
     volumes:
       - engine_data:/app/data
     expose:
