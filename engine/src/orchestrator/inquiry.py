@@ -77,10 +77,12 @@ async def run_inquiry(
     ]
 
     try:
+        # reasoning_split separates thinking from content on MiniMax OpenAI API
         response = await acompletion(
             model=settings.fast_model,
             messages=messages,
             stream=True,
+            extra_body={"reasoning_split": True},
         )
 
         full_response = ""

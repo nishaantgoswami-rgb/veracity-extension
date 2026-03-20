@@ -9,7 +9,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from ..search.chain import get_search_provider
+from ...search.chain import get_search_provider
 from .base import BaseTool
 
 logger = logging.getLogger(__name__)
