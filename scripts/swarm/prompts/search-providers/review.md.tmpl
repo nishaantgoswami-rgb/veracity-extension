@@ -1,0 +1,77 @@
+You are reviewing an implementation block for the %PROJECT_NAME% in the Veracity project.
+
+# Review Task
+
+- **Bead**: %BEAD_ID%
+- **Branch**: %BRANCH%
+- **Spec**: %SPEC_FILE%
+
+## Step 1: Understand the spec
+
+Read `%SPEC_FILE%` to know what was supposed to be built.
+
+## Step 2: See what changed
+
+```bash
+git diff %MAIN_BRANCH%...HEAD --name-only
+```
+
+Read each changed file.
+
+## Step 3: Verify it builds
+
+```bash
+cd engine
+uvx ruff check --fix .
+uvx ruff check .  # MUST pass with zero errors
+```
+
+If it does not pass, that is the ONLY issue to report. Stop here.
+
+## Step 4: Check for critical issues
+
+### Python correctness:
+- Missing type hints on public functions
+- Blocking calls in async context (must use httpx, not requests)
+- Hardcoded API keys or credentials
+- Missing error handling on HTTP calls (timeouts, rate limits, auth failures)
+- Wrong Pydantic model usage
+
+### Search provider specifics:
+- Does the provider implement the SearchProvider protocol correctly?
+- Are results mapped to SearchResult types (url, title, snippet)?
+- Are provider-specific errors caught and raised as ProviderError subtypes?
+- Is the API key read from env var, not hardcoded?
+- Does the provider respect max_results parameter?
+- Are HTTP timeouts set?
+
+### Integration:
+- Does SearchWebTool still work as a thin wrapper?
+- Are all call sites (inquiry.py, research.py, source_hunter.py) using the correct interface?
+- Does the fallback chain try providers in order and handle failures?
+
+## Step 5: Write your review
+
+Write to `%REVIEW_FILE%` in this EXACT format:
+
+```
+## Review: <block name>
+### Status: PASS | NEEDS_CHANGES
+
+### Issue 1 (highest priority)
+File: path/to/file:LINE
+Problem: One sentence describing what's wrong
+Fix: One sentence describing how to fix it
+
+### Issue 2 (next priority)
+...
+```
+
+**IMPORTANT**: Number issues by priority. Keep each issue to 2-3 sentences max.
+
+If there are no critical issues: `### Status: PASS`
+
+## Step 6: Update bead
+
+- If PASS: `bd update %BEAD_ID% --notes "Review PASSED"`
+- If NEEDS_CHANGES: `bd update %BEAD_ID% --notes "Review: NEEDS_CHANGES -- see %REVIEW_FILE%"`

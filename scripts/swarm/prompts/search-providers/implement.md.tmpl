@@ -1,0 +1,93 @@
+You are implementing a component of the %PROJECT_NAME% for the Veracity project.
+
+# Your Task
+
+- **Bead**: %BEAD_ID%
+- **Branch**: %BRANCH%
+- **Spec**: %SPEC_FILE%
+
+## Step 1: Read the spec
+
+Read `%SPEC_FILE%` completely. This is your goal definition.
+
+## Step 2: Read existing code
+
+Read the existing search tool implementation to understand current patterns:
+
+```bash
+cat engine/src/orchestrator/tools/search_web.py
+cat engine/src/orchestrator/tools/__init__.py
+```
+
+If your task modifies existing files, read them first:
+- `engine/src/orchestrator/inquiry.py` — inquiry fast path (uses SearchWebTool)
+- `engine/src/orchestrator/research.py` — research pipeline (uses SearchWebTool)
+- `engine/src/agents/source_hunter.py` — source hunter agent (uses SearchWebTool)
+
+%REVIEW_CONTEXT%
+
+%PRIOR_CONTEXT%
+
+## Step 3: Implement ONE thing at a time
+
+**CRITICAL**: Do NOT try to implement everything at once. Work through changes sequentially:
+
+1. Make one focused change
+2. Verify it works
+3. Move to the next change
+4. Verify again
+
+## Step 4: Verify and commit
+
+This is Python-only work in `engine/`.
+
+```bash
+cd engine
+# MANDATORY: fix all lint errors before committing
+uvx ruff check --fix .
+uvx ruff check .  # must pass with zero errors
+git add -A && git commit -m "Implement: <block title> (%BEAD_ID%)"
+```
+
+Then push and update bead:
+```bash
+git push origin %BRANCH%
+bd update %BEAD_ID% --notes "Implementation complete, ready for review"
+```
+
+## Architecture Context
+
+**Search Provider Abstraction** — replacing hard-coded SearXNG with a provider-agnostic interface.
+
+The search system lives in `engine/src/search/` (new package) with:
+- `types.py` — SearchResult, SearchResults, ProviderError models
+- `provider.py` — SearchProvider protocol (async search interface)
+- `searxng.py` — SearXNG provider (refactored from existing SearchWebTool)
+- `serper.py` — Serper.dev provider (Google results via API)
+- `brave.py` — Brave Search provider (independent index)
+- `chain.py` — Fallback chain: tries providers in order until one succeeds
+- `cache.py` — TTL-based result cache to reduce API costs
+
+**Existing code to understand:**
+- `engine/src/orchestrator/tools/search_web.py` — current SearchWebTool (becomes thin wrapper)
+- `engine/src/config.py` — settings via pydantic-settings with VERACITY_ env prefix
+
+**Key patterns:**
+- All models use Pydantic BaseModel
+- All I/O is async (httpx.AsyncClient, not requests)
+- Config via env vars through pydantic-settings
+- Providers must handle their own errors and raise ProviderError subtypes
+
+## Rules
+
+- NEVER hardcode API keys — read from env vars
+- Keep changes focused — only touch what the spec requires
+- Use type hints on all public functions
+- Use async/await for all I/O
+- Use Pydantic models for data shapes
+- Use httpx.AsyncClient for HTTP calls (already a project dependency)
+- NEVER modify docker-compose.yml unless the spec requires it
+- Only create/modify files listed in the spec's **Files:** section
+
+If you hit blockers:
+  `bd update %BEAD_ID% --notes "BLOCKED: <description>"`
