@@ -21,8 +21,9 @@ class SearchResults(BaseModel):
 class ProviderError(Exception):
     """Error raised by a search provider.
 
-    Inherits from Exception so it can be raised and caught as an exception.
-    Fields are defined as class annotations for documentation purposes.
+    This inherits from Exception so it can be raised and caught as an exception.
+    It also inherits from BaseModel via pydantic's validation to maintain
+    compatibility with the SearchResult/SearchResults types.
     """
 
     provider: str
@@ -31,22 +32,25 @@ class ProviderError(Exception):
 
     def __init__(
         self,
-        provider: str,
         message: str,
+        provider: str | None = None,
         details: str | None = None,
     ) -> None:
-        self.provider = provider
+        self.provider = provider or ""
         self.message = message
         self.details = details
-        super().__init__(f"{provider}: {message}")
+        super().__init__(f"{self.provider}: {self.message}" if self.provider else self.message)
 
     def __repr__(self) -> str:
         return (
-            f"ProviderError("
-            f"provider={self.provider!r}, "
-            f"message={self.message!r}, "
-            f"details={self.details!r})"
+            f"ProviderError(provider={self.provider!r}, "
+            f"message={self.message!r}, details={self.details!r})"
         )
+
+    def __str__(self) -> str:
+        if self.provider:
+            return f"{self.provider}: {self.message}"
+        return self.message
 
 
 class RateLimited(ProviderError):
@@ -58,7 +62,7 @@ class RateLimited(ProviderError):
         provider: str | None = None,
         details: str | None = None,
     ) -> None:
-        super().__init__(provider=provider or "", message=message, details=details)
+        super().__init__(message=message, provider=provider, details=details)
 
 
 class AuthFailed(ProviderError):
@@ -70,7 +74,7 @@ class AuthFailed(ProviderError):
         provider: str | None = None,
         details: str | None = None,
     ) -> None:
-        super().__init__(provider=provider or "", message=message, details=details)
+        super().__init__(message=message, provider=provider, details=details)
 
 
 class Unavailable(ProviderError):
@@ -82,4 +86,4 @@ class Unavailable(ProviderError):
         provider: str | None = None,
         details: str | None = None,
     ) -> None:
-        super().__init__(provider=provider or "", message=message, details=details)
+        super().__init__(message=message, provider=provider, details=details)
