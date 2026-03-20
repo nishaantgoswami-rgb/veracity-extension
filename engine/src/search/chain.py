@@ -2,7 +2,7 @@
 
 This module provides the SearchChain class for trying multiple providers
 in sequence until one succeeds, and a factory function for building the
-chain from configuration.
+chain from configuration. Includes optional TTL-based result caching.
 """
 
 from __future__ import annotations
@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 
 from ..config import settings
 from .brave import BraveSearchProvider
+from .cache import SearchCache, get_cache
 from .provider import BaseSearchProvider
 from .searxng import SearXNGProvider
 from .serper import SerperProvider
@@ -71,19 +72,42 @@ class SearchChain:
     logs a warning and tries the next provider. Providers that raise AuthFailed
     are removed from the chain at initialization.
 
+    The chain includes optional TTL-based result caching via SearchCache.
+    Cache hits are returned immediately without querying providers.
+    Cache misses proceed to the provider chain as normal.
+
     Usage:
         chain = SearchChain([serper_provider, brave_provider])
         results = await chain.search("query")
     """
 
-    def __init__(self, providers: list[BaseSearchProvider]) -> None:
+    def __init__(
+        self,
+        providers: list[BaseSearchProvider],
+        cache: SearchCache | None = None,
+    ) -> None:
         """Initialize the search chain with a list of providers.
 
         Args:
             providers: Ordered list of search providers to try in sequence.
+            cache: Optional SearchCache instance for result caching.
+                   If None, uses the module-level cache singleton.
         """
         self._providers = providers
         self._provider_names = [p.name for p in providers]
+        self._cache = cache
+
+    @property
+    def cache(self) -> SearchCache:
+        """Return the cache instance, creating if needed."""
+        if self._cache is None:
+            self._cache = get_cache()
+        return self._cache
+
+    @property
+    def has_cache(self) -> bool:
+        """Return True if caching is enabled."""
+        return self._cache is not None or get_cache().size >= 0
 
     @property
     def names(self) -> list[str]:
@@ -102,22 +126,29 @@ class SearchChain:
     async def search(self, query: str, max_results: int = 10) -> SearchResults:
         """Search using the first available provider in the chain.
 
-        Tries each provider in order until one succeeds. If a provider
-        raises RateLimited or Unavailable, logs a warning and tries the
-        next provider. If all providers fail, raises the last error.
+        Checks the cache first. On cache miss, tries each provider in order
+        until one succeeds. If a provider raises RateLimited or Unavailable,
+        logs a warning and tries the next provider. Results are cached for
+        subsequent requests.
 
         Args:
             query: The search query string.
             max_results: Maximum number of results to return (default: 10).
 
         Returns:
-            SearchResults from the first successful provider.
+            SearchResults from cache or the first successful provider.
 
         Raises:
             RateLimited: When all providers are rate limited.
             Unavailable: When all providers are unavailable.
             ProviderError: When all providers fail with other errors.
         """
+        # Check cache first
+        cached = self.cache.get(query, max_results)
+        if cached is not None:
+            return cached
+
+        # Cache miss - try providers
         last_error: Exception | None = None
 
         for i, provider in enumerate(self._providers):
@@ -132,6 +163,10 @@ class SearchChain:
                         i + 1,
                         len(self._providers),
                     )
+
+                # Cache the results
+                self.cache.set(query, max_results, results)
+
                 return results
             except RateLimited as e:
                 logger.warning(

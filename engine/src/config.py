@@ -38,6 +38,10 @@ class Settings(BaseSettings):
     # Example: "serper,brave,searxng"
     search_providers: str = "searxng"
 
+    # Search Cache
+    # TTL in seconds for cached search results (default: 300 = 5 minutes)
+    search_cache_ttl_seconds: int = 300
+
     model_config = {"env_prefix": "VERACITY_"}
 
 
