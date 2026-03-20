@@ -6,6 +6,7 @@ backends (SearXNG, Serper.dev, Brave Search, etc.).
 from .brave import BraveSearchProvider
 from .provider import BaseSearchProvider, SearchProvider
 from .searxng import SearXNGProvider
+from .serper import SerperProvider
 from .types import (
     AuthFailed,
     ProviderError,
@@ -16,18 +17,20 @@ from .types import (
 )
 
 __all__ = [
+    # Protocol
     "SearchProvider",
     # Base class
     "BaseSearchProvider",
     # Providers
-    "SearXNGProvider",
     "BraveSearchProvider",
+    "SearXNGProvider",
+    "SerperProvider",
     # Models
     "SearchResult",
     "SearchResults",
+    # Exceptions
     "ProviderError",
-    # Error types
-    "AuthFailed",
     "RateLimited",
+    "AuthFailed",
     "Unavailable",
 ]
