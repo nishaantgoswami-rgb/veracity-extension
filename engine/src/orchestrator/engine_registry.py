@@ -1,12 +1,12 @@
 """Registry for active ResearcherEngine instances."""
-from typing import Dict
-from .researcher_engine import ResearcherEngine, EngineState
+
+from .researcher_engine import EngineState, ResearcherEngine
 
 
 class EngineRegistry:
     """Singleton registry tracking all active researcher engines."""
 
-    _engines: Dict[str, ResearcherEngine] = {}
+    _engines: dict[str, ResearcherEngine] = {}
 
     @classmethod
     def start(cls, workspace_id: str, initial_kg: dict | None = None,

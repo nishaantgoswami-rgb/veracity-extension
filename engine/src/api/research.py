@@ -1,9 +1,6 @@
 """Research pipeline API endpoint."""
-import json
 import logging
-import time
-import uuid
-from collections.abc import AsyncGenerator
+
 from fastapi import APIRouter, Header
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel

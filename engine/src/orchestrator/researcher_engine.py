@@ -4,11 +4,13 @@ import json
 import logging
 import time
 import uuid
-from enum import Enum
 from collections.abc import AsyncGenerator
+from enum import Enum
+
 from litellm import acompletion
+
 from ..config import settings
-from .tools.search_web import SearchWebTool, SearchWebInput
+from .tools.search_web import SearchWebInput, SearchWebTool
 
 logger = logging.getLogger(__name__)
 
@@ -88,7 +90,7 @@ class ResearcherEngine:
             try:
                 event = await asyncio.wait_for(self._event_queue.get(), timeout=30)
                 yield f"event: {event['event']}\ndata: {json.dumps(event['data'])}\n\n"
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 # Send heartbeat to keep connection alive
                 yield f"event: heartbeat\ndata: {json.dumps({'ts': time.time()})}\n\n"
 

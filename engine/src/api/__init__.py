@@ -11,7 +11,6 @@ from ..investigation_store import InvestigationStore
 from ..models.request import InvestigationDepth, InvestigationRequest
 from ..models.results import InvestigationResult
 from ..orchestrator.investigation import InvestigationRunner
-
 from .inquiry import router as inquiry_router
 from .investigation_engine import router as investigation_engine_router
 from .research import router as research_router

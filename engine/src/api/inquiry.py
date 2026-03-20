@@ -1,6 +1,5 @@
 """Inquiry fast path API endpoint."""
-import asyncio
-from fastapi import APIRouter, Header, HTTPException
+from fastapi import APIRouter, Header
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
