@@ -32,6 +32,12 @@ class Settings(BaseSettings):
     researcher_max_cycles: int = 100        # stop after N cycles
     researcher_max_gaps_per_cycle: int = 3  # max gaps to research per cycle
 
+    # Search Provider Chain
+    # Comma-separated list of search providers to use in order of preference.
+    # Available providers: searxng, serper, brave
+    # Example: "serper,brave,searxng"
+    search_providers: str = "searxng"
+
     model_config = {"env_prefix": "VERACITY_"}
 
 
