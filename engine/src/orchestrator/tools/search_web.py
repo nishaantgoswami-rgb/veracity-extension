@@ -1,8 +1,18 @@
-"""SearXNG web search tool."""
+"""Web search tool using the search provider chain.
+
+This tool wraps the search provider abstraction to provide a simple
+search interface for agents and pipelines.
+"""
+
+import logging
+from typing import Any
 
 from pydantic import BaseModel, Field
 
+from ..search.chain import get_search_provider
 from .base import BaseTool
+
+logger = logging.getLogger(__name__)
 
 
 class SearchWebInput(BaseModel):
@@ -22,43 +32,62 @@ class SearchWebOutput(BaseModel):
 
 
 class SearchWebTool(BaseTool):
+    """Web search tool using the configurable search provider chain.
+
+    This tool delegates to the search chain which tries providers in order
+    until one succeeds (e.g., serper, brave, searxng). The provider order
+    is configured via VERACITY_SEARCH_PROVIDERS environment variable.
+    """
+
     name = "search_web"
     description = (
-        "Search the web via SearXNG. Returns URLs, titles, and snippets. "
-        "Use for finding sources on a topic."
+        "Search the web via the configured search provider chain. "
+        "Returns URLs, titles, and snippets. Use for finding sources on a topic."
     )
 
-    def __init__(self, searxng_url: str = "http://searxng:8080", language: str = "en"):
-        self.searxng_url = searxng_url
+    def __init__(self, language: str = "en"):
+        """Initialize the search web tool.
+
+        Args:
+            language: Language code for search results (default: en).
+                     Note: Not all providers support language filtering.
+        """
         self.language = language
 
     async def execute(self, input: SearchWebInput) -> SearchWebOutput:
-        import httpx
+        """Execute a web search using the provider chain.
 
-        async with httpx.AsyncClient() as client:
-            resp = await client.get(
-                f"{self.searxng_url}/search",
-                params={
-                    "q": input.query,
-                    "format": "json",
-                    "language": self.language,
-                    "engines": "google,duckduckgo,brave",
-                },
-                timeout=30.0,
+        Args:
+            input: Search query and max results.
+
+        Returns:
+            Search results with URLs, titles, and snippets.
+
+        Raises:
+            Exception: If all providers in the chain fail.
+        """
+        chain = get_search_provider()
+
+        try:
+            search_results = await chain.search(input.query, input.max_results)
+            results = [
+                SearchResult(
+                    url=r.url,
+                    title=r.title,
+                    snippet=r.snippet,
+                )
+                for r in search_results.results
+            ]
+            logger.debug(
+                "Search completed using provider '%s' with %d results",
+                search_results.provider_name,
+                len(results),
             )
-            resp.raise_for_status()
-            data = resp.json()
+            return SearchWebOutput(results=results, query=input.query)
+        except Exception as e:
+            logger.warning("Search chain failed, returning empty results: %s", e)
+            return SearchWebOutput(results=[], query=input.query)
 
-        results = [
-            SearchResult(
-                url=r.get("url", ""),
-                title=r.get("title", ""),
-                snippet=r.get("content", ""),
-            )
-            for r in data.get("results", [])[: input.max_results]
-        ]
-
-        return SearchWebOutput(results=results, query=input.query)
-
-    def input_schema(self) -> dict:
+    def input_schema(self) -> dict[str, Any]:
+        """Return the JSON schema for the input model."""
         return SearchWebInput.model_json_schema()

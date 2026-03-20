@@ -5,6 +5,13 @@ backends (SearXNG, Serper.dev, Brave Search, etc.).
 """
 
 from .brave import BraveSearchProvider
+from .chain import (
+    PROVIDER_NAMES,
+    SearchChain,
+    build_search_chain,
+    get_search_provider,
+    reset_search_chain,
+)
 from .provider import BaseSearchProvider, SearchProvider
 from .searxng import SearXNGProvider
 from .serper import SerperProvider
@@ -34,4 +41,10 @@ __all__ = [
     "RateLimited",
     "AuthFailed",
     "Unavailable",
+    # Chain
+    "SearchChain",
+    "build_search_chain",
+    "get_search_provider",
+    "reset_search_chain",
+    "PROVIDER_NAMES",
 ]
