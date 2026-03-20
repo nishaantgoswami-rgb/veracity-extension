@@ -1,10 +1,13 @@
 """SearXNG search provider."""
+import logging
 import os
 from typing import Any
 
 import httpx
 
 from .types import ProviderError, SearchResult, SearchResults
+
+logger = logging.getLogger(__name__)
 
 
 class SearXNGProvider:
@@ -109,12 +112,24 @@ class SearXNGProvider:
             ) from e
 
         # Parse results from SearXNG JSON response
-        raw_results = data.get("results", [])
+        if not isinstance(data, dict):
+            logger.warning("SearXNG response is not a dictionary")
+            raw_results = []
+        elif "results" not in data:
+            logger.warning("SearXNG response missing 'results' key")
+            raw_results = []
+        else:
+            raw_results = data["results"]
+
+        if not isinstance(raw_results, list):
+            logger.warning("SearXNG 'results' field is not a list")
+            raw_results = []
+
         results = [
             SearchResult(
-                url=r.get("url", ""),
-                title=r.get("title", ""),
-                snippet=r.get("content", ""),
+                url=r.get("url", "") if isinstance(r, dict) else "",
+                title=r.get("title", "") if isinstance(r, dict) else "",
+                snippet=r.get("content", "") if isinstance(r, dict) else "",
             )
             for r in raw_results[:max_results]
         ]
