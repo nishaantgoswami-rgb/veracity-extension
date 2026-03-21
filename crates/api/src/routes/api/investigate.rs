@@ -77,6 +77,12 @@ pub fn router() -> Router<AppState> {
         .route("/investigation/{workspace_id}/stop", post(stop_engine))
         .route("/investigation/{workspace_id}/stream", get(stream_engine))
         .route("/investigation/{workspace_id}/status", get(engine_status))
+        // Inquiry History proxy routes
+        .route("/inquiries", get(list_inquiries_handler))
+        .route(
+            "/inquiries/{id}",
+            get(get_inquiry_handler).delete(delete_inquiry_handler),
+        )
 }
 
 /// POST /investigate — Start an investigation.
@@ -868,6 +874,145 @@ async fn engine_status(
 
     let result: serde_json::Value = response.json().await.map_err(|e| {
         tracing::error!(error = %e, "Failed to parse engine status response");
+        (
+            axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+            "Failed to parse response".to_string(),
+        )
+    })?;
+
+    Ok(Json(result))
+}
+
+// ── Inquiry History Proxy Routes ──
+
+/// GET /inquiries — List all inquiries for the user.
+async fn list_inquiries_handler(
+    State(state): State<AppState>,
+    user: AuthUser,
+) -> Result<Json<Vec<serde_json::Value>>, (axum::http::StatusCode, String)> {
+    let user_id = user.id.to_string();
+
+    let engine_url = state.config.investigation_engine_url.trim_end_matches('/');
+    let url = format!("{}/api/v1/inquiries", engine_url);
+
+    let response = state
+        .investigation_client
+        .get(&url)
+        .header("X-User-Id", &user_id)
+        .send()
+        .await
+        .map_err(|e| {
+            tracing::error!(error = %e, "Failed to list inquiries");
+            (
+                axum::http::StatusCode::BAD_GATEWAY,
+                "Failed to list inquiries".to_string(),
+            )
+        })?;
+
+    if !response.status().is_success() {
+        let status = response.status();
+        let body = response.text().await.unwrap_or_default();
+        tracing::error!(status = %status, body = %body, "Inquiry engine error");
+        return Err((
+            axum::http::StatusCode::BAD_GATEWAY,
+            "Inquiry engine returned error".to_string(),
+        ));
+    }
+
+    let result: Vec<serde_json::Value> = response.json().await.map_err(|e| {
+        tracing::error!(error = %e, "Failed to parse inquiries list");
+        (
+            axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+            "Failed to parse response".to_string(),
+        )
+    })?;
+
+    Ok(Json(result))
+}
+
+/// GET /inquiries/{id} — Get a specific inquiry by ID.
+async fn get_inquiry_handler(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(id): Path<String>,
+) -> Result<Json<serde_json::Value>, (axum::http::StatusCode, String)> {
+    let user_id = user.id.to_string();
+
+    let engine_url = state.config.investigation_engine_url.trim_end_matches('/');
+    let url = format!("{}/api/v1/inquiries/{}", engine_url, id);
+
+    let response = state
+        .investigation_client
+        .get(&url)
+        .header("X-User-Id", &user_id)
+        .send()
+        .await
+        .map_err(|e| {
+            tracing::error!(error = %e, "Failed to get inquiry");
+            (
+                axum::http::StatusCode::BAD_GATEWAY,
+                "Failed to get inquiry".to_string(),
+            )
+        })?;
+
+    if !response.status().is_success() {
+        let status = response.status();
+        let body = response.text().await.unwrap_or_default();
+        tracing::error!(status = %status, body = %body, "Inquiry engine error");
+        return Err((
+            axum::http::StatusCode::BAD_GATEWAY,
+            "Inquiry engine returned error".to_string(),
+        ));
+    }
+
+    let result: serde_json::Value = response.json().await.map_err(|e| {
+        tracing::error!(error = %e, "Failed to parse inquiry response");
+        (
+            axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+            "Failed to parse response".to_string(),
+        )
+    })?;
+
+    Ok(Json(result))
+}
+
+/// DELETE /inquiries/{id} — Delete a specific inquiry.
+async fn delete_inquiry_handler(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(id): Path<String>,
+) -> Result<Json<serde_json::Value>, (axum::http::StatusCode, String)> {
+    let user_id = user.id.to_string();
+
+    let engine_url = state.config.investigation_engine_url.trim_end_matches('/');
+    let url = format!("{}/api/v1/inquiries/{}", engine_url, id);
+
+    let response = state
+        .investigation_client
+        .delete(&url)
+        .header("X-User-Id", &user_id)
+        .send()
+        .await
+        .map_err(|e| {
+            tracing::error!(error = %e, "Failed to delete inquiry");
+            (
+                axum::http::StatusCode::BAD_GATEWAY,
+                "Failed to delete inquiry".to_string(),
+            )
+        })?;
+
+    if !response.status().is_success() {
+        let status = response.status();
+        let body = response.text().await.unwrap_or_default();
+        tracing::error!(status = %status, body = %body, "Inquiry engine error");
+        return Err((
+            axum::http::StatusCode::BAD_GATEWAY,
+            "Inquiry engine returned error".to_string(),
+        ));
+    }
+
+    let result: serde_json::Value = response.json().await.map_err(|e| {
+        tracing::error!(error = %e, "Failed to parse delete inquiry response");
         (
             axum::http::StatusCode::INTERNAL_SERVER_ERROR,
             "Failed to parse response".to_string(),
