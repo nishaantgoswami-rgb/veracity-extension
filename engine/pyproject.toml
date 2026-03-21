@@ -13,6 +13,7 @@ dependencies = [
     "cognee-community-hybrid-adapter-falkor",
     "litellm>=1.55.0",
     "trafilatura>=1.12.0",  # article text extraction from HTML
+    "asyncpg>=0.30.0",
 ]
 
 [project.optional-dependencies]
