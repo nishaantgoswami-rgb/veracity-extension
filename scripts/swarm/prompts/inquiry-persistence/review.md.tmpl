@@ -51,22 +51,23 @@ git diff main..HEAD
 
 Write a review file:
 
+**CRITICAL**: The review file MUST contain exactly `### Status: PASS` or `### Status: NEEDS_CHANGES` or `### Status: FAIL` — this exact format is parsed by the automation.
+
 ```bash
 cat > %REVIEW_FILE% << 'EOF'
 # Review: %BEAD_ID%
 
-## Verdict: PASS | FAIL | NEEDS_CHANGES
+### Status: PASS
 
 ## Summary
 <1-2 sentences>
 
 ## Issues (if any)
 - [ ] Issue 1
-- [ ] Issue 2
 
 ## Suggestions (non-blocking)
 - Suggestion 1
 EOF
 ```
 
-If FAIL or NEEDS_CHANGES, be specific about what must change and why.
+Replace `PASS` with `NEEDS_CHANGES` or `FAIL` as appropriate. If FAIL or NEEDS_CHANGES, be specific about what must change and why.

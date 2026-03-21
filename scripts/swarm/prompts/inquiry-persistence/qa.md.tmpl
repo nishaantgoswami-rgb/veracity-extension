@@ -57,9 +57,22 @@ grep -n "self._repo\|self.repo\|inquiry_repo" engine/src/ -r | head -20
 
 ## Step 4: Write verdict
 
-If all checks pass: mark bead as ready for merge.
-If any check fails: report the specific failure.
+**CRITICAL**: You MUST write a review file with exactly `### Status: PASS` or `### Status: FAIL` — this exact format is parsed by the automation.
 
 ```bash
-bd update %BEAD_ID% --notes "QA: PASS|FAIL — <summary>"
+mkdir -p %REVIEW_DIR%
+cat > %REVIEW_DIR%/%BEAD_ID%-qa.md << 'EOF'
+# QA: %BEAD_ID%
+
+### Status: PASS
+
+## Summary
+All checks passed.
+EOF
+```
+
+Replace `PASS` with `FAIL` if any check failed. Then update the bead:
+
+```bash
+bd update %BEAD_ID% --notes "QA: PASS — <summary>"
 ```
