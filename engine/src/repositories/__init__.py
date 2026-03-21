@@ -1,5 +1,4 @@
-"""Repository layer for Postgres-backed persistence."""
+"""Repository layer for database access."""
+from .investigation_repo import InvestigationRepository
 
-from .inquiry_repo import InquiryRepository
-
-__all__ = ["InquiryRepository"]
+__all__ = ["InvestigationRepository"]
