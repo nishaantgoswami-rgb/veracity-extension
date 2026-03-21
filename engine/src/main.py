@@ -6,6 +6,8 @@ from fastapi import FastAPI
 
 from . import api as api_module
 from .api import router as api_router
+from .config import settings
+from .db import close_db, init_db
 from .investigation_store import InvestigationStore
 from .knowledge.engine import init_cognee
 from .orchestrator.investigation import InvestigationRunner
@@ -24,6 +26,16 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logger.warning(f"Cognee initialization skipped: {e}")
 
+    # Initialize Postgres connection pool (graceful degradation if no postgres_url)
+    if settings.postgres_url:
+        try:
+            await init_db(settings.postgres_url)
+            logger.info("Postgres connection pool initialized")
+        except Exception as e:
+            logger.warning(f"Postgres initialization skipped: {e}")
+    else:
+        logger.info("No postgres_url configured — running without DB")
+
     # Initialize the orchestrator and investigation store
     api_module.runner = InvestigationRunner()
     api_module.store = InvestigationStore()
@@ -31,6 +43,7 @@ async def lifespan(app: FastAPI):
 
     yield
     logger.info("Shutting down Investigation Engine...")
+    await close_db()
 
 
 app = FastAPI(
