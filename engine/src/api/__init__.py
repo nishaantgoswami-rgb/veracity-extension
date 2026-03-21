@@ -1,6 +1,7 @@
 """API routes for the investigation engine."""
 import asyncio
 import uuid
+from typing import TYPE_CHECKING
 
 from fastapi import APIRouter, Header, HTTPException
 from fastapi.responses import StreamingResponse
@@ -14,6 +15,9 @@ from ..orchestrator.investigation import InvestigationRunner
 from .inquiry import router as inquiry_router
 from .investigation_engine import router as investigation_engine_router
 from .research import router as research_router
+
+if TYPE_CHECKING:
+    from ..repositories.inquiry_repo import InquiryRepository
 
 router = APIRouter()
 
@@ -29,6 +33,7 @@ router.include_router(investigation_engine_router)
 # These will be set by main.py lifespan
 runner: InvestigationRunner | None = None
 store: InvestigationStore | None = None
+inquiry_repo: "InquiryRepository | None" = None
 
 
 class InvestigateRequestBody(BaseModel):

@@ -11,6 +11,7 @@ from .db import close_db, get_pool, init_db
 from .investigation_store import InvestigationStore
 from .knowledge.engine import init_cognee
 from .orchestrator.investigation import InvestigationRunner
+from .repositories.inquiry_repo import InquiryRepository
 from .repositories.investigation_repo import InvestigationRepository
 
 logging.basicConfig(level=logging.INFO)
@@ -42,15 +43,18 @@ async def lifespan(app: FastAPI):
     if settings.postgres_url:
         try:
             pool = get_pool()
-            repo = InvestigationRepository(pool)
-            api_module.store = InvestigationStore(repo=repo)
-            logger.info("InvestigationStore initialized with DB persistence")
+            investigation_repo = InvestigationRepository(pool)
+            api_module.store = InvestigationStore(repo=investigation_repo)
+            api_module.inquiry_repo = InquiryRepository(pool)
+            logger.info("InvestigationStore and InquiryRepository initialized with DB persistence")
         except RuntimeError:
             api_module.store = InvestigationStore()
+            api_module.inquiry_repo = None
             logger.warning("InvestigationStore initialized (in-memory only, pool unavailable)")
     else:
         api_module.store = InvestigationStore()
-        logger.info("InvestigationStore initialized (in-memory only)")
+        api_module.inquiry_repo = None
+        logger.info("InvestigationStore and InquiryRepository initialized (in-memory only)")
 
     yield
     logger.info("Shutting down Investigation Engine...")
