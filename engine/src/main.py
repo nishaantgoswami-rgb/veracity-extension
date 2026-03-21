@@ -7,10 +7,11 @@ from fastapi import FastAPI
 from . import api as api_module
 from .api import router as api_router
 from .config import settings
-from .db import close_db, init_db
+from .db import close_db, get_pool, init_db
 from .investigation_store import InvestigationStore
 from .knowledge.engine import init_cognee
 from .orchestrator.investigation import InvestigationRunner
+from .repositories.investigation_repo import InvestigationRepository
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -36,10 +37,20 @@ async def lifespan(app: FastAPI):
     else:
         logger.info("No postgres_url configured — running without DB")
 
-    # Initialize the orchestrator and investigation store
+    # Initialize the orchestrator and investigation store (with optional DB repo)
     api_module.runner = InvestigationRunner()
-    api_module.store = InvestigationStore()
-    logger.info("Investigation runner v2 initialized")
+    if settings.postgres_url:
+        try:
+            pool = get_pool()
+            repo = InvestigationRepository(pool)
+            api_module.store = InvestigationStore(repo=repo)
+            logger.info("InvestigationStore initialized with DB persistence")
+        except RuntimeError:
+            api_module.store = InvestigationStore()
+            logger.warning("InvestigationStore initialized (in-memory only, pool unavailable)")
+    else:
+        api_module.store = InvestigationStore()
+        logger.info("InvestigationStore initialized (in-memory only)")
 
     yield
     logger.info("Shutting down Investigation Engine...")

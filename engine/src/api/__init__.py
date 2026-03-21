@@ -52,7 +52,15 @@ async def start_investigation(
         raise HTTPException(status_code=503, detail="Runner not initialized")
 
     investigation_id = str(uuid.uuid4())
-    store.create_queue(investigation_id)
+    depth_str = body.depth.value if hasattr(body.depth, "value") else str(body.depth)
+
+    await store.create_investigation(
+        investigation_id=investigation_id,
+        user_id=x_user_id,
+        query=body.query,
+        depth=depth_str,
+        inquiry_id=None,
+    )
 
     request = InvestigationRequest(
         query=body.query,
@@ -62,7 +70,7 @@ async def start_investigation(
     )
 
     # Run investigation in background task
-    async def _run():
+    async def _run() -> None:
         try:
             async for event in runner.run(request):
                 await store.publish_event(investigation_id, event)
@@ -74,9 +82,10 @@ async def start_investigation(
                     store.store_result(investigation_id, result)
                     return
         except Exception as e:
-            await store.publish_event(investigation_id, {
-                "event": "error", "message": str(e)
-            })
+            await store.publish_event(
+                investigation_id,
+                {"event": "error", "message": str(e)},
+            )
             await store.publish_event(investigation_id, None)
 
     asyncio.create_task(_run())
@@ -98,15 +107,20 @@ async def stream_investigation(
     result = store.get_result(investigation_id)
     if result is not None:
         async def _completed():
-            sse = orchestrator_event_to_sse({"event": "complete", "result": result.model_dump()})
+            sse = orchestrator_event_to_sse(
+                {"event": "complete", "result": result.model_dump()}
+            )
             yield sse.to_sse()
+
         return StreamingResponse(_completed(), media_type="text/event-stream")
 
     queue = store.get_queue(investigation_id)
     if queue is None:
         if store.has_investigation(investigation_id):
             # Investigation completed but result was cleared
-            raise HTTPException(status_code=404, detail="Investigation not found")
+            raise HTTPException(
+                status_code=404, detail="Investigation not found"
+            )
         raise HTTPException(status_code=404, detail="Investigation not found")
 
     async def _stream():
@@ -133,12 +147,12 @@ async def get_investigation(
     investigation_id: str,
     x_user_id: str = Header(default="anonymous"),
 ):
-    """Get a completed investigation result."""
+    """Get a completed investigation result (in-memory or DB fallback)."""
     global store
     if store is None:
         raise HTTPException(status_code=503, detail="Store not initialized")
 
-    result = store.get_result(investigation_id)
+    result = await store.get_result_async(investigation_id)
     if result is None:
         if store.has_investigation(investigation_id):
             return {"status": "in_progress", "investigation_id": investigation_id}
