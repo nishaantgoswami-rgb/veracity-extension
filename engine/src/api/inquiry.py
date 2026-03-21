@@ -16,8 +16,11 @@ router = APIRouter()
 
 def _get_inquiry_repo() -> "InquiryRepository | None":
     """Get InquiryRepository from api module (set during lifespan init)."""
-    import engine.src.api as api_module
+    import sys
 
+    api_module = sys.modules.get(__package__) or sys.modules.get("src.api")
+    if api_module is None:
+        return None
     return getattr(api_module, "inquiry_repo", None)
 
 

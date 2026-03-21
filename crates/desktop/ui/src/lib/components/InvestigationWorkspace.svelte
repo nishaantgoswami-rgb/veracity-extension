@@ -27,7 +27,13 @@
   let isRunning = $derived(activeInquiry?.activeInvestigationId !== null);
   let queueLength = $derived(activeInquiry?.queue.length ?? 0);
 
-  // ── Init: select most recent inquiry or create one ──
+  // ── Init: load from server, then select most recent inquiry or create one ──
+  $effect(() => {
+    if (!inquiryStore._loaded) {
+      inquiryStore.loadFromServer();
+    }
+  });
+
   $effect(() => {
     if (selectedId === null && selectedType === 'inquiry') {
       if (inquiries.length > 0) {
