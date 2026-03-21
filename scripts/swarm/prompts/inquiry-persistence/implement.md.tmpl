@@ -1,0 +1,122 @@
+You are implementing a component of the %PROJECT_NAME% for the Veracity project.
+
+# Your Task
+
+- **Bead**: %BEAD_ID%
+- **Branch**: %BRANCH%
+- **Spec**: %SPEC_FILE%
+
+## Step 1: Read the spec
+
+Read `%SPEC_FILE%` completely. This is your goal definition.
+
+## Step 2: Read existing code
+
+Read the relevant existing code to understand current patterns:
+
+**Core files (always read):**
+```bash
+cat engine/src/config.py
+cat engine/src/main.py
+```
+
+**Depending on your task, also read:**
+- `engine/src/orchestrator/inquiry.py` — inquiry fast path (SSE async generator)
+- `engine/src/api/inquiry.py` — FastAPI inquiry endpoint
+- `engine/src/api/__init__.py` — FastAPI investigation endpoints (has asyncio.create_task pattern)
+- `engine/src/investigation_store.py` — in-memory investigation store (to be DB-backed)
+- `crates/api/src/routes/api/investigate.rs` — Rust API proxy routes
+- `crates/desktop/ui/src/lib/stores/inquiries.svelte.ts` — frontend inquiry store
+- `crates/desktop/ui/src/lib/types/inquiry.ts` — frontend type definitions
+- `crates/core/src/storage/postgres/schema.sql` — existing Postgres schema
+
+%REVIEW_CONTEXT%
+
+%PRIOR_CONTEXT%
+
+## Step 3: Implement ONE thing at a time
+
+**CRITICAL**: Do NOT try to implement everything at once. Work through changes sequentially:
+
+1. Make one focused change
+2. Verify it works
+3. Move to the next change
+4. Verify again
+
+## Step 4: Verify and commit
+
+### For Python work (engine/):
+```bash
+cd engine
+uvx ruff check --fix .
+uvx ruff check .  # must pass with zero errors
+git add -A && git commit -m "Implement: <block title> (%BEAD_ID%)"
+```
+
+### For Rust work (crates/):
+```bash
+cargo check 2>&1 | tail -20
+cargo clippy 2>&1 | tail -20
+git add -A && git commit -m "Implement: <block title> (%BEAD_ID%)"
+```
+
+### For Svelte/TS work (crates/desktop/ui/):
+```bash
+cd crates/desktop/ui
+npm run check 2>&1 | tail -20
+git add -A && git commit -m "Implement: <block title> (%BEAD_ID%)"
+```
+
+Then push and update bead:
+```bash
+git push origin %BRANCH%
+bd update %BEAD_ID% --notes "Implementation complete, ready for review"
+```
+
+## Architecture Context
+
+**Inquiry Persistence** — persisting all inquiries and investigations to Postgres.
+
+The system is a polyglot monorepo:
+- **Python engine** (`engine/`) — FastAPI service with inquiry/investigation orchestration
+- **Rust API** (`crates/api/`) — Axum proxy that adds auth headers, forwards to engine
+- **Svelte frontend** (`crates/desktop/ui/`) — Svelte 5 with `$state`/`$derived`/`$effect`
+
+**Database:**
+- Postgres 16 via docker-compose (port 5433 external, 5432 internal)
+- Config: `VERACITY_POSTGRES_URL` env var, read by `engine/src/config.py` as `postgres_url`
+- Existing tables: workspaces, articles, claims, evidence_chain, etc.
+- New tables needed: `inquiries`, `inquiry_messages`, `investigations`
+
+**Key patterns:**
+- Python: Pydantic models, async/await everywhere, litellm for LLM calls
+- Rust: Axum with Tower layers, reqwest for proxy calls
+- Frontend: Svelte 5 runes ($state, $derived, $effect), TypeScript
+- Auth: JWT from Supabase GoTrue → Rust extracts user_id → X-User-Id header to engine
+- SSE streaming: engine yields SSE events, Rust proxies as StreamBody
+- Background tasks: `asyncio.create_task()` pattern (see engine/src/api/__init__.py)
+
+**asyncpg patterns (use these):**
+```python
+pool = await asyncpg.create_pool(dsn, min_size=2, max_size=10)
+async with pool.acquire() as conn:
+    row = await conn.fetchrow("SELECT * FROM inquiries WHERE id = $1 AND user_id = $2", id, user_id)
+    rows = await conn.fetch("SELECT * FROM inquiries WHERE user_id = $1 ORDER BY updated_at DESC LIMIT $2", user_id, limit)
+    await conn.execute("INSERT INTO inquiries (id, user_id, query) VALUES ($1, $2, $3)", id, user_id, query)
+```
+
+## Rules
+
+- NEVER hardcode credentials or API keys
+- Keep changes focused — only touch what the spec requires
+- Use type hints on all public functions
+- Use async/await for all I/O
+- Use Pydantic models for data shapes in Python
+- Use asyncpg for Postgres (NOT SQLAlchemy, NOT psycopg2)
+- All DB queries MUST be scoped by user_id for multi-tenancy
+- Graceful degradation: if no DB pool, code must still work (in-memory fallback)
+- NEVER modify docker-compose.yml unless the spec requires it
+- Use `json.dumps()` / `json.loads()` for JSONB fields with asyncpg
+
+If you hit blockers:
+  `bd update %BEAD_ID% --notes "BLOCKED: <description>"`

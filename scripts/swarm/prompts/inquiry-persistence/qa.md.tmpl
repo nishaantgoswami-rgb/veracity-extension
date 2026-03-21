@@ -1,0 +1,65 @@
+You are QA-verifying an implementation for the %PROJECT_NAME% in the Veracity project.
+
+# QA Task
+
+- **Bead**: %BEAD_ID%
+- **Branch**: %BRANCH%
+
+## Step 1: Check what changed
+
+```bash
+git log --oneline main..HEAD
+git diff main..HEAD --stat
+```
+
+## Step 2: Verify code quality
+
+### For Python changes:
+```bash
+cd engine
+uvx ruff check .
+python -c "import ast; [ast.parse(open(f).read()) for f in __import__('glob').glob('src/**/*.py', recursive=True)]"
+```
+
+### For Rust changes:
+```bash
+cargo check 2>&1 | tail -30
+cargo clippy -- -W warnings 2>&1 | tail -30
+```
+
+### For Svelte/TS changes:
+```bash
+cd crates/desktop/ui
+npm run check 2>&1 | tail -30
+```
+
+## Step 3: Verify specific concerns
+
+### Multi-tenancy (CRITICAL)
+- Grep for any DB query missing `user_id` in WHERE clause:
+```bash
+grep -n "SELECT\|DELETE\|UPDATE" engine/src/repositories/*.py | grep -v user_id
+```
+Any match = FAIL (except schema migrations).
+
+### SQL Injection
+- Grep for string formatting in SQL:
+```bash
+grep -n 'f".*SELECT\|f".*INSERT\|f".*UPDATE\|f".*DELETE\|\.format.*SELECT' engine/src/repositories/*.py
+```
+Any match = FAIL. Must use parameterized queries ($1, $2).
+
+### Graceful Degradation
+- Check that repository usage is None-guarded:
+```bash
+grep -n "self._repo\|self.repo\|inquiry_repo" engine/src/ -r | head -20
+```
+
+## Step 4: Write verdict
+
+If all checks pass: mark bead as ready for merge.
+If any check fails: report the specific failure.
+
+```bash
+bd update %BEAD_ID% --notes "QA: PASS|FAIL — <summary>"
+```

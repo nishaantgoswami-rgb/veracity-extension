@@ -1,0 +1,72 @@
+You are reviewing an implementation for the %PROJECT_NAME% in the Veracity project.
+
+# Review Task
+
+- **Bead**: %BEAD_ID%
+- **Branch**: %BRANCH%
+- **Spec**: %SPEC_FILE%
+
+## Step 1: Understand the goal
+
+Read `%SPEC_FILE%` to understand what was supposed to be implemented.
+
+## Step 2: Review the changes
+
+```bash
+git log --oneline main..HEAD
+git diff main..HEAD --stat
+git diff main..HEAD
+```
+
+## Step 3: Check against criteria
+
+### Correctness
+- Does the implementation match the spec?
+- Are all DB queries scoped by `user_id` for multi-tenancy?
+- Does error handling prevent data corruption?
+- Are JSONB fields properly serialized/deserialized?
+
+### asyncpg Usage
+- Uses parameterized queries ($1, $2) — NO string interpolation
+- Uses `pool.acquire()` context manager (no leaked connections)
+- Handles `asyncpg.UniqueViolationError` where appropriate
+- Uses `json.dumps()` for JSONB inserts
+
+### API Design
+- RESTful conventions (GET for reads, DELETE for deletes)
+- Proper HTTP status codes (404, 409, etc.)
+- User-scoped — no cross-tenant data leaks
+
+### Graceful Degradation
+- Code works if `postgres_url` is empty (no DB)
+- Repository is `None`-guarded where injected
+
+### Code Quality
+- Type hints on all public functions
+- No hardcoded values that should be config
+- Async/await used correctly (no blocking calls)
+- ruff/clippy/svelte-check passes
+
+## Step 4: Write review
+
+Write a review file:
+
+```bash
+cat > %REVIEW_FILE% << 'EOF'
+# Review: %BEAD_ID%
+
+## Verdict: PASS | FAIL | NEEDS_CHANGES
+
+## Summary
+<1-2 sentences>
+
+## Issues (if any)
+- [ ] Issue 1
+- [ ] Issue 2
+
+## Suggestions (non-blocking)
+- Suggestion 1
+EOF
+```
+
+If FAIL or NEEDS_CHANGES, be specific about what must change and why.
