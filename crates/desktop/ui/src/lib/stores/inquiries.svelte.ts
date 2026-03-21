@@ -1,4 +1,5 @@
 import type { Inquiry, InquiryMessage, ProgressMessage, ActivityEntry, QueuedQuery } from '../types/inquiry';
+import { fetchInquiryHistory, deleteInquiryRemote } from '../api/inquiry';
 
 const STORAGE_KEY = 'veracity_inquiries';
 const MAX_INQUIRIES = 30;
@@ -59,6 +60,7 @@ function persistToStorage(items: Inquiry[]) {
 
 class InquiryStore {
   inquiries = $state<Inquiry[]>(loadFromStorage());
+  _loaded = $state(false);
 
   private mutate(fn: (inquiries: Inquiry[]) => Inquiry[]) {
     this.inquiries = fn(this.inquiries);
@@ -158,12 +160,28 @@ class InquiryStore {
 
   deleteInquiry(inquiryId: string) {
     this.mutate(inquiries => inquiries.filter(t => t.id !== inquiryId));
+    // Fire-and-forget server delete
+    deleteInquiryRemote(inquiryId).catch(() => {});
   }
 
   setWorkspaceId(inquiryId: string, workspaceId: string | null) {
     this.mutate(inquiries => inquiries.map(inq =>
       inq.id === inquiryId ? { ...inq, workspaceId } : inq
     ));
+  }
+
+  async loadFromServer() {
+    try {
+      const serverInquiries = await fetchInquiryHistory();
+      if (serverInquiries.length > 0) {
+        this.inquiries = serverInquiries;
+        persistToStorage(this.inquiries);
+      }
+      this._loaded = true;
+    } catch {
+      // Fall back to localStorage (offline mode or no persistence)
+      this._loaded = true;
+    }
   }
 
   clear() {
