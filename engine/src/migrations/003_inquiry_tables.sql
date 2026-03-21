@@ -1,7 +1,6 @@
 -- Inquiry persistence tables
--- Bead: Veracity-tmgh.1
+-- Migration: 003_inquiry_tables
 
--- Inquiries: top-level query/response records
 CREATE TABLE IF NOT EXISTS inquiries (
     id              TEXT        PRIMARY KEY,
     user_id         TEXT        NOT NULL,
@@ -20,7 +19,6 @@ CREATE TABLE IF NOT EXISTS inquiries (
 CREATE INDEX IF NOT EXISTS idx_inquiries_user_id ON inquiries(user_id);
 CREATE INDEX IF NOT EXISTS idx_inquiries_created_at ON inquiries(created_at DESC);
 
--- Inquiry messages: streaming messages and events for an inquiry
 CREATE TABLE IF NOT EXISTS inquiry_messages (
     id              TEXT        PRIMARY KEY,
     inquiry_id      TEXT        NOT NULL REFERENCES inquiries(id) ON DELETE CASCADE,
@@ -31,7 +29,6 @@ CREATE TABLE IF NOT EXISTS inquiry_messages (
 
 CREATE INDEX IF NOT EXISTS idx_inquiry_messages_inquiry ON inquiry_messages(inquiry_id);
 
--- Investigations: nested research tasks spawned by inquiries
 CREATE TABLE IF NOT EXISTS investigations (
     id              TEXT        PRIMARY KEY,
     user_id         TEXT        NOT NULL,
