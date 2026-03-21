@@ -8,7 +8,7 @@ use axum::{
         sse::{Event, Sse},
         IntoResponse, Response,
     },
-    routing::{delete, get, post},
+    routing::{get, post},
     Json, Router,
 };
 use futures::stream::Stream;
@@ -79,7 +79,10 @@ pub fn router() -> Router<AppState> {
         .route("/investigation/{workspace_id}/status", get(engine_status))
         // Inquiry History proxy routes
         .route("/inquiries", get(list_inquiries_handler))
-        .route("/inquiries/{id}", get(get_inquiry_handler).delete(delete_inquiry_handler))
+        .route(
+            "/inquiries/{id}",
+            get(get_inquiry_handler).delete(delete_inquiry_handler),
+        )
 }
 
 /// POST /investigate — Start an investigation.
