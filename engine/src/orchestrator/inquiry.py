@@ -10,6 +10,7 @@ from litellm import acompletion
 from pydantic import BaseModel
 
 from ..config import settings
+from ..repositories.inquiry_repo import InquiryRepository
 from .tools.search_web import SearchWebInput, SearchWebTool
 
 logger = logging.getLogger(__name__)
@@ -35,9 +36,28 @@ async def run_inquiry(
     query: str,
     language: str = "en",
     user_id: str = "anonymous",
+    inquiry_id: str | None = None,
+    repo: InquiryRepository | None = None,
 ) -> AsyncGenerator[str, None]:
-    """Run inquiry fast path, yielding SSE events."""
-    inquiry_id = f"inq_{int(time.time())}_{uuid.uuid4().hex[:6]}"
+    """Run inquiry fast path, yielding SSE events.
+
+    Args:
+        query: The inquiry question.
+        language: Language code (e.g., "en", "es-ES").
+        user_id: User identifier for multi-tenancy.
+        inquiry_id: Optional existing inquiry ID. Generated if None.
+        repo: Optional InquiryRepository for Postgres persistence.
+              If None, runs without persistence (graceful degradation).
+    """
+    if inquiry_id is None:
+        inquiry_id = f"inq_{int(time.time())}_{uuid.uuid4().hex[:6]}"
+
+    # Persist inquiry start (guarded by try/except per spec)
+    if repo:
+        try:
+            await repo.create_inquiry(inquiry_id, user_id, query, language)
+        except Exception:
+            logger.warning("Failed to persist inquiry start", exc_info=True)
 
     # Emit start
     yield f"event: inquiry_start\ndata: {json.dumps({'inquiry_id': inquiry_id})}\n\n"
@@ -59,13 +79,48 @@ async def run_inquiry(
             }
             for r in search_results.results
         ]
+        # Persist search completion
+        if repo:
+            try:
+                await repo.update_status(inquiry_id, user_id, "searching")
+            except Exception:
+                logger.warning("Failed to update inquiry status to searching", exc_info=True)
+
         yield f"event: search_results\ndata: {json.dumps({'count': len(results_list), 'results': results_list})}\n\n"
+
+        # Persist search results received (transition to streaming phase)
+        if repo:
+            try:
+                await repo.update_status(inquiry_id, user_id, "streaming")
+            except Exception:
+                logger.warning("Failed to update inquiry status to streaming", exc_info=True)
+
     except Exception as e:
         logger.warning("Search failed: %s", e)
         results_list = []
+        # Persist search error if repo is available
+        if repo:
+            try:
+                await repo.update_status(inquiry_id, user_id, "error", error_message=f"Search failed: {e}")
+            except Exception:
+                logger.warning("Failed to update inquiry status on search error", exc_info=True)
 
     # Step 2: Build context from search results
     context = _build_search_context(results_list)
+
+    # Persist the query message before LLM call
+    if repo:
+        try:
+            msg_id = f"msg_{int(time.time())}_{uuid.uuid4().hex[:6]}"
+            await repo.save_message(
+                inquiry_id,
+                user_id,
+                msg_id,
+                "query",
+                {"query": query, "language": language, "sources_count": len(results_list)},
+            )
+        except Exception:
+            logger.warning("Failed to persist query message", exc_info=True)
 
     # Step 3: Stream LLM response
     messages = [
@@ -92,11 +147,39 @@ async def run_inquiry(
                 full_response += delta.content
                 yield f"event: inquiry_chunk\ndata: {json.dumps({'text': delta.content})}\n\n"
 
+        # Persist completion: update status and save response message
+        if repo:
+            try:
+                await repo.update_status(
+                    inquiry_id, user_id, "complete", response_text=full_response, sources=results_list
+                )
+            except Exception:
+                logger.warning("Failed to persist inquiry completion", exc_info=True)
+            try:
+                msg_id = f"msg_{int(time.time())}_{uuid.uuid4().hex[:6]}"
+                await repo.save_message(
+                    inquiry_id,
+                    user_id,
+                    msg_id,
+                    "chat",
+                    {"response": full_response, "sources": results_list},
+                )
+            except Exception:
+                logger.warning("Failed to persist response message", exc_info=True)
+
         # Emit completion with full response and sources
         yield f"event: inquiry_complete\ndata: {json.dumps({'inquiry_id': inquiry_id, 'response': full_response, 'sources': results_list})}\n\n"
 
     except Exception as e:
         logger.error("Inquiry LLM call failed: %s", e)
+
+        # Persist error status
+        if repo:
+            try:
+                await repo.update_status(inquiry_id, user_id, "error", error_message=str(e))
+            except Exception:
+                logger.warning("Failed to persist inquiry error", exc_info=True)
+
         yield f"event: inquiry_error\ndata: {json.dumps({'message': str(e)})}\n\n"
 
 
