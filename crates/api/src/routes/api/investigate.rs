@@ -882,16 +882,6 @@ async fn engine_status(
 
 // ── Inquiry History Proxy Routes ──
 
-/// Response from listing inquiries.
-#[derive(Debug, Serialize)]
-pub struct InquirySummary {
-    pub id: String,
-    pub query: String,
-    pub status: String,
-    pub created_at: String,
-    pub updated_at: String,
-}
-
 /// GET /inquiries — List all inquiries for the user.
 async fn list_inquiries_handler(
     State(state): State<AppState>,
