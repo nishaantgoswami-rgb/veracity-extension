@@ -1,4 +1,5 @@
 """Inquiry repository — asyncpg persistence for inquiries and messages."""
+
 import json
 from typing import Any
 
@@ -12,9 +13,7 @@ class InquiryRepository:
     def __init__(self, pool: asyncpg.Pool) -> None:
         self._pool = pool
 
-    async def create_inquiry(
-        self, id: str, user_id: str, query: str, language: str = "en"
-    ) -> None:
+    async def create_inquiry(self, id: str, user_id: str, query: str, language: str = "en") -> None:
         """INSERT new inquiry with status='pending', title from first 60 chars of query.
         Raises UniqueViolationError if inquiry id already exists."""
         title = query[:60] if len(query) >= 60 else query
@@ -128,9 +127,7 @@ class InquiryRepository:
                 results.append(result)
             return results
 
-    async def get_messages(
-        self, inquiry_id: str, user_id: str
-    ) -> list[dict[str, Any]]:
+    async def get_messages(self, inquiry_id: str, user_id: str) -> list[dict[str, Any]]:
         """SELECT messages for inquiry, with ownership check via JOIN to inquiries table."""
         async with self._pool.acquire() as conn:
             rows = await conn.fetch(
@@ -166,9 +163,7 @@ class InquiryRepository:
             # execute returns 'DELETE N' where N is number of rows deleted
             return result != "DELETE 0"
 
-    async def set_workspace(
-        self, id: str, user_id: str, workspace_id: str | None
-    ) -> None:
+    async def set_workspace(self, id: str, user_id: str, workspace_id: str | None) -> None:
         """UPDATE inquiry SET workspace_id WHERE id AND user_id match."""
         async with self._pool.acquire() as conn:
             await conn.execute(
