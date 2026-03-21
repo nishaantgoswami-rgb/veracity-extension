@@ -1,6 +1,9 @@
 import { getAccessToken } from '../stores/auth';
+import type { Inquiry } from '../types/inquiry';
 
 const API_BASE = '/api';
+
+// ── Inquiry SSE streaming ─────────────────────────────────────────────────────
 
 export interface InquirySource {
   url: string;
@@ -104,4 +107,48 @@ export function streamInquiry(
   })();
 
   return { abort: () => abortController.abort(), done };
+}
+
+// ── Inquiry CRUD API ──────────────────────────────────────────────────────────
+
+/**
+ * Fetch paginated inquiry history.
+ */
+export async function fetchInquiryHistory(limit = 30, offset = 0): Promise<Inquiry[]> {
+  const token = getAccessToken();
+  const res = await fetch(`${API_BASE}/inquiries?limit=${limit}&offset=${offset}`, {
+    headers: {
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+  });
+  if (!res.ok) return [];
+  return res.json();
+}
+
+/**
+ * Fetch a single inquiry by ID.
+ */
+export async function fetchInquiry(id: string): Promise<Inquiry | null> {
+  const token = getAccessToken();
+  const res = await fetch(`${API_BASE}/inquiries/${encodeURIComponent(id)}`, {
+    headers: {
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+  });
+  if (!res.ok) return null;
+  return res.json();
+}
+
+/**
+ * Delete an inquiry by ID.
+ */
+export async function deleteInquiryRemote(id: string): Promise<boolean> {
+  const token = getAccessToken();
+  const res = await fetch(`${API_BASE}/inquiries/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+    headers: {
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+  });
+  return res.ok;
 }
