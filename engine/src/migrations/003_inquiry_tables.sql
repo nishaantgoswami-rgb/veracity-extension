@@ -11,7 +11,7 @@ CREATE TABLE IF NOT EXISTS inquiries (
     response_text   TEXT,
     sources         JSONB       NOT NULL DEFAULT '[]'::jsonb,
     error_message   TEXT,
-    workspace_id    UUID        REFERENCES workspaces(id) ON DELETE SET NULL,
+    workspace_id    UUID,
     created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
