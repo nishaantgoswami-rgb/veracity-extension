@@ -41,15 +41,12 @@
       : inquiries
   );
 
-  // ── Init: load from server on mount ──
-  onMount(() => {
+  // ── Init: load from server and select first inquiry ──
+  let initialized = false;
+  onMount(async () => {
     if (!inquiryStore._loaded) {
-      inquiryStore.loadFromServer();
+      await inquiryStore.loadFromServer();
     }
-  });
-
-  // ── Init: select most recent inquiry or create one ──
-  $effect(() => {
     if (selectedId === null && selectedType === 'inquiry') {
       if (inquiries.length > 0) {
         selectedId = inquiries[0].id;
@@ -57,6 +54,7 @@
         selectedId = inquiryStore.createInquiry();
       }
     }
+    initialized = true;
   });
 
   // ── Tool → human-readable translation ──
