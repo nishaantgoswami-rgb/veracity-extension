@@ -70,8 +70,8 @@ impl OpenAiCompatibleProvider {
             use std::collections::HashMap;
             return Ok(vec![
                 ModelDescriptor {
-                    id: "MiniMax-M2.5".to_string(),
-                    name: "MiniMax M2.5".to_string(),
+                    id: "MiniMax-M2.7-highspeed".to_string(),
+                    name: "MiniMax M2.7 Highspeed".to_string(),
                     provider: ModelProviderId::MiniMax,
                     capabilities: vec![ModelCapability::ChatCompletion],
                     context_window: 200000,
@@ -80,11 +80,11 @@ impl OpenAiCompatibleProvider {
                     metadata: HashMap::new(),
                 },
                 ModelDescriptor {
-                    id: "MiniMax-M2.1".to_string(),
-                    name: "MiniMax M2.1".to_string(),
+                    id: "MiniMax-M2.5-highspeed".to_string(),
+                    name: "MiniMax M2.5 Highspeed".to_string(),
                     provider: ModelProviderId::MiniMax,
                     capabilities: vec![ModelCapability::ChatCompletion],
-                    context_window: 100000,
+                    context_window: 200000,
                     supports_streaming: true,
                     supports_json_mode: true,
                     metadata: HashMap::new(),
