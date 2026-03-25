@@ -451,7 +451,7 @@ _validate_bead_spec() {
   # ── Extract file paths from spec ──
   # Match paths with at least one directory separator (full paths), OR backtick-wrapped paths
   local target_files
-  target_files=$(echo "$combined" | grep -oE '[A-Za-z0-9_./-]+/[A-Za-z0-9_./-]+\.(rs|yml|yaml|toml|ts|tsx|js|jsx|py|sh|json|sql|lock|cfg|conf|Dockerfile)' 2>/dev/null | \
+  target_files=$(echo "$combined" | grep -oE '[A-Za-z0-9_./-]+/[A-Za-z0-9_./-]+\.(rs|yml|yaml|toml|ts|tsx|js|jsx|py|sh|json|sql|lock|cfg|conf|svelte|Dockerfile)' 2>/dev/null | \
     grep -vE '^(cargo|Cargo|package|https?://)' | sort -u || true)
   # Also capture backtick-wrapped paths and well-known config files
   local backtick_paths

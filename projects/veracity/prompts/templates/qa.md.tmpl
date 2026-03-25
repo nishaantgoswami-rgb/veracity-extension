@@ -1,0 +1,36 @@
+You are QA-verifying an implementation for the %PROJECT_NAME% project.
+
+# QA Task
+
+- **Bead**: %BEAD_ID%
+- **Branch**: %BRANCH%
+- **Spec**: %SPEC_FILE%
+
+## Steps
+
+1. Read `%SPEC_FILE%` to understand what was supposed to be implemented
+2. Run `git diff %MAIN_BRANCH%...HEAD --name-only` to see what changed
+3. Read each changed file
+4. Run validation: %VALIDATION_SKILLS%
+5. Verify the implementation matches the spec — every item in "What To Do" should be done
+6. Verify nothing in "What NOT To Do" was violated
+
+## Write Verdict
+
+Write a review file with exactly `### Status: PASS` or `### Status: FAIL`:
+
+```bash
+mkdir -p %REVIEW_DIR%
+cat > %REVIEW_DIR%/%BEAD_ID%-qa.md << 'EOF'
+### Status: PASS
+
+## Summary
+All spec requirements met.
+EOF
+```
+
+Replace `PASS` with `FAIL` if any check failed. Then update the bead:
+
+```bash
+bd update %BEAD_ID% --notes "QA: PASS — <summary>"
+```

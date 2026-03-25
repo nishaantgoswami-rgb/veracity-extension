@@ -20,6 +20,9 @@
   // Track escalation state for double-click prevention
   let isEscalating = $state(false);
 
+  // Track escalation feedback message
+  let escalationMessage = $state('');
+
   // Check if inquiry is already linked to a workspace
   let linkedWorkspace = $derived(isInquiryLinked(inquiry.id) ? getLinkedWorkspace(inquiry.id) : undefined);
 
@@ -44,6 +47,8 @@
     try {
       const result = await escalateToResearch(inquiry.id);
       onNavigate?.(result.workspaceId, 'research');
+      escalationMessage = 'Research workspace created. Check the sidebar.';
+      setTimeout(() => escalationMessage = '', 4000);
     } catch (e) {
       console.error('Failed to escalate to research:', e);
     } finally {
@@ -58,6 +63,8 @@
     try {
       const result = await escalateToInvestigation(inquiry.id);
       onNavigate?.(result.workspaceId, 'investigation');
+      escalationMessage = 'Investigation launched. Check the sidebar.';
+      setTimeout(() => escalationMessage = '', 4000);
     } catch (e) {
       console.error('Failed to escalate to investigation:', e);
     } finally {
@@ -156,6 +163,11 @@
         </div>
       </div>
     {:else}
+      {#if escalationMessage}
+        <div class="escalation-toast">
+          {escalationMessage}
+        </div>
+      {/if}
       <div class="thv-messages">
         {#each inquiry.messages as msg (msg.id)}
           <div class="thv-msg-wrapper">
@@ -539,6 +551,16 @@
     display: flex;
     flex-direction: column;
     gap: 16px;
+  }
+
+  .escalation-toast {
+    text-align: center;
+    padding: 8px 16px;
+    font-size: 13px;
+    color: var(--accent-primary);
+    background: rgba(var(--accent-primary-rgb), 0.1);
+    border-radius: 6px;
+    margin-bottom: 8px;
   }
 
   .thv-msg-wrapper {
