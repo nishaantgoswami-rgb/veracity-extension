@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import type { Inquiry } from '../../types/inquiry';
   import type { InvestigationDepth } from '../../types/investigation';
   import { escalateToResearch, escalateToInvestigation, isInquiryLinked, getLinkedWorkspace } from '../../actions/escalate';
@@ -29,14 +29,17 @@
   let scrollContainer: HTMLDivElement;
 
   $effect(() => {
-    // Track both message count and last message update to scroll on new messages AND streaming updates
+    // Track message count to know when to scroll — read reactively
     const _len = inquiry.messages.length;
     const lastMsg = inquiry.messages[inquiry.messages.length - 1];
     const _trigger = lastMsg?.kind === 'chat' && 'text' in lastMsg ? lastMsg.text.length : _len;
-    tick().then(() => {
-      if (scrollContainer) {
-        scrollContainer.scrollTo({ top: scrollContainer.scrollHeight, behavior: 'smooth' });
-      }
+    // Scroll without triggering further reactive updates
+    untrack(() => {
+      tick().then(() => {
+        if (scrollContainer) {
+          scrollContainer.scrollTo({ top: scrollContainer.scrollHeight, behavior: 'smooth' });
+        }
+      });
     });
   });
 
