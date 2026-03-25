@@ -11,6 +11,7 @@
   import InquiryInput from './investigation/InquiryInput.svelte';
   import Sidebar from './investigation/Sidebar.svelte';
   import ResearchWorkspaceView from './workspace/ResearchWorkspaceView.svelte';
+  import SettingsModal from './SettingsModal.svelte';
 
   // ── State ──
   let selectedId: string | null = $state(null);
@@ -21,11 +22,23 @@
   // Track abort functions per inquiry (for concurrent investigations)
   let activeAborts: Map<string, () => void> = $state(new Map());
 
+  // Search and settings state
+  let searchQuery = $state('');
+  let showSearch = $state(false);
+  let showSettings = $state(false);
+
   // ── Derived ──
   let inquiries = $derived(inquiryStore.inquiries);
   let activeInquiry = $derived(selectedType === 'inquiry' && selectedId ? inquiries.find(t => t.id === selectedId) ?? null : null);
   let isRunning = $derived(activeInquiry?.activeInvestigationId !== null);
   let queueLength = $derived(activeInquiry?.queue.length ?? 0);
+
+  // Filter inquiries by search query
+  let filteredInquiries = $derived(
+    searchQuery
+      ? inquiries.filter(i => i.title.toLowerCase().includes(searchQuery.toLowerCase()))
+      : inquiries
+  );
 
   // ── Init: load from server, then select most recent inquiry or create one ──
   $effect(() => {
@@ -405,13 +418,14 @@
   }
 
   function handleSearch() {
-    // Placeholder for global search - to be implemented
-    console.log('Search coming soon');
+    showSearch = !showSearch;
+    if (!showSearch) {
+      searchQuery = '';
+    }
   }
 
   function handleSettings() {
-    // Placeholder for settings - to be implemented
-    console.log('Settings coming soon');
+    showSettings = true;
   }
 
   function handleDeleteInquiry(id: string) {
@@ -434,7 +448,19 @@
 </script>
 
 <div class="iw">
+  {#if showSearch}
+    <div class="search-bar">
+      <input
+        type="text"
+        placeholder="Search inquiries..."
+        bind:value={searchQuery}
+        class="search-input"
+      />
+    </div>
+  {/if}
+
   <Sidebar
+    inquiries={filteredInquiries}
     selectedId={selectedId}
     onSelect={handleSelect}
     onNewInquiry={handleNewInquiry}
@@ -471,6 +497,17 @@
     {/if}
   </div>
 </div>
+
+{#if showSettings}
+  <div class="modal-overlay" role="dialog" aria-modal="true">
+    <div class="modal-content">
+      <button class="modal-close" onclick={() => showSettings = false} aria-label="Close settings">
+        &times;
+      </button>
+      <SettingsModal />
+    </div>
+  </div>
+{/if}
 
 <style>
   .iw {
