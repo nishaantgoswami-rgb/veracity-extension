@@ -72,9 +72,9 @@
   }
 
   const starters = [
-    { icon: 'M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M9 5a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2M9 5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2', text: 'What are the key claims about this topic and where do they come from?', tag: 'Claims' },
-    { icon: 'M21 21l-6-6m2-5a7 7 0 1 1-14 0 7 7 0 0 1 14 0z', text: 'How do different sources frame this story differently?', tag: 'Framing' },
-    { icon: 'M12 8v4l3 3m6-3a9 9 0 1 1-18 0 9 9 0 0 1 18 0z', text: 'Trace the timeline of events and identify any contradictions', tag: 'Timeline' },
+    { icon: 'M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M9 5a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2M9 5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2', text: 'What is the latest evidence on the safety of ultra-processed foods?', tag: 'Health' },
+    { icon: 'M21 21l-6-6m2-5a7 7 0 1 1-14 0 7 7 0 0 1 14 0z', text: 'What are the competing claims about AI regulation in the EU vs US?', tag: 'Policy' },
+    { icon: 'M12 8v4l3 3m6-3a9 9 0 1 1-18 0 9 9 0 0 1 18 0z', text: 'What happened with the Boeing whistleblower cases and what evidence exists?', tag: 'Investigation' },
   ];
 </script>
 
@@ -134,7 +134,7 @@
         <div class="thv-capabilities">
           {#each starters as s, i}
             <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
-            <div class="thv-cap" style="--cap-delay: {0.4 + i * 0.1}s" onclick={() => onFollowUp(s.text, 'investigation')}>
+            <div class="thv-cap" style="--cap-delay: {0.4 + i * 0.1}s" onclick={() => onFollowUp(s.text, 'quick_check')}>
               <div class="thv-cap-icon">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d={s.icon}/></svg>
               </div>
