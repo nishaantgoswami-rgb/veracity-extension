@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { ProgressMessage, ActivityKind } from '../../types/inquiry';
+  import type { ProgressMessage } from '../../types/inquiry';
   import InvestigationOrganism from './InvestigationOrganism.svelte';
   import EvidenceStream from './EvidenceStream.svelte';
 
@@ -90,10 +90,6 @@
       .filter((e): e is NonNullable<typeof e> => e !== null)
   );
 
-  // Show v2 map as soon as any v2 event arrives
-  let hasV2Data = $derived(
-    message.activities.some(a => ['classify', 'plan', 'evaluate', 'critique', 'evidence'].includes(a.kind))
-  );
   let isSynthesizing = $derived(message.phase === 'synthesizing');
 
   // Build the activity segments for the visual bar
@@ -177,7 +173,11 @@
       {/if}
 
       <!-- Live activity feed -->
-      {#if reversedActivities.length > 0}
+      {#if message.activities.length === 0}
+        <div class="skeleton" style="width: 80%; height: 12px; margin-bottom: 8px;"></div>
+        <div class="skeleton" style="width: 60%; height: 12px; margin-bottom: 8px;"></div>
+        <div class="skeleton" style="width: 40%; height: 12px;"></div>
+      {:else if reversedActivities.length > 0}
         <div class="ilp-feed">
           {#each reversedActivities.slice(0, 10) as entry (entry.id)}
             <div class="ilp-entry">
@@ -526,5 +526,18 @@
   /* ── Complete state ── */
   .ilp-card--complete {
     border-color: rgba(63, 185, 80, 0.2);
+  }
+
+  /* ── Skeleton loading ── */
+  .skeleton {
+    background: linear-gradient(90deg, var(--bg-secondary) 25%, var(--bg-tertiary) 50%, var(--bg-secondary) 75%);
+    background-size: 200% 100%;
+    animation: skeleton-shimmer 1.5s ease-in-out infinite;
+    border-radius: 4px;
+  }
+
+  @keyframes skeleton-shimmer {
+    0% { background-position: -200% 0; }
+    100% { background-position: 200% 0; }
   }
 </style>
