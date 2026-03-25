@@ -33,45 +33,60 @@
     claimCount: number;
   }
 
-  let lois = $state<LiveLOI[]>([]);
-  let workingModel = $state({ confidence: 0, stability: 'shifting', iteration: 0, keyClaimsCount: 0 });
-  let critiqueResult = $state<{ passed: boolean; quality: number; issues: string[] } | null>(null);
-
-  // Update LOI state from activities
-  $effect(() => {
+  // Compute LOI state, working model, and critique from activities (pure derivation, no $effect)
+  let lois = $derived.by(() => {
+    const result: LiveLOI[] = [];
     for (const a of message.activities) {
       if (a.kind === 'plan' && a.detail) {
         try {
           const d = JSON.parse(a.detail);
-          if (d.id && !lois.find(l => l.id === d.id)) {
-            lois = [...lois, { id: d.id, question: d.question || a.message, status: 'planned', priority: d.priority || 5, evidenceCount: 0, claimCount: 0 }];
+          if (d.id && !result.find(l => l.id === d.id)) {
+            result.push({ id: d.id, question: d.question || a.message, status: 'planned', priority: d.priority || 5, evidenceCount: 0, claimCount: 0 });
           }
         } catch { /* ignore */ }
       } else if (a.kind === 'search' && a.detail) {
         try {
           const d = JSON.parse(a.detail);
-          if (d.id) lois = lois.map(l => l.id === d.id ? { ...l, status: 'active' as const } : l);
+          const loi = result.find(l => l.id === d.id);
+          if (loi) loi.status = 'active';
         } catch { /* ignore */ }
       } else if (a.kind === 'evidence' && a.detail) {
         try {
           const d = JSON.parse(a.detail);
-          if (d.id) {
-            lois = lois.map(l => l.id === d.id ? { ...l, status: 'complete' as const, evidenceCount: d.evidence_count || 0, claimCount: d.claim_count || 0 } : l);
+          const loi = result.find(l => l.id === d.id);
+          if (loi) {
+            loi.status = 'complete';
+            loi.evidenceCount = d.evidence_count || 0;
+            loi.claimCount = d.claim_count || 0;
           }
-        } catch { /* ignore */ }
-      } else if (a.kind === 'evaluate' && a.detail) {
-        try {
-          const d = JSON.parse(a.detail);
-          if (d.confidence !== undefined) {
-            workingModel = { confidence: d.confidence, stability: d.stability || 'shifting', iteration: d.iteration || 0, keyClaimsCount: d.key_claims_count || 0 };
-          }
-        } catch { /* ignore */ }
-      } else if (a.kind === 'critique' && a.detail) {
-        try {
-          critiqueResult = JSON.parse(a.detail);
         } catch { /* ignore */ }
       }
     }
+    return result;
+  });
+
+  let workingModel = $derived.by(() => {
+    let model = { confidence: 0, stability: 'shifting', iteration: 0, keyClaimsCount: 0 };
+    for (const a of message.activities) {
+      if (a.kind === 'evaluate' && a.detail) {
+        try {
+          const d = JSON.parse(a.detail);
+          if (d.confidence !== undefined) {
+            model = { confidence: d.confidence, stability: d.stability || 'shifting', iteration: d.iteration || 0, keyClaimsCount: d.key_claims_count || 0 };
+          }
+        } catch { /* ignore */ }
+      }
+    }
+    return model;
+  });
+
+  let critiqueResult = $derived.by(() => {
+    for (const a of [...message.activities].reverse()) {
+      if (a.kind === 'critique' && a.detail) {
+        try { return JSON.parse(a.detail); } catch { /* ignore */ }
+      }
+    }
+    return null;
   });
 
   let reversedActivities = $derived([...message.activities].reverse());
