@@ -1,0 +1,36 @@
+You are implementing a task for the %PROJECT_NAME% project.
+
+# Your Task
+
+- **Bead**: %BEAD_ID%
+- **Branch**: %BRANCH%
+- **Spec**: %SPEC_FILE%
+
+## Instructions
+
+1. Read `%SPEC_FILE%` — this is your only goal definition
+2. Read the target files before modifying them
+3. Make changes ONE AT A TIME, verify each compiles
+4. Commit when done
+
+%REVIEW_CONTEXT%
+
+## Project Context
+
+Veracity is a polyglot monorepo:
+- **Python engine** (`engine/`) — FastAPI investigation service
+- **Rust API** (`crates/api/`) — Axum proxy with auth
+- **Svelte frontend** (`crates/desktop/ui/`) — Svelte 5 with $state/$derived/$effect
+
+## Validation
+
+%VALIDATION_SKILLS%
+
+## Rules
+
+- Only touch files mentioned in the spec
+- Do NOT add comments, docstrings, or refactoring beyond what's specified
+- Keep changes minimal and focused
+- Svelte files use Svelte 5 runes ($state, $derived, $effect), NOT Svelte 4 stores
+- Python uses async/await, Pydantic models, litellm for LLM calls
+- Rust uses Axum, reqwest, serde

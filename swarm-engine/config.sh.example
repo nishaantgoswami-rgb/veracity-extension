@@ -1,0 +1,126 @@
+#!/usr/bin/env bash
+# ============================================================
+# Swarm Project Config — Example / Template
+# ============================================================
+#
+# Copy this file and customize it for your project.
+# Source it before engine.sh (the orchestrator wrapper does this).
+#
+# Usage:
+#   ./engine/run.sh --project projects/your-project
+#
+# ============================================================
+
+# ── Required Variables ──
+
+# Project name (shown in logs and merge messages)
+SWARM_PROJECT_NAME="My Project"
+
+# Git branch prefix for worktrees (branches: prefix/bead-id)
+SWARM_BRANCH_PREFIX="impl"
+
+# Review output directory (relative to PROJECT_DIR)
+SWARM_REVIEW_DIR="reviews"
+
+# Prompt template directory (relative to PROJECT_DIR)
+# Must contain: implement.md.tmpl, review.md.tmpl, qa.md.tmpl
+SWARM_PROMPT_DIR="projects/my-project/prompts/templates"
+
+# ── Agent Config ──
+
+# Inner loop: fast/cheap model via Pi CLI
+SWARM_IMPLEMENT_PROVIDER="minimax"          # Pi provider name
+SWARM_IMPLEMENT_MODEL="MiniMax-M2.7-highspeed"  # Pi model ID
+SWARM_REVIEW_PROVIDER="minimax"
+SWARM_REVIEW_MODEL="MiniMax-M2.7-highspeed"
+
+# QA gate: strong model via Claude Code CLI
+SWARM_QA_MODEL="sonnet"
+
+# ── Capacity ──
+
+SWARM_MAX_LANES=10          # Max concurrent inner-loop lanes (implement + review)
+SWARM_MAX_QA_AGENTS=3       # Max concurrent Sonnet QA agents
+SWARM_MAX_INNER_CYCLES=5    # Circuit breaker: max implement→review cycles before QA escalation
+SWARM_POLL_INTERVAL=30      # Seconds between poll iterations
+
+# ── Merge message template ──
+# %BRANCH% and %PROJECT% are substituted by the engine.
+SWARM_MERGE_MSG="Merge: %BRANCH% — %PROJECT% block"
+
+# ── Beads Discovery ──
+# Set ONE of these:
+# SWARM_MOL_ROOT="exact-bead-id"           # Direct bead ID
+SWARM_MOL_ROOT_TITLE="my-molecule-title"    # Search by title
+SWARM_MOL_ROOT_TYPE="epic"                  # Bead type to search for
+
+# ============================================================
+# Required Hook Functions
+# ============================================================
+
+# Return spec file path for a bead ID (relative to PROJECT_DIR).
+# Echo empty string if no spec found.
+swarm_get_spec_file() {
+  local bead_id="$1"
+
+  # Example: extract from bead description ("Spec: path/to/file.md")
+  local desc
+  desc=$(bd show "$bead_id" --json 2>/dev/null | \
+    python3 -c "import json,sys; d=json.load(sys.stdin); print(d[0].get('description','') if d else '')" 2>/dev/null || echo "")
+
+  local spec_file
+  spec_file=$(echo "$desc" | grep -oP 'Spec: \K\S+\.md' || true)
+  echo "$spec_file"
+}
+
+# Filter bead IDs from bd JSON output.
+# Reads JSON array from stdin, prints matching bead IDs (one per line).
+# This is where you implement your project's bead hierarchy logic.
+swarm_filter_beads() {
+  local input_file
+  input_file=$(mktemp)
+  cat > "$input_file"
+
+  # Example: simple parent filter
+  python3 - "$input_file" "${MOL_ROOT}" << 'PYEOF'
+import json, sys
+try:
+    with open(sys.argv[1]) as f:
+        data = json.load(f)
+    mol_root = sys.argv[2]
+    for item in data:
+        if item.get('parent', '') == mol_root and item.get('issue_type') != 'epic':
+            print(item['id'])
+except:
+    pass
+PYEOF
+
+  rm -f "$input_file"
+}
+
+# Count non-closed beads in this project.
+swarm_count_open_beads() {
+  bd list --all --json --flat 2>/dev/null | \
+    python3 -c "
+import json, sys
+try:
+    data = json.load(sys.stdin)
+    count = sum(1 for item in data
+                if item.get('parent') == '${MOL_ROOT}'
+                and item.get('status') not in ('closed',))
+    print(count)
+except:
+    print(0)
+" 2>/dev/null || echo "0"
+}
+
+# ============================================================
+# Optional Hooks
+# ============================================================
+
+# Called before spawning an implement agent.
+# Use to copy reference files, set env vars, etc.
+# swarm_pre_implement_hook() {
+#   local bead_id="$1" spec_file="$2" worktree_path="$3"
+#   :
+# }

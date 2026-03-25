@@ -1,0 +1,45 @@
+[project]
+name = "Veracity"
+branch_prefix = "swarm"
+main_branch = "main"
+review_dir = "reviews"
+prompt_dir = "projects/veracity/prompts/templates"
+
+[agents.implement]
+provider = "minimax"
+model = "MiniMax-M2.7-highspeed"
+harness = "minimax-direct"
+
+[agents.review]
+provider = "minimax"
+model = "MiniMax-M2.7-highspeed"
+harness = "minimax-direct"
+
+[agents.qa]
+provider = "claude"
+model = "sonnet"
+
+[limits]
+max_lanes = 5
+max_qa_agents = 2
+max_inner_cycles = 3
+max_bead_spawns = 12
+poll_interval = 30
+probe_interval = 60
+agent_timeout = 600
+agent_liveness_grace = 120
+max_retries = 3
+max_qa_retries = 1
+
+[spec]
+validation = "warn"
+
+[merge]
+message = "Merge: %BRANCH% — %PROJECT% swarm"
+
+[beads]
+mol_root = ""
+
+[skills]
+auto_detect = true
+additional = ["rust", "frontend-svelte"]

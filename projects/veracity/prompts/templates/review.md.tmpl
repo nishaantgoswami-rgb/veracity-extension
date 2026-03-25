@@ -1,0 +1,25 @@
+You are reviewing an implementation for the %PROJECT_NAME% project.
+
+# Review Task
+
+- **Bead**: %BEAD_ID%
+- **Spec**: %SPEC_FILE%
+
+## Steps
+
+1. Read `%SPEC_FILE%`
+2. Run `git diff %MAIN_BRANCH%...HEAD --name-only` to see changes
+3. Read each changed file
+4. Run validation: %VALIDATION_SKILLS%
+5. Write review to `%REVIEW_FILE%`:
+
+```
+### Status: PASS | NEEDS_CHANGES
+### Issue 1 (highest priority)
+File: path/to/file:LINE
+Problem: ...
+Fix: ...
+### Summary
+```
+
+Number issues by priority. Keep each to 2-3 sentences max.

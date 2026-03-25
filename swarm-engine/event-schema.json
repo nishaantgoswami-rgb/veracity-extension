@@ -1,0 +1,311 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://yojak.dev/schemas/swarm-event.json",
+  "title": "Swarm Engine Event",
+  "description": "JSON schema for all swarm engine events emitted by _emit_event(), sinks, and consumers",
+  "type": "object",
+  "required": ["id", "ts", "type", "mol_root"],
+  "properties": {
+    "id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Unique event identifier (UUID v4)"
+    },
+    "ts": {
+      "type": "string",
+      "format": "date-time",
+      "description": "ISO 8601 timestamp in UTC (e.g., 2026-03-15T12:00:00Z)"
+    },
+    "type": {
+      "type": "string",
+      "description": "Event type identifier (e.g., spawn.implement, complete.review)"
+    },
+    "mol_root": {
+      "type": "string",
+      "description": "Molecule root identifier (e.g., Yojak-sqe2)"
+    },
+    "bead_id": {
+      "type": "string",
+      "description": "Bead identifier this event relates to"
+    },
+    "lane": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Lane number (1-based) for parallel execution tracking"
+    },
+    "cycle": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Current inner cycle number (1 = first attempt)"
+    },
+    "phase": {
+      "type": "string",
+      "enum": ["implement", "review", "qa", "merge"],
+      "description": "Current execution phase"
+    },
+    "payload": {
+      "type": "object",
+      "description": "Event-type-specific payload data"
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "type": { "const": "spawn.implement" } } },
+      "then": {
+        "properties": {
+          "phase": { "const": "implement" },
+          "payload": {
+            "type": "object",
+            "required": ["worktree_path", "spec_file", "provider", "model"],
+            "properties": {
+              "worktree_path": { "type": "string", "description": "Absolute path to the git worktree" },
+              "spec_file": { "type": "string", "description": "Path to the spec file (relative to project root)" },
+              "provider": { "type": "string", "description": "Agent provider (e.g., minimax, claude)" },
+              "model": { "type": "string", "description": "Model name (e.g., MiniMax-M2.7-highspeed)" }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "type": { "const": "complete.implement" } } },
+      "then": {
+        "properties": {
+          "phase": { "const": "implement" },
+          "payload": {
+            "type": "object",
+            "required": ["exit_code", "duration_secs", "log_file"],
+            "properties": {
+              "exit_code": { "type": "integer", "description": "Agent process exit code" },
+              "duration_secs": { "type": "number", "description": "Execution duration in seconds" },
+              "log_file": { "type": "string", "description": "Path to the agent log file" }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "type": { "const": "spawn.review" } } },
+      "then": {
+        "properties": {
+          "phase": { "const": "review" },
+          "payload": {
+            "type": "object",
+            "required": ["worktree_path", "provider", "model"],
+            "properties": {
+              "worktree_path": { "type": "string", "description": "Absolute path to the git worktree" },
+              "provider": { "type": "string", "description": "Agent provider for review" },
+              "model": { "type": "string", "description": "Model name for review" }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "type": { "const": "complete.review" } } },
+      "then": {
+        "properties": {
+          "phase": { "const": "review" },
+          "payload": {
+            "type": "object",
+            "required": ["verdict", "duration_secs"],
+            "properties": {
+              "verdict": { "type": "string", "enum": ["PASS", "NEEDS_CHANGES"], "description": "Review verdict" },
+              "review_file": { "type": "string", "description": "Path to the review output file" },
+              "duration_secs": { "type": "number", "description": "Review duration in seconds" }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "type": { "const": "spawn.qa" } } },
+      "then": {
+        "properties": {
+          "phase": { "const": "qa" },
+          "payload": {
+            "type": "object",
+            "required": ["worktree_path", "provider", "model", "reason"],
+            "properties": {
+              "worktree_path": { "type": "string", "description": "Absolute path to the git worktree" },
+              "provider": { "type": "string", "description": "Agent provider for QA" },
+              "model": { "type": "string", "description": "Model name for QA" },
+              "reason": { "type": "string", "enum": ["passed_review", "stalled"], "description": "Reason for QA (passed inner loop or stalled)" }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "type": { "const": "complete.qa" } } },
+      "then": {
+        "properties": {
+          "phase": { "const": "qa" },
+          "payload": {
+            "type": "object",
+            "required": ["verdict", "duration_secs"],
+            "properties": {
+              "verdict": { "type": "string", "enum": ["PASS", "NEEDS_CHANGES"], "description": "QA verdict" },
+              "review_file": { "type": "string", "description": "Path to the QA output file" },
+              "duration_secs": { "type": "number", "description": "QA duration in seconds" }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "type": { "const": "merge.start" } } },
+      "then": {
+        "properties": {
+          "phase": { "const": "merge" },
+          "payload": {
+            "type": "object",
+            "required": ["branch"],
+            "properties": {
+              "branch": { "type": "string", "description": "Branch name being merged" }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "type": { "const": "merge.success" } } },
+      "then": {
+        "properties": {
+          "phase": { "const": "merge" },
+          "payload": {
+            "type": "object",
+            "required": ["commit_sha", "branch"],
+            "properties": {
+              "commit_sha": { "type": "string", "description": "SHA of the merge commit" },
+              "branch": { "type": "string", "description": "Branch that was merged" }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "type": { "const": "merge.conflict" } } },
+      "then": {
+        "properties": {
+          "phase": { "const": "merge" },
+          "payload": {
+            "type": "object",
+            "required": ["branch", "error"],
+            "properties": {
+              "branch": { "type": "string", "description": "Branch that failed to merge" },
+              "error": { "type": "string", "description": "Error message or conflict details" }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "type": { "const": "bead.park" } } },
+      "then": {
+        "properties": {
+          "payload": {
+            "type": "object",
+            "required": ["reason"],
+            "properties": {
+              "reason": { "type": "string", "description": "Reason for parking the bead (e.g., exceeded_max_spawns)" }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "type": { "const": "bead.stall" } } },
+      "then": {
+        "properties": {
+          "payload": {
+            "type": "object",
+            "required": ["reason", "stall_count"],
+            "properties": {
+              "reason": { "type": "string", "description": "Reason for stall (e.g., max_inner_cycles_exceeded)" },
+              "stall_count": { "type": "integer", "description": "Number of times the bead has stalled" }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "type": { "const": "cycle.start" } } },
+      "then": {
+        "properties": {
+          "payload": {
+            "type": "object",
+            "required": ["ready_beads", "active_lanes"],
+            "properties": {
+              "ready_beads": { "type": "integer", "description": "Number of beads ready for processing" },
+              "active_lanes": { "type": "integer", "description": "Number of active lanes in this cycle" }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "type": { "const": "cycle.complete" } } },
+      "then": {
+        "properties": {
+          "payload": {
+            "type": "object",
+            "required": ["merged_count", "failed_count", "duration_secs"],
+            "properties": {
+              "merged_count": { "type": "integer", "description": "Number of beads merged in this cycle" },
+              "failed_count": { "type": "integer", "description": "Number of beads that failed or parked" },
+              "duration_secs": { "type": "number", "description": "Cycle duration in seconds" }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "type": { "const": "engine.start" } } },
+      "then": {
+        "properties": {
+          "payload": {
+            "type": "object",
+            "required": ["mol_root", "max_lanes"],
+            "properties": {
+              "mol_root": { "type": "string", "description": "Molecule root being processed" },
+              "max_lanes": { "type": "integer", "description": "Maximum concurrent lanes configured" },
+              "config": { "type": "object", "description": "Engine configuration object" }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "type": { "const": "engine.stop" } } },
+      "then": {
+        "properties": {
+          "payload": {
+            "type": "object",
+            "required": ["reason", "total_merged", "total_cycles"],
+            "properties": {
+              "reason": { "type": "string", "description": "Reason for engine stop (e.g., no_more_beads, error, manual)" },
+              "total_merged": { "type": "integer", "description": "Total beads merged during this run" },
+              "total_cycles": { "type": "integer", "description": "Total cycles executed" }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "type": { "const": "error" } } },
+      "then": {
+        "properties": {
+          "payload": {
+            "type": "object",
+            "required": ["message"],
+            "properties": {
+              "message": { "type": "string", "description": "Error message" },
+              "context": { "type": "object", "description": "Additional context data (bead_id, phase, etc.)" }
+            }
+          }
+        }
+      }
+    }
+  ]
+}
