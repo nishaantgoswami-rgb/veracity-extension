@@ -35,7 +35,6 @@ class ToolRegistry:
 
 
 def create_default_registry(
-    searxng_url: str = "http://searxng:8080",
     language: str = "en",
     model: str = "",
 ) -> ToolRegistry:
@@ -47,7 +46,7 @@ def create_default_registry(
     """
     # Base tools available to both parent and sub-agents
     base_registry = ToolRegistry()
-    base_registry.register(SearchWebTool(searxng_url=searxng_url, language=language))
+    base_registry.register(SearchWebTool(language=language))
     base_registry.register(ScrapeUrlTool())
     base_registry.register(AddToKnowledgeTool())
     base_registry.register(SearchKnowledgeTool())
