@@ -34,10 +34,10 @@
     }
   }
 
-  const depthMeta: Record<InvestigationDepth, { label: string; letter: string }> = {
-    quick_check: { label: 'Quick', letter: 'Q' },
-    investigation: { label: 'Standard', letter: 'S' },
-    deep: { label: 'Deep', letter: 'D' },
+  const depthMeta: Record<InvestigationDepth, { label: string; letter: string; title: string; desc: string }> = {
+    quick_check: { label: 'Quick', letter: 'Q', title: 'Fast sourced answer in ~5 seconds. Best for quick questions and fact-checking.', desc: '~5 seconds' },
+    investigation: { label: 'Standard', letter: 'S', title: 'Claim decomposition and evidence mapping. Takes a few minutes. Best for policy analysis and due diligence.', desc: 'few minutes' },
+    deep: { label: 'Deep', letter: 'D', title: 'Autonomous forensic research. Can take hours. Best for complex investigations and ongoing stories.', desc: 'hours' },
   };
 
   function cycleDepth() {
@@ -50,9 +50,12 @@
   <div class="ti-chrome">
     <div class="ti-row">
       {#if showDepth}
-        <button class="ti-depth-btn" onclick={cycleDepth} title="Click to cycle depth">
+        <button class="ti-depth-btn" onclick={cycleDepth} title={depthMeta[depth].title}>
           <span class="ti-depth-letter">{depthMeta[depth].letter}</span>
-          <span class="ti-depth-label">{depthMeta[depth].label}</span>
+          <span class="ti-depth-text">
+            <span class="ti-depth-label">{depthMeta[depth].label}</span>
+            <span class="ti-depth-desc">{depthMeta[depth].desc}</span>
+          </span>
           <svg class="ti-depth-chevron" width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
         </button>
       {/if}
@@ -161,6 +164,14 @@
     font-weight: 600;
     white-space: nowrap;
     letter-spacing: 0.02em;
+    display: block;
+  }
+
+  .ti-depth-desc {
+    font-size: 11px;
+    color: var(--text-tertiary, #666);
+    display: block;
+    line-height: 1.2;
   }
 
   .ti-depth-chevron {
