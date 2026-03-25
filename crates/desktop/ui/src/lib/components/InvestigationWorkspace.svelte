@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import type { InvestigationDepth, InvestigationPhase } from '../types/investigation';
   import type { ActivityEntry } from '../types/inquiry';
   import { investigate } from '../api/investigation';
@@ -40,13 +41,14 @@
       : inquiries
   );
 
-  // ── Init: load from server, then select most recent inquiry or create one ──
-  $effect(() => {
+  // ── Init: load from server on mount ──
+  onMount(() => {
     if (!inquiryStore._loaded) {
       inquiryStore.loadFromServer();
     }
   });
 
+  // ── Init: select most recent inquiry or create one ──
   $effect(() => {
     if (selectedId === null && selectedType === 'inquiry') {
       if (inquiries.length > 0) {
