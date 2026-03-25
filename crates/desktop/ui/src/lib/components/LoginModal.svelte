@@ -118,7 +118,7 @@
         {/if}
       </h2>
       {#if !emailMode}
-        <p class="subtitle">Sync your settings across devices and unlock premium features</p>
+        <p class="subtitle">Sign in to save your research history and get the most out of Veracity.</p>
       {/if}
     </div>
 
