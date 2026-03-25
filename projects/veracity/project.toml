@@ -32,7 +32,7 @@ max_retries = 3
 max_qa_retries = 1
 
 [spec]
-validation = "warn"
+validation = "strict"
 
 [merge]
 message = "Merge: %BRANCH% — %PROJECT% swarm"

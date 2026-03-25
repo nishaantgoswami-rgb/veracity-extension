@@ -33,7 +33,7 @@ SWARM_MAX_RETRIES=3
 SWARM_MAX_QA_RETRIES=1
 
 # ── Spec Validation ──
-SWARM_SPEC_VALIDATION="warn"
+SWARM_SPEC_VALIDATION="strict"
 
 # ── Merge ──
 SWARM_MERGE_MSG="Merge: %BRANCH% — %PROJECT% swarm"
