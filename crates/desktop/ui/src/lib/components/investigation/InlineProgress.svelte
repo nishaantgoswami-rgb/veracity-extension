@@ -92,6 +92,30 @@
 
   let isSynthesizing = $derived(message.phase === 'synthesizing');
 
+  // Phase progression bar
+  const PHASES = ['Understanding', 'Planning', 'Gathering', 'Analysis', 'Synthesis', 'Critique'] as const;
+  const PHASE_KEY_MAP: Record<string, string> = {
+    understanding: 'Understanding',
+    planning:      'Planning',
+    gathering:     'Gathering',
+    analysis:      'Analysis',
+    synthesizing:  'Synthesis',
+    critique:      'Critique',
+    complete:      'Critique', // past the last phase
+  };
+
+  let currentPhaseLabel = $derived(PHASE_KEY_MAP[message.phase] ?? '');
+
+  function isCurrentPhase(phase: string): boolean {
+    return currentPhaseLabel === phase && !isComplete;
+  }
+
+  function isPastPhase(phase: string): boolean {
+    const currentIdx = PHASES.indexOf(currentPhaseLabel as typeof PHASES[number]);
+    const phaseIdx   = PHASES.indexOf(phase as typeof PHASES[number]);
+    return isComplete ? true : (currentIdx > phaseIdx && phaseIdx >= 0);
+  }
+
   // Build the activity segments for the visual bar
   // Each activity becomes a colored segment showing the investigation pattern
   let activitySegments = $derived(
@@ -171,6 +195,17 @@
           </div>
         </div>
       {/if}
+
+      <!-- Phase progression bar -->
+      <div class="phase-bar">
+        {#each PHASES as phase, i}
+          <div class="phase-step" class:active={isCurrentPhase(phase)} class:done={isPastPhase(phase)}>
+            <span class="phase-dot"></span>
+            <span class="phase-label">{phase}</span>
+          </div>
+          {#if i < PHASES.length - 1}<div class="phase-connector"></div>{/if}
+        {/each}
+      </div>
 
       <!-- Live activity feed -->
       {#if message.activities.length === 0}
@@ -539,5 +574,67 @@
   @keyframes skeleton-shimmer {
     0% { background-position: -200% 0; }
     100% { background-position: 200% 0; }
+  }
+
+  /* ── Phase progression bar ── */
+  .phase-bar {
+    display: flex;
+    align-items: center;
+    gap: 0;
+    margin-bottom: 4px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .phase-bar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .phase-step {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .phase-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--border-primary, #333);
+    flex-shrink: 0;
+    transition: background 0.3s, box-shadow 0.3s;
+  }
+
+  .phase-step.active .phase-dot {
+    background: var(--accent-primary);
+    box-shadow: 0 0 6px var(--accent-primary);
+  }
+
+  .phase-step.done .phase-dot {
+    background: var(--text-success, #34d399);
+  }
+
+  .phase-label {
+    font-size: 10px;
+    font-family: var(--font-mono, monospace);
+    color: var(--text-tertiary, #555);
+    white-space: nowrap;
+    transition: color 0.3s;
+  }
+
+  .phase-step.active .phase-label {
+    color: var(--accent-primary);
+  }
+
+  .phase-step.done .phase-label {
+    color: var(--text-success, #34d399);
+  }
+
+  .phase-connector {
+    width: 16px;
+    height: 1px;
+    background: var(--border-primary, #333);
+    flex-shrink: 0;
+    margin: 0 2px;
   }
 </style>
