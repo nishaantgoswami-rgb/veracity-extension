@@ -64,33 +64,46 @@
   <!-- Accordion sections -->
   <div class="rm-accordion rm-reveal" style="--reveal-delay: 0.4s">
     {#each sections as section}
-      {#if section.count > 0}
-        <div class="rm-section" class:rm-section--open={activeSection === section.key}>
-          <button
-            class="rm-section-toggle"
-            onclick={() => toggleSection(section.key)}
-            aria-expanded={activeSection === section.key}
-          >
-            <span class="rm-section-label">{section.label} <span class="rm-section-count">({section.count})</span></span>
+      <div class="rm-section" class:rm-section--open={activeSection === section.key} class:rm-section--empty={section.count === 0}>
+        <button
+          class="rm-section-toggle"
+          onclick={() => toggleSection(section.key)}
+          aria-expanded={activeSection === section.key}
+          disabled={section.count === 0}
+        >
+          <span class="rm-section-label">{section.label} <span class="rm-section-count">({section.count})</span></span>
+          {#if section.count > 0}
             <svg class="rm-chevron" class:rm-chevron--open={activeSection === section.key} width="16" height="16" viewBox="0 0 16 16" fill="none">
               <path d="M4 6l4 4 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
-          </button>
-          {#if activeSection === section.key}
-            <div class="rm-section-body">
-              {#if section.key === 'claims'}
-                <ClaimsPanel claims={result.claims} />
-              {:else if section.key === 'sources'}
-                <EvidenceBoard sources={result.sources} />
-              {:else if section.key === 'narratives'}
-                <NarrativeMap narratives={result.narratives} />
-              {:else if section.key === 'timeline'}
-                <TimelineView events={result.timeline} />
-              {/if}
-            </div>
           {/if}
-        </div>
-      {/if}
+        </button>
+        {#if section.count === 0}
+          <div class="rm-section-empty-state">
+            {#if section.key === 'claims'}
+              No claims extracted from this investigation.
+            {:else if section.key === 'sources'}
+              No sources found for this investigation.
+            {:else if section.key === 'narratives'}
+              No competing narratives identified.
+            {:else if section.key === 'timeline'}
+              No timeline events extracted.
+            {/if}
+          </div>
+        {:else if activeSection === section.key}
+          <div class="rm-section-body">
+            {#if section.key === 'claims'}
+              <ClaimsPanel claims={result.claims} />
+            {:else if section.key === 'sources'}
+              <EvidenceBoard sources={result.sources} />
+            {:else if section.key === 'narratives'}
+              <NarrativeMap narratives={result.narratives} />
+            {:else if section.key === 'timeline'}
+              <TimelineView events={result.timeline} />
+            {/if}
+          </div>
+        {/if}
+      </div>
     {/each}
   </div>
 
@@ -361,6 +374,22 @@
 
   .rm-section-body {
     border-top: 1px solid var(--glass-border);
+  }
+
+  .rm-section--empty .rm-section-toggle {
+    cursor: default;
+    opacity: 0.6;
+  }
+
+  .rm-section--empty .rm-section-toggle:hover {
+    background: none;
+  }
+
+  .rm-section-empty-state {
+    padding: 8px 14px 10px;
+    font-size: 12px;
+    color: var(--text-muted);
+    font-style: italic;
   }
 
   /* Gaps */
