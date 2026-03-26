@@ -1,22 +1,12 @@
-// ============================================================================
-// Focus Types — Server-persisted data model for Research/Investigation focuses
-// ============================================================================
+// Types for Research Focus and Knowledge Graph
+// Matches the Postgres schema from Phase 1 (8zj3.1, 8zj3.2)
 
 export type FocusType = 'research' | 'investigation';
-
-export type FocusStatus = 'active' | 'paused' | 'completed' | 'archived';
-
+export type FocusStatus = 'active' | 'archived';
+export type EngineStatus = 'active' | 'paused' | 'complete' | null;
+export type KgNodeType = 'entity' | 'concept' | 'claim' | 'source' | 'event';
 export type ConfidenceLevel = 'low' | 'medium' | 'high' | 'very_high';
-
-export type NodeType = 'entity' | 'concept' | 'claim' | 'source' | 'event';
-
 export type ProvenanceType = 'inquiry' | 'engine' | 'user';
-
-export type HypothesisStatus = 'active' | 'confirmed' | 'refuted' | 'abandoned';
-
-export type EngineStatus = 'active' | 'paused' | 'complete';
-
-// ── Core Focus ──
 
 export interface Focus {
   id: string;
@@ -25,41 +15,25 @@ export interface Focus {
   title: string;
   focus_statement: string | null;
   status: FocusStatus;
-  engine_status: string | null;
-  created_at: string;  // ISO 8601 from server
-  updated_at: string;
-  inquiry_ids?: string[];  // populated by GET /focuses/{id}
+  engine_status: EngineStatus;
+  created_at: string;  // ISO 8601
+  updated_at: string;  // ISO 8601
+  inquiry_ids?: string[];  // populated from inquiry_focus_links
 }
-
-export interface FocusCreate {
-  type: FocusType;
-  title: string;
-  focus_statement?: string;
-}
-
-export interface FocusUpdate {
-  title?: string;
-  focus_statement?: string;
-  status?: FocusStatus;
-  engine_status?: string;
-}
-
-// ── Knowledge Graph ──
 
 export interface KgNode {
   id: string;
   focus_id: string;
   label: string;
-  node_type: NodeType;
+  node_type: KgNodeType;
   display_name: string | null;
-  confidence_score: number;
+  confidence_score: number;      // 0.0 - 1.0
   confidence_level: ConfidenceLevel;
   provenance_type: ProvenanceType;
   provenance_id: string | null;
   metadata: Record<string, unknown>;
   created_at: string;
   updated_at: string;
-  edges?: KgEdge[];  // populated by GET /kg/nodes/{id}
 }
 
 export interface KgEdge {
@@ -67,40 +41,10 @@ export interface KgEdge {
   focus_id: string;
   from_node_id: string;
   to_node_id: string;
-  relationship_type: string;
+  relationship_type: string;  // 'supports' | 'contradicts' | 'relates' | custom
   label: string | null;
   confidence_score: number;
   provenance_type: ProvenanceType;
   provenance_id: string | null;
-  created_at: string;
-}
-
-export interface KgSubgraph {
-  nodes: KgNode[];
-  edges: KgEdge[];
-}
-
-// ── Investigation-specific ──
-
-export interface Hypothesis {
-  id: string;
-  focus_id: string;
-  statement: string;
-  status: HypothesisStatus;
-  confidence_score: number;
-  reasoning: string | null;
-  supporting_node_ids: string[];
-  contradicting_node_ids: string[];
-  created_at: string;
-  updated_at: string;
-}
-
-export interface EngineActivity {
-  id: string;
-  focus_id: string;
-  activity_kind: string;
-  message: string | null;
-  detail: Record<string, unknown> | null;
-  node_ids: string[];
   created_at: string;
 }
