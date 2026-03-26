@@ -657,25 +657,27 @@
 {/if}
 
 <div class="app">
-  <Sidebar
-    subscriptions={$subscriptions}
-    {topics}
-    selectedId={selectedSubscriptionId}
-    collapsed={sidebarCollapsed}
-    currentView={currentView}
-    {monitorUpdateCount}
-    onSelect={handleSubscriptionSelect}
-    onUnsubscribe={handleUnsubscribe}
-    onUnfollowTopic={handleUnfollowTopic}
-    onShowLogin={() => (showLoginModal = true)}
-    onShowSettings={() => { currentView = 'settings'; }}
-    onToggleCollapse={toggleSidebar}
-    onSwitchView={(view) => { currentView = view; }}
-  />
+  {#if currentView !== 'research'}
+    <Sidebar
+      subscriptions={$subscriptions}
+      {topics}
+      selectedId={selectedSubscriptionId}
+      collapsed={sidebarCollapsed}
+      currentView={currentView}
+      {monitorUpdateCount}
+      onSelect={handleSubscriptionSelect}
+      onUnsubscribe={handleUnsubscribe}
+      onUnfollowTopic={handleUnfollowTopic}
+      onShowLogin={() => (showLoginModal = true)}
+      onShowSettings={() => { currentView = 'settings'; }}
+      onToggleCollapse={toggleSidebar}
+      onSwitchView={(view) => { currentView = view; }}
+    />
+  {/if}
 
   <main class="main-content">
     {#if currentView === 'research'}
-      <InvestigationWorkspace />
+      <InvestigationWorkspace onSwitchView={(view) => { currentView = view; }} />
     {:else if currentView === 'library'}
       <WorkspaceLibrary onSelect={(ws) => { selectedWorkspaceId = ws.id; currentView = 'workspace_detail'; }} />
     {:else if currentView === 'workspace_detail' && selectedWorkspaceId}

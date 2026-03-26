@@ -34,7 +34,7 @@
   .qb-wrapper {
     display: flex;
     justify-content: flex-end;
-    padding: 0.25rem 0;
+    padding: 2px 0;
   }
 
   .qb-bubble {

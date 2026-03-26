@@ -78,8 +78,8 @@ elif [[ ! -f "${PROJECT_CONF_DIR}/project.conf.sh" ]]; then
 fi
 
 # ── Set engine defaults ──
-# Skills directory: engine ships common skills, project can override
-export SWARM_SKILLS_DIR="${SWARM_SKILLS_DIR:-${ENGINE_DIR}/skills}"
+# Skills directory: uses Agent Skills standard (.claude/skills/)
+export SWARM_SKILLS_DIR="${SWARM_SKILLS_DIR:-.claude/skills}"
 
 # ── Load project config, then the engine ──
 source "${PROJECT_CONF_DIR}/project.conf.sh"

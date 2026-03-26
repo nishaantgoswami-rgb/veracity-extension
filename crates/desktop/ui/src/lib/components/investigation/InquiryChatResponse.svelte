@@ -2,51 +2,91 @@
   import { marked } from 'marked';
   import type { InquiryChatMessage } from '../../types/inquiry';
 
-  let { 
+  let {
     message,
     onResearchThis,
     onInvestigateThis,
     onViewWorkspace,
-  }: { 
+  }: {
     message: InquiryChatMessage;
     onResearchThis?: () => void;
     onInvestigateThis?: () => void;
     onViewWorkspace?: () => void;
   } = $props();
 
-  // Parse markdown to HTML
-  let htmlContent = $derived(
-    marked.parse(message.text, { async: false }) as string
-  );
+  marked.setOptions({ breaks: true, gfm: true });
 
-  // Only show escalation buttons when the message is complete (not streaming)
-  // and there's actual content
+  /** Extract hostname from URL, stripping www. */
+  function extractDomain(url: string): string {
+    try {
+      return new URL(url).hostname.replace(/^www\./, '');
+    } catch {
+      return url;
+    }
+  }
+
+  /** Replace [N] citation markers with clickable links to sources */
+  function linkCitations(html: string, sources: typeof message.sources): string {
+    if (!sources || sources.length === 0) return html;
+    return html.replace(/\[(\d+)\]/g, (match, num) => {
+      const idx = parseInt(num, 10) - 1;
+      const source = sources[idx];
+      if (!source) return match;
+      const domain = extractDomain(source.url);
+      return `<a href="${source.url}" target="_blank" rel="noopener noreferrer" class="icr-cite" data-source="${idx}" title="${source.title} — ${domain}">[${num}]</a>`;
+    });
+  }
+
+  // Parse markdown then make citations interactive
+  let htmlContent = $derived.by(() => {
+    const raw = marked.parse(message.text, { async: false }) as string;
+    return linkCitations(raw, message.sources);
+  });
+
   let showEscalation = $derived(!message.isStreaming && message.text.length > 0);
+
+  // Count how many sources are actually cited in the text
+  let citedIndices = $derived.by(() => {
+    const indices = new Set<number>();
+    const matches = message.text.matchAll(/\[(\d+)\]/g);
+    for (const m of matches) {
+      indices.add(parseInt(m[1], 10) - 1);
+    }
+    return indices;
+  });
 </script>
 
-<div class="icr">
+<div class="icr" class:icr--streaming={message.isStreaming}>
   <div class="icr-content">
     {@html htmlContent}
   </div>
 
-  {#if message.sources && message.sources.length > 0}
+  {#if message.sources && message.sources.length > 0 && !message.isStreaming}
     <div class="icr-sources">
-      <div class="icr-sources-label">Sources</div>
-      <ul class="icr-sources-list">
+      <div class="icr-sources-header">
+        <span class="icr-sources-label">Sources</span>
+        <span class="icr-sources-count">{message.sources.length}</span>
+      </div>
+      <div class="icr-sources-grid">
         {#each message.sources as source, i}
-          <li class="icr-source-item">
-            <span class="icr-source-num">[{i + 1}]</span>
-            <a
-              href={source.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              class="icr-source-link"
-            >
-              {source.title}
-            </a>
-          </li>
+          <a
+            href={source.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="icr-source-card"
+            class:icr-source-card--cited={citedIndices.has(i)}
+          >
+            <div class="icr-source-card-top">
+              <span class="icr-source-num">[{i + 1}]</span>
+              <span class="icr-source-domain">{extractDomain(source.url)}</span>
+            </div>
+            <div class="icr-source-title">{source.title}</div>
+            {#if source.snippet}
+              <div class="icr-source-snippet">{source.snippet}</div>
+            {/if}
+          </a>
         {/each}
-      </ul>
+      </div>
     </div>
   {/if}
 
@@ -94,14 +134,15 @@
     background: var(--bg-secondary);
     border: 1px solid var(--glass-border);
     border-radius: 12px;
-    padding: 16px 20px;
-    max-width: 720px;
+    padding: 20px 24px;
+    max-width: 740px;
   }
 
+  /* ── Content rendering ── */
   .icr-content {
     color: var(--text-primary);
-    font-size: 0.92rem;
-    line-height: 1.65;
+    font-size: 0.9rem;
+    line-height: 1.7;
   }
 
   .icr-content :global(p) {
@@ -112,25 +153,68 @@
     margin-bottom: 0;
   }
 
-  .icr-content :global(a) {
+  /* Section headers (## Answer, ## Key Findings, etc.) */
+  .icr-content :global(h2) {
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--accent-primary);
+    margin: 20px 0 8px;
+    padding-bottom: 4px;
+    border-bottom: 1px solid color-mix(in srgb, var(--accent-primary) 15%, transparent);
+  }
+
+  .icr-content :global(h2:first-child) {
+    margin-top: 0;
+  }
+
+  .icr-content :global(h3) {
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    margin: 16px 0 6px;
+  }
+
+  .icr-content :global(a:not(.icr-cite)) {
     color: var(--accent-primary);
     text-decoration: none;
     border-bottom: 1px solid transparent;
     transition: border-color 0.15s;
   }
 
-  .icr-content :global(a:hover) {
+  .icr-content :global(a:not(.icr-cite):hover) {
     border-bottom-color: var(--accent-primary);
+  }
+
+  /* Inline citation links [N] */
+  .icr-content :global(.icr-cite) {
+    color: var(--accent-primary);
+    font-size: 0.75em;
+    font-weight: 700;
+    text-decoration: none;
+    padding: 0 1px;
+    border-radius: 2px;
+    transition: background 0.12s, color 0.12s;
+    cursor: pointer;
+    vertical-align: super;
+    line-height: 1;
+  }
+
+  .icr-content :global(.icr-cite:hover) {
+    background: color-mix(in srgb, var(--accent-primary) 20%, transparent);
+    color: var(--text-primary);
   }
 
   .icr-content :global(ul),
   .icr-content :global(ol) {
-    margin: 8px 0;
+    margin: 6px 0 12px;
     padding-left: 20px;
   }
 
   .icr-content :global(li) {
-    margin: 4px 0;
+    margin: 6px 0;
+    line-height: 1.6;
   }
 
   .icr-content :global(strong) {
@@ -172,10 +256,24 @@
     font-style: italic;
   }
 
+  .icr-content :global(hr) {
+    border: none;
+    border-top: 1px solid var(--glass-border);
+    margin: 16px 0;
+  }
+
+  /* ── Source cards ── */
   .icr-sources {
     margin-top: 16px;
-    padding-top: 12px;
+    padding-top: 14px;
     border-top: 1px solid var(--glass-border);
+  }
+
+  .icr-sources-header {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 10px;
   }
 
   .icr-sources-label {
@@ -184,42 +282,109 @@
     text-transform: uppercase;
     letter-spacing: 0.08em;
     color: var(--text-muted);
-    margin-bottom: 8px;
   }
 
-  .icr-sources-list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
+  .icr-sources-count {
+    font-size: 0.6rem;
+    font-weight: 600;
+    color: var(--accent-primary);
+    background: color-mix(in srgb, var(--accent-primary) 12%, transparent);
+    border-radius: 10px;
+    padding: 1px 6px;
   }
 
-  .icr-source-item {
+  .icr-sources-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 8px;
+  }
+
+  .icr-source-card {
     display: flex;
-    align-items: baseline;
+    flex-direction: column;
+    gap: 4px;
+    padding: 10px 12px;
+    border: 1px solid var(--glass-border);
+    border-radius: 8px;
+    background: var(--bg-tertiary);
+    text-decoration: none;
+    transition: border-color 0.15s, background 0.15s;
+    overflow: hidden;
+  }
+
+  .icr-source-card:hover {
+    border-color: color-mix(in srgb, var(--accent-primary) 40%, transparent);
+    background: color-mix(in srgb, var(--accent-primary) 5%, var(--bg-tertiary));
+  }
+
+  .icr-source-card--cited {
+    border-color: color-mix(in srgb, var(--accent-primary) 20%, transparent);
+  }
+
+  .icr-source-card-top {
+    display: flex;
+    align-items: center;
     gap: 6px;
-    margin: 4px 0;
-    font-size: 0.78rem;
   }
 
   .icr-source-num {
+    font-size: 0.7rem;
+    font-weight: 700;
     color: var(--accent-primary);
-    font-weight: 600;
     flex-shrink: 0;
   }
 
-  .icr-source-link {
-    color: var(--text-secondary);
-    text-decoration: none;
+  .icr-source-domain {
+    font-size: 0.65rem;
+    color: var(--text-muted);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    transition: color 0.15s;
   }
 
-  .icr-source-link:hover {
-    color: var(--accent-primary);
+  .icr-source-title {
+    font-size: 0.78rem;
+    color: var(--text-secondary);
+    line-height: 1.35;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
   }
 
+  .icr-source-card:hover .icr-source-title {
+    color: var(--text-primary);
+  }
+
+  .icr-source-snippet {
+    font-size: 0.7rem;
+    color: var(--text-muted);
+    line-height: 1.35;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  /* ── Streaming state — smooth text reveal ── */
+  .icr--streaming .icr-content {
+    /* Mask fades the last ~40px of content to transparent,
+       creating a soft reveal edge as new text streams in */
+    mask-image: linear-gradient(to bottom, black calc(100% - 40px), transparent 100%);
+    -webkit-mask-image: linear-gradient(to bottom, black calc(100% - 40px), transparent 100%);
+  }
+
+  /* Sources section slides in after streaming completes */
+  .icr-sources {
+    animation: icr-sources-in 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  @keyframes icr-sources-in {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /* ── Streaming cursor ── */
   .icr-cursor {
     display: inline-block;
     width: 2px;
@@ -231,18 +396,11 @@
   }
 
   @keyframes icr-blink {
-    0%,
-    100% {
-      opacity: 1;
-    }
-    50% {
-      opacity: 0;
-    }
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0; }
   }
 
-  /* ═══════════════════════════════════
-     ESCALATION BUTTONS
-     ═══════════════════════════════════ */
+  /* ── Escalation buttons ── */
   .icr-escalation {
     display: flex;
     align-items: center;
@@ -307,5 +465,11 @@
     width: 14px;
     height: 14px;
     flex-shrink: 0;
+  }
+
+  @media (max-width: 600px) {
+    .icr-sources-grid {
+      grid-template-columns: 1fr;
+    }
   }
 </style>

@@ -14,6 +14,10 @@
   import ResearchWorkspaceView from './workspace/ResearchWorkspaceView.svelte';
   import SettingsModal from './SettingsModal.svelte';
 
+  let { onSwitchView }: {
+    onSwitchView?: (view: string) => void;
+  } = $props();
+
   // ── State ──
   let selectedId: string | null = $state(null);
   let selectedType: 'inquiry' | 'research' | 'investigation' = $state('inquiry');
@@ -467,6 +471,7 @@
     onSearch={handleSearch}
     onSettings={handleSettings}
     onDeleteInquiry={handleDeleteInquiry}
+    {onSwitchView}
   />
 
   <div class="iw-main">
@@ -546,5 +551,54 @@
     margin: 0;
     font-size: 14px;
     color: var(--text-muted);
+  }
+
+  /* ── Settings modal ── */
+  .modal-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(0, 0, 0, 0.6);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+  }
+
+  .modal-content {
+    position: relative;
+    width: 90%;
+    max-width: 640px;
+    max-height: 85vh;
+    overflow-y: auto;
+    background: var(--bg-primary);
+    border: 1px solid var(--glass-border);
+    border-radius: 12px;
+    padding: 24px;
+    box-shadow: 0 16px 48px rgba(0, 0, 0, 0.5);
+  }
+
+  .modal-close {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    width: 32px;
+    height: 32px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 20px;
+    cursor: pointer;
+    transition: background 0.12s, color 0.12s;
+  }
+
+  .modal-close:hover {
+    background: var(--bg-hover);
+    color: var(--text-primary);
   }
 </style>

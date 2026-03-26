@@ -224,7 +224,7 @@
   .thv-inner {
     max-width: 800px;
     margin: 0 auto;
-    padding: 20px 24px 40px;
+    padding: 12px 24px 32px;
     min-height: 100%;
     display: flex;
     flex-direction: column;
@@ -550,7 +550,7 @@
   .thv-messages {
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: 6px;
   }
 
   .escalation-toast {
@@ -565,11 +565,11 @@
 
   .thv-msg-wrapper {
     width: 100%;
-    animation: thv-msg-in 0.3s ease-out;
+    animation: thv-msg-in 0.45s cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   @keyframes thv-msg-in {
-    from { opacity: 0; transform: translateY(10px); }
+    from { opacity: 0; transform: translateY(6px); }
     to { opacity: 1; transform: translateY(0); }
   }
 

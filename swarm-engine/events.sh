@@ -40,5 +40,9 @@ EVT_CYCLE_COMPLETE="cycle.complete"
 EVT_ENGINE_START="engine.start"
 EVT_ENGINE_STOP="engine.stop"
 
+# Supervisor events
+EVT_SUPERVISOR_DIAGNOSE="supervisor.diagnose"
+EVT_SUPERVISOR_ACTION="supervisor.action"
+
 # Error event
 EVT_ERROR="error"

@@ -68,7 +68,7 @@ SWARM_ESCALATION_MODEL="${SWARM_ESCALATION_MODEL:-opus}"
 SWARM_MAX_ESCALATION_AGENTS="${SWARM_MAX_ESCALATION_AGENTS:-1}"
 
 SWARM_SKILLS="${SWARM_SKILLS:-auto}"                # "auto" to detect, or space-separated skill names
-SWARM_SKILLS_DIR="${SWARM_SKILLS_DIR:-${ENGINE_DIR:-engine}/skills}"
+SWARM_SKILLS_DIR="${SWARM_SKILLS_DIR:-.claude/skills}"  # Agent Skills standard directory
 
 SWARM_MERGE_MSG="${SWARM_MERGE_MSG:-Merge: %BRANCH% — %PROJECT% block}"
 
@@ -100,6 +100,12 @@ fi
 EVENTS_SH="${ENGINE_DIR:-${PROJECT_DIR}/engine}/events.sh"
 if [[ -f "$EVENTS_SH" ]]; then
   source "$EVENTS_SH"
+fi
+
+# Source supervisor wrapper (observe → diagnose → act feedback loop)
+SUPERVISOR_SH="${ENGINE_DIR:-${PROJECT_DIR}/engine}/supervisor.sh"
+if [[ -f "$SUPERVISOR_SH" ]]; then
+  source "$SUPERVISOR_SH"
 fi
 
 # ── State ──
@@ -451,7 +457,7 @@ _validate_bead_spec() {
   # ── Extract file paths from spec ──
   # Match paths with at least one directory separator (full paths), OR backtick-wrapped paths
   local target_files
-  target_files=$(echo "$combined" | grep -oE '[A-Za-z0-9_./-]+/[A-Za-z0-9_./-]+\.(rs|yml|yaml|toml|ts|tsx|js|jsx|py|sh|json|sql|lock|cfg|conf|svelte|Dockerfile)' 2>/dev/null | \
+  target_files=$(echo "$combined" | grep -oE '[A-Za-z0-9_./-]+/[A-Za-z0-9_./-]+\.(rs|yml|yaml|toml|ts|tsx|js|jsx|py|sh|json|sql|lock|cfg|conf|Dockerfile)' 2>/dev/null | \
     grep -vE '^(cargo|Cargo|package|https?://)' | sort -u || true)
   # Also capture backtick-wrapped paths and well-known config files
   local backtick_paths
@@ -1166,56 +1172,62 @@ _detect_skills() {
 
   # Rust: Cargo.toml at project root or in services/crates dirs
   if [[ -f "${PROJECT_DIR}/Cargo.toml" ]] || ls "${PROJECT_DIR}"/services/*/Cargo.toml &>/dev/null || ls "${PROJECT_DIR}"/crates/*/Cargo.toml &>/dev/null; then
-    detected+=(rust)
+    detected+=(rust-validation)
   fi
 
   # Frontend: detect framework from package.json
   if [[ -f "${PROJECT_DIR}/frontend/package.json" ]]; then
     local pkg="${PROJECT_DIR}/frontend/package.json"
     if grep -q '"solid-js"\|"@solidjs/' "$pkg" 2>/dev/null; then
-      detected+=(frontend-solid)
+      detected+=(frontend-solid-validation)
     elif grep -q '"svelte"\|"@sveltejs/' "$pkg" 2>/dev/null; then
-      detected+=(frontend-svelte)
+      detected+=(frontend-svelte-validation)
     elif grep -q '"react"\|"react-dom"' "$pkg" 2>/dev/null; then
-      detected+=(frontend-react)
+      detected+=(frontend-react-validation)
     fi
   fi
 
   # Python: pyproject.toml or setup.py or engine/ with .py files
   if [[ -f "${PROJECT_DIR}/pyproject.toml" ]] || [[ -f "${PROJECT_DIR}/setup.py" ]] || ls "${PROJECT_DIR}"/engine/*.py &>/dev/null; then
-    detected+=(python)
+    detected+=(python-validation)
   fi
 
   # SQL migrations: any migrations directory
   if ls "${PROJECT_DIR}"/services/*/migrations/*.sql &>/dev/null || ls "${PROJECT_DIR}"/crates/*/migrations/*.sql &>/dev/null || [[ -d "${PROJECT_DIR}/migrations" ]]; then
-    detected+=(sql-migrations)
+    detected+=(sql-migration-safety)
   fi
 
   # Docker
   if [[ -f "${PROJECT_DIR}/docker-compose.yml" ]] || [[ -f "${PROJECT_DIR}/docker-compose.yaml" ]] || [[ -f "${PROJECT_DIR}/compose.yml" ]]; then
-    detected+=(docker)
+    detected+=(docker-validation)
   fi
 
   SWARM_SKILLS="${detected[*]}"
 }
 
 # Load and concatenate skill files into a single block.
+# Reads SKILL.md from each skill subdirectory (Agent Skills standard).
+# Strips YAML frontmatter before concatenation.
 # Returns empty string if no skills configured.
 _load_skills() {
   [[ -z "$SWARM_SKILLS" ]] && return
-  local skills_arr skill_name skill_file result=""
+  local skills_arr skill_name skill_file skill_dir result=""
   IFS=' ' read -ra skills_arr <<< "$SWARM_SKILLS"
   for skill_name in "${skills_arr[@]}"; do
-    # If SWARM_SKILLS_DIR is absolute, use directly; otherwise prepend PROJECT_DIR
+    # Resolve skills directory
     if [[ "$SWARM_SKILLS_DIR" == /* ]]; then
-      skill_file="${SWARM_SKILLS_DIR}/${skill_name}.md"
+      skill_dir="${SWARM_SKILLS_DIR}/${skill_name}"
     else
-      skill_file="${PROJECT_DIR}/${SWARM_SKILLS_DIR}/${skill_name}.md"
+      skill_dir="${PROJECT_DIR}/${SWARM_SKILLS_DIR}/${skill_name}"
     fi
+    skill_file="${skill_dir}/SKILL.md"
     if [[ -f "$skill_file" ]]; then
-      result+=$'\n'"$(<"$skill_file")"$'\n'
+      # Strip YAML frontmatter (everything between first --- and second ---)
+      local body
+      body=$(awk 'BEGIN{f=0} /^---$/{f++;next} f>=2{print}' "$skill_file")
+      result+=$'\n'"$body"$'\n'
     else
-      log "  WARNING: Skill file not found: $skill_file"
+      log "  WARNING: Skill not found: $skill_file"
     fi
   done
   echo "$result"
@@ -1503,6 +1515,19 @@ Previous inner review feedback (lower priority) is at: \`${review_file}\`"
 IMPORTANT: This is a re-implementation cycle. Previous review feedback is at:
 \`${review_file}\`
 Read the review file FIRST and address ALL issues marked in 'Critical Issues' before proceeding."
+    fi
+  fi
+
+  # Supervisor hint injection: if a previous diagnosis left a hint, prepend it to review context
+  if declare -f _supervisor_read_hints >/dev/null 2>&1; then
+    local sv_hint
+    sv_hint=$(_supervisor_read_hints "$bead_id")
+    if [[ -n "$sv_hint" ]]; then
+      review_context="
+SUPERVISOR NOTE (from automated diagnosis of previous failure):
+${sv_hint}
+${review_context}"
+      log "  Supervisor hint injected for $bead_id"
     fi
   fi
 
@@ -2007,6 +2032,10 @@ check_completions() {
                 _unlock_files "$bead_id"
                 bd update "$bead_id" --notes "PARKED: implement produced no code after $SWARM_MAX_RETRIES attempts" 2>/dev/null || true
                 OUTCOME_LOG[$bead_id]="EMPTY_IMPL_PARKED"
+                # Supervisor: diagnose why implementation produced no changes
+                if declare -f _supervisor_advise >/dev/null 2>&1; then
+                  _supervisor_advise "$bead_id" "implement" "EMPTY_IMPL" "$latest_log" "${spec_file:-}" "$worktree_path"
+                fi
               fi
             else
               # TARGET FILE GATE: Verify the agent actually modified the target file(s)
@@ -2043,6 +2072,10 @@ check_completions() {
                   _unlock_files "$bead_id"
                   bd update "$bead_id" --notes "PARKED: agent never modified the spec target file after $SWARM_MAX_RETRIES attempts" 2>/dev/null || true
                   OUTCOME_LOG[$bead_id]="TARGET_GATE_PARKED"
+                  # Supervisor: diagnose why agent missed the target file
+                  if declare -f _supervisor_advise >/dev/null 2>&1; then
+                    _supervisor_advise "$bead_id" "implement" "TARGET_MISSED" "$latest_log" "${spec_file:-}" "$worktree_path"
+                  fi
                 fi
               # Early escalation: check if inner model can't handle this bead
               elif _check_capability_mismatch "$bead_id" "$worktree_path"; then
@@ -2072,6 +2105,10 @@ check_completions() {
               bd update "$bead_id" --status closed --notes "IMPL_FAILED: exit $exit_code after $SWARM_MAX_RETRIES retries" 2>/dev/null || true
               bd close "$bead_id" --reason "Implementation failed after $SWARM_MAX_RETRIES retries (exit $exit_code)" 2>/dev/null || true
               OUTCOME_LOG[$bead_id]="IMPL_FAILED"
+              # Supervisor: diagnose hard failure
+              if declare -f _supervisor_advise >/dev/null 2>&1; then
+                _supervisor_advise "$bead_id" "implement" "HARD_FAILURE" "$latest_log" "${spec_file:-}" "$worktree_path"
+              fi
             fi
             ;;
         esac
@@ -2129,6 +2166,10 @@ check_completions() {
             _enqueue_qa "$bead_id" "$spec_file" "$worktree_path" "stalled"
             bd update "$bead_id" --notes "STALLED after $cycles inner cycles — escalated to QA" 2>/dev/null || true
             OUTCOME_LOG[$bead_id]="STALLED ($cycles cycles)"
+            # Supervisor: diagnose why inner loop stalled
+            if declare -f _supervisor_advise >/dev/null 2>&1; then
+              _supervisor_advise "$bead_id" "review" "STALLED" "$latest_review_log" "${spec_file:-}" "$worktree_path"
+            fi
           fi
         else
           log "  Inner review status unclear ($review_status) — queuing for QA triage"
@@ -2278,6 +2319,10 @@ check_completions() {
             _unlock_files "$bead_id"
             bd update "$bead_id" --status blocked --notes "ESCALATION_BLOCKED: see reviews/${bead_id}-escalation.md" 2>/dev/null || true
             OUTCOME_LOG[$bead_id]="ESCALATION_BLOCKED"
+            # Supervisor: final diagnosis for human handoff
+            if declare -f _supervisor_advise >/dev/null 2>&1; then
+              _supervisor_advise "$bead_id" "escalation" "BLOCKED" "$latest_esc_log" "${spec_file:-}" "$worktree_path"
+            fi
             ;;
           *)
             log_err "  Escalation: unknown action '$esc_action' — abandoning"
@@ -2285,6 +2330,10 @@ check_completions() {
             bd update "$bead_id" --status closed --notes "ESCALATION_UNKNOWN: action=$esc_action" 2>/dev/null || true
             bd close "$bead_id" --reason "Escalation returned unknown action: $esc_action" 2>/dev/null || true
             OUTCOME_LOG[$bead_id]="ESCALATION_UNKNOWN"
+            # Supervisor: diagnose escalation failure
+            if declare -f _supervisor_advise >/dev/null 2>&1; then
+              _supervisor_advise "$bead_id" "escalation" "UNKNOWN" "$latest_esc_log" "${spec_file:-}" "$worktree_path"
+            fi
             ;;
         esac
         ;;
