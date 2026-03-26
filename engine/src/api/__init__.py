@@ -12,11 +12,13 @@ from ..investigation_store import InvestigationStore
 from ..models.request import InvestigationDepth, InvestigationRequest
 from ..models.results import InvestigationResult
 from ..orchestrator.investigation import InvestigationRunner
+from .focus import router as focus_router
 from .inquiry import router as inquiry_router
 from .investigation_engine import router as investigation_engine_router
 from .research import router as research_router
 
 if TYPE_CHECKING:
+    from ..repositories.focus_repo import FocusRepository
     from ..repositories.inquiry_repo import InquiryRepository
 
 router = APIRouter()
@@ -30,10 +32,14 @@ router.include_router(research_router)
 # Include researcher engine router
 router.include_router(investigation_engine_router)
 
+# Include focus CRUD router
+router.include_router(focus_router)
+
 # These will be set by main.py lifespan
 runner: InvestigationRunner | None = None
 store: InvestigationStore | None = None
 inquiry_repo: "InquiryRepository | None" = None
+focus_repo: "FocusRepository | None" = None
 
 
 class InvestigateRequestBody(BaseModel):
