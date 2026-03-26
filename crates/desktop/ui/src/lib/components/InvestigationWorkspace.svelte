@@ -6,6 +6,7 @@
   import { streamInquiry } from '../api/inquiry';
   import { investigations } from '../stores/investigations';
   import { inquiryStore } from '../stores/inquiries.svelte';
+  import { focusStore } from '../stores/focuses.svelte';
   import { transformResult } from '../utils/transformResult';
 
   import InquiryView from './investigation/InquiryView.svelte';
@@ -50,6 +51,9 @@
   onMount(async () => {
     if (!inquiryStore._loaded) {
       await inquiryStore.loadFromServer();
+    }
+    if (!focusStore._loaded) {
+      await focusStore.loadFromServer();
     }
     if (selectedId === null && selectedType === 'inquiry') {
       if (inquiries.length > 0) {

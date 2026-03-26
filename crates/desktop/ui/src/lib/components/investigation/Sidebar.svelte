@@ -1,8 +1,8 @@
 <script lang="ts">
   import { inquiryStore } from '../../stores/inquiries.svelte';
-  import { workspaceStore } from '../../stores/workspaces.svelte';
+  import { focusStore } from '../../stores/focuses.svelte';
   import type { Inquiry } from '../../types/inquiry';
-  import type { Workspace } from '../../types/workspace';
+  import type { Focus, FocusType } from '../../types/focus';
   
   let {
     selectedId,
@@ -50,9 +50,9 @@
   let researchExpanded = $state(true);
   let investigationsExpanded = $state(true);
 
-  // Get workspaces from the store
-  let researchWorkspaces = $derived(workspaceStore.getByType('research'));
-  let investigationWorkspaces = $derived(workspaceStore.getByType('investigation'));
+  // Get focuses from the store
+  let researchFocuses = $derived(focusStore.focuses.filter(f => f.type === 'research'));
+  let investigationFocuses = $derived(focusStore.focuses.filter(f => f.type === 'investigation'));
 
   interface GroupedInquiries {
     label: string;
@@ -85,10 +85,10 @@
     return groups;
   }
 
-  // Get the workspace type for display in linked badge
-  function getWorkspaceType(workspaceId: string): 'research' | 'investigation' | undefined {
-    const ws = workspaceStore.get(workspaceId);
-    return ws?.type;
+  // Get the focus type for display in linked badge
+  function getFocusType(focusId: string): FocusType | undefined {
+    const focus = focusStore.get(focusId);
+    return focus?.type;
   }
 </script>
 
@@ -178,11 +178,11 @@
                   {#if inquiry.workspaceId}
                     <span
                       class="nav-item-linked"
-                      class:linked-research={getWorkspaceType(inquiry.workspaceId) === 'research'}
-                      class:linked-investigation={getWorkspaceType(inquiry.workspaceId) === 'investigation'}
-                      title="Linked to workspace"
+                      class:linked-research={getFocusType(inquiry.workspaceId) === 'research'}
+                      class:linked-investigation={getFocusType(inquiry.workspaceId) === 'investigation'}
+                      title="Linked to focus"
                     >
-                      {getWorkspaceType(inquiry.workspaceId) === 'research' ? 'R' : 'I'}
+                      {getFocusType(inquiry.workspaceId) === 'research' ? 'R' : 'I'}
                     </span>
                   {/if}
                 </button>
@@ -202,19 +202,16 @@
         </svg>
       </button>
       {#if researchExpanded}
-        {#if researchWorkspaces.length === 0}
-          <p class="section-empty">Your research workspaces will show up here</p>
+        {#if researchFocuses.length === 0}
+          <p class="section-empty">Your research focuses will show up here</p>
         {:else}
-          {#each researchWorkspaces as ws}
+          {#each researchFocuses as focus}
             <button
               class="nav-item"
-              class:selected={selectedId === ws.id}
-              onclick={() => onSelect(ws.id, 'research')}
+              class:selected={selectedId === focus.id}
+              onclick={() => onSelect(focus.id, 'research')}
             >
-              <span class="nav-item-title">{ws.title}</span>
-              {#if ws.knowledgeGraph.claims.length > 0}
-                <span class="nav-item-meta">{ws.knowledgeGraph.claims.length} claims</span>
-              {/if}
+              <span class="nav-item-title">{focus.title}</span>
             </button>
           {/each}
         {/if}
@@ -230,23 +227,23 @@
         </svg>
       </button>
       {#if investigationsExpanded}
-        {#if investigationWorkspaces.length === 0}
+        {#if investigationFocuses.length === 0}
           <p class="section-empty">Your investigations will show up here</p>
         {:else}
-          {#each investigationWorkspaces as ws}
+          {#each investigationFocuses as focus}
             <button
               class="nav-item"
-              class:selected={selectedId === ws.id}
-              onclick={() => onSelect(ws.id, 'investigation')}
+              class:selected={selectedId === focus.id}
+              onclick={() => onSelect(focus.id, 'investigation')}
             >
-              {#if ws.researcherEngineStatus === 'active'}
+              {#if focus.engine_status === 'active'}
                 <span class="nav-item-status active" title="Engine active"></span>
-              {:else if ws.researcherEngineStatus === 'paused'}
+              {:else if focus.engine_status === 'paused'}
                 <span class="nav-item-status paused" title="Engine paused"></span>
-              {:else if ws.researcherEngineStatus === 'complete'}
+              {:else if focus.engine_status === 'complete'}
                 <span class="nav-item-status complete" title="Complete"></span>
               {/if}
-              <span class="nav-item-title">{ws.title}</span>
+              <span class="nav-item-title">{focus.title}</span>
             </button>
           {/each}
         {/if}
