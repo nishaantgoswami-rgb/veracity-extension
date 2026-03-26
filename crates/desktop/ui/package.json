@@ -18,6 +18,10 @@
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^5.0.0",
     "@tsconfig/svelte": "^5.0.4",
+    "@types/d3-drag": "^3.0.0",
+    "@types/d3-force": "^3.0.0",
+    "@types/d3-selection": "^3.0.0",
+    "@types/d3-zoom": "^3.0.0",
     "@types/marked": "^6.0.0",
     "prettier": "^3.4.2",
     "prettier-plugin-svelte": "^3.3.3",
@@ -31,6 +35,10 @@
     "@tauri-apps/api": "^2.2.0",
     "@tauri-apps/plugin-deep-link": "^2.4.6",
     "@tauri-apps/plugin-shell": "^2.3.4",
+    "d3-drag": "^3.0.0",
+    "d3-force": "^3.0.0",
+    "d3-selection": "^3.0.0",
+    "d3-zoom": "^3.0.0",
     "marked": "^17.0.4"
   }
 }
