@@ -2,6 +2,10 @@
 
 ## Summary
 
+## Target File
+
+`crates/desktop/ui/src/lib/components/focus/KnowledgeGraphCanvas.svelte`
+
 Add a subtle radial pulse animation to recently-updated nodes and edges in the KnowledgeGraphCanvas. Nodes updated within the last 30 minutes get a pulsing glow whose intensity fades with age. Uses CSS animations on SVG circles for performance.
 
 ## Target Files

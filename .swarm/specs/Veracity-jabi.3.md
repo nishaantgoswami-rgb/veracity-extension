@@ -7,7 +7,7 @@ Add REST endpoints for the engine activity log and review queue. These are consu
 ## Target Files
 
 - Create `engine/src/api/activity.py`
-- Modify `engine/src/api/main.py` (or wherever routers are registered) to include the new router
+- Modify `engine/src/main.py` (or wherever routers are registered) to include the new router
 
 ## Reference
 
@@ -155,7 +155,7 @@ async def review_item(focus_id: str, node_id: str, body: ReviewAction):
 
 ## Router Registration
 
-In `engine/src/api/main.py` (or wherever the FastAPI app is assembled), add:
+In `engine/src/main.py` (or wherever the FastAPI app is assembled), add:
 
 ```python
 from .activity import router as activity_router
