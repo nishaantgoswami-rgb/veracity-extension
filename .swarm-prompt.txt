@@ -2,20 +2,20 @@ You are implementing a task for the Veracity project.
 
 # Your Task
 
-- **Bead**: Veracity-jabi.1
-- **Branch**: swarm/Veracity-jabi.1
-- **Spec**: .swarm/specs/Veracity-jabi.1.md
+- **Bead**: Veracity-due1.1
+- **Branch**: swarm/Veracity-due1.1
+- **Spec**: .swarm/specs/Veracity-due1.1.md
 
 ## Instructions
 
-1. Read `.swarm/specs/Veracity-jabi.1.md` — this is your only goal definition
+1. Read `.swarm/specs/Veracity-due1.1.md` — this is your only goal definition
 2. Read the target files before modifying them
 3. Make changes ONE AT A TIME, verify each compiles
 4. Commit when done
 
 
 IMPORTANT: This is a re-implementation cycle. Previous review feedback is at:
-`reviews/Veracity-jabi.1-review.md`
+`reviews/Veracity-due1.1-review.md`
 Read the review file FIRST and address ALL issues marked in 'Critical Issues' before proceeding.
 
 ## Project Context
