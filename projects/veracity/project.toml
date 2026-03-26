@@ -42,4 +42,4 @@ mol_root = ""
 
 [skills]
 auto_detect = true
-additional = ["rust", "frontend-svelte"]
+additional = ["frontend-svelte-validation"]
