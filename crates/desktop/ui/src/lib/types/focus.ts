@@ -48,3 +48,14 @@ export interface KgEdge {
   provenance_id: string | null;
   created_at: string;
 }
+
+export type EngineActivityType = 'synthesis' | 'gap_analysis' | 'confidence_update' | 'hypothesis_eval';
+
+export interface EngineActivity {
+  id: string;
+  focus_id: string;
+  activity_type: EngineActivityType;
+  description: string;
+  created_at: string;  // ISO 8601
+  related_node_ids: string[];
+}
