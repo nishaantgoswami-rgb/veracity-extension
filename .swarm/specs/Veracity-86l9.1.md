@@ -2,6 +2,10 @@
 
 ## Overview
 
+## Target File
+
+`crates/desktop/ui/src/lib/components/focus/KnowledgeGraphCanvas.svelte`
+
 Install D3 packages and create an SVG-based knowledge graph canvas using D3-force simulation. This is the primary visual surface of the Scholar's Desk.
 
 ## What To Do

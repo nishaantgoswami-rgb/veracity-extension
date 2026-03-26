@@ -2,6 +2,10 @@
 
 ## Overview
 
+## Target File
+
+`crates/desktop/ui/src/lib/stores/focuses.svelte.ts`
+
 Create a Svelte 5 runes-based store for Focus data and a corresponding API client module. The store manages focuses, KG nodes, and KG edges with server sync.
 
 ## Reference
