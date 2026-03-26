@@ -5,6 +5,7 @@
   import * as d3Zoom from 'd3-zoom';
   import * as d3Drag from 'd3-drag';
   import type { KgNode, KgEdge, KgNodeType } from '../../types/focus';
+  import { detectGaps, type GhostNode } from '../../utils/gapDetection';
 
   // ── Props ──
   interface Props {
@@ -12,9 +13,10 @@
     edges: KgEdge[];
     selectedNodeId: string | null;
     onSelectNode: (id: string | null) => void;
+    onInvestigateGap?: (question: string) => void;
   }
 
-  let { nodes, edges, selectedNodeId, onSelectNode }: Props = $props();
+  let { nodes, edges, selectedNodeId, onSelectNode, onInvestigateGap }: Props = $props();
 
   // ── Constants ──
   const NODE_COLORS: Record<KgNodeType, string> = {
@@ -89,6 +91,9 @@
     }
     return visited;
   }
+
+  // ── Ghost nodes (gap suggestions) ──
+  let ghostNodes = $derived(detectGaps(nodes, edges, 5));
 
   // ── D3 Rendering ──
 
@@ -226,6 +231,43 @@
       .attr('dy', (d: SimNode) => -(BASE_RADIUS + RADIUS_PER_EDGE * d.edgeCount) - 6)
       .attr('pointer-events', 'none');
 
+    // Ghost nodes (gap suggestions) - positioned after simulation stabilizes
+    const ghostGroup = container.append('g').attr('class', 'ghost-nodes');
+    const ghostElements: d3Selection.Selection<SVGGElement, GhostNode, SVGGElement, unknown>[] = [];
+
+    for (const ghost of ghostNodes) {
+      const ghostG = ghostGroup.append('g')
+        .attr('class', 'ghost-node')
+        .attr('cursor', 'pointer');
+
+      ghostG.append('circle')
+        .attr('r', 12)
+        .attr('fill', 'none')
+        .attr('stroke', 'var(--text-muted)')
+        .attr('stroke-dasharray', '4 3')
+        .attr('stroke-width', 1.5)
+        .attr('opacity', 0.5);
+
+      ghostG.append('text')
+        .text('?')
+        .attr('text-anchor', 'middle')
+        .attr('dy', '0.35em')
+        .attr('font-size', '14px')
+        .attr('font-weight', '600')
+        .attr('fill', 'var(--text-muted)')
+        .attr('opacity', 0.6);
+
+      ghostG.append('title')
+        .text(ghost.suggested_label);
+
+      ghostG.on('click', (event: MouseEvent) => {
+        event.stopPropagation();
+        onInvestigateGap?.(ghost.suggested_question);
+      });
+
+      ghostElements.push(ghostG);
+    }
+
     // Click handlers
     nodeElements.on('click', (event: MouseEvent, d: SimNode) => {
       event.stopPropagation();
@@ -306,6 +348,27 @@
             const gy = (d.y ?? 0) - r * 0.6 - 5;
             return `translate(${gx}, ${gy})`;
           });
+      })
+      .on('end', () => {
+        // Position ghost nodes near their related nodes after simulation stabilizes
+        if (ghostElements.length > 0 && simNodes.length > 0) {
+          for (let i = 0; i < ghostNodes.length; i++) {
+            const ghost = ghostNodes[i];
+            const ghostEl = ghostElements[i];
+            if (!ghostEl) continue;
+
+            const relatedSimNodes = simNodes.filter(sn => ghost.related_node_ids.includes(sn.id));
+            let gx = width / 2;
+            let gy = height / 2;
+
+            if (relatedSimNodes.length > 0) {
+              gx = relatedSimNodes.reduce((s, n) => s + (n.x ?? width / 2), 0) / relatedSimNodes.length + 30;
+              gy = relatedSimNodes.reduce((s, n) => s + (n.y ?? height / 2), 0) / relatedSimNodes.length + 30;
+            }
+
+            ghostEl.attr('transform', `translate(${gx}, ${gy})`);
+          }
+        }
       });
 
     // Apply neighborhood highlighting
