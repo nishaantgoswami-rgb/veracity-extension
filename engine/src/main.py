@@ -48,16 +48,20 @@ async def lifespan(app: FastAPI):
             api_module.inquiry_repo = InquiryRepository(pool)
             from .repositories.focus_repo import FocusRepository
             api_module.focus_repo = FocusRepository(pool)
+            from .repositories.kg_repo import KgRepository
+            api_module.kg_repo = KgRepository(pool)
             logger.info("InvestigationStore and InquiryRepository initialized with DB persistence")
         except RuntimeError:
             api_module.store = InvestigationStore()
             api_module.inquiry_repo = None
             api_module.focus_repo = None
+            api_module.kg_repo = None
             logger.warning("InvestigationStore initialized (in-memory only, pool unavailable)")
     else:
         api_module.store = InvestigationStore()
         api_module.inquiry_repo = None
         api_module.focus_repo = None
+        api_module.kg_repo = None
         logger.info("InvestigationStore and InquiryRepository initialized (in-memory only)")
 
     yield
