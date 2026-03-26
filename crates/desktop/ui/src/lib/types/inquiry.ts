@@ -75,5 +75,6 @@ export interface Inquiry {
   messages: InquiryMessage[];
   queue: QueuedQuery[];
   activeInvestigationId: string | null;
-  workspaceId: string | null;
+  workspaceId: string | null;   // DEPRECATED: use focusId
+  focusId: string | null;       // NEW: server-persisted focus link
 }
