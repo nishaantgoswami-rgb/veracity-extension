@@ -10,11 +10,11 @@ async def init_db(dsn: str) -> asyncpg.Pool:
     """Create connection pool and run migrations."""
     global _pool
     _pool = await asyncpg.create_pool(dsn, min_size=2, max_size=10)
-    # Run migration
-    migration_path = Path(__file__).parent / "migrations" / "003_inquiry_tables.sql"
-    if migration_path.exists():
+    # Run migrations in order
+    migrations_dir = Path(__file__).parent / "migrations"
+    for migration_file in sorted(migrations_dir.glob("*.sql")):
         async with _pool.acquire() as conn:
-            await conn.execute(migration_path.read_text())
+            await conn.execute(migration_file.read_text())
     return _pool
 
 
