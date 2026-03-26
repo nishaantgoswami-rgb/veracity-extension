@@ -482,6 +482,12 @@ _validate_bead_spec() {
     # ── File existence check: only verify backtick-wrapped paths (intentional references) ──
     # Inline paths in prose may be fragments like "middleware/auth.rs" which aren't full paths.
     if [[ -n "$backtick_paths" ]]; then
+      # Extract paths listed under "## New Files" or "## Creates" sections — these don't exist yet
+      local new_file_paths=""
+      if [[ -f "$spec_path" ]]; then
+        new_file_paths=$(awk '/^## (New Files|Creates)/{found=1; next} /^## /{found=0} found{print}' "$spec_path" | \
+          grep -oE '`[A-Za-z0-9_./-]+`' | tr -d '`' || true)
+      fi
       local missing_files=()
       while IFS= read -r fpath; do
         [[ -z "$fpath" ]] && continue
@@ -497,6 +503,10 @@ _validate_bead_spec() {
           if [[ ! -f "${PROJECT_DIR}/${fpath}" ]] && [[ ! -d "${PROJECT_DIR}/${fpath}" ]]; then
             # Allow migration files that don't exist yet (they are created by the bead)
             [[ "$fpath" == */migrations/* ]] && continue
+            # Allow files listed under "## New Files" or "## Creates" sections
+            if [[ -n "$new_file_paths" ]] && echo "$new_file_paths" | grep -qxF "$fpath"; then
+              continue
+            fi
             missing_files+=("$fpath")
           fi
         fi
@@ -2270,6 +2280,11 @@ check_completions() {
         ;;
 
       escalation)
+        # Free PID slot first to prevent double-detection on next poll cycle
+        unset "RUNNING_PIDS[$bead_id]"
+        unset "RUNNING_PHASES[$bead_id]"
+        unset "RUNNING_START_TIMES[$bead_id]"
+
         local latest_esc_log
         latest_esc_log=$(_get_latest_log "$bead_id" "escalation")
         _record_spawn "SUCCESS" "$elapsed"
@@ -2291,6 +2306,10 @@ check_completions() {
           if [[ -d "$worktree_path" ]]; then
             esc_diff_count=$(cd "$worktree_path" && git diff "$MAIN_BRANCH"..HEAD --name-only 2>/dev/null | \
               grep -cvE '\.swarm/|reviews/|\.beads/' || echo "0")
+            # Sanitize: pipeline may output multiple lines
+            esc_diff_count=${esc_diff_count##*$'\n'}
+            esc_diff_count=${esc_diff_count//[^0-9]/}
+            esc_diff_count=${esc_diff_count:-0}
           fi
           if [[ "$esc_diff_count" -gt 0 ]]; then
             log "  Escalation: exit=0 with $esc_diff_count source file(s) changed — treating as FIX"
@@ -2551,6 +2570,10 @@ swarm_main() {
         fi
         local remaining
         remaining=$(swarm_count_open_beads)
+        # Sanitize: hooks may output multiple lines (e.g., Python except + shell fallback)
+        remaining=${remaining##*$'\n'}  # take only the last line
+        remaining=${remaining//[^0-9]/}  # strip non-digits
+        remaining=${remaining:-0}
         # Count parked beads — these will never be picked up again
         set +u
         local parked_count=0

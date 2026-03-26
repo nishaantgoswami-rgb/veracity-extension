@@ -37,8 +37,8 @@ _supervisor_advise() {
   local worktree_path="${6:-}"
 
   # Get spawn count from engine tracking
-  local spawn_count="${SPAWN_COUNT[$bead_id]:-0}"
-  local inner_cycle="${INNER_CYCLE[$bead_id]:-0}"
+  local spawn_count="${BEAD_SPAWN_COUNT[$bead_id]:-0}"
+  local inner_cycle="${INNER_CYCLE_COUNT[$bead_id]:-0}"
 
   log "  Supervisor: diagnosing $bead_id (phase=$phase, verdict=$verdict, spawns=$spawn_count)"
 

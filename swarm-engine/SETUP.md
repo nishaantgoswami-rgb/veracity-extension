@@ -216,7 +216,7 @@ try:
     print(count_open(epic_id))
 except:
     print(0)
-" 2>/dev/null || echo "0"
+" 2>/dev/null
 ```
 
 ### `projects/your-project/hooks/get_spec_file.sh`
@@ -387,6 +387,10 @@ Create `.swarm/specs/BEAD-ID.md` for each bead. Follow this schema:
 2. With exact code changes
 3. And verification commands
 
+## New Files
+
+`path/to/new_file.ext` (files listed here skip existence validation)
+
 ## What NOT To Do
 
 - Guard rails for the agent
@@ -402,6 +406,8 @@ The engine validates specs before spawning agents. In `strict` mode, specs MUST:
 - Have a `## What To Do` section
 - Reference files that exist in the repo (backtick-wrapped paths are checked)
 - NOT target files in more than one `services/` subdirectory (split into separate beads)
+
+Files that don't exist yet (e.g., new models, API files) should be listed under a `## New Files` or `## Creates` section — these paths are exempt from existence checks. Migration files (`*/migrations/*`) are always exempt.
 
 ### Writing Good Specs for MiniMax
 
