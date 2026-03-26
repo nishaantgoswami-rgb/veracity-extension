@@ -244,6 +244,104 @@ class KgRepository:
             )
             return result != "DELETE 0"
 
+    # ── Activity log ──
+
+    async def log_activity(
+        self,
+        focus_id: str,
+        kind: str,
+        message: str,
+        detail: dict[str, Any] | None = None,
+        node_ids: list[str] | None = None,
+    ) -> dict[str, Any]:
+        """INSERT into engine_activity_log. Returns the created row."""
+        activity_id = f"act_{int(time.time())}_{uuid.uuid4().hex[:6]}"
+        async with self._pool.acquire() as conn:
+            row = await conn.fetchrow(
+                """
+                INSERT INTO engine_activity_log (id, focus_id, activity_kind, message, detail, node_ids)
+                VALUES ($1, $2, $3, $4, $5, $6)
+                RETURNING *
+                """,
+                activity_id,
+                focus_id,
+                kind,
+                message,
+                json.dumps(detail) if detail is not None else None,
+                node_ids or [],
+            )
+            result = dict(row)
+            if isinstance(result.get("detail"), bytes):
+                result["detail"] = json.loads(result["detail"])
+            # Alias activity_kind -> kind for API consistency
+            result["kind"] = result.pop("activity_kind", None)
+            return result
+
+    async def list_activities(
+        self, focus_id: str, limit: int = 50, offset: int = 0
+    ) -> list[dict[str, Any]]:
+        """SELECT activity log entries for a focus, newest first."""
+        async with self._pool.acquire() as conn:
+            rows = await conn.fetch(
+                """
+                SELECT * FROM engine_activity_log
+                WHERE focus_id = $1
+                ORDER BY created_at DESC
+                LIMIT $2 OFFSET $3
+                """,
+                focus_id,
+                limit,
+                offset,
+            )
+            results = []
+            for row in rows:
+                r = dict(row)
+                if isinstance(r.get("detail"), bytes):
+                    r["detail"] = json.loads(r["detail"])
+                r["kind"] = r.pop("activity_kind", None)
+                results.append(r)
+            return results
+
+    async def list_review_items(self, focus_id: str) -> list[dict[str, Any]]:
+        """SELECT engine-created nodes not yet reviewed."""
+        async with self._pool.acquire() as conn:
+            rows = await conn.fetch(
+                """
+                SELECT * FROM kg_nodes
+                WHERE focus_id = $1
+                  AND provenance_type = 'engine'
+                  AND (metadata->>'reviewed' IS NULL OR metadata->>'reviewed' = 'false')
+                ORDER BY created_at DESC
+                """,
+                focus_id,
+            )
+            return [self._parse_row(row) for row in rows]
+
+    async def mark_reviewed(self, node_id: str, accepted: bool) -> bool:
+        """Accept or reject an engine-created node.
+
+        - accepted=True: sets metadata.reviewed = true
+        - accepted=False: deletes the node (CASCADE to edges)
+        """
+        async with self._pool.acquire() as conn:
+            if accepted:
+                result = await conn.execute(
+                    """
+                    UPDATE kg_nodes
+                    SET metadata = metadata || '{"reviewed": true}'::jsonb,
+                        updated_at = NOW()
+                    WHERE id = $1
+                    """,
+                    node_id,
+                )
+                return result != "UPDATE 0"
+            else:
+                result = await conn.execute(
+                    "DELETE FROM kg_nodes WHERE id = $1",
+                    node_id,
+                )
+                return result != "DELETE 0"
+
     # ── Composite queries ──
 
     async def get_node_with_edges(

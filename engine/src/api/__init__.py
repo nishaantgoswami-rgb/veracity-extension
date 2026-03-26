@@ -16,6 +16,7 @@ from .focus import router as focus_router
 from .kg import router as kg_router
 from .inquiry import router as inquiry_router
 from .investigation_engine import router as investigation_engine_router
+from .activity import router as activity_router
 from .research import router as research_router
 
 if TYPE_CHECKING:
@@ -39,6 +40,9 @@ router.include_router(focus_router)
 
 # Include KG router
 router.include_router(kg_router)
+
+# Include activity/review router
+router.include_router(activity_router)
 
 # These will be set by main.py lifespan
 runner: InvestigationRunner | None = None
