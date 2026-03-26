@@ -1,0 +1,729 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import type { Focus, KgNode, KgEdge } from '../../types/focus';
+  import type { EngineActivity } from '../../types/activity';
+  import { fetchFocus, fetchKgNodes, fetchKgEdges, fetchFocusInquiries } from '../../api/focus';
+  import { pauseEngine, resumeEngine, stopEngine } from '../../api/researcher-engine';
+  import KnowledgeGraphCanvas from './KnowledgeGraphCanvas.svelte';
+  import ActivityFeed from './ActivityFeed.svelte';
+  import LifecycleStatusBadge from './LifecycleStatusBadge.svelte';
+  import InquiryThreadBar from './InquiryThreadBar.svelte';
+
+  // ── Props ──
+  interface Props {
+    focusId: string;
+  }
+
+  let { focusId }: Props = $props();
+
+  // ── State ──
+  let focus: Focus | null = $state(null);
+  let kgNodes: KgNode[] = $state([]);
+  let kgEdges: KgEdge[] = $state([]);
+  let linkedInquiries: { id: string; title: string; nodeCount: number }[] = $state([]);
+  let activities: EngineActivity[] = $state([]);
+  let reviewCount = $state(0);
+  let loading = $state(true);
+  let error: string | null = $state(null);
+
+  // Panel state
+  let rightPanel: 'activity' | 'inspector' = $state('activity');
+  let selectedNodeId: string | null = $state(null);
+
+  // Inquiry drawer state
+  let activeInquiryId: string | null = $state(null);
+  let isDrawerOpen = $state(false);
+
+  // Title editing state
+  let isEditingTitle = $state(false);
+  let editTitle = $state('');
+
+  // Engine status (mapped to LifecycleStatusBadge-compatible values)
+  type LifecycleStatus = 'active' | 'synthesizing' | 'dormant' | 'concluded';
+  let engineStatus: LifecycleStatus = $state('dormant');
+
+  // ── Derived ──
+  let selectedNode = $derived(
+    selectedNodeId ? kgNodes.find(n => n.id === selectedNodeId) ?? null : null
+  );
+
+  // ── Helpers ──
+  function mapEngineStatus(rawStatus: Focus['engine_status']): LifecycleStatus {
+    if (rawStatus === 'active') return 'active';
+    if (rawStatus === 'paused') return 'dormant';
+    if (rawStatus === 'complete') return 'concluded';
+    return 'dormant';
+  }
+
+  // ── Data Fetching ──
+  async function loadData() {
+    loading = true;
+    error = null;
+    try {
+      const [focusData, nodes, edges, inquiries] = await Promise.all([
+        fetchFocus(focusId),
+        fetchKgNodes(focusId),
+        fetchKgEdges(focusId),
+        fetchFocusInquiries(focusId),
+      ]);
+
+      focus = focusData;
+      engineStatus = mapEngineStatus(focusData.engine_status);
+      kgNodes = nodes;
+      kgEdges = edges;
+      linkedInquiries = inquiries.map(inq => ({
+        id: inq.id,
+        title: inq.title,
+        nodeCount: nodes.filter(n => n.provenance_id === inq.id).length,
+      }));
+    } catch (e) {
+      error = e instanceof Error ? e.message : 'Failed to load investigation data';
+    } finally {
+      loading = false;
+    }
+  }
+
+  onMount(() => {
+    loadData();
+  });
+
+  // ── Node selection handlers ──
+  function handleSelectNode(id: string | null) {
+    selectedNodeId = id;
+    if (id !== null) {
+      rightPanel = 'inspector';
+    }
+  }
+
+  function handleSwitchToActivity() {
+    rightPanel = 'activity';
+    selectedNodeId = null;
+  }
+
+  function handleSwitchToInspector() {
+    if (selectedNode) {
+      rightPanel = 'inspector';
+    }
+  }
+
+  // ── Engine control handlers ──
+  async function handlePause() {
+    try {
+      await pauseEngine(focusId);
+      engineStatus = 'dormant';
+    } catch (e) {
+      console.error('[Investigation] Failed to pause engine:', e);
+    }
+  }
+
+  async function handleResume() {
+    try {
+      await resumeEngine(focusId);
+      engineStatus = 'active';
+    } catch (e) {
+      console.error('[Investigation] Failed to resume engine:', e);
+    }
+  }
+
+  async function handleStop() {
+    try {
+      await stopEngine(focusId);
+      engineStatus = 'concluded';
+    } catch (e) {
+      console.error('[Investigation] Failed to stop engine:', e);
+    }
+  }
+
+  // ── Review handler ──
+  function handleReviewItem(activityId: string) {
+    // Scroll the graph to the relevant node if provenance matches
+    const relatedNode = kgNodes.find(n => n.provenance_id === activityId);
+    if (relatedNode) {
+      selectedNodeId = relatedNode.id;
+    }
+  }
+
+  // ── Inquiry thread bar handlers ──
+  function handleSelectInquiry(id: string) {
+    if (id === activeInquiryId && isDrawerOpen) {
+      isDrawerOpen = false;
+    } else {
+      activeInquiryId = id;
+      isDrawerOpen = true;
+    }
+  }
+
+  function handleNewInquiry() {
+    // TODO (jabi.6): link new inquiry to this investigation focus
+    console.log('[Investigation] New inquiry requested for focus', focusId);
+  }
+
+  // ── Title editing ──
+  function handleTitleEdit() {
+    if (!focus) return;
+    editTitle = focus.title;
+    isEditingTitle = true;
+  }
+
+  function handleTitleSave() {
+    if (focus) {
+      focus = { ...focus, title: editTitle };
+    }
+    isEditingTitle = false;
+  }
+
+  function handleTitleKeydown(e: KeyboardEvent) {
+    if (e.key === 'Enter') handleTitleSave();
+    if (e.key === 'Escape') isEditingTitle = false;
+  }
+</script>
+
+<div class="ifv">
+  {#if loading}
+    <div class="ifv-loading">
+      <div class="ifv-spinner"></div>
+      <span>Loading investigation...</span>
+    </div>
+  {:else if error}
+    <div class="ifv-error">
+      <p>{error}</p>
+      <button onclick={loadData}>Retry</button>
+    </div>
+  {:else if focus}
+    <!-- Top bar -->
+    <div class="ifv-topbar">
+      <div class="ifv-topbar-left">
+        {#if isEditingTitle}
+          <input
+            class="ifv-title-input"
+            bind:value={editTitle}
+            onblur={handleTitleSave}
+            onkeydown={handleTitleKeydown}
+          />
+        {:else}
+          <h1 class="ifv-title" ondblclick={handleTitleEdit}>{focus.title}</h1>
+        {/if}
+        {#if focus.focus_statement}
+          <span class="ifv-subtitle">{focus.focus_statement}</span>
+        {/if}
+      </div>
+
+      <div class="ifv-topbar-center">
+        <LifecycleStatusBadge status={engineStatus} />
+      </div>
+
+      <div class="ifv-topbar-right">
+        {#if engineStatus === 'active'}
+          <button class="ctrl-btn ctrl-btn--pause" onclick={handlePause}>Pause</button>
+          <button class="ctrl-btn ctrl-btn--stop" onclick={handleStop}>Stop</button>
+        {:else if engineStatus === 'dormant'}
+          <button class="ctrl-btn ctrl-btn--resume" onclick={handleResume}>Resume</button>
+          <button class="ctrl-btn ctrl-btn--stop" onclick={handleStop}>Stop</button>
+        {:else if engineStatus === 'synthesizing'}
+          <button class="ctrl-btn ctrl-btn--stop" onclick={handleStop}>Stop</button>
+        {/if}
+      </div>
+    </div>
+
+    <!-- Main content: graph + right panel -->
+    <div class="ifv-body" class:drawer-open={isDrawerOpen}>
+      <!-- Left: Knowledge Graph Canvas -->
+      <div class="ifv-graph">
+        <KnowledgeGraphCanvas
+          nodes={kgNodes}
+          edges={kgEdges}
+          {selectedNodeId}
+          onSelectNode={handleSelectNode}
+        />
+      </div>
+
+      <!-- Right: panel with tabs -->
+      <div class="ifv-panel">
+        <div class="panel-tabs">
+          <button
+            class="panel-tab"
+            class:active={rightPanel === 'activity'}
+            onclick={handleSwitchToActivity}
+          >
+            Activity
+            {#if reviewCount > 0}
+              <span class="review-badge">{reviewCount}</span>
+            {/if}
+          </button>
+          <button
+            class="panel-tab"
+            class:active={rightPanel === 'inspector'}
+            onclick={handleSwitchToInspector}
+            disabled={!selectedNode}
+          >
+            Inspector
+          </button>
+        </div>
+
+        <div class="panel-content">
+          {#if rightPanel === 'activity'}
+            <ActivityFeed
+              {focusId}
+              bind:activities
+              bind:reviewCount
+              onReviewItem={handleReviewItem}
+            />
+          {:else if rightPanel === 'inspector' && selectedNode}
+            <div class="inspector">
+              <div class="inspector-header">
+                <h3 class="inspector-label">{selectedNode.display_name || selectedNode.label}</h3>
+                <span
+                  class="inspector-type"
+                  data-type={selectedNode.node_type}
+                >{selectedNode.node_type}</span>
+              </div>
+              <dl class="inspector-details">
+                <div class="inspector-row">
+                  <dt>Confidence</dt>
+                  <dd>
+                    <span class="conf-bar">
+                      <span
+                        class="conf-fill"
+                        style="width: {Math.round(selectedNode.confidence_score * 100)}%"
+                      ></span>
+                    </span>
+                    {Math.round(selectedNode.confidence_score * 100)}%
+                  </dd>
+                </div>
+                <div class="inspector-row">
+                  <dt>Provenance</dt>
+                  <dd>
+                    <span
+                      class="provenance-badge"
+                      class:engine={selectedNode.provenance_type === 'engine'}
+                      class:user={selectedNode.provenance_type === 'user'}
+                      class:inquiry={selectedNode.provenance_type === 'inquiry'}
+                    >{selectedNode.provenance_type}</span>
+                  </dd>
+                </div>
+                <div class="inspector-row">
+                  <dt>Updated</dt>
+                  <dd>{new Date(selectedNode.updated_at).toLocaleString()}</dd>
+                </div>
+                {#if selectedNode.provenance_type === 'engine' && !selectedNode.metadata?.reviewed}
+                  <div class="inspector-row inspector-review-notice">
+                    <dt>Review</dt>
+                    <dd><span class="needs-review">Needs review</span></dd>
+                  </div>
+                {/if}
+              </dl>
+            </div>
+          {:else}
+            <div class="panel-empty">
+              <p>Select a node to inspect it</p>
+            </div>
+          {/if}
+        </div>
+      </div>
+    </div>
+
+    <!-- Inquiry thread bar (always at bottom) -->
+    <InquiryThreadBar
+      inquiries={linkedInquiries}
+      {activeInquiryId}
+      onSelectInquiry={handleSelectInquiry}
+      onNewInquiry={handleNewInquiry}
+      {isDrawerOpen}
+    />
+  {/if}
+</div>
+
+<style>
+  .ifv {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg-primary);
+  }
+
+  /* ── Loading / Error ── */
+  .ifv-loading,
+  .ifv-error {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    gap: 12px;
+    color: var(--text-muted);
+    font-size: 0.9rem;
+  }
+
+  .ifv-error button {
+    padding: 8px 16px;
+    border: 1px solid var(--glass-border);
+    border-radius: 6px;
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    cursor: pointer;
+  }
+
+  .ifv-spinner {
+    width: 24px;
+    height: 24px;
+    border: 2px solid var(--glass-border);
+    border-top-color: var(--accent-primary);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+
+  @keyframes spin {
+    to { transform: rotate(360deg); }
+  }
+
+  /* ── Top bar ── */
+  .ifv-topbar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 20px;
+    border-bottom: 1px solid var(--glass-border);
+    background: var(--bg-secondary);
+    flex-shrink: 0;
+    min-height: 52px;
+  }
+
+  .ifv-topbar-left {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .ifv-topbar-center {
+    flex-shrink: 0;
+  }
+
+  .ifv-topbar-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  .ifv-title {
+    margin: 0;
+    font-size: 1.05rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    cursor: text;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .ifv-title-input {
+    margin: 0;
+    font-size: 1.05rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    background: var(--bg-secondary);
+    border: 1px solid var(--accent-primary);
+    border-radius: 4px;
+    padding: 2px 8px;
+    outline: none;
+  }
+
+  .ifv-subtitle {
+    font-size: 0.8rem;
+    color: var(--text-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    flex-shrink: 1;
+  }
+
+  /* ── Engine control buttons ── */
+  .ctrl-btn {
+    padding: 5px 14px;
+    border-radius: 6px;
+    border: 1px solid transparent;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s;
+    letter-spacing: 0.02em;
+  }
+
+  .ctrl-btn--pause {
+    background: rgba(251, 191, 36, 0.12);
+    border-color: rgba(251, 191, 36, 0.35);
+    color: #fbbf24;
+  }
+
+  .ctrl-btn--pause:hover {
+    background: rgba(251, 191, 36, 0.22);
+    border-color: rgba(251, 191, 36, 0.55);
+  }
+
+  .ctrl-btn--resume {
+    background: rgba(74, 222, 128, 0.12);
+    border-color: rgba(74, 222, 128, 0.35);
+    color: #4ade80;
+  }
+
+  .ctrl-btn--resume:hover {
+    background: rgba(74, 222, 128, 0.22);
+    border-color: rgba(74, 222, 128, 0.55);
+  }
+
+  .ctrl-btn--stop {
+    background: rgba(239, 68, 68, 0.1);
+    border-color: rgba(239, 68, 68, 0.3);
+    color: #ef4444;
+  }
+
+  .ctrl-btn--stop:hover {
+    background: rgba(239, 68, 68, 0.2);
+    border-color: rgba(239, 68, 68, 0.5);
+  }
+
+  /* ── Body: graph + panel ── */
+  .ifv-body {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+    transition: flex 0.3s ease;
+  }
+
+  .ifv-body.drawer-open {
+    flex: 0.6;
+  }
+
+  .ifv-graph {
+    flex: 1;
+    min-width: 0;
+    position: relative;
+  }
+
+  .ifv-panel {
+    width: 380px;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    border-left: 1px solid var(--glass-border);
+    background: var(--bg-secondary);
+    overflow: hidden;
+  }
+
+  /* ── Panel tabs ── */
+  .panel-tabs {
+    display: flex;
+    gap: 0;
+    border-bottom: 1px solid var(--glass-border);
+    flex-shrink: 0;
+    padding: 0 8px;
+  }
+
+  .panel-tab {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 10px 14px;
+    background: none;
+    border: none;
+    border-bottom: 2px solid transparent;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-muted);
+    cursor: pointer;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    transition: color 0.15s, border-color 0.15s;
+    margin-bottom: -1px;
+  }
+
+  .panel-tab:hover:not(:disabled) {
+    color: var(--text-secondary);
+  }
+
+  .panel-tab.active {
+    color: var(--text-primary);
+    border-bottom-color: var(--accent-primary);
+  }
+
+  .panel-tab:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+
+  /* ── Review badge ── */
+  .review-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: rgba(251, 191, 36, 0.2);
+    color: #fbbf24;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0;
+  }
+
+  /* ── Panel content ── */
+  .panel-content {
+    flex: 1;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .panel-empty {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    color: var(--text-muted);
+    font-size: 12px;
+    font-style: italic;
+  }
+
+  /* ── Inspector ── */
+  .inspector {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    padding: 16px;
+    overflow-y: auto;
+  }
+
+  .inspector-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+
+  .inspector-label {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    line-height: 1.3;
+    word-break: break-word;
+  }
+
+  .inspector-type {
+    flex-shrink: 0;
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    padding: 3px 8px;
+    border-radius: 4px;
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--text-muted);
+  }
+
+  .inspector-type[data-type="entity"] { color: #7AB8E6; background: rgba(122, 184, 230, 0.12); }
+  .inspector-type[data-type="concept"] { color: #E6C97A; background: rgba(230, 201, 122, 0.12); }
+  .inspector-type[data-type="claim"] { color: #7AE6A0; background: rgba(122, 230, 160, 0.12); }
+  .inspector-type[data-type="source"] { color: #E67A7A; background: rgba(230, 122, 122, 0.12); }
+  .inspector-type[data-type="event"] { color: #C97AE6; background: rgba(201, 122, 230, 0.12); }
+
+  .inspector-details {
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .inspector-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .inspector-row dt {
+    flex-shrink: 0;
+    width: 80px;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-muted);
+  }
+
+  .inspector-row dd {
+    margin: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--text-secondary);
+    flex: 1;
+  }
+
+  /* Confidence bar */
+  .conf-bar {
+    display: inline-block;
+    width: 60px;
+    height: 4px;
+    background: rgba(255, 255, 255, 0.08);
+    border-radius: 2px;
+    overflow: hidden;
+    flex-shrink: 0;
+  }
+
+  .conf-fill {
+    display: block;
+    height: 100%;
+    background: var(--accent-primary);
+    border-radius: 2px;
+    transition: width 0.3s ease;
+  }
+
+  /* Provenance badge */
+  .provenance-badge {
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    padding: 2px 7px;
+    border-radius: 4px;
+  }
+
+  .provenance-badge.engine {
+    background: rgba(251, 191, 36, 0.12);
+    color: #fbbf24;
+  }
+
+  .provenance-badge.user {
+    background: rgba(74, 222, 128, 0.12);
+    color: #4ade80;
+  }
+
+  .provenance-badge.inquiry {
+    background: rgba(129, 140, 248, 0.12);
+    color: #818cf8;
+  }
+
+  /* Review notice */
+  .inspector-review-notice {
+    margin-top: 4px;
+    padding-top: 10px;
+    border-top: 1px solid var(--glass-border);
+  }
+
+  .needs-review {
+    font-size: 11px;
+    font-weight: 600;
+    color: #fbbf24;
+    background: rgba(251, 191, 36, 0.12);
+    border: 1px solid rgba(251, 191, 36, 0.3);
+    padding: 2px 8px;
+    border-radius: 4px;
+  }
+</style>
