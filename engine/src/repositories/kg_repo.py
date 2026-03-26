@@ -236,6 +236,8 @@ class KgRepository:
 
     async def delete_edge(self, edge_id: str, focus_id: str) -> bool:
         """DELETE edge. Returns True if deleted."""
+        if self._pool is None:
+            return False
         async with self._pool.acquire() as conn:
             result = await conn.execute(
                 "DELETE FROM kg_edges WHERE id = $1 AND focus_id = $2",
@@ -243,6 +245,179 @@ class KgRepository:
                 focus_id,
             )
             return result != "DELETE 0"
+
+    # ── Upsert operations (for engine persistence) ──
+
+    async def upsert_node(
+        self,
+        id: str,
+        focus_id: str,
+        label: str,
+        node_type: str,
+        confidence_score: float = 0.5,
+        provenance_type: str = "engine",
+        provenance_id: str | None = None,
+        metadata: dict | None = None,
+        display_name: str | None = None,
+    ) -> None:
+        """INSERT or UPDATE a KG node."""
+        if self._pool is None:
+            return
+        meta_json = json.dumps(metadata or {})
+        confidence_level = (
+            "very_high" if confidence_score >= 0.85 else
+            "high" if confidence_score >= 0.7 else
+            "medium" if confidence_score >= 0.4 else
+            "low"
+        )
+        async with self._pool.acquire() as conn:
+            await conn.execute(
+                """
+                INSERT INTO kg_nodes (id, focus_id, label, node_type, display_name,
+                    confidence_score, confidence_level, provenance_type, provenance_id, metadata)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb)
+                ON CONFLICT (id) DO UPDATE SET
+                    label = EXCLUDED.label,
+                    confidence_score = EXCLUDED.confidence_score,
+                    confidence_level = EXCLUDED.confidence_level,
+                    metadata = EXCLUDED.metadata,
+                    updated_at = NOW()
+                """,
+                id, focus_id, label, node_type, display_name,
+                confidence_score, confidence_level, provenance_type, provenance_id, meta_json,
+            )
+
+    async def upsert_edge(
+        self,
+        id: str,
+        focus_id: str,
+        from_node_id: str,
+        to_node_id: str,
+        relationship_type: str,
+        label: str | None = None,
+        confidence_score: float = 0.5,
+        provenance_type: str = "engine",
+        provenance_id: str | None = None,
+    ) -> None:
+        """INSERT an edge (edges are immutable, skip on conflict)."""
+        if self._pool is None:
+            return
+        async with self._pool.acquire() as conn:
+            await conn.execute(
+                """
+                INSERT INTO kg_edges (id, focus_id, from_node_id, to_node_id,
+                    relationship_type, label, confidence_score, provenance_type, provenance_id)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+                ON CONFLICT (id) DO NOTHING
+                """,
+                id, focus_id, from_node_id, to_node_id,
+                relationship_type, label, confidence_score, provenance_type, provenance_id,
+            )
+
+    async def load_nodes(self, focus_id: str) -> list[dict]:
+        """SELECT all nodes for a focus."""
+        if self._pool is None:
+            return []
+        async with self._pool.acquire() as conn:
+            rows = await conn.fetch(
+                "SELECT * FROM kg_nodes WHERE focus_id = $1 ORDER BY created_at", focus_id
+            )
+            return [dict(r) for r in rows]
+
+    async def load_edges(self, focus_id: str) -> list[dict]:
+        """SELECT all edges for a focus."""
+        if self._pool is None:
+            return []
+        async with self._pool.acquire() as conn:
+            rows = await conn.fetch(
+                "SELECT * FROM kg_edges WHERE focus_id = $1 ORDER BY created_at", focus_id
+            )
+            return [dict(r) for r in rows]
+
+    async def delete_node(self, node_id: str) -> None:
+        """DELETE a node (cascades to edges via FK)."""
+        if self._pool is None:
+            return
+        async with self._pool.acquire() as conn:
+            await conn.execute("DELETE FROM kg_nodes WHERE id = $1", node_id)
+
+    # ── Activity log ──
+
+    async def log_activity(
+        self,
+        focus_id: str,
+        kind: str,
+        message: str,
+        detail: dict | None = None,
+        cycle_id: int | None = None,
+    ) -> str:
+        """INSERT an engine activity log entry. Returns the activity ID."""
+        if self._pool is None:
+            return ""
+        activity_id = str(uuid.uuid4())
+        detail_json = json.dumps(detail or {})
+        async with self._pool.acquire() as conn:
+            await conn.execute(
+                """
+                INSERT INTO engine_activity_log (id, focus_id, kind, message, detail, cycle_id)
+                VALUES ($1, $2, $3, $4, $5::jsonb, $6)
+                """,
+                activity_id, focus_id, kind, message, detail_json, cycle_id,
+            )
+        return activity_id
+
+    async def list_activities(
+        self, focus_id: str, limit: int = 50, offset: int = 0
+    ) -> list[dict]:
+        """SELECT activity log entries, newest first."""
+        if self._pool is None:
+            return []
+        async with self._pool.acquire() as conn:
+            rows = await conn.fetch(
+                """
+                SELECT * FROM engine_activity_log
+                WHERE focus_id = $1
+                ORDER BY created_at DESC
+                LIMIT $2 OFFSET $3
+                """,
+                focus_id, limit, offset,
+            )
+            return [dict(r) for r in rows]
+
+    async def list_review_items(self, focus_id: str) -> list[dict]:
+        """SELECT engine-created nodes not yet reviewed."""
+        if self._pool is None:
+            return []
+        async with self._pool.acquire() as conn:
+            rows = await conn.fetch(
+                """
+                SELECT * FROM kg_nodes
+                WHERE focus_id = $1
+                  AND provenance_type = 'engine'
+                  AND (metadata->>'reviewed')::boolean IS NOT TRUE
+                ORDER BY created_at DESC
+                """,
+                focus_id,
+            )
+            return [dict(r) for r in rows]
+
+    async def mark_reviewed(self, node_id: str, accepted: bool) -> None:
+        """Mark an engine-created node as reviewed (accept) or delete it (reject)."""
+        if self._pool is None:
+            return
+        if accepted:
+            async with self._pool.acquire() as conn:
+                await conn.execute(
+                    """
+                    UPDATE kg_nodes
+                    SET metadata = metadata || '{"reviewed": true}'::jsonb,
+                        updated_at = NOW()
+                    WHERE id = $1
+                    """,
+                    node_id,
+                )
+        else:
+            await self.delete_node(node_id)
 
     # ── Composite queries ──
 

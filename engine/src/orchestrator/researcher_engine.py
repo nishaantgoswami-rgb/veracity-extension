@@ -28,12 +28,15 @@ class ResearcherEngine:
     search tools in a continuous gap-filling loop.
     """
 
-    def __init__(self, workspace_id: str, poll_interval: int = 300):
+    def __init__(self, workspace_id: str, poll_interval: int = 300,
+                 kg_repo: "KgRepository | None" = None, focus_id: str | None = None):
         self.workspace_id = workspace_id
+        self.focus_id = focus_id or workspace_id
         self.poll_interval = poll_interval  # seconds between cycles
         self.state = EngineState.ACTIVE
         self._task: asyncio.Task | None = None
         self._event_queue: asyncio.Queue[dict] = asyncio.Queue()
+        self._kg_repo = kg_repo
         self._knowledge_graph: dict = {
             "claims": [], "evidence": [], "sources": [], "connections": []
         }
@@ -52,6 +55,9 @@ class ResearcherEngine:
             self._knowledge_graph = initial_kg
         if initial_model:
             self._working_model = initial_model
+        # Schedule KG load from Postgres if repo available and no initial KG provided
+        if self._kg_repo and not initial_kg:
+            asyncio.create_task(self._load_kg_from_db())
         self.state = EngineState.ACTIVE
         self._task = asyncio.create_task(self._run_loop())
         logger.info("ResearcherEngine started for workspace %s", self.workspace_id)
@@ -75,6 +81,9 @@ class ResearcherEngine:
         self.state = EngineState.COMPLETE
         if self._task and not self._task.done():
             self._task.cancel()
+        # Flush final KG state to DB
+        if self._kg_repo:
+            asyncio.create_task(self._persist_kg_to_db())
         self._emit("engine_complete", {"workspace_id": self.workspace_id})
         logger.info("ResearcherEngine stopped for workspace %s", self.workspace_id)
 
@@ -100,6 +109,82 @@ class ResearcherEngine:
             self._event_queue.put_nowait({"event": event, "data": data})
         except asyncio.QueueFull:
             logger.warning("Event queue full, dropping event: %s", event)
+
+    async def _load_kg_from_db(self):
+        """Load existing KG from Postgres on startup."""
+        if not self._kg_repo:
+            return
+        try:
+            nodes = await self._kg_repo.load_nodes(self.focus_id)
+            edges = await self._kg_repo.load_edges(self.focus_id)
+            # Convert DB rows to in-memory format
+            claims = [n for n in nodes if n.get("node_type") == "claim"]
+            sources = [n for n in nodes if n.get("node_type") == "source"]
+            evidence = [n for n in nodes if n.get("node_type") not in ("claim", "source")]
+            self._knowledge_graph = {
+                "claims": [{"id": c["id"], "text": c["label"], "confidence": c.get("confidence_score", 0.5), "evidence": []} for c in claims],
+                "evidence": [{"id": e["id"], "text": e["label"]} for e in evidence],
+                "sources": [{"id": s["id"], "title": s["label"], "url": s.get("display_name", "")} for s in sources],
+                "connections": [{"from": e["from_node_id"], "to": e["to_node_id"], "type": e.get("relationship_type", "")} for e in edges],
+            }
+            logger.info("Loaded %d nodes, %d edges from DB for focus %s", len(nodes), len(edges), self.focus_id)
+        except Exception as e:
+            logger.error("Failed to load KG from DB: %s", e)
+
+    async def _persist_kg_to_db(self):
+        """Write new/changed KG data to Postgres after each cycle."""
+        if not self._kg_repo:
+            return
+        try:
+            cycle_id = self._cycle_count
+
+            # Persist claims as nodes
+            for claim in self._knowledge_graph.get("claims", []):
+                await self._kg_repo.upsert_node(
+                    id=claim.get("id", str(uuid.uuid4())),
+                    focus_id=self.focus_id,
+                    label=claim.get("text", ""),
+                    node_type="claim",
+                    confidence_score=claim.get("confidence", 0.5),
+                    provenance_type="engine",
+                    provenance_id=str(cycle_id),
+                )
+
+            # Persist sources as nodes
+            for source in self._knowledge_graph.get("sources", []):
+                await self._kg_repo.upsert_node(
+                    id=source.get("id", str(uuid.uuid4())),
+                    focus_id=self.focus_id,
+                    label=source.get("title", ""),
+                    node_type="source",
+                    display_name=source.get("url", ""),
+                    provenance_type="engine",
+                    provenance_id=str(cycle_id),
+                )
+
+            # Persist connections as edges (using existing IDs from in-memory graph)
+            for conn in self._knowledge_graph.get("connections", []):
+                await self._kg_repo.upsert_edge(
+                    id=conn.get("id", str(uuid.uuid4())),
+                    focus_id=self.focus_id,
+                    from_node_id=conn.get("from", ""),
+                    to_node_id=conn.get("to", ""),
+                    relationship_type=conn.get("type", "related"),
+                    provenance_type="engine",
+                    provenance_id=str(cycle_id),
+                )
+
+            # Log activity
+            await self._kg_repo.log_activity(
+                focus_id=self.focus_id,
+                kind="cycle_complete",
+                message=f"Cycle {cycle_id}: {len(self._knowledge_graph.get('claims', []))} claims, "
+                        f"{len(self._knowledge_graph.get('sources', []))} sources",
+                detail={"cycle": cycle_id, "working_model": self._working_model},
+                cycle_id=cycle_id,
+            )
+        except Exception as e:
+            logger.error("Failed to persist KG to DB: %s", e)
 
     # ── Main loop ──
 
@@ -544,6 +629,9 @@ If evidence doesn't relate to any existing claim, mark it as "new_claim" in clai
             # Generate summary if not present
             if not self._working_model.get("summary"):
                 await self._update_working_model_summary()
+
+        # Persist to Postgres
+        await self._persist_kg_to_db()
 
     async def _update_working_model_summary(self):
         """Update the working model summary using LLM."""

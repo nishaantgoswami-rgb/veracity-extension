@@ -4,7 +4,9 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from ..config import settings
+from ..db import get_pool
 from ..orchestrator.engine_registry import EngineRegistry
+from ..repositories.kg_repo import KgRepository
 
 router = APIRouter(prefix="/investigation")
 
@@ -19,11 +21,21 @@ class StartEngineRequest(BaseModel):
 @router.post("/{workspace_id}/start")
 async def start_engine(workspace_id: str, request: StartEngineRequest):
     """Start a researcher engine for an investigation workspace."""
+    # Get pool with graceful degradation if DB not initialized
+    kg_repo = None
+    try:
+        pool = get_pool()
+        kg_repo = KgRepository(pool)
+    except RuntimeError:
+        pass  # DB not initialized, engine will run without persistence
+
     engine = EngineRegistry.start(
         workspace_id,
         initial_kg=request.initial_kg,
         initial_model=request.initial_model,
         poll_interval=request.poll_interval,
+        kg_repo=kg_repo,
+        focus_id=workspace_id,
     )
     return {"status": "started", "workspace_id": workspace_id}
 

@@ -10,14 +10,15 @@ class EngineRegistry:
 
     @classmethod
     def start(cls, workspace_id: str, initial_kg: dict | None = None,
-              initial_model: dict | None = None, poll_interval: int = 300) -> ResearcherEngine:
+              initial_model: dict | None = None, poll_interval: int = 300,
+              kg_repo=None, focus_id: str | None = None) -> ResearcherEngine:
         """Start a new engine for a workspace."""
         if workspace_id in cls._engines:
             existing = cls._engines[workspace_id]
             if existing.state == EngineState.ACTIVE:
                 return existing  # Already running
             # Stopped/paused -- create new
-        engine = ResearcherEngine(workspace_id, poll_interval)
+        engine = ResearcherEngine(workspace_id, poll_interval, kg_repo=kg_repo, focus_id=focus_id)
         engine.start(initial_kg, initial_model)
         cls._engines[workspace_id] = engine
         return engine
