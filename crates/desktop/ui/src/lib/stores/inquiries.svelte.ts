@@ -20,6 +20,10 @@ function loadFromStorage(): Inquiry[] {
       if (!('workspaceId' in inquiry)) {
         (inquiry as any).workspaceId = null;
       }
+      // Add focusId if missing (migration)
+      if (!('focusId' in inquiry)) {
+        (inquiry as any).focusId = null;
+      }
       if (inquiry.messages.length > 0) {
         const last = inquiry.messages[inquiry.messages.length - 1];
         if (last.kind === 'progress') {
@@ -78,6 +82,7 @@ class InquiryStore {
       queue: [],
       activeInvestigationId: null,
       workspaceId: null,
+      focusId: null,
     };
     this.mutate(inquiries => [inquiry, ...inquiries].slice(0, MAX_INQUIRIES));
     return id;
@@ -167,6 +172,12 @@ class InquiryStore {
   setWorkspaceId(inquiryId: string, workspaceId: string | null) {
     this.mutate(inquiries => inquiries.map(inq =>
       inq.id === inquiryId ? { ...inq, workspaceId } : inq
+    ));
+  }
+
+  setFocusId(inquiryId: string, focusId: string | null) {
+    this.mutate(inquiries => inquiries.map(inq =>
+      inq.id === inquiryId ? { ...inq, focusId } : inq
     ));
   }
 

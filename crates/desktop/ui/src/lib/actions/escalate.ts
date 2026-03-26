@@ -1,25 +1,27 @@
 /**
  * Escalation Actions
- * 
- * Orchestration logic for promoting inquiries to Research or Investigation workspaces.
- * Coordinates between stores, API calls, and navigation.
+ *
+ * Orchestration logic for promoting inquiries to Research or Investigation focuses.
+ * Creates a Focus via the backend API and links the inquiry.
  */
 
 import { inquiryStore } from '../stores/inquiries.svelte';
 import { workspaceStore } from '../stores/workspaces.svelte';
 import { streamResearchQuerySSE, startInvestigation } from '../api';
 import type { Inquiry } from '../types/inquiry';
-import type { WorkspaceType } from '../types/workspace';
+import type { FocusType } from '../types/focus';
 import type { ResearchResult } from '../types';
 
+const API_BASE = '/api/v1';
+
 export interface EscalationResult {
-  workspaceId: string;
-  type: WorkspaceType;
+  focusId: string;
+  workspaceId?: string;  // DEPRECATED: kept for backward compat
+  type: FocusType;
 }
 
 /**
- * Derive a workspace title from an inquiry's conversation.
- * Uses the first user query as the title (truncated).
+ * Derive a focus title from an inquiry's conversation.
  */
 function deriveTitle(inquiry: Inquiry): string {
   const firstQuery = inquiry.messages.find(m => m.kind === 'query');
@@ -31,10 +33,9 @@ function deriveTitle(inquiry: Inquiry): string {
 }
 
 /**
- * Derive the research focus from an inquiry's conversation.
- * Combines all user queries for a richer focus string.
+ * Derive the focus statement from an inquiry's conversation.
  */
-function deriveFocus(inquiry: Inquiry): string {
+function deriveFocusStatement(inquiry: Inquiry): string {
   const queries = inquiry.messages
     .filter(m => m.kind === 'query')
     .map(m => m.kind === 'query' ? m.query : '')
@@ -43,178 +44,184 @@ function deriveFocus(inquiry: Inquiry): string {
 }
 
 /**
- * Run the initial research pipeline for a Research workspace.
- * Uses the streamResearchQuerySSE to get research results.
+ * Create a Focus on the backend API.
  */
-async function runInitialResearchPipeline(
-  workspaceId: string,
-  focus: string,
-  onUpdate?: (result: ResearchResult) => void
-): Promise<void> {
-  return new Promise((resolve) => {
-    const { abort, done } = streamResearchQuerySSE(
-      {
-        query: focus,
-        mode: 'research',
-      },
-      {
-        onStatus: (status) => {
-          console.log('[Research] Status:', status);
-        },
-        onSources: (sources) => {
-          console.log('[Research] Sources found:', sources.length);
-        },
-        onAnswer: (answer) => {
-          console.log('[Research] Answer received:', answer.slice(0, 100) + '...');
-        },
-        onDone: (result) => {
-          console.log('[Research] Research complete:', result);
-          // Update workspace with research results
-          if (result.claims && result.claims.length > 0) {
-            workspaceStore.updateKnowledgeGraph(workspaceId, {
-              claims: result.claims.map((c) => ({
-                id: crypto.randomUUID(),
-                text: c.text,
-                status: c.status || 'unverified',
-                confidence: c.confidence || 0.5,
-                sources: c.sources || [],
-                createdAt: Date.now(),
-                updatedAt: Date.now(),
-              })),
-              evidence: [],
-              sources: result.sources?.map((s) => ({
-                id: crypto.randomUUID(),
-                url: s.url,
-                title: s.title,
-                reliability: s.reliability || 0.5,
-                createdAt: Date.now(),
-              })) || [],
-              connections: [],
-            });
-          }
-          onUpdate?.(result);
-          resolve();
-        },
-        onError: (error) => {
-          console.error('[Research] Error:', error);
-          resolve(); // Don't fail the escalation on research errors
-        },
-      }
-    );
-
-    // Store abort function for cleanup if needed
-    (window as unknown as { __researchAbort?: () => void }).__researchAbort = abort;
+async function createFocusOnServer(
+  type: FocusType,
+  title: string,
+  focusStatement: string,
+): Promise<{ id: string }> {
+  const res = await fetch(`${API_BASE}/focuses`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ type, title, focus_statement: focusStatement }),
   });
+  if (!res.ok) {
+    throw new Error(`Failed to create focus: ${res.status} ${res.statusText}`);
+  }
+  return res.json();
 }
 
 /**
- * Escalate an inquiry to a Research workspace.
- * Returns the new workspace ID.
- * 
- * @param inquiryId - The ID of the inquiry to escalate
- * @returns Promise resolving to the escalation result
+ * Link an inquiry to a focus on the backend.
+ */
+async function linkInquiryOnServer(focusId: string, inquiryId: string): Promise<void> {
+  const res = await fetch(`${API_BASE}/focuses/${focusId}/inquiries/${inquiryId}`, {
+    method: 'POST',
+  });
+  if (!res.ok) {
+    console.error(`Failed to link inquiry: ${res.status}`);
+  }
+}
+
+/**
+ * Escalate an inquiry to a Research focus.
  */
 export async function escalateToResearch(inquiryId: string): Promise<EscalationResult> {
   const inquiry = inquiryStore.inquiries.find(i => i.id === inquiryId);
   if (!inquiry) throw new Error(`Inquiry ${inquiryId} not found`);
 
   const title = deriveTitle(inquiry);
-  const focus = deriveFocus(inquiry);
+  const focusStatement = deriveFocusStatement(inquiry);
 
-  // 1. Create workspace using the local store (for immediate UI feedback)
-  const workspaceId = workspaceStore.create(title, focus, 'research', inquiryId);
+  // 1. Create focus on server
+  const focus = await createFocusOnServer('research', title, focusStatement);
 
-  // 2. Link inquiry to workspace (bidirectional)
+  // 2. Link inquiry to focus on server
+  await linkInquiryOnServer(focus.id, inquiryId);
+
+  // 3. Update local state
+  inquiryStore.setFocusId(inquiryId, focus.id);
+
+  // 4. Also create local workspace for backward compatibility (will be removed later)
+  const workspaceId = workspaceStore.create(title, focusStatement, 'research', inquiryId);
   inquiryStore.setWorkspaceId(inquiryId, workspaceId);
 
-  // 3. Run initial research pipeline (async, non-blocking)
-  // This runs in the background and updates the workspace when complete
-  runInitialResearchPipeline(workspaceId, focus).catch((err) => {
-    console.error('Failed to run initial research pipeline:', err);
-  });
+  // 5. Run initial research pipeline in background
+  streamResearchQuerySSE(
+    { query: focusStatement, mode: 'research' },
+    {
+      onStatus: (status) => console.log('[Research] Status:', status),
+      onSources: (sources) => console.log('[Research] Sources:', sources.length),
+      onAnswer: (answer) => console.log('[Research] Answer:', answer.slice(0, 100)),
+      onDone: (result) => {
+        console.log('[Research] Complete');
+        if (result.claims && result.claims.length > 0) {
+          workspaceStore.updateKnowledgeGraph(workspaceId, {
+            claims: result.claims.map((c) => ({
+              id: crypto.randomUUID(),
+              text: c.text,
+              status: c.status || 'unverified',
+              confidence: c.confidence || 0.5,
+              sources: c.sources || [],
+              createdAt: Date.now(),
+              updatedAt: Date.now(),
+            })),
+            evidence: [],
+            sources: result.sources?.map((s) => ({
+              id: crypto.randomUUID(),
+              url: s.url,
+              title: s.title,
+              reliability: s.reliability || 0.5,
+              createdAt: Date.now(),
+            })) || [],
+            connections: [],
+          });
+        }
+      },
+      onError: (error) => console.error('[Research] Error:', error),
+    }
+  );
 
-  return { workspaceId, type: 'research' };
+  return { focusId: focus.id, workspaceId, type: 'research' };
 }
 
 /**
- * Escalate an inquiry to an Investigation workspace.
- * Returns the new workspace ID.
- * 
- * @param inquiryId - The ID of the inquiry to escalate
- * @returns Promise resolving to the escalation result
+ * Escalate an inquiry to an Investigation focus.
  */
 export async function escalateToInvestigation(inquiryId: string): Promise<EscalationResult> {
   const inquiry = inquiryStore.inquiries.find(i => i.id === inquiryId);
   if (!inquiry) throw new Error(`Inquiry ${inquiryId} not found`);
 
   const title = deriveTitle(inquiry);
-  const focus = deriveFocus(inquiry);
+  const focusStatement = deriveFocusStatement(inquiry);
 
-  // 1. Create workspace (investigation type -- sets engineStatus to 'active')
-  const workspaceId = workspaceStore.create(title, focus, 'investigation', inquiryId);
+  // 1. Create focus on server
+  const focus = await createFocusOnServer('investigation', title, focusStatement);
 
-  // 2. Link inquiry to workspace (bidirectional)
+  // 2. Link inquiry to focus on server
+  await linkInquiryOnServer(focus.id, inquiryId);
+
+  // 3. Update local state
+  inquiryStore.setFocusId(inquiryId, focus.id);
+
+  // 4. Also create local workspace for backward compatibility
+  const workspaceId = workspaceStore.create(title, focusStatement, 'investigation', inquiryId);
   inquiryStore.setWorkspaceId(inquiryId, workspaceId);
 
-  // 3. Start the Researcher Engine on the backend
+  // 5. Start the Researcher Engine
   try {
-    const result = await startInvestigation(focus, 'investigation');
+    const result = await startInvestigation(focusStatement, 'investigation');
     console.log('[Investigation] Engine started:', result.investigationId);
-    // Mark the engine as active in the workspace
     workspaceStore.setEngineStatus(workspaceId, 'active');
   } catch (e) {
     console.error('Failed to start researcher engine:', e);
-    // Don't fail the escalation -- workspace was created, engine can be started later
-    // Set status to paused so user can retry
     workspaceStore.setEngineStatus(workspaceId, 'paused');
   }
 
-  return { workspaceId, type: 'investigation' };
+  return { focusId: focus.id, workspaceId, type: 'investigation' };
 }
 
 /**
- * Link an existing inquiry to an existing workspace.
- * Creates a bidirectional link between the inquiry and workspace.
- * 
- * @param inquiryId - The ID of the inquiry to link
- * @param workspaceId - The ID of the target workspace
+ * Link an existing inquiry to an existing focus.
+ */
+export async function linkInquiryToFocus(inquiryId: string, focusId: string): Promise<void> {
+  await linkInquiryOnServer(focusId, inquiryId);
+  inquiryStore.setFocusId(inquiryId, focusId);
+}
+
+/**
+ * Legacy: Link inquiry to workspace (kept for backward compat).
  */
 export function linkInquiryToWorkspace(inquiryId: string, workspaceId: string): void {
-  // Bidirectional link
   inquiryStore.setWorkspaceId(inquiryId, workspaceId);
   workspaceStore.addInquiry(workspaceId, inquiryId);
 }
 
 /**
- * Unlink an inquiry from its workspace.
- * Removes the bidirectional link.
- * 
- * @param inquiryId - The ID of the inquiry to unlink
+ * Unlink an inquiry from its focus.
  */
-export function unlinkInquiry(inquiryId: string): void {
+export async function unlinkInquiry(inquiryId: string): Promise<void> {
   const inquiry = inquiryStore.inquiries.find(i => i.id === inquiryId);
-  if (!inquiry?.workspaceId) return;
+  if (!inquiry) return;
 
-  workspaceStore.removeInquiry(inquiry.workspaceId, inquiryId);
-  inquiryStore.setWorkspaceId(inquiryId, null);
+  // Unlink from focus on server
+  if (inquiry.focusId) {
+    const res = await fetch(
+      `${API_BASE}/focuses/${inquiry.focusId}/inquiries/${inquiryId}`,
+      { method: 'DELETE' },
+    );
+    if (!res.ok) console.error('Failed to unlink from focus:', res.status);
+    inquiryStore.setFocusId(inquiryId, null);
+  }
+
+  // Legacy workspace unlink
+  if (inquiry.workspaceId) {
+    workspaceStore.removeInquiry(inquiry.workspaceId, inquiryId);
+    inquiryStore.setWorkspaceId(inquiryId, null);
+  }
 }
 
 /**
- * Check if an inquiry is already linked to a workspace.
- * 
- * @param inquiryId - The ID of the inquiry to check
- * @returns True if the inquiry is linked to a workspace
+ * Check if an inquiry is linked to a focus or workspace.
  */
 export function isInquiryLinked(inquiryId: string): boolean {
   const inquiry = inquiryStore.inquiries.find(i => i.id === inquiryId);
-  return !!inquiry?.workspaceId;
+  return !!(inquiry?.focusId || inquiry?.workspaceId);
 }
 
 /**
- * Get the linked workspace for an inquiry (if any).
- * 
- * @param inquiryId - The ID of the inquiry
- * @returns The linked workspace or undefined
+ * Get the linked workspace for an inquiry (legacy, kept for compat).
  */
 export function getLinkedWorkspace(inquiryId: string) {
   const inquiry = inquiryStore.inquiries.find(i => i.id === inquiryId);
