@@ -49,6 +49,26 @@ export interface KgEdge {
   created_at: string;
 }
 
+export type HypothesisStatus = 'active' | 'confirmed' | 'refuted' | 'abandoned';
+export type EvidenceRelation = 'supports' | 'contradicts' | 'neutral';
+
+export interface HypothesisEvidence {
+  node_id: string;
+  relation: EvidenceRelation;
+  linked_at: string;  // ISO 8601
+}
+
+export interface Hypothesis {
+  id: string;
+  focus_id: string;
+  statement: string;
+  status: HypothesisStatus;
+  confidence: number;  // 0.0 - 1.0, computed from evidence balance
+  evidence: HypothesisEvidence[];
+  created_at: string;
+  updated_at: string;
+}
+
 export type EngineActivityType = 'synthesis' | 'gap_analysis' | 'confidence_update' | 'hypothesis_eval';
 
 export interface EngineActivity {
