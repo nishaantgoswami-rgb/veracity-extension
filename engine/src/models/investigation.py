@@ -1,12 +1,13 @@
-"""Investigation state models for engine v2.
+"""Investigation models — state tracking and Focus-scoped hypotheses / activity log.
 
-This module contains state tracking models for the investigation workflow.
-These are used by the InvestigationRunner to track progress through the
-six-phase investigation lifecycle (Understanding → Planning → Gathering →
-Analysis → Synthesis → Critique → Complete).
+State tracking models are used by the InvestigationRunner to track progress
+through the six-phase investigation lifecycle. Focus-scoped models (hypotheses,
+engine activity) are for the per-Focus investigation context.
 """
 
+from datetime import datetime
 from enum import StrEnum
+from typing import Any
 
 from pydantic import BaseModel, Field
 
@@ -91,3 +92,61 @@ class InvestigationState(BaseModel):
     max_tool_calls: int = 30
     gather_analyze_cycles: int = 0
     max_cycles: int = 3
+
+
+# --- Focus-scoped investigation models (hypotheses, activity log) ---
+
+
+class HypothesisStatus(StrEnum):
+    ACTIVE = "active"
+    CONFIRMED = "confirmed"
+    REFUTED = "refuted"
+    ABANDONED = "abandoned"
+
+
+class Hypothesis(BaseModel):
+    id: str
+    focus_id: str
+    statement: str
+    status: HypothesisStatus = HypothesisStatus.ACTIVE
+    confidence_score: float = 0.5
+    reasoning: str | None = None
+    supporting_node_ids: list[str] = Field(default_factory=list)
+    contradicting_node_ids: list[str] = Field(default_factory=list)
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
+
+
+class HypothesisCreate(BaseModel):
+    statement: str
+    status: HypothesisStatus = HypothesisStatus.ACTIVE
+    confidence_score: float = 0.5
+    reasoning: str | None = None
+    supporting_node_ids: list[str] = Field(default_factory=list)
+    contradicting_node_ids: list[str] = Field(default_factory=list)
+
+
+class HypothesisUpdate(BaseModel):
+    statement: str | None = None
+    status: HypothesisStatus | None = None
+    confidence_score: float | None = None
+    reasoning: str | None = None
+    supporting_node_ids: list[str] | None = None
+    contradicting_node_ids: list[str] | None = None
+
+
+class EngineActivity(BaseModel):
+    id: str
+    focus_id: str
+    activity_kind: str
+    message: str | None = None
+    detail: dict[str, Any] | None = None
+    node_ids: list[str] = Field(default_factory=list)
+    created_at: datetime | None = None
+
+
+class EngineActivityCreate(BaseModel):
+    activity_kind: str
+    message: str | None = None
+    detail: dict[str, Any] | None = None
+    node_ids: list[str] = Field(default_factory=list)
