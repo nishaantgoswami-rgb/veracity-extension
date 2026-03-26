@@ -1,12 +1,14 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import type { Focus, KgNode, KgEdge } from '../../types/focus';
-  import { fetchFocus, fetchKgNodes, fetchKgEdges, fetchFocusInquiries } from '../../api/focus';
+  import { fetchFocus, fetchKgNodes, fetchKgEdges, fetchFocusInquiries, createKgNode, createKgEdge } from '../../api/focus';
   import KnowledgeGraphCanvas from '../focus/KnowledgeGraphCanvas.svelte';
   import InspectorPanel from '../focus/InspectorPanel.svelte';
   import InquiryThreadBar from '../focus/InquiryThreadBar.svelte';
   import InquiryView from '../investigation/InquiryView.svelte';
   import { inquiryStore } from '../../stores/inquiries.svelte';
+  import EntityProposalModal from '../focus/EntityProposalModal.svelte';
+  import { extractEntitiesFromResult, type ProposedEntity, type ProposedRelationship } from '../../utils/extractEntities';
 
   // ── Props ──
   interface Props {
@@ -29,6 +31,14 @@
   // Inquiry drawer state
   let activeInquiryId: string | null = $state(null);
   let isDrawerOpen = $state(false);
+
+  // Entity proposal state
+  let showProposal = $state(false);
+  let proposedEntities: ProposedEntity[] = $state([]);
+  let proposedRelationships: ProposedRelationship[] = $state([]);
+
+  // Track result message IDs we've already processed to avoid re-triggering
+  let processedResultIds = new Set<string>();
 
   // View mode toggle (only Graph active in this phase)
   let viewMode: 'graph' | 'matrix' | 'timeline' = $state('graph');
@@ -65,6 +75,18 @@
       ? inquiryStore.inquiries.find(i => i.id === activeInquiryId) ?? null
       : null
   );
+
+  // ── Watch active inquiry for completed results ──
+  $effect(() => {
+    if (!activeInquiry) return;
+    const messages = activeInquiry.messages;
+    for (const msg of messages) {
+      if (msg.kind === 'result' && !processedResultIds.has(msg.id)) {
+        processedResultIds.add(msg.id);
+        handleInquiryComplete(msg.result as unknown as Record<string, unknown>);
+      }
+    }
+  });
 
   // ── Data Fetching ──
   async function loadFocusData() {
@@ -143,6 +165,72 @@
   function handleTitleKeydown(e: KeyboardEvent) {
     if (e.key === 'Enter') handleTitleSave();
     if (e.key === 'Escape') isEditingTitle = false;
+  }
+
+  function handleInquiryComplete(result: Record<string, unknown>) {
+    const { entities, relationships } = extractEntitiesFromResult(result as any);
+    if (entities.length > 0) {
+      proposedEntities = entities;
+      proposedRelationships = relationships;
+      showProposal = true;
+    }
+  }
+
+  async function handleProposalConfirm(
+    selectedEntities: ProposedEntity[],
+    relationships: ProposedRelationship[]
+  ) {
+    showProposal = false;
+
+    // Create nodes, collecting tempId → real id mapping
+    const idMap = new Map<string, string>();
+
+    for (const entity of selectedEntities) {
+      try {
+        const node = await createKgNode(focusId, {
+          label: entity.label,
+          node_type: entity.nodeType,
+          display_name: entity.displayName,
+          confidence_score: entity.confidenceScore,
+          confidence_level: entity.confidenceLevel,
+          provenance_type: 'inquiry',
+          provenance_id: activeInquiryId,
+          metadata: { source_text: entity.sourceText },
+        });
+        idMap.set(entity.tempId, node.id);
+      } catch (e) {
+        console.error('Failed to create node:', e);
+      }
+    }
+
+    // Create edges
+    for (const rel of relationships) {
+      const fromId = idMap.get(rel.fromTempId);
+      const toId = idMap.get(rel.toTempId);
+      if (fromId && toId) {
+        try {
+          await createKgEdge(focusId, {
+            from_node_id: fromId,
+            to_node_id: toId,
+            relationship_type: rel.relationshipType,
+            confidence_score: rel.confidenceScore,
+            provenance_type: 'inquiry',
+            provenance_id: activeInquiryId,
+          });
+        } catch (e) {
+          console.error('Failed to create edge:', e);
+        }
+      }
+    }
+
+    // Reload KG data
+    await loadFocusData();
+  }
+
+  function handleProposalCancel() {
+    showProposal = false;
+    proposedEntities = [];
+    proposedRelationships = [];
   }
 </script>
 
@@ -230,6 +318,15 @@
       onNewInquiry={handleNewInquiry}
       {isDrawerOpen}
     />
+
+    {#if showProposal}
+      <EntityProposalModal
+        entities={proposedEntities}
+        relationships={proposedRelationships}
+        onConfirm={handleProposalConfirm}
+        onCancel={handleProposalCancel}
+      />
+    {/if}
   {/if}
 </div>
 
