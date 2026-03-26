@@ -147,6 +147,36 @@
       .attr('stroke-width', 2)
       .attr('cursor', 'pointer');
 
+    // Needs-review pulse rings (engine nodes without reviewed flag)
+    const pulseGroup = container.append('g').attr('class', 'pulse-rings');
+    const pulseElements = pulseGroup.selectAll('circle')
+      .data(simNodes.filter(d => d.data.provenance_type === 'engine' && !d.data.metadata?.reviewed))
+      .join('circle')
+      .attr('r', (d: SimNode) => BASE_RADIUS + RADIUS_PER_EDGE * d.edgeCount + 3)
+      .attr('fill', 'none')
+      .attr('stroke', '#fbbf24')
+      .attr('stroke-width', 2)
+      .attr('class', 'needs-review-pulse');
+
+    // Engine marker gear icons
+    const gearGroup = container.append('g').attr('class', 'engine-markers');
+    const gearElements = gearGroup.selectAll('g')
+      .data(simNodes.filter(d => d.data.provenance_type === 'engine'))
+      .join('g')
+      .attr('class', 'engine-marker');
+
+    gearElements.append('path')
+      .attr('d', 'M5 1.5L6 0h-2l1 1.5zm0 7L4 10h2L5 8.5zM1.5 5L0 4v2l1.5-1zm7 0L10 6V4L8.5 5zM2.5 2.5L1 1.5.3 2.8l1.5 1zM7.5 7.5L9 8.5l.7-1.3-1.5-1zM2.5 7.5l-1.2.7L2 9.5l1-1.5zM7.5 2.5l1.2-.7L8 .5 7 2z')
+      .attr('fill', 'var(--text-muted, #666)');
+
+    gearElements.append('circle')
+      .attr('cx', 5)
+      .attr('cy', 5)
+      .attr('r', 2)
+      .attr('fill', 'none')
+      .attr('stroke', 'var(--text-muted, #666)')
+      .attr('stroke-width', 0.5);
+
     // Node labels
     const labelGroup = container.append('g').attr('class', 'labels');
     const labelElements = labelGroup.selectAll('text')
@@ -217,6 +247,18 @@
         labelElements
           .attr('x', (d: SimNode) => d.x ?? 0)
           .attr('y', (d: SimNode) => d.y ?? 0);
+
+        pulseElements
+          .attr('cx', (d: SimNode) => d.x ?? 0)
+          .attr('cy', (d: SimNode) => d.y ?? 0);
+
+        gearElements
+          .attr('transform', (d: SimNode) => {
+            const r = BASE_RADIUS + RADIUS_PER_EDGE * d.edgeCount;
+            const gx = (d.x ?? 0) + r * 0.6 - 5;
+            const gy = (d.y ?? 0) - r * 0.6 - 5;
+            return `translate(${gx}, ${gy})`;
+          });
       });
 
     // Apply neighborhood highlighting
@@ -360,5 +402,18 @@
     font-size: 0.85rem;
     color: var(--text-muted);
     margin: 0;
+  }
+
+  .kg-canvas svg :global(.needs-review-pulse) {
+    animation: review-pulse 2s ease-in-out infinite;
+  }
+
+  @keyframes review-pulse {
+    0%, 100% { opacity: 0.3; stroke-width: 1; }
+    50% { opacity: 0.9; stroke-width: 3; }
+  }
+
+  .kg-canvas svg :global(.engine-marker) {
+    pointer-events: none;
   }
 </style>
