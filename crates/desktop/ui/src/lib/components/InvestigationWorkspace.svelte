@@ -493,7 +493,7 @@
         />
       {/key}
     {:else if selectedType === 'research' && selectedId}
-      <ResearchWorkspaceView workspaceId={selectedId} />
+      <ResearchWorkspaceView focusId={selectedId} />
     {:else if selectedType === 'investigation'}
       <div class="placeholder">
         <h2>Investigation Workspace</h2>
