@@ -7,6 +7,7 @@
 
 import { inquiryStore } from '../stores/inquiries.svelte';
 import { focusStore } from '../stores/focuses.svelte';
+import { startEngine } from '../api/researcher-engine';
 import type { Inquiry } from '../types/inquiry';
 import type { FocusType } from '../types/focus';
 
@@ -88,6 +89,15 @@ export async function escalateToInvestigation(inquiryId: string): Promise<Escala
 
   // 3. Update inquiry's focusId
   inquiryStore.setWorkspaceId(inquiryId, focus.id);
+
+  // 4. Start the Researcher Engine on the backend
+  try {
+    await startEngine(focus.id);
+    console.log('[Investigation] Engine started for focus:', focus.id);
+  } catch (e) {
+    console.error('[Investigation] Failed to start researcher engine:', e);
+    // Don't fail the escalation — focus was created, engine can be started manually
+  }
 
   return { focusId: focus.id, type: 'investigation' };
 }

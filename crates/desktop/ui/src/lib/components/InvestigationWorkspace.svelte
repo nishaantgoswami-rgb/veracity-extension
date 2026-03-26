@@ -13,6 +13,7 @@
   import InquiryInput from './investigation/InquiryInput.svelte';
   import Sidebar from './investigation/Sidebar.svelte';
   import ResearchWorkspaceView from './workspace/ResearchWorkspaceView.svelte';
+  import InvestigationFocusView from './focus/InvestigationFocusView.svelte';
   import SettingsModal from './SettingsModal.svelte';
 
   let { onSwitchView }: {
@@ -498,11 +499,8 @@
       {/key}
     {:else if selectedType === 'research' && selectedId}
       <ResearchWorkspaceView focusId={selectedId} />
-    {:else if selectedType === 'investigation'}
-      <div class="placeholder">
-        <h2>Investigation Workspace</h2>
-        <p>Investigation workspace view coming soon</p>
-      </div>
+    {:else if selectedType === 'investigation' && selectedId}
+      <InvestigationFocusView focusId={selectedId} />
     {/if}
   </div>
 </div>

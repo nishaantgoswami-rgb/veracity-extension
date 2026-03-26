@@ -1,6 +1,7 @@
 <script lang="ts">
   import { inquiryStore } from '../../stores/inquiries.svelte';
   import { focusStore } from '../../stores/focuses.svelte';
+  import LifecycleStatusBadge from '../focus/LifecycleStatusBadge.svelte';
   import type { Inquiry } from '../../types/inquiry';
   import type { Focus, FocusType } from '../../types/focus';
   
@@ -236,14 +237,16 @@
               class:selected={selectedId === focus.id}
               onclick={() => onSelect(focus.id, 'investigation')}
             >
-              {#if focus.engine_status === 'active'}
-                <span class="nav-item-status active" title="Engine active"></span>
-              {:else if focus.engine_status === 'paused'}
-                <span class="nav-item-status paused" title="Engine paused"></span>
-              {:else if focus.engine_status === 'complete'}
-                <span class="nav-item-status complete" title="Complete"></span>
-              {/if}
               <span class="nav-item-title">{focus.title}</span>
+              <span class="nav-item-badge">
+                <LifecycleStatusBadge
+                  status={
+                    focus.engine_status === 'active' ? 'active'
+                    : focus.engine_status === 'complete' ? 'concluded'
+                    : 'dormant'
+                  }
+                />
+              </span>
             </button>
           {/each}
         {/if}
@@ -526,31 +529,13 @@
     white-space: nowrap;
   }
 
-  /* Investigation status indicators */
-  .nav-item-status {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
+  /* Investigation lifecycle badge in sidebar */
+  .nav-item-badge {
     flex-shrink: 0;
-  }
-
-  .nav-item-status.active {
-    background: var(--accent-success);
-    box-shadow: 0 0 4px var(--accent-success);
-    animation: pulse 2s ease-in-out infinite;
-  }
-
-  .nav-item-status.paused {
-    background: var(--accent-warning);
-  }
-
-  .nav-item-status.complete {
-    background: var(--text-muted);
-  }
-
-  @keyframes pulse {
-    0%, 100% { opacity: 1; }
-    50% { opacity: 0.5; }
+    margin-left: auto;
+    /* Scale down LifecycleStatusBadge for compact sidebar display */
+    transform: scale(0.75);
+    transform-origin: right center;
   }
 
   /* Context menu */
