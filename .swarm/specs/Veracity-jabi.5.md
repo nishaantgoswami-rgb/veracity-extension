@@ -13,7 +13,9 @@ Add a subtle radial pulse animation to recently-updated nodes and edges in the K
 - Read `crates/desktop/ui/src/lib/components/focus/KnowledgeGraphCanvas.svelte` for the SVG rendering structure
 - Read `crates/desktop/ui/src/lib/components/workspace/InvestigationWorkspaceView.svelte` for the existing `@keyframes pulse` pattern (line 405-408)
 
-## Freshness Calculation
+## What To Do
+
+### Freshness Calculation
 
 Each node has an `updated_at` timestamp (ISO string or epoch). Calculate freshness as a 0-1 value:
 

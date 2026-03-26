@@ -11,7 +11,9 @@ Read these files to match exact patterns:
 - `engine/src/api/__init__.py` — router registration pattern
 - `engine/src/main.py` — lifespan repo initialization pattern
 
-## Exact Code to Write for `engine/src/api/focus.py`
+## What To Do
+
+### Exact Code to Write for `engine/src/api/focus.py`
 
 ```python
 """Focus CRUD API endpoints with inquiry linking."""

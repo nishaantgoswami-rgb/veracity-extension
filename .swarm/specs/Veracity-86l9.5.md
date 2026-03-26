@@ -10,7 +10,9 @@ Create a Svelte 5 runes-based store for Focus data and a corresponding API clien
 - Read `crates/desktop/ui/src/lib/api/inquiry.ts` — match the API client pattern (fetch wrappers returning typed data)
 - Read `crates/desktop/ui/src/lib/types/focus.ts` (created in 86l9.1) — types used by both store and API
 
-## Step 1: Create API Client
+## What To Do
+
+### Step 1: Create API Client
 
 Create `crates/desktop/ui/src/lib/api/focus.ts`:
 

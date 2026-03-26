@@ -16,7 +16,9 @@ Add a toolbar dropdown that lets users highlight nodes contributed by specific i
 - Read `crates/desktop/ui/src/lib/components/focus/KnowledgeGraphCanvas.svelte` for existing toolbar area and highlighting logic
 - Read `crates/desktop/ui/src/lib/stores/focusSelection.svelte.ts` (due1.5) for shared state pattern
 
-## Part 1: Inquiry Highlight State
+## What To Do
+
+### Part 1: Inquiry Highlight State
 
 ### Add to `focusSelection.svelte.ts`
 

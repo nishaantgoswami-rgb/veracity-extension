@@ -8,7 +8,9 @@ Create `engine/src/migrations/005_kg_tables.sql`
 
 Read `engine/src/migrations/003_inquiry_tables.sql` and `engine/src/migrations/004_focus_tables.sql` to match the exact style.
 
-## Exact SQL to Write
+## What To Do
+
+### Exact SQL to Write
 
 ```sql
 -- Knowledge graph node and edge tables

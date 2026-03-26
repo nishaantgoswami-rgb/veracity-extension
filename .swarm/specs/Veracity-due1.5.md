@@ -17,7 +17,9 @@ Create a shared selection store so that selecting a node in the graph canvas hig
 - Read `crates/desktop/ui/src/lib/components/focus/MatrixView.svelte` (due1.1) for same prop pattern
 - Read `crates/desktop/ui/src/lib/components/focus/FocusTimelineView.svelte` (due1.2) for same prop pattern
 
-## Part 1: Selection Store
+## What To Do
+
+### Part 1: Selection Store
 
 ### File: `crates/desktop/ui/src/lib/stores/focusSelection.svelte.ts`
 

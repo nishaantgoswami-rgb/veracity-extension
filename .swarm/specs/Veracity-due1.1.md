@@ -14,7 +14,9 @@ Create `crates/desktop/ui/src/lib/components/focus/MatrixView.svelte`
 - Read `crates/desktop/ui/src/lib/types/focus.ts` for `KgNode`, `KgEdge` types
 - Read `crates/desktop/ui/src/lib/components/focus/KnowledgeGraphCanvas.svelte` for prop interface pattern
 
-## Props Interface
+## What To Do
+
+### Props Interface
 
 ```typescript
 interface Props {

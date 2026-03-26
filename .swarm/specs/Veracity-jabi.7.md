@@ -16,7 +16,9 @@ Connect the new InvestigationFocusView to the existing routing and escalation fl
 - Read `crates/desktop/ui/src/lib/actions/escalate.ts` for `escalateToInvestigation` function
 - Read `crates/desktop/ui/src/lib/components/investigation/Sidebar.svelte` for the sidebar item rendering
 
-## Step 1: Replace investigation placeholder in InvestigationWorkspace.svelte
+## What To Do
+
+### Step 1: Replace investigation placeholder in InvestigationWorkspace.svelte
 
 At the top of the `<script>` block, add the import:
 

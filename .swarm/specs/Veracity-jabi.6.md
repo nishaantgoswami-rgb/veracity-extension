@@ -16,7 +16,9 @@ Create the main Investigation Focus View component that inherits the Research Fo
 - Read `crates/desktop/ui/src/lib/components/focus/LifecycleStatusBadge.svelte` (from jabi.4)
 - Read `crates/desktop/ui/src/lib/components/focus/KnowledgeGraphCanvas.svelte` (from 86l9.1)
 
-## Dependencies
+## What To Do
+
+### Dependencies
 
 This task depends on:
 - jabi.1 (KG persistence — engine writes to DB)

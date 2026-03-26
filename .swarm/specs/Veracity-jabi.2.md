@@ -14,7 +14,9 @@ Rewrite the ActivityFeed to be a durable, server-backed component that fetches f
 - Read `crates/desktop/ui/src/lib/components/workspace/ActivityFeed.svelte` for existing patterns (emojis for icons, feed-list layout)
 - The API endpoint `GET /focuses/{id}/activity` is created by jabi.3 — this task depends on it
 
-## Types
+## What To Do
+
+### Types
 
 Add to `crates/desktop/ui/src/lib/types/activity.ts` (or inline in the component):
 

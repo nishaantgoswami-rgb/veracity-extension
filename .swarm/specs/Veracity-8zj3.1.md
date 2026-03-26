@@ -8,7 +8,9 @@ Create `engine/src/migrations/004_focus_tables.sql`
 
 Read `engine/src/migrations/003_inquiry_tables.sql` to match the exact style: `CREATE TABLE IF NOT EXISTS`, column alignment, index naming convention `idx_{table}_{column}`.
 
-## Exact SQL to Write
+## What To Do
+
+### Exact SQL to Write
 
 ```sql
 -- Focus persistence tables

@@ -8,7 +8,9 @@ Create `engine/src/models/focus.py`
 
 Read `engine/src/models/results.py` to match the exact style: `StrEnum` for enums, `BaseModel` with `Field(default_factory=...)`, type hints.
 
-## Exact Code to Write
+## What To Do
+
+### Exact Code to Write
 
 ```python
 """Focus and Knowledge Graph models — data layer for Research/Investigation focuses."""

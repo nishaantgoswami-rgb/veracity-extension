@@ -8,7 +8,9 @@ Create `engine/src/repositories/kg_repo.py`
 
 Read `engine/src/repositories/inquiry_repo.py` and `engine/src/repositories/focus_repo.py` (created in 8zj3.6) for the exact pattern.
 
-## Exact Code to Write
+## What To Do
+
+### Exact Code to Write
 
 ```python
 """Knowledge Graph repository — asyncpg persistence for KG nodes and edges."""

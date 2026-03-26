@@ -14,7 +14,9 @@ Analyze graph structure for missing knowledge and render "ghost nodes" — dotte
 - Read `crates/desktop/ui/src/lib/components/focus/KnowledgeGraphCanvas.svelte` (created in 86l9.1) for the D3 rendering pattern
 - Read `crates/desktop/ui/src/lib/types/focus.ts` for `KgNode`, `KgEdge`, `KgNodeType` types
 
-## Part 1: Gap Detection Utility
+## What To Do
+
+### Part 1: Gap Detection Utility
 
 ### File: `crates/desktop/ui/src/lib/utils/gapDetection.ts`
 

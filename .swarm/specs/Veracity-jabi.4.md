@@ -15,7 +15,9 @@ Update the KnowledgeGraphCanvas (from Phase 2 / Veracity-86l9) to visually disti
 - Read `engine/src/migrations/005_kg_tables.sql` (from 8zj3.2) for the `provenance_type` values: `'inquiry'`, `'engine'`, `'user'`
 - Read `crates/desktop/ui/src/lib/components/workspace/InvestigationWorkspaceView.svelte` for the existing engine status badge pattern
 
-## Node Marker Rules
+## What To Do
+
+### Node Marker Rules
 
 Each node in the KG canvas has `provenance_type` and `metadata`. Apply these visual rules:
 

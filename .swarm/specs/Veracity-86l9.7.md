@@ -18,7 +18,9 @@ Update the escalation actions to create Focuses (via POST /focuses) instead of l
 - Read `crates/desktop/ui/src/lib/stores/focuses.svelte.ts` (created in 86l9.5) — the new Focus store
 - Read `crates/desktop/ui/src/lib/api/focus.ts` (created in 86l9.5) — the Focus API client
 
-## Step 1: Update escalate.ts
+## What To Do
+
+### Step 1: Update escalate.ts
 
 Open `crates/desktop/ui/src/lib/actions/escalate.ts`.
 

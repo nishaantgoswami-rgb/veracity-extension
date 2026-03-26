@@ -17,7 +17,9 @@ Rewrite `crates/desktop/ui/src/lib/components/workspace/ResearchWorkspaceView.sv
 - `crates/desktop/ui/src/lib/stores/focuses.svelte.ts` (created in 86l9.5 — if not yet available, use local fetch calls)
 - `crates/desktop/ui/src/lib/api/focus.ts` (created in 86l9.5)
 
-## Props Change
+## What To Do
+
+### Props Change
 
 The old component took `workspaceId: string`. The new component takes `focusId: string`.
 

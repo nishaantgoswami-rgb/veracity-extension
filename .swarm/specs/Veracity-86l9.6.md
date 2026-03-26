@@ -18,7 +18,9 @@ Anti-pattern guard: Do NOT auto-merge inquiry results into the graph. The user m
 - Read `crates/desktop/ui/src/lib/components/investigation/ClaimsPanel.svelte` for badge styling patterns
 - Read `crates/desktop/ui/src/lib/api/focus.ts` (created in 86l9.5) for `createKgNode`, `createKgEdge`
 
-## Step 1: Create extraction helper
+## What To Do
+
+### Step 1: Create extraction helper
 
 Create `crates/desktop/ui/src/lib/utils/extractEntities.ts`:
 

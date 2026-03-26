@@ -18,7 +18,9 @@ The ResearcherEngine currently maintains its knowledge graph in memory (`self._k
 - Read `engine/src/migrations/005_kg_tables.sql` (from 8zj3.2) for the `kg_nodes` and `kg_edges` schema — this is where we write
 - Read `engine/src/orchestrator/researcher_engine.py` for the current in-memory KG structure
 
-## Step 1: Create KgRepository
+## What To Do
+
+### Step 1: Create KgRepository
 
 Create `engine/src/repositories/kg_repo.py`:
 

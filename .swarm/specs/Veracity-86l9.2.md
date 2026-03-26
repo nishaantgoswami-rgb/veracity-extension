@@ -13,7 +13,9 @@ Create `crates/desktop/ui/src/lib/components/focus/InspectorPanel.svelte`
 - Read `crates/desktop/ui/src/lib/components/investigation/ClaimsPanel.svelte` for badge/card styling patterns (`.cp-status-badge`, `.cp-confidence-bar`, etc.)
 - Read `crates/desktop/ui/src/lib/types/focus.ts` (created in 86l9.1) for `KgNode`, `KgEdge`, `ConfidenceLevel` types
 
-## Exact Component
+## What To Do
+
+### Exact Component
 
 ```svelte
 <script lang="ts">

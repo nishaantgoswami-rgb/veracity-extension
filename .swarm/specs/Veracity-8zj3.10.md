@@ -13,7 +13,9 @@ Read these files to match exact patterns:
 - `crates/desktop/ui/src/lib/types/inquiry.ts` — current Inquiry interface
 - `crates/desktop/ui/src/lib/actions/escalate.ts` — current escalation flow
 
-## Part 1: Create `crates/desktop/ui/src/lib/types/focus.ts`
+## What To Do
+
+### Part 1: Create `crates/desktop/ui/src/lib/types/focus.ts`
 
 ```typescript
 // ============================================================================

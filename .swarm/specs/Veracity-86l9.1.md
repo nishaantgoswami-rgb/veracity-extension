@@ -4,7 +4,9 @@
 
 Install D3 packages and create an SVG-based knowledge graph canvas using D3-force simulation. This is the primary visual surface of the Scholar's Desk.
 
-## Step 1: Install D3 Dependencies
+## What To Do
+
+### Step 1: Install D3 Dependencies
 
 ```bash
 cd /home/nishantg/Projects/MCPL/Veracity/crates/desktop/ui

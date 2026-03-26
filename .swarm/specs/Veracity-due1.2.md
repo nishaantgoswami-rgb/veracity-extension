@@ -14,7 +14,9 @@ Create `crates/desktop/ui/src/lib/components/focus/FocusTimelineView.svelte`
 - Read `crates/desktop/ui/src/lib/types/focus.ts` for `KgNode`, `KgEdge` types
 - Read `crates/desktop/ui/src/lib/components/focus/KnowledgeGraphCanvas.svelte` for prop interface
 
-## Types
+## What To Do
+
+### Types
 
 Add to `crates/desktop/ui/src/lib/types/focus.ts` (append, do not modify existing types):
 

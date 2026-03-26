@@ -13,7 +13,9 @@ Create `crates/desktop/ui/src/lib/components/focus/InquiryThreadBar.svelte`
 - Read `crates/desktop/ui/src/lib/components/investigation/InquiryView.svelte` — the component that renders inside the drawer when an inquiry tab is clicked
 - Read `crates/desktop/ui/src/lib/components/InvestigationWorkspace.svelte` — for how `InquiryView` is currently used with its props
 
-## Exact Component
+## What To Do
+
+### Exact Component
 
 ```svelte
 <script lang="ts">

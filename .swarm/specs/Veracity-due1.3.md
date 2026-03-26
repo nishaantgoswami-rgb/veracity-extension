@@ -15,7 +15,9 @@ Create an Analysis of Competing Hypotheses (ACH) panel for Investigation Focus. 
 - Read `crates/desktop/ui/src/lib/components/investigation/NarrativeMap.svelte` for card grid layout with accent colors
 - Read `crates/desktop/ui/src/lib/types/focus.ts` for existing `KgNode`, `KgEdge` types
 
-## Types to Add
+## What To Do
+
+### Types to Add
 
 Append to `crates/desktop/ui/src/lib/types/focus.ts` (do NOT modify existing types):
 

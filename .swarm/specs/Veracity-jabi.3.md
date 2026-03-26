@@ -15,7 +15,9 @@ Add REST endpoints for the engine activity log and review queue. These are consu
 - Read `engine/src/repositories/kg_repo.py` (from jabi.1) for `KgRepository.list_activities`, `list_review_items`, `mark_reviewed`, `delete_node`
 - Read `engine/src/api/focus.py` if it exists — otherwise this is a new file
 
-## Router Setup
+## What To Do
+
+### Router Setup
 
 Create `engine/src/api/activity.py`:
 

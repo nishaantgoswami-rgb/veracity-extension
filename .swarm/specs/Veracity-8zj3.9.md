@@ -11,7 +11,9 @@ Read these files to match exact patterns:
 - `engine/src/api/focus.py` (created in 8zj3.8) — repo getter pattern
 - `engine/src/api/__init__.py` — router registration
 
-## Exact Code to Write for `engine/src/api/kg.py`
+## What To Do
+
+### Exact Code to Write for `engine/src/api/kg.py`
 
 ```python
 """Knowledge Graph API endpoints — nodes, edges, and subgraph queries."""

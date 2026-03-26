@@ -13,7 +13,9 @@ Read `engine/src/repositories/inquiry_repo.py` **carefully** and mirror its patt
 - Parse JSONB fields back from bytes if needed
 - user_id scoping on every query for multi-tenancy
 
-## Exact Code to Write
+## What To Do
+
+### Exact Code to Write
 
 ```python
 """Focus repository — asyncpg persistence for focuses and inquiry linking."""

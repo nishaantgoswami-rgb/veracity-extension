@@ -8,7 +8,9 @@ Create `engine/src/models/investigation.py`
 
 Read `engine/src/models/results.py` and `engine/src/models/focus.py` (created in 8zj3.4) for style. Use `StrEnum`, `BaseModel`, `Field(default_factory=...)`.
 
-## Exact Code to Write
+## What To Do
+
+### Exact Code to Write
 
 ```python
 """Investigation-specific models — hypotheses and engine activity log."""
