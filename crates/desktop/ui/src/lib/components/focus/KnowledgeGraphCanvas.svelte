@@ -25,6 +25,16 @@
     event: '#C97AE6',
   };
 
+  // ── Freshness pulse ──
+  function nodeFreshness(updatedAt: string | number): number {
+    const WINDOW_MS = 30 * 60 * 1000; // 30 minutes
+    const now = Date.now();
+    const updated = typeof updatedAt === 'string' ? new Date(updatedAt).getTime() : updatedAt;
+    const age = now - updated;
+    if (age >= WINDOW_MS) return 0;
+    return 1 - (age / WINDOW_MS); // 1.0 = just changed, 0.0 = 30min old
+  }
+
   const MIN_OPACITY = 0.3;
   const BASE_RADIUS = 8;
   const RADIUS_PER_EDGE = 2;
@@ -134,6 +144,33 @@
       .attr('stroke-width', 1.5)
       .attr('marker-end', 'url(#arrowhead)')
       .attr('opacity', (d: SimLink) => Math.max(MIN_OPACITY, d.data.confidence_score));
+
+    // Edge freshness pulse overlays (on top of base lines, behind nodes)
+    const freshLinks = simLinks.filter(d => nodeFreshness(d.data.created_at) > 0);
+    const edgePulseGroup = container.append('g').attr('class', 'edge-pulses');
+    const edgePulseElements = edgePulseGroup.selectAll('line')
+      .data(freshLinks)
+      .join('line')
+      .attr('stroke', 'var(--accent-primary, #4ade80)')
+      .attr('stroke-width', 2)
+      .attr('class', 'edge-pulse')
+      .attr('pointer-events', 'none')
+      .style('--pulse-opacity', (d: SimLink) => String(nodeFreshness(d.data.created_at) * 0.4));
+
+    // Node freshness pulse rings (rendered before node circles so they appear behind)
+    const freshNodes = simNodes.filter(d => nodeFreshness(d.data.updated_at) > 0);
+    const freshnessPulseGroup = container.append('g').attr('class', 'freshness-pulses');
+    const freshnessPulseElements = freshnessPulseGroup.selectAll('circle')
+      .data(freshNodes)
+      .join('circle')
+      .attr('r', (d: SimNode) => BASE_RADIUS + RADIUS_PER_EDGE * d.edgeCount + 6)
+      .attr('fill', 'none')
+      .attr('stroke', 'var(--accent-primary, #4ade80)')
+      .attr('stroke-width', 1.5)
+      .attr('class', 'node-pulse')
+      .attr('pointer-events', 'none')
+      .style('--pulse-opacity', (d: SimNode) => String(nodeFreshness(d.data.updated_at) * 0.6))
+      .style('--pulse-scale', (d: SimNode) => String(1 + nodeFreshness(d.data.updated_at) * 0.15));
 
     // Node circles
     const nodeGroup = container.append('g').attr('class', 'nodes');
@@ -251,6 +288,16 @@
         pulseElements
           .attr('cx', (d: SimNode) => d.x ?? 0)
           .attr('cy', (d: SimNode) => d.y ?? 0);
+
+        freshnessPulseElements
+          .attr('cx', (d: SimNode) => d.x ?? 0)
+          .attr('cy', (d: SimNode) => d.y ?? 0);
+
+        edgePulseElements
+          .attr('x1', (d: SimLink) => (d.source as SimNode).x ?? 0)
+          .attr('y1', (d: SimLink) => (d.source as SimNode).y ?? 0)
+          .attr('x2', (d: SimLink) => (d.target as SimNode).x ?? 0)
+          .attr('y2', (d: SimLink) => (d.target as SimNode).y ?? 0);
 
         gearElements
           .attr('transform', (d: SimNode) => {
@@ -415,5 +462,54 @@
 
   .kg-canvas svg :global(.engine-marker) {
     pointer-events: none;
+  }
+
+  /* ── Graph pulse: recently-updated nodes ── */
+  .kg-canvas svg :global(.node-pulse) {
+    opacity: var(--pulse-opacity, 0.4);
+    animation: graph-pulse 3s ease-in-out infinite;
+    pointer-events: none;
+  }
+
+  @keyframes graph-pulse {
+    0%, 100% {
+      opacity: calc(var(--pulse-opacity, 0.4) * 0.3);
+      r: calc(var(--base-r, 20) + 4px);
+    }
+    50% {
+      opacity: var(--pulse-opacity, 0.4);
+      r: calc(var(--base-r, 20) + 8px);
+    }
+  }
+
+  /* Fallback: use transform if r animation not supported */
+  @supports not (r: 1px) {
+    @keyframes graph-pulse {
+      0%, 100% {
+        opacity: calc(var(--pulse-opacity, 0.4) * 0.3);
+        transform: scale(1);
+      }
+      50% {
+        opacity: var(--pulse-opacity, 0.4);
+        transform: scale(var(--pulse-scale, 1.1));
+      }
+    }
+
+    .kg-canvas svg :global(.node-pulse) {
+      transform-origin: center;
+      transform-box: fill-box;
+    }
+  }
+
+  /* Edge freshness pulse */
+  .kg-canvas svg :global(.edge-pulse) {
+    opacity: var(--pulse-opacity, 0.3);
+    animation: edge-glow 3s ease-in-out infinite;
+    pointer-events: none;
+  }
+
+  @keyframes edge-glow {
+    0%, 100% { opacity: calc(var(--pulse-opacity, 0.3) * 0.2); }
+    50% { opacity: var(--pulse-opacity, 0.3); }
   }
 </style>
