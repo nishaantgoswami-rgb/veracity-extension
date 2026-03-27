@@ -1,11 +1,17 @@
 import type { Focus, KgNode, KgEdge, FocusType, KgNodeType, ConfidenceLevel, ProvenanceType } from '../types/focus';
+import { getAccessToken } from '../stores/auth';
 
 const API_BASE = '/api';
 
 async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
+  const token = getAccessToken();
   const resp = await fetch(`${API_BASE}${path}`, {
-    headers: { 'Content-Type': 'application/json' },
     ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...options?.headers,
+    },
   });
   if (!resp.ok) {
     const text = await resp.text().catch(() => resp.statusText);
