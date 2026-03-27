@@ -309,8 +309,14 @@
       const { abort, done } = streamInquiry(
         query,
         {
-          onStart(inquiryId) {
-            console.log('Inquiry started:', inquiryId);
+          onStart(serverInquiryId) {
+            // Sync local inquiry ID with server-generated ID
+            inquiryStore.updateInquiryId(inquiryId, serverInquiryId);
+            if (selectedId === inquiryId) {
+              selectedId = serverInquiryId;
+            }
+            // Update chatId reference too since the inquiry ID changed
+            inquiryId = serverInquiryId;
           },
           onSearchResults(results) {
             console.log('Search results:', results);

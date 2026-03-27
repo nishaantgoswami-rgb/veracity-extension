@@ -179,12 +179,13 @@ async function extractInquiryToKg(inquiry: Inquiry, focusId: string): Promise<vo
   for (const entity of allEntities) {
     try {
       const node = await createKgNode(focusId, {
+        label: entity.label,
         node_type: entity.nodeType,
         display_name: entity.displayName,
         confidence_score: entity.confidenceScore,
         confidence_level: entity.confidenceLevel,
         provenance_type: 'user',
-        provenance_inquiry_id: inquiry.id,
+        provenance_id: inquiry.id,
         metadata: { source_text: entity.sourceText },
       });
       tempToReal.set(entity.tempId, node.id);

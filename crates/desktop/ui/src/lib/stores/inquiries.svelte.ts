@@ -163,6 +163,12 @@ class InquiryStore {
     }));
   }
 
+  updateInquiryId(oldId: string, newId: string) {
+    this.mutate(inquiries => inquiries.map(inq =>
+      inq.id === oldId ? { ...inq, id: newId } : inq
+    ));
+  }
+
   deleteInquiry(inquiryId: string) {
     this.mutate(inquiries => inquiries.filter(t => t.id !== inquiryId));
     // Fire-and-forget server delete
