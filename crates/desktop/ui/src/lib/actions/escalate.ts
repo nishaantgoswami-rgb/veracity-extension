@@ -8,6 +8,8 @@
 import { inquiryStore } from '../stores/inquiries.svelte';
 import { focusStore } from '../stores/focuses.svelte';
 import { startEngine } from '../api/researcher-engine';
+import { extractEntitiesFromChat, extractEntitiesFromResult } from '../utils/extractEntities';
+import { createKgNode, createKgEdge } from '../api/focus';
 import type { Inquiry } from '../types/inquiry';
 import type { FocusType } from '../types/focus';
 
@@ -63,6 +65,13 @@ export async function escalateToResearch(inquiryId: string): Promise<EscalationR
 
   // 3. Update inquiry's focusId (local store)
   inquiryStore.setWorkspaceId(inquiryId, focus.id);
+
+  // 4. Auto-extract entities from inquiry messages into the KG
+  try {
+    await extractInquiryToKg(inquiry, focus.id);
+  } catch (e) {
+    console.warn('[Escalation] Entity extraction failed (non-fatal):', e);
+  }
 
   return { focusId: focus.id, type: 'research' };
 }
@@ -141,4 +150,64 @@ export function getLinkedFocus(inquiryId: string) {
   const inquiry = inquiryStore.inquiries.find(i => i.id === inquiryId);
   if (!inquiry?.workspaceId) return undefined;
   return focusStore.get(inquiry.workspaceId);
+}
+
+/**
+ * Extract entities from an inquiry's messages and add them to a focus KG.
+ * Handles both chat responses (quick_check) and structured investigation results.
+ */
+async function extractInquiryToKg(inquiry: Inquiry, focusId: string): Promise<void> {
+  let allEntities: ReturnType<typeof extractEntitiesFromChat>['entities'] = [];
+  let allRelationships: ReturnType<typeof extractEntitiesFromChat>['relationships'] = [];
+
+  for (const msg of inquiry.messages) {
+    if (msg.kind === 'chat' && msg.text) {
+      const { entities, relationships } = extractEntitiesFromChat(msg.text, msg.sources || []);
+      allEntities.push(...entities);
+      allRelationships.push(...relationships);
+    } else if (msg.kind === 'result' && msg.result) {
+      const { entities, relationships } = extractEntitiesFromResult(msg.result as any);
+      allEntities.push(...entities);
+      allRelationships.push(...relationships);
+    }
+  }
+
+  if (allEntities.length === 0) return;
+
+  // Create nodes — map tempId to real server ID
+  const tempToReal = new Map<string, string>();
+  for (const entity of allEntities) {
+    try {
+      const node = await createKgNode(focusId, {
+        node_type: entity.nodeType,
+        display_name: entity.displayName,
+        confidence_score: entity.confidenceScore,
+        confidence_level: entity.confidenceLevel,
+        provenance_type: 'user',
+        provenance_inquiry_id: inquiry.id,
+        metadata: { source_text: entity.sourceText },
+      });
+      tempToReal.set(entity.tempId, node.id);
+    } catch (e) {
+      console.warn('[Extract] Failed to create node:', entity.displayName, e);
+    }
+  }
+
+  // Create edges
+  for (const rel of allRelationships) {
+    const fromId = tempToReal.get(rel.fromTempId);
+    const toId = tempToReal.get(rel.toTempId);
+    if (fromId && toId) {
+      try {
+        await createKgEdge(focusId, {
+          source_node_id: fromId,
+          target_node_id: toId,
+          relationship_type: rel.relationshipType,
+          confidence_score: rel.confidenceScore,
+        });
+      } catch (e) {
+        console.warn('[Extract] Failed to create edge:', e);
+      }
+    }
+  }
 }

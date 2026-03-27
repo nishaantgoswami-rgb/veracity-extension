@@ -113,3 +113,83 @@ export function extractEntitiesFromResult(result: {
 
   return { entities, relationships };
 }
+
+/**
+ * Extract proposed entities from a chat response (quick_check inquiry).
+ *
+ * Chat responses have markdown text + a sources array (url, title, snippet).
+ * We extract:
+ * - Each source → "source" node
+ * - Key findings from the text → "claim" nodes (split by bullet points or paragraphs)
+ */
+export function extractEntitiesFromChat(
+  text: string,
+  sources: Array<{ url: string; title: string; snippet?: string }>
+): { entities: ProposedEntity[]; relationships: ProposedRelationship[] } {
+  const entities: ProposedEntity[] = [];
+  const relationships: ProposedRelationship[] = [];
+  const sourceMap = new Map<number, string>(); // 1-based index → tempId
+
+  // Extract sources
+  sources.forEach((source, i) => {
+    const tempId = `prop_source_${i}_${Date.now()}`;
+    sourceMap.set(i + 1, tempId);
+    entities.push({
+      tempId,
+      label: source.title || source.url,
+      displayName: source.title || source.url,
+      nodeType: 'source',
+      confidenceScore: 0.5,
+      confidenceLevel: 'medium',
+      sourceText: source.url,
+      selected: true,
+    });
+  });
+
+  // Extract findings from markdown — look for bullet points with substance
+  const lines = text.split('\n');
+  let claimIdx = 0;
+  for (const line of lines) {
+    const trimmed = line.trim();
+    // Skip section headers, empty lines, short lines
+    if (!trimmed || trimmed.startsWith('#') || trimmed.length < 30) continue;
+    // Match bullet points or numbered items with actual content
+    const bulletMatch = trimmed.match(/^[-*•]\s+(.+)/) || trimmed.match(/^\d+\.\s+(.+)/);
+    if (bulletMatch) {
+      const content = bulletMatch[1];
+      // Skip meta-content (evidence strength notes, etc.)
+      if (content.match(/^(confirmed by|single source|citation chain|evidence is thin)/i)) continue;
+
+      const tempId = `prop_claim_${claimIdx}_${Date.now()}`;
+      // Find cited source numbers [N]
+      const citations = [...content.matchAll(/\[(\d+)\]/g)].map(m => parseInt(m[1], 10));
+
+      entities.push({
+        tempId,
+        label: content.replace(/\[\d+\]/g, '').trim().slice(0, 100),
+        displayName: content.replace(/\[\d+\]/g, '').trim().slice(0, 60),
+        nodeType: 'claim',
+        confidenceScore: citations.length > 1 ? 0.7 : 0.5,
+        confidenceLevel: citations.length > 1 ? 'high' : 'medium',
+        sourceText: content,
+        selected: true,
+      });
+
+      // Link claim to cited sources
+      for (const citNum of citations) {
+        const sourceTempId = sourceMap.get(citNum);
+        if (sourceTempId) {
+          relationships.push({
+            fromTempId: tempId,
+            toTempId: sourceTempId,
+            relationshipType: 'sourced_from',
+            confidenceScore: 0.6,
+          });
+        }
+      }
+      claimIdx++;
+    }
+  }
+
+  return { entities, relationships };
+}
