@@ -11,7 +11,7 @@ dependencies = [
     "httpx>=0.28.0",
     "cognee>=0.1.0",
     "cognee-community-hybrid-adapter-falkor",
-    "litellm>=1.55.0",
+    "anthropic>=0.52.0",
     "trafilatura>=1.12.0",  # article text extraction from HTML
     "asyncpg>=0.30.0",
 ]

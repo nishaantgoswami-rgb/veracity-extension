@@ -15,12 +15,12 @@ class Settings(BaseSettings):
     falkordb_port: int = 6379
     lancedb_path: str = "/app/data/lancedb"
 
-    # LLM — API keys read from env by LiteLLM (e.g. MINIMAX_API_KEY)
-    llm_model: str = "minimax/MiniMax-M2.5-highspeed"
+    # LLM — API keys read from env (MINIMAX_API_KEY, ANTHROPIC_API_KEY)
+    llm_model: str = "MiniMax-M2.5-highspeed"
 
     # Two-tier model config
-    fast_model: str = "minimax/MiniMax-M2.5-highspeed"      # juniors
-    strong_model: str = "gemini/gemini-3.1-pro-preview"   # assistant, synthesizer, critic
+    fast_model: str = "MiniMax-M2.5-highspeed"      # juniors
+    strong_model: str = "claude-sonnet-4-20250514"   # assistant, synthesizer, critic
 
     # Investigation limits
     max_gather_cycles: int = 3

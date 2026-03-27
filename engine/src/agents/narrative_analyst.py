@@ -1,11 +1,11 @@
 """Narrative Analyst: detects framing differences across sources."""
 import json
 
-import litellm
 from pydantic import BaseModel, Field
 
 from ..config import settings
 from ..knowledge.engine import search_knowledge
+from ..llm_client import acomplete
 
 
 class FrameDetection(BaseModel):
@@ -149,7 +149,7 @@ Return ONLY the JSON object. Be specific - reference actual content from
 the sources."""
 
         try:
-            response = await litellm.acompletion(
+            response = await acomplete(
                 model=self.model,
                 messages=[
                     {"role": "system", "content": (

@@ -4,13 +4,12 @@ import logging
 import uuid
 from collections.abc import AsyncGenerator
 
-import litellm
-
 logger = logging.getLogger(__name__)
 
 from datetime import UTC
 
 from ..config import settings
+from ..llm_client import acomplete
 from .prompts import DEPTH_INSTRUCTIONS, SYSTEM_PROMPT
 from .tools.registry import ToolRegistry, create_default_registry
 from .types import (
@@ -92,7 +91,7 @@ class InvestigationOrchestrator:
 
         while tool_calls_made < budget:
             try:
-                response = await litellm.acompletion(
+                response = await acomplete(
                     model=self.model,
                     messages=messages,
                     tools=tools if tool_calls_made < budget else None,
@@ -176,7 +175,7 @@ class InvestigationOrchestrator:
                     logger.info("Model returned prose, converting to structured JSON")
                     from .prompts import _OUTPUT_SCHEMA
                     try:
-                        synth = await litellm.acompletion(
+                        synth = await acomplete(
                             model=self.model,
                             messages=[
                                 {"role": "system", "content": (
@@ -208,7 +207,7 @@ class InvestigationOrchestrator:
         })
 
         try:
-            response = await litellm.acompletion(
+            response = await acomplete(
                 model=self.model,
                 messages=messages,
                 response_format={"type": "json_object"},

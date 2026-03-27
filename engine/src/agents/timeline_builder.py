@@ -3,10 +3,10 @@ import json
 import logging
 from datetime import datetime
 
-import litellm
 from pydantic import BaseModel, Field
 
 from ..config import settings
+from ..llm_client import acomplete
 
 logger = logging.getLogger(__name__)
 
@@ -135,7 +135,7 @@ Return a JSON array of events. Extract ALL date-anchored events, even minor ones
 Return ONLY the JSON array."""
 
         try:
-            response = await litellm.acompletion(
+            response = await acomplete(
                 model=self.model,
                 messages=[
                     {"role": "system", "content": (

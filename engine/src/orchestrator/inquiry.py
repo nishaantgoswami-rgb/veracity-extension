@@ -6,10 +6,10 @@ import time
 import uuid
 from collections.abc import AsyncGenerator
 
-from litellm import acompletion
 from pydantic import BaseModel
 
 from ..config import settings
+from ..llm_client import acomplete
 from ..repositories.inquiry_repo import InquiryRepository
 from .tools.search_web import SearchWebInput, SearchWebTool
 
@@ -195,8 +195,8 @@ async def run_inquiry(
     messages = [system_msg, user_msg]
 
     try:
-        # reasoning_split separates thinking from content on MiniMax OpenAI API
-        response = await acompletion(
+        # thinking param enables extended thinking on Anthropic-compatible APIs
+        response = await acomplete(
             model=settings.fast_model,
             messages=messages,
             stream=True,

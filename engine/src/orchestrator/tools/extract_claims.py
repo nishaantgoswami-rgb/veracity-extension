@@ -31,7 +31,7 @@ class ExtractClaimsTool(BaseTool):
 
     async def execute(self, input: ExtractClaimsInput) -> ExtractClaimsOutput:
         # Placeholder — actual LLM call implemented when orchestrator core is built
-        # This tool will use litellm to call the configured LLM
+        # This tool will use the Anthropic SDK to call the configured LLM
         return ExtractClaimsOutput(claims=[], source_url=input.source_url)
 
     def input_schema(self) -> dict:

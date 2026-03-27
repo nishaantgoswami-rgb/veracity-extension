@@ -2,10 +2,10 @@
 import json
 import logging
 
-import litellm
 from pydantic import BaseModel, Field
 
 from ..config import settings
+from ..llm_client import acomplete
 from ..models.evidence import EvidenceSnapshot
 from ..models.results import InvestigationResult
 from ..orchestrator.event_bus import EventBus
@@ -89,7 +89,7 @@ class Critic(BaseAgent):
             }
             if response_format:
                 kwargs["response_format"] = response_format
-            response = await litellm.acompletion(**kwargs)
+            response = await acomplete(**kwargs)
             return response.choices[0].message.content or ""
         except Exception as e:
             logger.error("Critic LLM call failed: %s", e)

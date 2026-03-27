@@ -7,9 +7,8 @@ import uuid
 from collections.abc import AsyncGenerator
 from enum import Enum
 
-from litellm import acompletion
-
 from ..config import settings
+from ..llm_client import acomplete
 from .tools.search_web import SearchWebInput, SearchWebTool
 
 logger = logging.getLogger(__name__)
@@ -404,7 +403,7 @@ Return a JSON array of objects with this structure:
 Focus on queries that will find high-quality sources and evidence."""
 
         try:
-            response = await acompletion(
+            response = await acomplete(
                 model=settings.fast_model,
                 messages=[{"role": "user", "content": prompt}],
                 response_format={"type": "json_object"},
@@ -544,7 +543,7 @@ Return a JSON object with:
 If evidence doesn't relate to any existing claim, mark it as "new_claim" in claim_updates."""
 
         try:
-            response = await acompletion(
+            response = await acomplete(
                 model=settings.strong_model,
                 messages=[{"role": "user", "content": prompt}],
                 response_format={"type": "json_object"},
@@ -647,7 +646,7 @@ If evidence doesn't relate to any existing claim, mark it as "new_claim" in clai
 Provide a brief (2-3 sentence) summary of what is known and the overall confidence level."""
 
         try:
-            response = await acompletion(
+            response = await acomplete(
                 model=settings.fast_model,
                 messages=[{"role": "user", "content": prompt}],
                 max_tokens=500,

@@ -1,11 +1,11 @@
 """Claim Verifier: cross-references claims, determines verification status."""
 import json
 
-import litellm
 from pydantic import BaseModel, Field
 
 from ..config import settings
 from ..knowledge.engine import search_knowledge
+from ..llm_client import acomplete
 from ..models import ClaimStatus
 
 
@@ -181,7 +181,7 @@ Return a JSON object:
 Return ONLY the JSON object."""
 
         try:
-            response = await litellm.acompletion(
+            response = await acomplete(
                 model=self.model,
                 messages=[
                     {"role": "system", "content": (

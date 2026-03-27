@@ -6,9 +6,8 @@ import time
 import uuid
 from collections.abc import AsyncGenerator
 
-from litellm import acompletion
-
 from ..config import settings
+from ..llm_client import acomplete
 
 logger = logging.getLogger(__name__)
 
@@ -110,7 +109,7 @@ Respond with JSON only."""
 async def _classify_query(query: str) -> tuple[str, str]:
     """Classify the query type using FAST_MODEL."""
     try:
-        response = await acompletion(
+        response = await acomplete(
             model=settings.fast_model,
             messages=[
                 {"role": "system", "content": CLASSIFY_PROMPT.format(query=query)},
@@ -149,7 +148,7 @@ Respond with JSON array only."""
 async def _decompose_claims(query: str, query_type: str) -> list[dict]:
     """Decompose query into claims using STRONG_MODEL."""
     try:
-        response = await acompletion(
+        response = await acomplete(
             model=settings.strong_model,
             messages=[
                 {"role": "system", "content": DECOMPOSE_PROMPT.format(query=query, query_type=query_type)},
@@ -297,7 +296,7 @@ async def _cross_reference(
         new_claims_str = json.dumps(new_claims)
         evidence_str = json.dumps([{"text": e["text"], "supports": e.get("supports", []), "refutes": e.get("refutes", [])} for e in evidence[:20]])
         
-        response = await acompletion(
+        response = await acomplete(
             model=settings.strong_model,
             messages=[
                 {"role": "system", "content": CROSS_REF_PROMPT.format(
@@ -382,7 +381,7 @@ async def _synthesize_verdicts(
         sources_str = json.dumps([{"url": s["url"], "title": s["title"]} for s in sources])
         cross_refs_str = json.dumps(cross_refs)
         
-        response = await acompletion(
+        response = await acomplete(
             model=settings.strong_model,
             messages=[
                 {"role": "system", "content": SYNTHESIZE_PROMPT.format(

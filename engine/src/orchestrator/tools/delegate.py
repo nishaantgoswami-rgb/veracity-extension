@@ -3,9 +3,9 @@ import json
 import logging
 from datetime import UTC
 
-import litellm
 from pydantic import BaseModel, Field
 
+from ...llm_client import acomplete
 from .base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -126,7 +126,7 @@ class DelegateInvestigationTool(BaseTool):
 
         while steps < max_steps:
             try:
-                response = await litellm.acompletion(
+                response = await acomplete(
                     model=self.model,
                     messages=messages,
                     tools=tools if steps < max_steps else None,
@@ -189,7 +189,7 @@ class DelegateInvestigationTool(BaseTool):
         })
 
         try:
-            response = await litellm.acompletion(
+            response = await acomplete(
                 model=self.model,
                 messages=messages,
                 response_format={"type": "json_object"},

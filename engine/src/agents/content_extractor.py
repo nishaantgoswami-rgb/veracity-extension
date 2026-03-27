@@ -4,12 +4,12 @@ import json
 from collections.abc import AsyncGenerator
 
 import httpx
-import litellm
 import trafilatura
 from pydantic import BaseModel, Field
 
 from ..config import settings
 from ..knowledge.engine import add_content, cognify
+from ..llm_client import acomplete
 from .source_hunter import HunterResult
 
 
@@ -181,7 +181,7 @@ Article text:
 Return ONLY the JSON array, no other text."""
 
         try:
-            response = await litellm.acompletion(
+            response = await acomplete(
                 model=self.model,
                 messages=[
                     {

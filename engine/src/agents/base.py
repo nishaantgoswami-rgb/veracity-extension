@@ -3,8 +3,7 @@ import json
 import logging
 import uuid
 
-import litellm
-
+from ..llm_client import acomplete
 from ..orchestrator.event_bus import EventBus
 from ..orchestrator.tools.registry import ToolRegistry
 
@@ -70,7 +69,7 @@ class BaseAgent:
                 if response_format:
                     kwargs["response_format"] = response_format
 
-                response = await litellm.acompletion(**kwargs)
+                response = await acomplete(**kwargs)
             except Exception as e:
                 logger.error("[%s] LLM call failed: %s", self.agent_id, e)
                 await self.event_bus.emit("error", {
@@ -154,7 +153,7 @@ class BaseAgent:
             }
             if response_format:
                 kwargs["response_format"] = response_format
-            response = await litellm.acompletion(**kwargs)
+            response = await acomplete(**kwargs)
             return response.choices[0].message.content or "", tool_calls_used
         except Exception as e:
             logger.error("[%s] Final response failed: %s", self.agent_id, e)
@@ -178,7 +177,7 @@ class BaseAgent:
             }
             if response_format:
                 kwargs["response_format"] = response_format
-            response = await litellm.acompletion(**kwargs)
+            response = await acomplete(**kwargs)
             return response.choices[0].message.content or ""
         except Exception as e:
             logger.error("[%s] LLM call failed: %s", self.agent_id, e)
