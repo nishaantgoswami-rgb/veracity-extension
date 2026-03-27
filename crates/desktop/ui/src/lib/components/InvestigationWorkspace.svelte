@@ -57,9 +57,8 @@
       await focusStore.loadFromServer();
     }
     if (selectedId === null && selectedType === 'inquiry') {
-      if (inquiries.length > 0) {
-        selectedId = inquiries[0].id;
-      } else {
+      // Always start with a fresh new inquiry
+      {
         selectedId = inquiryStore.createInquiry();
       }
     }
