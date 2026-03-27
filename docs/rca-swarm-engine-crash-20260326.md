@@ -209,3 +209,162 @@ Add a `## Creates` or `## New Files` section to the spec format. Files listed th
 | 22:04:36 | **BUG 3**: 8zj3.4 blocked by spec validation (file doesn't exist yet) |
 | 22:05:06 | **BUG 2 fires**: Duplicate escalation completion for 8zj3.1, UNKNOWN action, engine abandons |
 | 22:05:07 | Engine shuts down, kills in-flight agents |
+
+---
+
+## Post-Fix Bugs (discovered during Phases 2-4 after Yojak engine update)
+
+### Bug 4: `esc_diff_count` multiline output — same class as Bug 1
+
+**Severity:** P0 — crashes the engine
+
+**When:** Phase 2, after Yojak deployed fix for Bug 1
+
+**Symptom:**
+```
+engine.sh: line 2310: [[: 0
+0: arithmetic syntax error in expression (error token is "0")
+```
+
+**Root cause:** Bug 1 fix sanitized `remaining` at line 2553, but the same multiline-output-from-pipeline pattern exists at line 2307-2308:
+
+```bash
+esc_diff_count=$(cd "$worktree_path" && git diff "$MAIN_BRANCH"..HEAD --name-only 2>/dev/null | \
+  grep -cvE '\.swarm/|reviews/|\.beads/' || echo "0")
+```
+
+When the worktree was already cleaned up (by merge), the `git diff` fails, `grep -c` outputs nothing, `|| echo "0"` fires — but the pipeline can produce `"0\n0"` under race conditions.
+
+**Fix applied locally:**
+```bash
+esc_diff_count=${esc_diff_count##*$'\n'}
+esc_diff_count=${esc_diff_count//[^0-9]/}
+esc_diff_count=${esc_diff_count:-0}
+```
+
+**Recommendation:** Apply the same sanitization pattern globally to ALL variables assigned from command substitution that are later used in `$((...))` or `[[ ... -gt ... ]]`. A helper function would prevent recurrence:
+
+```bash
+_safe_int() { local v="${1##*$'\n'}"; v="${v//[^0-9]/}"; echo "${v:-0}"; }
+# Usage: remaining=$(_safe_int "$(swarm_count_open_beads)")
+```
+
+---
+
+### Bug 5: `supervisor.sh` variable name mismatch — `SPAWN_COUNT` vs `BEAD_SPAWN_COUNT`
+
+**Severity:** P1 — crashes the engine on any supervisor diagnosis
+
+**When:** Phase 2 run, supervisor.sh line 40
+
+**Symptom:**
+```
+supervisor.sh: line 40: Veracity-8zj3: value too great for base (error token is "8zj3")
+```
+
+**Root cause:** `supervisor.sh` line 40-41 references:
+```bash
+local spawn_count="${SPAWN_COUNT[$bead_id]:-0}"
+local inner_cycle="${INNER_CYCLE[$bead_id]:-0}"
+```
+
+But `engine.sh` declares:
+```bash
+declare -A BEAD_SPAWN_COUNT=()      # line 132
+declare -A INNER_CYCLE_COUNT=()     # line 116
+```
+
+Variable names don't match. When bash can't find `SPAWN_COUNT` as an associative array, it tries to parse `$bead_id` as arithmetic, and `Veracity-8zj3` causes a base-conversion error (the `-` is interpreted as subtraction, `8zj3` as octal).
+
+**Fix applied locally:**
+```bash
+local spawn_count="${BEAD_SPAWN_COUNT[$bead_id]:-0}"
+local inner_cycle="${INNER_CYCLE_COUNT[$bead_id]:-0}"
+```
+
+**Status:** This was fixed in the Yojak engine update, but Bug 6 below shows the fix was incomplete.
+
+---
+
+### Bug 6: `supervisor.sh` bead IDs with dots cause arithmetic errors
+
+**Severity:** P1 — crashes the engine when supervisor diagnoses dotted bead IDs
+
+**When:** Phase 4 run, supervisor.sh line 40
+
+**Symptom:**
+```
+supervisor.sh: line 40: Veracity-due1.5: arithmetic syntax error: invalid arithmetic operator (error token is ".5")
+```
+
+**Root cause:** Even after the variable name fix (Bug 5), bead IDs containing dots (e.g., `Veracity-due1.5`) cause arithmetic parse errors. The issue is that `${BEAD_SPAWN_COUNT[$bead_id]:-0}` with `bead_id=Veracity-due1.5` — bash interprets the `.5` inside `[...]` as a floating point fragment in arithmetic context.
+
+The root problem: bash associative array subscripts in `${array[$key]}` are evaluated in arithmetic context when `set -u` is active and the key contains characters bash interprets as operators (`.`, `-`, `+`).
+
+**Fix:** Quote the subscript to prevent arithmetic evaluation:
+
+```bash
+local spawn_count="${BEAD_SPAWN_COUNT["$bead_id"]:-0}"
+local inner_cycle="${INNER_CYCLE_COUNT["$bead_id"]:-0}"
+```
+
+Or use a lookup function that handles the quoting:
+
+```bash
+_get_count() { local -n arr=$1; printf '%s' "${arr["$2"]:-0}"; }
+local spawn_count=$(_get_count BEAD_SPAWN_COUNT "$bead_id")
+```
+
+---
+
+### Bug 7: `hwmon.sh` uses `load` as awk variable — gawk reserved word collision
+
+**Severity:** P2 — crashes engine on startup if gawk is the system awk
+
+**When:** Phase 4 startup, hwmon.sh line 79
+
+**Symptom:**
+```
+awk: fatal: cannot use gawk builtin `load' as variable name
+```
+
+**Root cause:** `hwmon.sh` line 79:
+```bash
+awk -v load="$load1" -v nproc="$HWMON_NPROC" 'BEGIN{printf "%d", (load/nproc)*100}'
+```
+
+`load` is a builtin function in gawk 5.x+ (`@load` extension loading). When used as `-v load=...`, gawk rejects it.
+
+**Fix applied locally:**
+```bash
+awk -v loadavg="$load1" -v nproc="$HWMON_NPROC" 'BEGIN{printf "%d", (loadavg/nproc)*100}'
+```
+
+---
+
+## Updated Timeline
+
+| Time | Event |
+|------|-------|
+| 21:52 | **BUG 1**: multiline count output → arithmetic error |
+| 22:05 | **BUG 2**: duplicate escalation completion → UNKNOWN action |
+| 22:04 | **BUG 3**: spec validation blocks new-file beads |
+| 23:34 | Yojak engine update deployed (fixes Bug 1 + Bug 2) |
+| 23:55 | **BUG 4**: same multiline pattern in `esc_diff_count` (not covered by Bug 1 fix) |
+| 23:55 | **BUG 5**: supervisor.sh variable name mismatch (fixed in update but...) |
+| 04:04 | **BUG 7**: hwmon.sh gawk `load` reserved word |
+| 04:37 | **BUG 6**: supervisor.sh dotted bead IDs cause arithmetic errors |
+
+## Summary of All Bugs
+
+| Bug | Severity | Fixed by Yojak? | Fixed locally? | Root pattern |
+|-----|----------|-----------------|----------------|--------------|
+| 1 | P0 | Yes | N/A | Multiline cmd substitution in arithmetic |
+| 2 | P1 | Yes | N/A | Missing PID cleanup in escalation handler |
+| 3 | P2 | Partial (`## New Files` section) | Workaround (placeholders) | Spec validation vs new files |
+| 4 | P0 | **No** | Yes | Same as Bug 1, different location |
+| 5 | P1 | Yes | N/A | Variable name mismatch |
+| 6 | P1 | **No** | No (manual workaround) | Dotted bead IDs in bash arithmetic |
+| 7 | P2 | **No** | Yes | gawk reserved word collision |
+
+**Recommendation:** Bugs 4, 6, 7 need Yojak fixes. Bug 4 is the most critical — the `_safe_int()` helper pattern should be applied globally.
