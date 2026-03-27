@@ -3,12 +3,15 @@
   import type { Focus, KgNode, KgEdge } from '../../types/focus';
   import { fetchFocus, fetchKgNodes, fetchKgEdges, fetchFocusInquiries, createKgNode, createKgEdge } from '../../api/focus';
   import KnowledgeGraphCanvas from '../focus/KnowledgeGraphCanvas.svelte';
+  import MatrixView from '../focus/MatrixView.svelte';
+  import FocusTimelineView from '../focus/FocusTimelineView.svelte';
   import InspectorPanel from '../focus/InspectorPanel.svelte';
   import InquiryThreadBar from '../focus/InquiryThreadBar.svelte';
   import InquiryView from '../investigation/InquiryView.svelte';
   import { inquiryStore } from '../../stores/inquiries.svelte';
   import EntityProposalModal from '../focus/EntityProposalModal.svelte';
   import { extractEntitiesFromResult, type ProposedEntity, type ProposedRelationship } from '../../utils/extractEntities';
+  import { focusSelection, type FocusViewMode } from '../../stores/focusSelection.svelte';
 
   // ── Props ──
   interface Props {
