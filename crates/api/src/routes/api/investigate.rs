@@ -1,10 +1,10 @@
-//! Investigation engine proxy routes.
+//! Investigation engine proxy routes and native Focus/KG CRUD handlers.
 //!
-//! These routes proxy requests to the Python investigation engine.
+//! Investigation/inquiry routes proxy to the Python engine.
+//! Focus and KG routes are native sqlx handlers (direct Postgres).
 
 use axum::{
-    body::Body,
-    extract::{Path, State},
+    extract::{Path, Query, State},
     response::{
         sse::{Event, Sse},
         IntoResponse, Response,
@@ -18,6 +18,11 @@ use std::borrow::Cow;
 use std::pin::Pin;
 
 use crate::auth::AuthUser;
+use crate::models::focus::{
+    CreateFocusRequest, CreateKgEdgeRequest, CreateKgNodeRequest, UpdateFocusRequest,
+    UpdateKgNodeRequest,
+};
+use crate::repositories::{focus_repo, kg_repo};
 use crate::AppState;
 
 /// Investigation depth levels.
@@ -84,15 +89,17 @@ pub fn router() -> Router<AppState> {
             "/inquiries/{id}",
             get(get_inquiry_handler).delete(delete_inquiry_handler),
         )
-        // Focus API proxy — catch-all to Python engine
-        .route("/focuses", get(proxy_focus_list).post(proxy_focus_create))
-        .route("/focuses/{id}", get(proxy_focus_get).put(proxy_focus_update).delete(proxy_focus_delete))
-        .route("/focuses/{id}/inquiries", get(proxy_focus_inquiries))
-        .route("/focuses/{id}/inquiries/{inquiry_id}", post(proxy_focus_link_inquiry).delete(proxy_focus_unlink_inquiry))
-        .route("/focuses/{id}/kg/nodes", get(proxy_focus_kg_nodes).post(proxy_focus_kg_node_create))
-        .route("/focuses/{id}/kg/nodes/{node_id}", put(proxy_focus_kg_node_update).delete(proxy_focus_kg_node_delete))
-        .route("/focuses/{id}/kg/edges", get(proxy_focus_kg_edges).post(proxy_focus_kg_edge_create))
-        .route("/focuses/{id}/kg/edges/{edge_id}", delete(proxy_focus_kg_edge_delete))
+        // Focus CRUD — native sqlx handlers (direct Postgres)
+        .route("/focuses", get(list_focuses_handler).post(create_focus_handler))
+        .route("/focuses/{id}", get(get_focus_handler).put(update_focus_handler).delete(delete_focus_handler))
+        .route("/focuses/{id}/inquiries", get(list_focus_inquiries_handler))
+        .route("/focuses/{id}/inquiries/{inquiry_id}", post(link_inquiry_handler).delete(unlink_inquiry_handler))
+        // KG nodes/edges — native sqlx handlers
+        .route("/focuses/{id}/kg/nodes", get(list_kg_nodes_handler).post(create_kg_node_handler))
+        .route("/focuses/{id}/kg/nodes/{node_id}", put(update_kg_node_handler).delete(delete_kg_node_handler))
+        .route("/focuses/{id}/kg/edges", get(list_kg_edges_handler).post(create_kg_edge_handler))
+        .route("/focuses/{id}/kg/edges/{edge_id}", delete(delete_kg_edge_handler))
+        // Activity feed — still proxied to Python engine
         .route("/focuses/{id}/activity", get(proxy_focus_activity))
 }
 
@@ -1034,31 +1041,632 @@ async fn delete_inquiry_handler(
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-// Focus API proxy — generic handler that forwards to Python engine
+// Focus CRUD — native sqlx handlers (direct Postgres, no engine proxy)
 // ═══════════════════════════════════════════════════════════════════════════
 
-async fn proxy_to_engine(
+/// Helper to get the PgPool from AppState, returning 503 if unavailable.
+fn require_pg_pool(
     state: &AppState,
-    user_id: &str,
-    method: reqwest::Method,
-    path: &str,
-    body: Option<String>,
-) -> Result<Response, (axum::http::StatusCode, String)> {
-    let engine_url = state.config.investigation_engine_url.trim_end_matches('/');
-    let url = format!("{}/api/v1{}", engine_url, path);
+) -> Result<&sqlx::PgPool, (axum::http::StatusCode, String)> {
+    state.pg_pool.as_ref().ok_or_else(|| {
+        (
+            axum::http::StatusCode::SERVICE_UNAVAILABLE,
+            "Postgres not configured".to_string(),
+        )
+    })
+}
 
-    let mut req = state.investigation_client.request(method, &url)
-        .header("X-User-Id", user_id)
-        .header("Content-Type", "application/json");
+/// Query parameters for listing focuses.
+#[derive(Debug, Deserialize)]
+struct ListFocusesParams {
+    #[serde(rename = "type")]
+    focus_type: Option<String>,
+    #[serde(default = "default_limit")]
+    limit: i64,
+    #[serde(default)]
+    offset: i64,
+}
 
-    if let Some(b) = body {
-        req = req.body(b);
+fn default_limit() -> i64 {
+    30
+}
+
+/// Query parameters for listing KG nodes.
+#[derive(Debug, Deserialize)]
+struct ListKgNodesParams {
+    node_type: Option<String>,
+    #[serde(default = "default_kg_node_limit")]
+    limit: i64,
+    #[serde(default)]
+    offset: i64,
+}
+
+fn default_kg_node_limit() -> i64 {
+    100
+}
+
+/// Query parameters for listing KG edges.
+#[derive(Debug, Deserialize)]
+struct ListKgEdgesParams {
+    #[serde(default = "default_kg_edge_limit")]
+    limit: i64,
+    #[serde(default)]
+    offset: i64,
+}
+
+fn default_kg_edge_limit() -> i64 {
+    500
+}
+
+// ── Focus CRUD ──
+
+async fn create_focus_handler(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Json(body): Json<CreateFocusRequest>,
+) -> Result<Json<serde_json::Value>, (axum::http::StatusCode, String)> {
+    let pool = require_pg_pool(&state)?;
+    let user_id = user.id.to_string();
+
+    let focus = focus_repo::create_focus(
+        pool,
+        &user_id,
+        &body.focus_type,
+        &body.title,
+        body.focus_statement.as_deref(),
+    )
+    .await
+    .map_err(|e| {
+        tracing::error!(error = %e, "Failed to create focus");
+        (
+            axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+            format!("Database error: {e}"),
+        )
+    })?;
+
+    Ok(Json(serde_json::to_value(focus).unwrap()))
+}
+
+async fn list_focuses_handler(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Query(params): Query<ListFocusesParams>,
+) -> Result<Json<Vec<serde_json::Value>>, (axum::http::StatusCode, String)> {
+    let pool = require_pg_pool(&state)?;
+    let user_id = user.id.to_string();
+
+    let focuses = focus_repo::list_focuses(
+        pool,
+        &user_id,
+        params.focus_type.as_deref(),
+        params.limit,
+        params.offset,
+    )
+    .await
+    .map_err(|e| {
+        tracing::error!(error = %e, "Failed to list focuses");
+        (
+            axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+            format!("Database error: {e}"),
+        )
+    })?;
+
+    let values: Vec<serde_json::Value> = focuses
+        .into_iter()
+        .map(|f| serde_json::to_value(f).unwrap())
+        .collect();
+    Ok(Json(values))
+}
+
+async fn get_focus_handler(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(id): Path<String>,
+) -> Result<Json<serde_json::Value>, (axum::http::StatusCode, String)> {
+    let pool = require_pg_pool(&state)?;
+    let user_id = user.id.to_string();
+
+    let focus = focus_repo::get_focus(pool, &id, &user_id)
+        .await
+        .map_err(|e| {
+            tracing::error!(error = %e, "Failed to get focus");
+            (
+                axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+                format!("Database error: {e}"),
+            )
+        })?
+        .ok_or_else(|| {
+            (
+                axum::http::StatusCode::NOT_FOUND,
+                "Focus not found".to_string(),
+            )
+        })?;
+
+    // Fetch linked inquiry IDs
+    let linked = focus_repo::get_linked_inquiries(pool, &id, &user_id)
+        .await
+        .unwrap_or_default();
+    let inquiry_ids: Vec<String> = linked.into_iter().map(|l| l.id).collect();
+
+    let mut value = serde_json::to_value(focus).unwrap();
+    value
+        .as_object_mut()
+        .unwrap()
+        .insert("inquiry_ids".to_string(), serde_json::json!(inquiry_ids));
+
+    Ok(Json(value))
+}
+
+async fn update_focus_handler(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(id): Path<String>,
+    Json(body): Json<UpdateFocusRequest>,
+) -> Result<Json<serde_json::Value>, (axum::http::StatusCode, String)> {
+    let pool = require_pg_pool(&state)?;
+    let user_id = user.id.to_string();
+
+    let updated = focus_repo::update_focus(
+        pool,
+        &id,
+        &user_id,
+        body.title.as_deref(),
+        body.focus_statement.as_deref(),
+        body.status.as_deref(),
+        body.engine_status.as_deref(),
+    )
+    .await
+    .map_err(|e| {
+        tracing::error!(error = %e, "Failed to update focus");
+        (
+            axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+            format!("Database error: {e}"),
+        )
+    })?
+    .ok_or_else(|| {
+        (
+            axum::http::StatusCode::NOT_FOUND,
+            "Focus not found".to_string(),
+        )
+    })?;
+
+    Ok(Json(serde_json::to_value(updated).unwrap()))
+}
+
+async fn delete_focus_handler(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(id): Path<String>,
+) -> Result<Json<serde_json::Value>, (axum::http::StatusCode, String)> {
+    let pool = require_pg_pool(&state)?;
+    let user_id = user.id.to_string();
+
+    let deleted = focus_repo::delete_focus(pool, &id, &user_id)
+        .await
+        .map_err(|e| {
+            tracing::error!(error = %e, "Failed to delete focus");
+            (
+                axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+                format!("Database error: {e}"),
+            )
+        })?;
+
+    if !deleted {
+        return Err((
+            axum::http::StatusCode::NOT_FOUND,
+            "Focus not found".to_string(),
+        ));
     }
 
-    let response = req.send().await.map_err(|e| {
-        tracing::error!(error = %e, path = %path, "Focus API proxy failed");
-        (axum::http::StatusCode::BAD_GATEWAY, format!("Engine unavailable: {e}"))
+    Ok(Json(serde_json::json!({"status": "deleted"})))
+}
+
+// ── Focus inquiries ──
+
+async fn list_focus_inquiries_handler(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(id): Path<String>,
+) -> Result<Json<Vec<serde_json::Value>>, (axum::http::StatusCode, String)> {
+    let pool = require_pg_pool(&state)?;
+    let user_id = user.id.to_string();
+
+    // Verify focus ownership
+    focus_repo::get_focus(pool, &id, &user_id)
+        .await
+        .map_err(|e| {
+            tracing::error!(error = %e, "Failed to get focus");
+            (
+                axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+                format!("Database error: {e}"),
+            )
+        })?
+        .ok_or_else(|| {
+            (
+                axum::http::StatusCode::NOT_FOUND,
+                "Focus not found".to_string(),
+            )
+        })?;
+
+    let linked = focus_repo::get_linked_inquiries(pool, &id, &user_id)
+        .await
+        .map_err(|e| {
+            tracing::error!(error = %e, "Failed to list focus inquiries");
+            (
+                axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+                format!("Database error: {e}"),
+            )
+        })?;
+
+    let values: Vec<serde_json::Value> = linked
+        .into_iter()
+        .map(|l| serde_json::to_value(l).unwrap())
+        .collect();
+    Ok(Json(values))
+}
+
+// ── Focus ↔ Inquiry linking ──
+
+async fn link_inquiry_handler(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path((id, inquiry_id)): Path<(String, String)>,
+) -> Result<Json<serde_json::Value>, (axum::http::StatusCode, String)> {
+    let pool = require_pg_pool(&state)?;
+    let user_id = user.id.to_string();
+
+    // Verify focus ownership
+    focus_repo::get_focus(pool, &id, &user_id)
+        .await
+        .map_err(|e| {
+            tracing::error!(error = %e, "Failed to get focus");
+            (
+                axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+                format!("Database error: {e}"),
+            )
+        })?
+        .ok_or_else(|| {
+            (
+                axum::http::StatusCode::NOT_FOUND,
+                "Focus not found".to_string(),
+            )
+        })?;
+
+    // Ensure inquiry exists in Postgres (may only exist in client localStorage)
+    if let Err(e) = focus_repo::ensure_inquiry_exists(pool, &inquiry_id, &user_id).await {
+        tracing::warn!(error = %e, "Failed to ensure inquiry exists (best-effort)");
+    }
+
+    focus_repo::link_inquiry(pool, &id, &inquiry_id, "user")
+        .await
+        .map_err(|e| {
+            tracing::error!(error = %e, "Failed to link inquiry");
+            (
+                axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+                format!("Database error: {e}"),
+            )
+        })?;
+
+    Ok(Json(serde_json::json!({"status": "linked"})))
+}
+
+async fn unlink_inquiry_handler(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path((id, inquiry_id)): Path<(String, String)>,
+) -> Result<Json<serde_json::Value>, (axum::http::StatusCode, String)> {
+    let pool = require_pg_pool(&state)?;
+    let user_id = user.id.to_string();
+
+    // Verify focus ownership
+    focus_repo::get_focus(pool, &id, &user_id)
+        .await
+        .map_err(|e| {
+            tracing::error!(error = %e, "Failed to get focus");
+            (
+                axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+                format!("Database error: {e}"),
+            )
+        })?
+        .ok_or_else(|| {
+            (
+                axum::http::StatusCode::NOT_FOUND,
+                "Focus not found".to_string(),
+            )
+        })?;
+
+    focus_repo::unlink_inquiry(pool, &id, &inquiry_id)
+        .await
+        .map_err(|e| {
+            tracing::error!(error = %e, "Failed to unlink inquiry");
+            (
+                axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+                format!("Database error: {e}"),
+            )
+        })?;
+
+    Ok(Json(serde_json::json!({"status": "unlinked"})))
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// KG Node/Edge CRUD — native sqlx handlers
+// ═══════════════════════════════════════════════════════════════════════════
+
+/// Verify that the user owns the focus. Returns 404 if not found.
+async fn verify_focus_ownership(
+    pool: &sqlx::PgPool,
+    focus_id: &str,
+    user_id: &str,
+) -> Result<(), (axum::http::StatusCode, String)> {
+    focus_repo::get_focus(pool, focus_id, user_id)
+        .await
+        .map_err(|e| {
+            tracing::error!(error = %e, "Failed to verify focus ownership");
+            (
+                axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+                format!("Database error: {e}"),
+            )
+        })?
+        .ok_or_else(|| {
+            (
+                axum::http::StatusCode::NOT_FOUND,
+                "Focus not found".to_string(),
+            )
+        })?;
+    Ok(())
+}
+
+// ── KG Nodes ──
+
+async fn list_kg_nodes_handler(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(id): Path<String>,
+    Query(params): Query<ListKgNodesParams>,
+) -> Result<Json<Vec<serde_json::Value>>, (axum::http::StatusCode, String)> {
+    let pool = require_pg_pool(&state)?;
+    let user_id = user.id.to_string();
+    verify_focus_ownership(pool, &id, &user_id).await?;
+
+    let nodes = kg_repo::list_nodes(
+        pool,
+        &id,
+        params.node_type.as_deref(),
+        params.limit,
+        params.offset,
+    )
+    .await
+    .map_err(|e| {
+        tracing::error!(error = %e, "Failed to list KG nodes");
+        (
+            axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+            format!("Database error: {e}"),
+        )
     })?;
+
+    let values: Vec<serde_json::Value> = nodes
+        .into_iter()
+        .map(|n| serde_json::to_value(n).unwrap())
+        .collect();
+    Ok(Json(values))
+}
+
+async fn create_kg_node_handler(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(id): Path<String>,
+    Json(body): Json<CreateKgNodeRequest>,
+) -> Result<Json<serde_json::Value>, (axum::http::StatusCode, String)> {
+    let pool = require_pg_pool(&state)?;
+    let user_id = user.id.to_string();
+    verify_focus_ownership(pool, &id, &user_id).await?;
+
+    let node = kg_repo::create_node(
+        pool,
+        &id,
+        &body.label,
+        &body.node_type,
+        body.display_name.as_deref(),
+        body.confidence_score,
+        &body.confidence_level,
+        &body.provenance_type,
+        body.provenance_id.as_deref(),
+        body.metadata.as_ref(),
+    )
+    .await
+    .map_err(|e| {
+        tracing::error!(error = %e, "Failed to create KG node");
+        (
+            axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+            format!("Database error: {e}"),
+        )
+    })?;
+
+    Ok(Json(serde_json::to_value(node).unwrap()))
+}
+
+async fn update_kg_node_handler(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path((id, node_id)): Path<(String, String)>,
+    Json(body): Json<UpdateKgNodeRequest>,
+) -> Result<Json<serde_json::Value>, (axum::http::StatusCode, String)> {
+    let pool = require_pg_pool(&state)?;
+    let user_id = user.id.to_string();
+    verify_focus_ownership(pool, &id, &user_id).await?;
+
+    let updated = kg_repo::update_node(
+        pool,
+        &id,
+        &node_id,
+        body.label.as_deref(),
+        body.display_name.as_deref(),
+        body.confidence_score,
+        body.confidence_level.as_deref(),
+        body.metadata.as_ref(),
+    )
+    .await
+    .map_err(|e| {
+        tracing::error!(error = %e, "Failed to update KG node");
+        (
+            axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+            format!("Database error: {e}"),
+        )
+    })?
+    .ok_or_else(|| {
+        (
+            axum::http::StatusCode::NOT_FOUND,
+            "Node not found".to_string(),
+        )
+    })?;
+
+    Ok(Json(serde_json::to_value(updated).unwrap()))
+}
+
+async fn delete_kg_node_handler(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path((id, node_id)): Path<(String, String)>,
+) -> Result<Json<serde_json::Value>, (axum::http::StatusCode, String)> {
+    let pool = require_pg_pool(&state)?;
+    let user_id = user.id.to_string();
+    verify_focus_ownership(pool, &id, &user_id).await?;
+
+    let deleted = kg_repo::delete_node(pool, &id, &node_id)
+        .await
+        .map_err(|e| {
+            tracing::error!(error = %e, "Failed to delete KG node");
+            (
+                axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+                format!("Database error: {e}"),
+            )
+        })?;
+
+    if !deleted {
+        return Err((
+            axum::http::StatusCode::NOT_FOUND,
+            "Node not found".to_string(),
+        ));
+    }
+
+    Ok(Json(serde_json::json!({"status": "deleted"})))
+}
+
+// ── KG Edges ──
+
+async fn list_kg_edges_handler(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(id): Path<String>,
+    Query(params): Query<ListKgEdgesParams>,
+) -> Result<Json<Vec<serde_json::Value>>, (axum::http::StatusCode, String)> {
+    let pool = require_pg_pool(&state)?;
+    let user_id = user.id.to_string();
+    verify_focus_ownership(pool, &id, &user_id).await?;
+
+    let edges = kg_repo::list_edges(pool, &id, params.limit, params.offset)
+        .await
+        .map_err(|e| {
+            tracing::error!(error = %e, "Failed to list KG edges");
+            (
+                axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+                format!("Database error: {e}"),
+            )
+        })?;
+
+    let values: Vec<serde_json::Value> = edges
+        .into_iter()
+        .map(|e| serde_json::to_value(e).unwrap())
+        .collect();
+    Ok(Json(values))
+}
+
+async fn create_kg_edge_handler(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(id): Path<String>,
+    Json(body): Json<CreateKgEdgeRequest>,
+) -> Result<Json<serde_json::Value>, (axum::http::StatusCode, String)> {
+    let pool = require_pg_pool(&state)?;
+    let user_id = user.id.to_string();
+    verify_focus_ownership(pool, &id, &user_id).await?;
+
+    let edge = kg_repo::create_edge(
+        pool,
+        &id,
+        &body.from_node_id,
+        &body.to_node_id,
+        &body.relationship_type,
+        body.label.as_deref(),
+        body.confidence_score,
+        &body.provenance_type,
+        body.provenance_id.as_deref(),
+    )
+    .await
+    .map_err(|e| {
+        tracing::error!(error = %e, "Failed to create KG edge");
+        (
+            axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+            format!("Database error: {e}"),
+        )
+    })?;
+
+    Ok(Json(serde_json::to_value(edge).unwrap()))
+}
+
+async fn delete_kg_edge_handler(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path((id, edge_id)): Path<(String, String)>,
+) -> Result<Json<serde_json::Value>, (axum::http::StatusCode, String)> {
+    let pool = require_pg_pool(&state)?;
+    let user_id = user.id.to_string();
+    verify_focus_ownership(pool, &id, &user_id).await?;
+
+    let deleted = kg_repo::delete_edge(pool, &id, &edge_id)
+        .await
+        .map_err(|e| {
+            tracing::error!(error = %e, "Failed to delete KG edge");
+            (
+                axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+                format!("Database error: {e}"),
+            )
+        })?;
+
+    if !deleted {
+        return Err((
+            axum::http::StatusCode::NOT_FOUND,
+            "Edge not found".to_string(),
+        ));
+    }
+
+    Ok(Json(serde_json::json!({"status": "deleted"})))
+}
+
+// ── Activity feed — still proxied to Python engine ──
+
+async fn proxy_focus_activity(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(id): Path<String>,
+) -> Result<Response, (axum::http::StatusCode, String)> {
+    let engine_url = state.config.investigation_engine_url.trim_end_matches('/');
+    let url = format!("{}/api/v1/focuses/{}/activity", engine_url, id);
+
+    let response = state
+        .investigation_client
+        .get(&url)
+        .header("X-User-Id", user.id.to_string())
+        .header("Content-Type", "application/json")
+        .send()
+        .await
+        .map_err(|e| {
+            tracing::error!(error = %e, "Focus activity proxy failed");
+            (
+                axum::http::StatusCode::BAD_GATEWAY,
+                format!("Engine unavailable: {e}"),
+            )
+        })?;
 
     let status = axum::http::StatusCode::from_u16(response.status().as_u16())
         .unwrap_or(axum::http::StatusCode::INTERNAL_SERVER_ERROR);
@@ -1067,149 +1675,6 @@ async fn proxy_to_engine(
     Ok(Response::builder()
         .status(status)
         .header("Content-Type", "application/json")
-        .body(Body::from(resp_body))
+        .body(axum::body::Body::from(resp_body))
         .unwrap())
-}
-
-// ── Focus CRUD ──
-
-async fn proxy_focus_list(
-    State(state): State<AppState>,
-    user: AuthUser,
-) -> Result<Response, (axum::http::StatusCode, String)> {
-    proxy_to_engine(&state, &user.id.to_string(), reqwest::Method::GET, "/focuses", None).await
-}
-
-async fn proxy_focus_create(
-    State(state): State<AppState>,
-    user: AuthUser,
-    body: String,
-) -> Result<Response, (axum::http::StatusCode, String)> {
-    proxy_to_engine(&state, &user.id.to_string(), reqwest::Method::POST, "/focuses", Some(body)).await
-}
-
-async fn proxy_focus_get(
-    State(state): State<AppState>,
-    user: AuthUser,
-    Path(id): Path<String>,
-) -> Result<Response, (axum::http::StatusCode, String)> {
-    proxy_to_engine(&state, &user.id.to_string(), reqwest::Method::GET, &format!("/focuses/{id}"), None).await
-}
-
-async fn proxy_focus_update(
-    State(state): State<AppState>,
-    user: AuthUser,
-    Path(id): Path<String>,
-    body: String,
-) -> Result<Response, (axum::http::StatusCode, String)> {
-    proxy_to_engine(&state, &user.id.to_string(), reqwest::Method::PUT, &format!("/focuses/{id}"), Some(body)).await
-}
-
-async fn proxy_focus_delete(
-    State(state): State<AppState>,
-    user: AuthUser,
-    Path(id): Path<String>,
-) -> Result<Response, (axum::http::StatusCode, String)> {
-    proxy_to_engine(&state, &user.id.to_string(), reqwest::Method::DELETE, &format!("/focuses/{id}"), None).await
-}
-
-// ── Focus inquiries ──
-
-async fn proxy_focus_inquiries(
-    State(state): State<AppState>,
-    user: AuthUser,
-    Path(id): Path<String>,
-) -> Result<Response, (axum::http::StatusCode, String)> {
-    proxy_to_engine(&state, &user.id.to_string(), reqwest::Method::GET, &format!("/focuses/{id}/inquiries"), None).await
-}
-
-// ── Focus ↔ Inquiry linking ──
-
-async fn proxy_focus_link_inquiry(
-    State(state): State<AppState>,
-    user: AuthUser,
-    Path((id, inquiry_id)): Path<(String, String)>,
-) -> Result<Response, (axum::http::StatusCode, String)> {
-    proxy_to_engine(&state, &user.id.to_string(), reqwest::Method::POST, &format!("/focuses/{id}/inquiries/{inquiry_id}"), None).await
-}
-
-async fn proxy_focus_unlink_inquiry(
-    State(state): State<AppState>,
-    user: AuthUser,
-    Path((id, inquiry_id)): Path<(String, String)>,
-) -> Result<Response, (axum::http::StatusCode, String)> {
-    proxy_to_engine(&state, &user.id.to_string(), reqwest::Method::DELETE, &format!("/focuses/{id}/inquiries/{inquiry_id}"), None).await
-}
-
-// ── KG nodes ──
-
-async fn proxy_focus_kg_nodes(
-    State(state): State<AppState>,
-    user: AuthUser,
-    Path(id): Path<String>,
-) -> Result<Response, (axum::http::StatusCode, String)> {
-    proxy_to_engine(&state, &user.id.to_string(), reqwest::Method::GET, &format!("/focuses/{id}/kg/nodes"), None).await
-}
-
-async fn proxy_focus_kg_node_create(
-    State(state): State<AppState>,
-    user: AuthUser,
-    Path(id): Path<String>,
-    body: String,
-) -> Result<Response, (axum::http::StatusCode, String)> {
-    proxy_to_engine(&state, &user.id.to_string(), reqwest::Method::POST, &format!("/focuses/{id}/kg/nodes"), Some(body)).await
-}
-
-async fn proxy_focus_kg_node_update(
-    State(state): State<AppState>,
-    user: AuthUser,
-    Path((id, node_id)): Path<(String, String)>,
-    body: String,
-) -> Result<Response, (axum::http::StatusCode, String)> {
-    proxy_to_engine(&state, &user.id.to_string(), reqwest::Method::PUT, &format!("/focuses/{id}/kg/nodes/{node_id}"), Some(body)).await
-}
-
-async fn proxy_focus_kg_node_delete(
-    State(state): State<AppState>,
-    user: AuthUser,
-    Path((id, node_id)): Path<(String, String)>,
-) -> Result<Response, (axum::http::StatusCode, String)> {
-    proxy_to_engine(&state, &user.id.to_string(), reqwest::Method::DELETE, &format!("/focuses/{id}/kg/nodes/{node_id}"), None).await
-}
-
-// ── KG edges ──
-
-async fn proxy_focus_kg_edges(
-    State(state): State<AppState>,
-    user: AuthUser,
-    Path(id): Path<String>,
-) -> Result<Response, (axum::http::StatusCode, String)> {
-    proxy_to_engine(&state, &user.id.to_string(), reqwest::Method::GET, &format!("/focuses/{id}/kg/edges"), None).await
-}
-
-async fn proxy_focus_kg_edge_create(
-    State(state): State<AppState>,
-    user: AuthUser,
-    Path(id): Path<String>,
-    body: String,
-) -> Result<Response, (axum::http::StatusCode, String)> {
-    proxy_to_engine(&state, &user.id.to_string(), reqwest::Method::POST, &format!("/focuses/{id}/kg/edges"), Some(body)).await
-}
-
-async fn proxy_focus_kg_edge_delete(
-    State(state): State<AppState>,
-    user: AuthUser,
-    Path((id, edge_id)): Path<(String, String)>,
-) -> Result<Response, (axum::http::StatusCode, String)> {
-    proxy_to_engine(&state, &user.id.to_string(), reqwest::Method::DELETE, &format!("/focuses/{id}/kg/edges/{edge_id}"), None).await
-}
-
-// ── Activity feed ──
-
-async fn proxy_focus_activity(
-    State(state): State<AppState>,
-    user: AuthUser,
-    Path(id): Path<String>,
-) -> Result<Response, (axum::http::StatusCode, String)> {
-    proxy_to_engine(&state, &user.id.to_string(), reqwest::Method::GET, &format!("/focuses/{id}/activity"), None).await
 }

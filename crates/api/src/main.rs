@@ -14,8 +14,10 @@ mod auth;
 mod community_db;
 mod config;
 mod error;
+mod models;
 mod payment_db;
 mod rate_limiter;
+mod repositories;
 mod routes;
 mod search;
 mod services;
@@ -97,6 +99,8 @@ pub struct AppState {
     pub service: Arc<ServiceState>,
     /// Path to the settings JSON file for persistence.
     pub settings_path: PathBuf,
+    /// Direct Postgres pool for Focus/KG CRUD (None when using SQLite backend).
+    pub pg_pool: Option<sqlx::PgPool>,
 }
 
 /// Load settings from a JSON file, returning web-appropriate defaults if the file doesn't exist.
@@ -205,6 +209,25 @@ async fn main() -> anyhow::Result<()> {
     let service = Arc::new(build_service_state(&config, &http_client, &settings_file).await?);
     tracing::info!(database_url = %config.database_url, "Service state initialized");
 
+    // Create a direct Postgres pool for Focus/KG CRUD (bypasses engine proxy).
+    // Only available when running against PostgreSQL.
+    let pg_pool = if config.database_url.starts_with("postgres://")
+        || config.database_url.starts_with("postgresql://")
+    {
+        match sqlx::PgPool::connect(&config.database_url).await {
+            Ok(pool) => {
+                tracing::info!("Direct Postgres pool created for Focus/KG CRUD");
+                Some(pool)
+            }
+            Err(e) => {
+                tracing::warn!(error = %e, "Failed to create direct Postgres pool — Focus/KG CRUD will be unavailable");
+                None
+            }
+        }
+    } else {
+        None
+    };
+
     // Create search service
     let search = Arc::new(SearchService::new(config.searxng_url.clone()));
     tracing::info!(searxng_url = %config.searxng_url, "Search service initialized");
@@ -299,6 +322,7 @@ async fn main() -> anyhow::Result<()> {
         sync_worker,
         service,
         settings_path,
+        pg_pool,
     };
 
     // Build CORS layer with restricted origins
