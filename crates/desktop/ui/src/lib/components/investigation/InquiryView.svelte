@@ -2,7 +2,7 @@
   import { tick } from 'svelte';
   import type { Inquiry } from '../../types/inquiry';
   import type { InvestigationDepth } from '../../types/investigation';
-  import { escalateToResearch, escalateToInvestigation, isInquiryLinked, getLinkedWorkspace } from '../../actions/escalate';
+  import { escalateToResearch, escalateToInvestigation, isInquiryLinked, getLinkedFocus } from '../../actions/escalate';
   import QueryBubble from './QueryBubble.svelte';
   import InlineProgress from './InlineProgress.svelte';
   import ResultMessage from './ResultMessage.svelte';
@@ -24,7 +24,7 @@
   let escalationMessage = $state('');
 
   // Check if inquiry is already linked to a workspace
-  let linkedWorkspace = $derived(isInquiryLinked(inquiry.id) ? getLinkedWorkspace(inquiry.id) : undefined);
+  let linkedFocus = $derived(isInquiryLinked(inquiry.id) ? getLinkedFocus(inquiry.id) : undefined);
 
   let scrollContainer: HTMLDivElement;
 
@@ -74,8 +74,8 @@
 
   // Handle viewing the linked workspace
   function handleViewWorkspace() {
-    if (!linkedWorkspace) return;
-    onNavigate?.(linkedWorkspace.id, linkedWorkspace.type);
+    if (!linkedFocus) return;
+    onNavigate?.(linkedFocus.id, linkedFocus.type);
   }
 
   const starters = [
@@ -182,9 +182,9 @@
             {:else if msg.kind === 'chat' && msg.text}
               <InquiryChatResponse
                 message={msg}
-                onResearchThis={linkedWorkspace ? undefined : handleResearchThis}
-                onInvestigateThis={linkedWorkspace ? undefined : handleInvestigateThis}
-                onViewWorkspace={linkedWorkspace ? handleViewWorkspace : undefined}
+                onResearchThis={linkedFocus ? undefined : handleResearchThis}
+                onInvestigateThis={linkedFocus ? undefined : handleInvestigateThis}
+                onViewWorkspace={linkedFocus ? handleViewWorkspace : undefined}
               />
             {/if}
           </div>
