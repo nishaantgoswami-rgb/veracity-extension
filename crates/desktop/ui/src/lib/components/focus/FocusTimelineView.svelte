@@ -7,9 +7,12 @@
     activities: EngineActivity[];
     selectedNodeId: string | null;
     onSelectNode: (id: string | null) => void;
+    highlightedNodeIds?: Set<string>;
+    highlightedInquiryIds?: Set<string>;
   }
 
-  let { nodes, edges, activities, selectedNodeId, onSelectNode }: Props = $props();
+  let { nodes, edges, activities, selectedNodeId, onSelectNode, highlightedNodeIds, highlightedInquiryIds }: Props =
+    $props();
 
   const NODE_COLORS: Record<KgNodeType, string> = {
     entity: '#7AB8E6',
@@ -122,6 +125,28 @@
 
   // Whether to show activity row
   let hasActivities = $derived(activities.length > 0);
+
+  // Compute dot opacity for a given node factoring in highlight state
+  function dotOpacity(node: KgNode): number {
+    const base = Math.max(0.3, node.confidence_score);
+    const inquiryFilterActive = highlightedInquiryIds && highlightedInquiryIds.size > 0;
+    if (inquiryFilterActive) {
+      return node.provenance_id != null && highlightedInquiryIds!.has(node.provenance_id) ? base : 0.1;
+    }
+    const nodeHighlightActive = highlightedNodeIds && highlightedNodeIds.size > 0;
+    if (nodeHighlightActive) {
+      return highlightedNodeIds!.has(node.id) ? base : 0.1;
+    }
+    return base;
+  }
+
+  // Whether a node dot should show an accent ring (selected or inquiry-highlighted)
+  function dotRing(node: KgNode, isSelected: boolean): string {
+    const inquiryFilterActive = highlightedInquiryIds && highlightedInquiryIds.size > 0;
+    const inquiryMatch = inquiryFilterActive && node.provenance_id != null && highlightedInquiryIds!.has(node.provenance_id);
+    if (isSelected || inquiryMatch) return 'box-shadow: 0 0 0 3px var(--accent-primary);';
+    return '';
+  }
 </script>
 
 <div class="ftv">
@@ -169,7 +194,6 @@
               {/each}
               {#each nodesByRow.get(rowType) ?? [] as node}
                 {@const size = 8 + 2 * edgeCount(node.id)}
-                {@const opacity = Math.max(0.3, node.confidence_score)}
                 {@const isSelected = node.id === selectedNodeId}
                 <button
                   class="ftv-dot"
@@ -179,8 +203,8 @@
                     width: {size}px;
                     height: {size}px;
                     background: {NODE_COLORS[node.node_type]};
-                    opacity: {opacity};
-                    {isSelected ? 'box-shadow: 0 0 0 3px var(--accent-primary);' : ''}
+                    opacity: {dotOpacity(node)};
+                    {dotRing(node, isSelected)}
                   "
                   onclick={() => handleNodeClick(node.id)}
                   onmouseenter={(e) => showNodeTooltip(e, node)}

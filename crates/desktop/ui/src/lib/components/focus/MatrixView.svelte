@@ -7,9 +7,12 @@
     selectedNodeId: string | null;
     onSelectNode: (id: string | null) => void;
     linkedInquiries: { id: string; title: string }[];
+    highlightedNodeIds?: Set<string>;
+    highlightedInquiryIds?: Set<string>;
   }
 
-  let { nodes, edges, selectedNodeId, onSelectNode, linkedInquiries }: Props = $props();
+  let { nodes, edges, selectedNodeId, onSelectNode, linkedInquiries, highlightedNodeIds, highlightedInquiryIds }: Props =
+    $props();
 
   // Sort state
   type SortMode = 'alpha' | 'fill';
@@ -88,6 +91,21 @@
   function isCellSelected(cellNodes: KgNode[]): boolean {
     return cellNodes.some(n => n.id === selectedNodeId);
   }
+
+  function isRowDimmed(inquiryId: string): boolean {
+    // Inquiry filter takes priority
+    if (highlightedInquiryIds && highlightedInquiryIds.size > 0) {
+      return !highlightedInquiryIds.has(inquiryId);
+    }
+    // Node highlight: dim inquiry rows that have no highlighted nodes
+    if (highlightedNodeIds && highlightedNodeIds.size > 0) {
+      const rowHasHighlight = nodes.some(
+        n => n.provenance_id === inquiryId && highlightedNodeIds!.has(n.id)
+      );
+      return !rowHasHighlight;
+    }
+    return false;
+  }
 </script>
 
 <div class="mv">
@@ -113,7 +131,7 @@
         </thead>
         <tbody>
           {#each linkedInquiries as inquiry}
-            <tr>
+            <tr class:mv-row-dimmed={isRowDimmed(inquiry.id)}>
               <th class="mv-row-header">{inquiry.title}</th>
               {#each sortedThemes as theme}
                 {@const cellNodes = getCellNodes(inquiry.id, theme)}
@@ -235,6 +253,11 @@
     text-overflow: ellipsis;
     max-width: 200px;
     min-width: 150px;
+  }
+
+  .mv-row-dimmed {
+    opacity: 0.15;
+    pointer-events: none;
   }
 
   .mv-cell {

@@ -28,9 +28,6 @@
   let loading = $state(true);
   let error: string | null = $state(null);
 
-  // Selection state — shared between graph and inspector
-  let selectedNodeId: string | null = $state(null);
-
   // Inquiry drawer state
   let activeInquiryId: string | null = $state(null);
   let isDrawerOpen = $state(false);
@@ -43,12 +40,13 @@
   // Track result message IDs we've already processed to avoid re-triggering
   let processedResultIds = new Set<string>();
 
-  // View mode toggle (only Graph active in this phase)
-  let viewMode: 'graph' | 'matrix' | 'timeline' = $state('graph');
-
   // Title editing
   let isEditingTitle = $state(false);
   let editTitle = $state('');
+
+  // ── Store-driven view mode and selection ──
+  let viewMode = $derived(focusSelection.activeView);
+  let selectedNodeId = $derived(focusSelection.selectedNodeId);
 
   // ── Derived ──
   let selectedNode = $derived(
@@ -77,6 +75,11 @@
     activeInquiryId
       ? inquiryStore.inquiries.find(i => i.id === activeInquiryId) ?? null
       : null
+  );
+
+  // Inquiries in simplified format for view components
+  let linkedInquiriesSimple = $derived(
+    linkedInquiries.map(inq => ({ id: inq.id, title: inq.title }))
   );
 
   // ── Watch active inquiry for completed results ──
@@ -123,11 +126,15 @@
 
   // ── Handlers ──
   function handleSelectNode(id: string | null) {
-    selectedNodeId = id;
+    focusSelection.selectNode(id);
+  }
+
+  function handleViewToggle(mode: FocusViewMode) {
+    focusSelection.setActiveView(mode);
   }
 
   function handleNavigateToNode(id: string) {
-    selectedNodeId = id;
+    focusSelection.selectNode(id);
   }
 
   function handleNavigateToInquiry(id: string) {
@@ -268,23 +275,61 @@
       </div>
       <div class="rfv-topbar-right">
         <div class="rfv-view-toggle">
-          <button class="rfv-view-btn" class:active={viewMode === 'graph'} onclick={() => viewMode = 'graph'}>Graph</button>
-          <button class="rfv-view-btn" disabled title="Coming soon">Matrix</button>
-          <button class="rfv-view-btn" disabled title="Coming soon">Timeline</button>
+          <button
+            class="rfv-view-btn"
+            class:active={viewMode === 'graph'}
+            onclick={() => handleViewToggle('graph')}
+          >Graph</button>
+          <button
+            class="rfv-view-btn"
+            class:active={viewMode === 'matrix'}
+            onclick={() => handleViewToggle('matrix')}
+          >Matrix</button>
+          <button
+            class="rfv-view-btn"
+            class:active={viewMode === 'timeline'}
+            onclick={() => handleViewToggle('timeline')}
+          >Timeline</button>
         </div>
       </div>
     </div>
 
     <!-- Main content area -->
     <div class="rfv-body" class:drawer-open={isDrawerOpen}>
-      <!-- Graph area (left) -->
+      <!-- Primary view (left) -->
       <div class="rfv-graph">
-        <KnowledgeGraphCanvas
-          nodes={kgNodes}
-          edges={kgEdges}
-          {selectedNodeId}
-          onSelectNode={handleSelectNode}
-        />
+        {#if viewMode === 'graph'}
+          <KnowledgeGraphCanvas
+            nodes={kgNodes}
+            edges={kgEdges}
+            {selectedNodeId}
+            onSelectNode={handleSelectNode}
+            linkedInquiries={linkedInquiriesSimple}
+            highlightedInquiryIds={focusSelection.highlightedInquiryIds}
+            onToggleInquiryHighlight={(id) => focusSelection.toggleInquiryHighlight(id)}
+            onClearInquiryHighlights={() => focusSelection.clearInquiryHighlights()}
+          />
+        {:else if viewMode === 'matrix'}
+          <MatrixView
+            nodes={kgNodes}
+            edges={kgEdges}
+            {selectedNodeId}
+            onSelectNode={handleSelectNode}
+            linkedInquiries={linkedInquiriesSimple}
+            highlightedNodeIds={focusSelection.highlightedNodeIds}
+            highlightedInquiryIds={focusSelection.highlightedInquiryIds}
+          />
+        {:else if viewMode === 'timeline'}
+          <FocusTimelineView
+            nodes={kgNodes}
+            edges={kgEdges}
+            activities={[]}
+            {selectedNodeId}
+            onSelectNode={handleSelectNode}
+            highlightedNodeIds={focusSelection.highlightedNodeIds}
+            highlightedInquiryIds={focusSelection.highlightedInquiryIds}
+          />
+        {/if}
       </div>
 
       <!-- Inspector panel (right, fixed 320px) -->

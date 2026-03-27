@@ -14,9 +14,23 @@
     selectedNodeId: string | null;
     onSelectNode: (id: string | null) => void;
     onInvestigateGap?: (question: string) => void;
+    linkedInquiries?: { id: string; title: string }[];
+    highlightedInquiryIds?: Set<string>;
+    onToggleInquiryHighlight?: (inquiryId: string) => void;
+    onClearInquiryHighlights?: () => void;
   }
 
-  let { nodes, edges, selectedNodeId, onSelectNode, onInvestigateGap }: Props = $props();
+  let {
+    nodes,
+    edges,
+    selectedNodeId,
+    onSelectNode,
+    onInvestigateGap,
+    linkedInquiries,
+    highlightedInquiryIds,
+    onToggleInquiryHighlight,
+    onClearInquiryHighlights,
+  }: Props = $props();
 
   // ── Constants ──
   const NODE_COLORS: Record<KgNodeType, string> = {
@@ -380,9 +394,41 @@
     nodeElements: d3Selection.Selection<SVGCircleElement, SimNode, SVGGElement, unknown>,
     labelElements: d3Selection.Selection<SVGTextElement, SimNode, SVGGElement, unknown>,
   ) {
+    // Priority: inquiry highlight > node selection > default
+    const inquiryFilterActive = highlightedInquiryIds && highlightedInquiryIds.size > 0;
+
+    if (inquiryFilterActive) {
+      const matchingNodeIds = new Set(
+        nodes
+          .filter(n => n.provenance_id != null && highlightedInquiryIds!.has(n.provenance_id))
+          .map(n => n.id),
+      );
+
+      nodeElements
+        .attr('opacity', (d: SimNode) =>
+          matchingNodeIds.has(d.id) ? Math.max(MIN_OPACITY, d.data.confidence_score) : 0.1,
+        )
+        .attr('stroke', (d: SimNode) =>
+          matchingNodeIds.has(d.id) ? 'var(--accent-primary)' : 'var(--bg-primary)',
+        )
+        .attr('stroke-width', (d: SimNode) => (matchingNodeIds.has(d.id) ? 2.5 : 1));
+
+      linkElements.attr('opacity', (d: SimLink) => {
+        const sId = typeof d.source === 'object' ? (d.source as SimNode).id : d.source;
+        const tId = typeof d.target === 'object' ? (d.target as SimNode).id : d.target;
+        return matchingNodeIds.has(sId as string) && matchingNodeIds.has(tId as string) ? 0.6 : 0.05;
+      });
+
+      labelElements.attr('opacity', (d: SimNode) => (matchingNodeIds.has(d.id) ? 1 : 0.1));
+      return;
+    }
+
     if (!selectedNodeId) {
       // No selection — show all at their natural opacity
-      nodeElements.attr('opacity', (d: SimNode) => Math.max(MIN_OPACITY, d.data.confidence_score));
+      nodeElements
+        .attr('opacity', (d: SimNode) => Math.max(MIN_OPACITY, d.data.confidence_score))
+        .attr('stroke', 'var(--bg-primary)')
+        .attr('stroke-width', 2);
       linkElements.attr('opacity', (d: SimLink) => Math.max(MIN_OPACITY, d.data.confidence_score));
       labelElements.attr('opacity', 1);
       return;
@@ -463,11 +509,45 @@
       updateHighlighting(linkElements, nodeElements, labelElements);
     }
   });
+
+  // React to inquiry highlight changes (re-highlight without rebuilding)
+  $effect(() => {
+    void highlightedInquiryIds;
+    if (!svgElement) return;
+    const svg = d3Selection.select(svgElement);
+    const linkElements = svg.selectAll<SVGLineElement, SimLink>('.links line');
+    const nodeElements = svg.selectAll<SVGCircleElement, SimNode>('.nodes circle');
+    const labelElements = svg.selectAll<SVGTextElement, SimNode>('.labels text');
+    if (!linkElements.empty()) {
+      updateHighlighting(linkElements, nodeElements, labelElements);
+    }
+  });
 </script>
 
 <div class="kg-canvas">
   <svg bind:this={svgElement} {width} {height}>
   </svg>
+  {#if linkedInquiries && linkedInquiries.length > 0}
+    <div class="kg-toolbar">
+      <span class="kg-toolbar-label">Highlight by inquiry:</span>
+      <div class="kg-inquiry-chips">
+        {#each linkedInquiries as inquiry}
+          <button
+            class="kg-inquiry-chip"
+            class:active={highlightedInquiryIds?.has(inquiry.id)}
+            onclick={() => onToggleInquiryHighlight?.(inquiry.id)}
+          >
+            {inquiry.title}
+          </button>
+        {/each}
+      </div>
+      {#if highlightedInquiryIds && highlightedInquiryIds.size > 0}
+        <button class="kg-clear-filter-btn" onclick={() => onClearInquiryHighlights?.()}>
+          Clear
+        </button>
+      {/if}
+    </div>
+  {/if}
   {#if nodes.length === 0}
     <div class="kg-empty">
       <p class="kg-empty-title">No knowledge yet</p>
@@ -512,6 +592,80 @@
     font-size: 0.85rem;
     color: var(--text-muted);
     margin: 0;
+  }
+
+  .kg-toolbar {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    right: 8px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 10px;
+    background: rgba(var(--bg-primary-rgb, 18, 18, 18), 0.85);
+    backdrop-filter: blur(8px);
+    border: 1px solid var(--glass-border);
+    border-radius: 8px;
+    z-index: 10;
+    flex-wrap: wrap;
+  }
+
+  .kg-toolbar-label {
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+  }
+
+  .kg-inquiry-chips {
+    display: flex;
+    gap: 4px;
+    flex-wrap: wrap;
+    flex: 1;
+  }
+
+  .kg-inquiry-chip {
+    font-size: 0.72rem;
+    padding: 3px 8px;
+    border: 1px solid var(--glass-border);
+    border-radius: 12px;
+    background: transparent;
+    color: var(--text-tertiary);
+    cursor: pointer;
+    transition: all 0.15s;
+    white-space: nowrap;
+    max-width: 150px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .kg-inquiry-chip:hover {
+    border-color: var(--glass-border-hover);
+    color: var(--text-secondary);
+  }
+
+  .kg-inquiry-chip.active {
+    background: rgba(122, 184, 230, 0.15);
+    border-color: var(--accent-primary);
+    color: var(--accent-primary);
+  }
+
+  .kg-clear-filter-btn {
+    font-size: 0.68rem;
+    padding: 3px 8px;
+    border: none;
+    border-radius: 4px;
+    background: rgba(224, 109, 95, 0.12);
+    color: var(--accent-danger);
+    cursor: pointer;
+    transition: background 0.12s;
+  }
+
+  .kg-clear-filter-btn:hover {
+    background: rgba(224, 109, 95, 0.2);
   }
 
   .kg-canvas svg :global(.needs-review-pulse) {
