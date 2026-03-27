@@ -3,12 +3,13 @@
 //! These routes proxy requests to the Python investigation engine.
 
 use axum::{
+    body::Body,
     extract::{Path, State},
     response::{
         sse::{Event, Sse},
         IntoResponse, Response,
     },
-    routing::{get, post},
+    routing::{delete, get, post, put},
     Json, Router,
 };
 use futures::stream::Stream;
@@ -83,6 +84,15 @@ pub fn router() -> Router<AppState> {
             "/inquiries/{id}",
             get(get_inquiry_handler).delete(delete_inquiry_handler),
         )
+        // Focus API proxy — catch-all to Python engine
+        .route("/focuses", get(proxy_focus_list).post(proxy_focus_create))
+        .route("/focuses/{id}", get(proxy_focus_get).put(proxy_focus_update).delete(proxy_focus_delete))
+        .route("/focuses/{id}/inquiries/{inquiry_id}", post(proxy_focus_link_inquiry).delete(proxy_focus_unlink_inquiry))
+        .route("/focuses/{id}/kg/nodes", get(proxy_focus_kg_nodes).post(proxy_focus_kg_node_create))
+        .route("/focuses/{id}/kg/nodes/{node_id}", put(proxy_focus_kg_node_update).delete(proxy_focus_kg_node_delete))
+        .route("/focuses/{id}/kg/edges", get(proxy_focus_kg_edges).post(proxy_focus_kg_edge_create))
+        .route("/focuses/{id}/kg/edges/{edge_id}", delete(proxy_focus_kg_edge_delete))
+        .route("/focuses/{id}/activity", get(proxy_focus_activity))
 }
 
 /// POST /investigate — Start an investigation.
@@ -1020,4 +1030,175 @@ async fn delete_inquiry_handler(
     })?;
 
     Ok(Json(result))
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Focus API proxy — generic handler that forwards to Python engine
+// ═══════════════════════════════════════════════════════════════════════════
+
+async fn proxy_to_engine(
+    state: &AppState,
+    user_id: &str,
+    method: reqwest::Method,
+    path: &str,
+    body: Option<String>,
+) -> Result<Response, (axum::http::StatusCode, String)> {
+    let engine_url = state.config.investigation_engine_url.trim_end_matches('/');
+    let url = format!("{}/api/v1{}", engine_url, path);
+
+    let mut req = state.investigation_client.request(method, &url)
+        .header("X-User-Id", user_id)
+        .header("Content-Type", "application/json");
+
+    if let Some(b) = body {
+        req = req.body(b);
+    }
+
+    let response = req.send().await.map_err(|e| {
+        tracing::error!(error = %e, path = %path, "Focus API proxy failed");
+        (axum::http::StatusCode::BAD_GATEWAY, format!("Engine unavailable: {e}"))
+    })?;
+
+    let status = axum::http::StatusCode::from_u16(response.status().as_u16())
+        .unwrap_or(axum::http::StatusCode::INTERNAL_SERVER_ERROR);
+    let resp_body = response.bytes().await.unwrap_or_default();
+
+    Ok(Response::builder()
+        .status(status)
+        .header("Content-Type", "application/json")
+        .body(Body::from(resp_body))
+        .unwrap())
+}
+
+// ── Focus CRUD ──
+
+async fn proxy_focus_list(
+    State(state): State<AppState>,
+    user: AuthUser,
+) -> Result<Response, (axum::http::StatusCode, String)> {
+    proxy_to_engine(&state, &user.id.to_string(), reqwest::Method::GET, "/focuses", None).await
+}
+
+async fn proxy_focus_create(
+    State(state): State<AppState>,
+    user: AuthUser,
+    body: String,
+) -> Result<Response, (axum::http::StatusCode, String)> {
+    proxy_to_engine(&state, &user.id.to_string(), reqwest::Method::POST, "/focuses", Some(body)).await
+}
+
+async fn proxy_focus_get(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(id): Path<String>,
+) -> Result<Response, (axum::http::StatusCode, String)> {
+    proxy_to_engine(&state, &user.id.to_string(), reqwest::Method::GET, &format!("/focuses/{id}"), None).await
+}
+
+async fn proxy_focus_update(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(id): Path<String>,
+    body: String,
+) -> Result<Response, (axum::http::StatusCode, String)> {
+    proxy_to_engine(&state, &user.id.to_string(), reqwest::Method::PUT, &format!("/focuses/{id}"), Some(body)).await
+}
+
+async fn proxy_focus_delete(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(id): Path<String>,
+) -> Result<Response, (axum::http::StatusCode, String)> {
+    proxy_to_engine(&state, &user.id.to_string(), reqwest::Method::DELETE, &format!("/focuses/{id}"), None).await
+}
+
+// ── Focus ↔ Inquiry linking ──
+
+async fn proxy_focus_link_inquiry(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path((id, inquiry_id)): Path<(String, String)>,
+) -> Result<Response, (axum::http::StatusCode, String)> {
+    proxy_to_engine(&state, &user.id.to_string(), reqwest::Method::POST, &format!("/focuses/{id}/inquiries/{inquiry_id}"), None).await
+}
+
+async fn proxy_focus_unlink_inquiry(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path((id, inquiry_id)): Path<(String, String)>,
+) -> Result<Response, (axum::http::StatusCode, String)> {
+    proxy_to_engine(&state, &user.id.to_string(), reqwest::Method::DELETE, &format!("/focuses/{id}/inquiries/{inquiry_id}"), None).await
+}
+
+// ── KG nodes ──
+
+async fn proxy_focus_kg_nodes(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(id): Path<String>,
+) -> Result<Response, (axum::http::StatusCode, String)> {
+    proxy_to_engine(&state, &user.id.to_string(), reqwest::Method::GET, &format!("/focuses/{id}/kg/nodes"), None).await
+}
+
+async fn proxy_focus_kg_node_create(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(id): Path<String>,
+    body: String,
+) -> Result<Response, (axum::http::StatusCode, String)> {
+    proxy_to_engine(&state, &user.id.to_string(), reqwest::Method::POST, &format!("/focuses/{id}/kg/nodes"), Some(body)).await
+}
+
+async fn proxy_focus_kg_node_update(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path((id, node_id)): Path<(String, String)>,
+    body: String,
+) -> Result<Response, (axum::http::StatusCode, String)> {
+    proxy_to_engine(&state, &user.id.to_string(), reqwest::Method::PUT, &format!("/focuses/{id}/kg/nodes/{node_id}"), Some(body)).await
+}
+
+async fn proxy_focus_kg_node_delete(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path((id, node_id)): Path<(String, String)>,
+) -> Result<Response, (axum::http::StatusCode, String)> {
+    proxy_to_engine(&state, &user.id.to_string(), reqwest::Method::DELETE, &format!("/focuses/{id}/kg/nodes/{node_id}"), None).await
+}
+
+// ── KG edges ──
+
+async fn proxy_focus_kg_edges(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(id): Path<String>,
+) -> Result<Response, (axum::http::StatusCode, String)> {
+    proxy_to_engine(&state, &user.id.to_string(), reqwest::Method::GET, &format!("/focuses/{id}/kg/edges"), None).await
+}
+
+async fn proxy_focus_kg_edge_create(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(id): Path<String>,
+    body: String,
+) -> Result<Response, (axum::http::StatusCode, String)> {
+    proxy_to_engine(&state, &user.id.to_string(), reqwest::Method::POST, &format!("/focuses/{id}/kg/edges"), Some(body)).await
+}
+
+async fn proxy_focus_kg_edge_delete(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path((id, edge_id)): Path<(String, String)>,
+) -> Result<Response, (axum::http::StatusCode, String)> {
+    proxy_to_engine(&state, &user.id.to_string(), reqwest::Method::DELETE, &format!("/focuses/{id}/kg/edges/{edge_id}"), None).await
+}
+
+// ── Activity feed ──
+
+async fn proxy_focus_activity(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(id): Path<String>,
+) -> Result<Response, (axum::http::StatusCode, String)> {
+    proxy_to_engine(&state, &user.id.to_string(), reqwest::Method::GET, &format!("/focuses/{id}/activity"), None).await
 }
