@@ -16,6 +16,14 @@ def _get_focus_repo():
     return getattr(api_module, "focus_repo", None)
 
 
+def _get_inquiry_repo():
+    """Get InquiryRepository from api module (set during lifespan init)."""
+    api_module = sys.modules.get(__package__) or sys.modules.get("src.api")
+    if api_module is None:
+        return None
+    return getattr(api_module, "inquiry_repo", None)
+
+
 class CreateFocusRequest(BaseModel):
     type: str  # "research" or "investigation"
     title: str
@@ -131,6 +139,17 @@ async def link_inquiry(
     focus = await repo.get_focus(focus_id, x_user_id)
     if not focus:
         raise HTTPException(status_code=404, detail="Focus not found")
+    # Ensure inquiry exists in Postgres (may only exist in client localStorage)
+    try:
+        inquiry_repo = _get_inquiry_repo()
+        if inquiry_repo:
+            existing = await inquiry_repo.get_inquiry(inquiry_id, x_user_id)
+            if not existing:
+                await inquiry_repo.create_inquiry(
+                    inquiry_id, x_user_id, query="(linked from focus)", language="en"
+                )
+    except Exception:
+        pass  # Best-effort — link may still work if FK is soft
     await repo.link_inquiry(focus_id, inquiry_id, linked_by="user")
     return {"status": "linked"}
 
