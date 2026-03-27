@@ -43,8 +43,9 @@
     contextMenu = null;
   }
 
-  // Group inquiries by time period
-  let groupedInquiries = $derived(groupByTime(inquiryStore.inquiries));
+  // Group inquiries by time period — exclude inquiries linked to a focus
+  let standaloneInquiries = $derived(inquiryStore.inquiries.filter(i => !i.workspaceId && !i.focusId));
+  let groupedInquiries = $derived(groupByTime(standaloneInquiries));
 
   // Collapsible sections
   let inquiriesExpanded = $state(true);
