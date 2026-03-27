@@ -87,6 +87,7 @@ pub fn router() -> Router<AppState> {
         // Focus API proxy — catch-all to Python engine
         .route("/focuses", get(proxy_focus_list).post(proxy_focus_create))
         .route("/focuses/{id}", get(proxy_focus_get).put(proxy_focus_update).delete(proxy_focus_delete))
+        .route("/focuses/{id}/inquiries", get(proxy_focus_inquiries))
         .route("/focuses/{id}/inquiries/{inquiry_id}", post(proxy_focus_link_inquiry).delete(proxy_focus_unlink_inquiry))
         .route("/focuses/{id}/kg/nodes", get(proxy_focus_kg_nodes).post(proxy_focus_kg_node_create))
         .route("/focuses/{id}/kg/nodes/{node_id}", put(proxy_focus_kg_node_update).delete(proxy_focus_kg_node_delete))
@@ -1110,6 +1111,16 @@ async fn proxy_focus_delete(
     Path(id): Path<String>,
 ) -> Result<Response, (axum::http::StatusCode, String)> {
     proxy_to_engine(&state, &user.id.to_string(), reqwest::Method::DELETE, &format!("/focuses/{id}"), None).await
+}
+
+// ── Focus inquiries ──
+
+async fn proxy_focus_inquiries(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(id): Path<String>,
+) -> Result<Response, (axum::http::StatusCode, String)> {
+    proxy_to_engine(&state, &user.id.to_string(), reqwest::Method::GET, &format!("/focuses/{id}/inquiries"), None).await
 }
 
 // ── Focus ↔ Inquiry linking ──

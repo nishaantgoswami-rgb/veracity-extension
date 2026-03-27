@@ -125,6 +125,21 @@ async def delete_focus(
     return {"status": "deleted"}
 
 
+@router.get("/focuses/{focus_id}/inquiries")
+async def list_focus_inquiries(
+    focus_id: str,
+    x_user_id: str = Header(default="anonymous"),
+) -> list[dict[str, Any]]:
+    """List inquiries linked to a focus."""
+    repo = _get_focus_repo()
+    if repo is None:
+        return []
+    focus = await repo.get_focus(focus_id, x_user_id)
+    if not focus:
+        raise HTTPException(status_code=404, detail="Focus not found")
+    return await repo.get_linked_inquiries(focus_id, x_user_id)
+
+
 @router.post("/focuses/{focus_id}/inquiries/{inquiry_id}")
 async def link_inquiry(
     focus_id: str,
