@@ -57,8 +57,12 @@
       await focusStore.loadFromServer();
     }
     if (selectedId === null && selectedType === 'inquiry') {
-      // Always start with a fresh new inquiry
-      {
+      // Find an existing empty inquiry to reuse, or create one
+      const standalone = inquiryStore.inquiries.filter(i => !i.workspaceId && !i.focusId);
+      const emptyInquiry = standalone.find(i => i.messages.length === 0);
+      if (emptyInquiry) {
+        selectedId = emptyInquiry.id;
+      } else {
         selectedId = inquiryStore.createInquiry();
       }
     }
