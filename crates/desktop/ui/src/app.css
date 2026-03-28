@@ -5,70 +5,14 @@
 
 @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Serif:wght@500;600&family=Inter:wght@400;500;600;700&family=Source+Sans+3:wght@400;500;600;700&family=Geist:wght@400;500;600;700&family=DM+Sans:wght@400;500;600;700&family=Nunito+Sans:wght@400;500;600;700&display=swap');
 
-/* Non-color variables — spacing, typography, layout */
+/* Default color scheme */
 :root {
   color-scheme: dark;
-
-  /* Spacing */
-  --spacing-xs: 4px;
-  --spacing-sm: 8px;
-  --spacing-md: 16px;
-  --spacing-lg: 24px;
-  --spacing-xl: 32px;
-
-  /* Typography */
-  --font-sans: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  --font-serif: 'IBM Plex Serif', Georgia, serif;
-  --font-mono: 'SF Mono', 'Fira Code', 'Consolas', monospace;
-
-  --font-size-xs: 14px;
-  --font-size-sm: 15px;
-  --font-size-md: 17px;
-  --font-size-lg: 20px;
-  --font-size-xl: 26px;
-
-  /* Font weights */
-  --font-weight-normal: 400;
-  --font-weight-medium: 500;
-  --font-weight-semibold: 600;
-  --font-weight-bold: 700;
-
-  /* Line heights */
-  --line-height-tight: 1.25;
-  --line-height-normal: 1.6;
-
-  /* Layout */
-  --sidebar-width: 220px;
-  --sidebar-collapsed-width: 48px;
-  --header-height: 48px;
-  --border-radius: 8px;
-  --border-radius-lg: 12px;
-  --border-radius-sm: 4px;
-
-  /* Glass effects (non-color) */
-  --blur-amount: 12px;
-  --blur-heavy: 20px;
-
-  /* Z-index scale */
-  --z-dropdown: 100;
-  --z-notification: 200;
-  --z-modal: 1000;
-
-  /* Transitions */
-  --transition-fast: 0.15s ease;
-  --transition-normal: 0.2s ease;
-
-  /* Disabled opacity */
-  --opacity-disabled: 0.5;
-
-  /* Modal customization (non-color) */
-  --modal-border-radius: var(--border-radius-lg);
-  --modal-padding: var(--spacing-lg);
-  --modal-min-width: 400px;
-  --modal-max-width: 500px;
 }
 
-/* Dark theme colors */
+/* ============================================================
+   DARK THEME — default palette
+   ============================================================ */
 [data-theme="dark"] {
   /* Colors - neutral dark */
   --bg-primary: #1e1e1e;
@@ -133,8 +77,10 @@
   --alert-danger-bg: rgba(248, 81, 73, 0.1);
   --alert-info-bg: rgba(88, 166, 255, 0.1);
 
-  /* Overlay & scrollbar */
+  /* Overlay */
   --overlay-bg: rgba(0, 0, 0, 0.6);
+
+  /* Scrollbar */
   --scrollbar-thumb: rgba(255, 255, 255, 0.12);
   --scrollbar-track: transparent;
 
@@ -143,29 +89,14 @@
   --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.4);
   --shadow-lg: 0 8px 32px rgba(0, 0, 0, 0.5);
   --shadow-glow: 0 0 20px var(--glass-glow);
-
-  /* Evidence lifecycle state colors */
-  --lifecycle-active: var(--provenance-high);
-  --lifecycle-superseded: var(--provenance-medium);
-  --lifecycle-retracted: var(--provenance-low);
-  --lifecycle-negated: var(--provenance-low);
-  --lifecycle-fabricated: var(--provenance-low);
-  --lifecycle-recontextualized: var(--accent-warning);
-
-  /* Theory qualification */
-  --qualification-supports: var(--provenance-high);
-  --qualification-weakens: var(--provenance-low);
-  --qualification-inconclusive: var(--accent-warning);
-
-  /* Modal customization (color) */
-  --modal-bg: var(--glass-bg);
-  --modal-border: var(--glass-border);
-  --modal-shadow: var(--shadow-lg), var(--shadow-glow);
 }
 
-/* Light theme colors */
+/* ============================================================
+   LIGHT THEME
+   ============================================================ */
 [data-theme="light"] {
-  /* Colors - neutral light */
+  color-scheme: light;
+
   --bg-primary: #ffffff;
   --bg-secondary: #f5f5f5;
   --bg-tertiary: #ebebeb;
@@ -173,32 +104,29 @@
   --bg-elevated: #ffffff;
   --bg-input: #f0f0f0;
 
-  /* Glass effect backgrounds */
   --glass-bg: rgba(255, 255, 255, 0.78);
   --glass-bg-light: rgba(245, 245, 245, 0.72);
   --glass-bg-dark: rgba(235, 235, 235, 0.88);
   --glass-border: rgba(0, 0, 0, 0.1);
   --glass-border-light: rgba(0, 0, 0, 0.06);
   --glass-border-hover: rgba(0, 0, 0, 0.18);
-  --glass-border-glow: rgba(0, 0, 0, 0.08);
+  --glass-border-glow: rgba(0, 0, 0, 0.06);
   --glass-glow: rgba(0, 0, 0, 0.04);
 
-  /* Text */
   --text-primary: #1a1a1a;
   --text-secondary: #4a4a4a;
   --text-tertiary: #6a6a6a;
   --text-muted: #999999;
   --text-inverse: #ffffff;
 
-  /* Borders */
   --border-color: rgba(0, 0, 0, 0.15);
   --border-color-muted: rgba(0, 0, 0, 0.1);
   --border-primary: rgba(0, 0, 0, 0.12);
   --border-subtle: rgba(0, 0, 0, 0.06);
-  --border-hover: rgba(0, 0, 0, 0.2);
-  --border-focus: rgba(0, 0, 0, 0.35);
+  --border-hover: rgba(0, 0, 0, 0.18);
+  --border-focus: rgba(0, 0, 0, 0.3);
 
-  /* Accent colors - same as dark theme */
+  /* Accent colors — same as dark */
   --accent-primary: #a0a0a0;
   --accent-primary-hover: #c0c0c0;
   --accent-success: #5fbf8b;
@@ -206,40 +134,101 @@
   --accent-danger: #e06d5f;
   --error: #e06d5f;
 
-  /* Provenance colors */
+  /* Provenance colors — same as dark */
   --provenance-high: #3fb950;
   --provenance-medium: #d29922;
   --provenance-low: #f85149;
 
-  /* Source type colors */
+  /* Source type colors — same as dark */
   --source-independent: #f0b271;
   --source-msm: #96a6b6;
   --source-substack: #de8f61;
   --source-government: #8ebfe8;
 
   /* Source badge backgrounds */
-  --source-independent-bg: rgba(163, 113, 247, 0.15);
-  --source-msm-bg: rgba(139, 148, 158, 0.15);
-  --source-substack-bg: rgba(247, 129, 102, 0.15);
-  --source-government-bg: rgba(88, 166, 255, 0.15);
+  --source-independent-bg: rgba(163, 113, 247, 0.12);
+  --source-msm-bg: rgba(139, 148, 158, 0.12);
+  --source-substack-bg: rgba(247, 129, 102, 0.12);
+  --source-government-bg: rgba(88, 166, 255, 0.12);
 
   /* Alert backgrounds */
   --alert-warning-bg: rgba(210, 153, 34, 0.08);
   --alert-danger-bg: rgba(248, 81, 73, 0.08);
   --alert-info-bg: rgba(88, 166, 255, 0.08);
 
-  /* Overlay & scrollbar */
+  /* Overlay */
   --overlay-bg: rgba(0, 0, 0, 0.3);
+
+  /* Scrollbar */
   --scrollbar-thumb: rgba(0, 0, 0, 0.15);
   --scrollbar-track: transparent;
 
-  /* Shadows - lighter values */
+  /* Shadows — lighter */
   --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.08);
   --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.12);
   --shadow-lg: 0 8px 32px rgba(0, 0, 0, 0.16);
   --shadow-glow: 0 0 20px var(--glass-glow);
+}
 
-  /* Evidence lifecycle state colors */
+/* ============================================================
+   NON-COLOR VARIABLES — spacing, typography, layout
+   ============================================================ */
+:root {
+  /* Spacing */
+  --spacing-xs: 4px;
+  --spacing-sm: 8px;
+  --spacing-md: 16px;
+  --spacing-lg: 24px;
+  --spacing-xl: 32px;
+
+  /* Typography */
+  --font-sans: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-serif: 'IBM Plex Serif', Georgia, serif;
+  --font-mono: 'SF Mono', 'Fira Code', 'Consolas', monospace;
+
+  --font-size-xs: 14px;
+  --font-size-sm: 15px;
+  --font-size-md: 17px;
+  --font-size-lg: 20px;
+  --font-size-xl: 26px;
+
+  /* Layout */
+  --sidebar-width: 220px;
+  --sidebar-collapsed-width: 48px;
+  --header-height: 48px;
+  --border-radius: 8px;
+  --border-radius-lg: 12px;
+
+  /* Glass effects */
+  --blur-amount: 12px;
+  --blur-heavy: 20px;
+
+  /* Font weights */
+  --font-weight-normal: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+
+  /* Line heights */
+  --line-height-tight: 1.25;
+  --line-height-normal: 1.6;
+
+  /* Z-index scale */
+  --z-dropdown: 100;
+  --z-notification: 200;
+  --z-modal: 1000;
+
+  /* Transitions */
+  --transition-fast: 0.15s ease;
+  --transition-normal: 0.2s ease;
+
+  /* Disabled opacity */
+  --opacity-disabled: 0.5;
+
+  /* Border radius small */
+  --border-radius-sm: 4px;
+
+  /* Evidence lifecycle state colors (semantic aliases) */
   --lifecycle-active: var(--provenance-high);
   --lifecycle-superseded: var(--provenance-medium);
   --lifecycle-retracted: var(--provenance-low);
@@ -252,9 +241,13 @@
   --qualification-weakens: var(--provenance-low);
   --qualification-inconclusive: var(--accent-warning);
 
-  /* Modal customization (color) */
+  /* Modal customization */
   --modal-bg: var(--glass-bg);
   --modal-border: var(--glass-border);
+  --modal-border-radius: var(--border-radius-lg);
+  --modal-padding: var(--spacing-lg);
+  --modal-min-width: 400px;
+  --modal-max-width: 500px;
   --modal-shadow: var(--shadow-lg), var(--shadow-glow);
 }
 
@@ -386,7 +379,7 @@ button:disabled {
 
 button.primary {
   background-color: var(--accent-primary);
-  color: var(--text-inverse);
+  color: var(--bg-primary);
 }
 
 button.primary:hover {
