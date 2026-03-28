@@ -230,6 +230,24 @@
       const savedFontSize = localStorage.getItem('veracity_font_size');
       if (savedFontSize === 'small' || savedFontSize === 'medium' || savedFontSize === 'large') {
         document.documentElement.setAttribute('data-font-size', savedFontSize);
+        const zoomMap: Record<string, string> = { small: '0.88', medium: '1', large: '1.15' };
+        (document.body.style as any).zoom = zoomMap[savedFontSize] ?? '1';
+      }
+
+      const savedFontFamily = localStorage.getItem('veracity_font_family');
+      if (savedFontFamily) {
+        const fontMap: Record<string, string> = {
+          'system': "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+          'inter': "'Inter', sans-serif",
+          'dm-sans': "'DM Sans', sans-serif",
+          'geist': "'Geist', sans-serif",
+          'source-sans': "'Source Sans 3', sans-serif",
+          'nunito-sans': "'Nunito Sans', sans-serif",
+          'ibm-plex': "'IBM Plex Sans', sans-serif",
+        };
+        if (fontMap[savedFontFamily]) {
+          document.documentElement.style.setProperty('--font-sans', fontMap[savedFontFamily]);
+        }
       }
 
       // Initial monitor count fetch
@@ -1002,7 +1020,7 @@
   .titlebar-pill {
     padding: 4px 8px;
     border-radius: 999px;
-    background: rgba(122, 184, 230, 0.12);
+    background: rgba(255, 255, 255, 0.12);
     color: #a9d1ef;
     font-size: 11px;
     white-space: nowrap;
@@ -1070,7 +1088,7 @@
     flex-direction: column;
     overflow: hidden;
     background:
-      radial-gradient(circle at top, rgba(122, 184, 230, 0.06), transparent 32%),
+      radial-gradient(circle at top, rgba(255, 255, 255, 0.06), transparent 32%),
       linear-gradient(180deg, #111b25 0%, #0f1822 100%);
     min-width: 0;
   }
@@ -1110,7 +1128,7 @@
   .article-count {
     font-size: 0.76rem;
     color: #aad3ef;
-    background: rgba(122, 184, 230, 0.12);
+    background: rgba(255, 255, 255, 0.12);
     padding: 8px 12px;
     border-radius: 999px;
     flex-shrink: 0;
@@ -1527,7 +1545,7 @@
   .source-badge {
     padding: 5px 9px;
     border-radius: 999px;
-    background: rgba(122, 184, 230, 0.1);
+    background: rgba(255, 255, 255, 0.1);
     color: #a9d1ef;
     font-size: 0.72rem;
     text-transform: uppercase;

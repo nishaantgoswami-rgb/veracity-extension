@@ -9,6 +9,7 @@
   import InquiryThreadBar from '../focus/InquiryThreadBar.svelte';
   import InquiryView from '../investigation/InquiryView.svelte';
   import { inquiryStore } from '../../stores/inquiries.svelte';
+  import { focusStore } from '../../stores/focuses.svelte';
   import EntityProposalModal from '../focus/EntityProposalModal.svelte';
   import { extractEntitiesFromResult, type ProposedEntity, type ProposedRelationship } from '../../utils/extractEntities';
   import { focusSelection, type FocusViewMode } from '../../stores/focusSelection.svelte';
@@ -16,9 +17,10 @@
   // ── Props ──
   interface Props {
     focusId: string;
+    onNotFound?: () => void;
   }
 
-  let { focusId }: Props = $props();
+  let { focusId, onNotFound }: Props = $props();
 
   // ── State ──
   let focus: Focus | null = $state(null);
@@ -114,7 +116,14 @@
         nodeCount: nodes.filter(n => n.provenance_id === inq.id).length,
       }));
     } catch (e) {
-      error = e instanceof Error ? e.message : 'Failed to load focus data';
+      const msg = e instanceof Error ? e.message : '';
+      if (msg.includes('404')) {
+        // Focus no longer exists — remove stale entry and navigate away
+        focusStore.removeLocal(focusId);
+        onNotFound?.();
+        return;
+      }
+      error = msg || 'Failed to load focus data';
     } finally {
       loading = false;
     }
@@ -152,8 +161,7 @@
   }
 
   function handleNewInquiry() {
-    const id = inquiryStore.createInquiry();
-    activeInquiryId = id;
+    activeInquiryId = inquiryStore.createInquiry();
     isDrawerOpen = true;
     // TODO (86l9.6): link new inquiry to this focus
   }

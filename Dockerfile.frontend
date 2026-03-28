@@ -38,6 +38,8 @@ COPY --from=builder /app/dist/web /srv
 RUN printf ':80 {\n\
     root * /srv\n\
     encode gzip\n\
+    header Cache-Control "no-cache, no-store, must-revalidate"\n\
+    header /assets/* Cache-Control "public, max-age=31536000, immutable"\n\
     try_files {path} /index.html\n\
     file_server\n\
 }\n' > /etc/caddy/Caddyfile

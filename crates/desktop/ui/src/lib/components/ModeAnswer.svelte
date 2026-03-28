@@ -233,7 +233,7 @@
   .ma-section-body :global(a) {
     color: var(--accent-primary);
     text-decoration: none;
-    border-bottom: 1px solid rgba(122, 184, 230, 0.3);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.3);
     transition: border-color 0.12s;
   }
   .ma-section-body :global(a:hover) {
@@ -305,7 +305,7 @@
   .ma-preamble :global(a) {
     color: var(--accent-primary);
     text-decoration: none;
-    border-bottom: 1px solid rgba(122, 184, 230, 0.3);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.3);
   }
   .ma-preamble :global(table) {
     width: 100%;

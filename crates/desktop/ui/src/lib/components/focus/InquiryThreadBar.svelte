@@ -146,7 +146,7 @@
   .itb-tab.active {
     border-color: var(--accent-primary);
     color: var(--accent-primary);
-    background: rgba(122, 184, 230, 0.08);
+    background: rgba(255, 255, 255, 0.08);
   }
 
   .itb-tab-title {
@@ -165,7 +165,7 @@
     align-items: center;
     justify-content: center;
     border-radius: 9px;
-    background: rgba(122, 184, 230, 0.12);
+    background: rgba(255, 255, 255, 0.12);
     color: var(--accent-primary);
   }
 
@@ -188,6 +188,6 @@
   .itb-new:hover {
     border-color: var(--accent-primary);
     color: var(--accent-primary);
-    background: rgba(122, 184, 230, 0.04);
+    background: rgba(255, 255, 255, 0.04);
   }
 </style>

@@ -36,12 +36,12 @@ class FocusStore {
   async loadFromServer() {
     try {
       const serverFocuses = await api.fetchFocuses();
-      if (serverFocuses.length > 0) {
-        this.focuses = serverFocuses;
-        persistToStorage(this.focuses);
-      }
+      // Always trust server as source of truth (even if empty)
+      this.focuses = serverFocuses;
+      persistToStorage(this.focuses);
       this._loaded = true;
     } catch {
+      // Offline — keep localStorage cache as fallback
       this._loaded = true;
     }
   }
@@ -72,6 +72,11 @@ class FocusStore {
   async updateFocus(id: string, updates: Partial<{ title: string; focus_statement: string | null }>) {
     const updated = await api.updateFocus(id, updates);
     this.mutate(focuses => focuses.map(f => f.id === id ? updated : f));
+  }
+
+  /** Remove a focus from local state only (no API call). Used when server returns 404. */
+  removeLocal(id: string) {
+    this.mutate(focuses => focuses.filter(f => f.id !== id));
   }
 
   get(id: string): Focus | undefined {

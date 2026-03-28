@@ -196,7 +196,7 @@
   }
 
   .cp-filter-pill.active {
-    background: rgba(122, 184, 230, 0.12);
+    background: rgba(255, 255, 255, 0.12);
     border-color: var(--accent-primary);
     color: var(--accent-primary);
   }
@@ -234,7 +234,7 @@
     align-items: center;
     justify-content: center;
     border-radius: 9px;
-    background: rgba(122, 184, 230, 0.08);
+    background: rgba(255, 255, 255, 0.08);
   }
 
   .cp-filter-pill.active .cp-filter-count {

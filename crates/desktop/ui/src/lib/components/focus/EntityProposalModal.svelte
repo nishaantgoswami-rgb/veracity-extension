@@ -249,7 +249,7 @@
     align-items: center;
     justify-content: center;
     border-radius: 9px;
-    background: rgba(122, 184, 230, 0.08);
+    background: rgba(255, 255, 255, 0.08);
   }
 
   .epm-entity {
@@ -267,7 +267,7 @@
   }
 
   .epm-entity.checked {
-    background: rgba(122, 184, 230, 0.06);
+    background: rgba(255, 255, 255, 0.06);
   }
 
   .epm-checkbox {

@@ -37,7 +37,7 @@
   // ── Derived ──
   let inquiries = $derived(inquiryStore.inquiries);
   let activeInquiry = $derived(selectedType === 'inquiry' && selectedId ? inquiries.find(t => t.id === selectedId) ?? null : null);
-  let isRunning = $derived(activeInquiry?.activeInvestigationId !== null);
+  let isRunning = $derived(activeInquiry?.activeInvestigationId != null);
   let queueLength = $derived(activeInquiry?.queue.length ?? 0);
 
   // Filter inquiries by search query
@@ -56,14 +56,11 @@
     if (!focusStore._loaded) {
       await focusStore.loadFromServer();
     }
+    // Select the most recent inquiry with messages, or stay null (blank slate)
     if (selectedId === null && selectedType === 'inquiry') {
-      // Find an existing empty inquiry to reuse, or create one
-      const standalone = inquiryStore.inquiries.filter(i => !i.workspaceId && !i.focusId);
-      const emptyInquiry = standalone.find(i => i.messages.length === 0);
-      if (emptyInquiry) {
-        selectedId = emptyInquiry.id;
-      } else {
-        selectedId = inquiryStore.createInquiry();
+      const withMessages = inquiryStore.inquiries.find(i => i.messages.length > 0);
+      if (withMessages) {
+        selectedId = withMessages.id;
       }
     }
     initialized = true;
@@ -384,12 +381,18 @@
   }
 
   function handleNewInquiry() {
-    selectedId = inquiryStore.createInquiry();
+    selectedId = null;
     selectedType = 'inquiry';
   }
 
   function handleSubmit(query: string, depth: InvestigationDepth) {
-    if (!selectedId || selectedType !== 'inquiry') return;
+    if (selectedType !== 'inquiry') return;
+
+    // Lazily create inquiry on first submit
+    if (!selectedId) {
+      selectedId = inquiryStore.createInquiry();
+    }
+
     const useFastPath = depth === 'quick_check';
 
     if (activeInquiry?.activeInvestigationId) {
@@ -455,11 +458,7 @@
     // If we deleted the selected inquiry, select the next one or create a new one
     if (selectedId === id) {
       const remaining = inquiryStore.inquiries;
-      if (remaining.length > 0) {
-        selectedId = remaining[0].id;
-      } else {
-        selectedId = inquiryStore.createInquiry();
-      }
+      selectedId = remaining.length > 0 ? remaining[0].id : null;
       selectedType = 'inquiry';
     }
   }
@@ -489,7 +488,7 @@
   />
 
   <div class="iw-main">
-    {#if selectedType === 'inquiry' && activeInquiry}
+    {#if selectedType === 'inquiry'}
       {#key selectedId}
         <InquiryView
           inquiry={activeInquiry}
@@ -507,9 +506,9 @@
         />
       {/key}
     {:else if selectedType === 'research' && selectedId}
-      <ResearchWorkspaceView focusId={selectedId} />
+      <ResearchWorkspaceView focusId={selectedId} onNotFound={() => { selectedId = null; selectedType = 'inquiry'; }} />
     {:else if selectedType === 'investigation' && selectedId}
-      <InvestigationFocusView focusId={selectedId} />
+      <InvestigationFocusView focusId={selectedId} onNotFound={() => { selectedId = null; selectedType = 'inquiry'; }} />
     {/if}
   </div>
 </div>

@@ -1,0 +1,1 @@
+/home/nishantg/Projects/MCPL/Veracity/specs/three-mode/task-3-sidebar-redesign.md

@@ -261,10 +261,10 @@
     gap: 16px;
     padding: 22px 24px;
     margin-bottom: 18px;
-    border: 1px solid rgba(122, 184, 230, 0.18);
+    border: 1px solid rgba(255, 255, 255, 0.18);
     border-radius: 18px;
     background:
-      linear-gradient(135deg, rgba(122, 184, 230, 0.12), rgba(227, 177, 91, 0.06)),
+      linear-gradient(135deg, rgba(255, 255, 255, 0.12), rgba(227, 177, 91, 0.06)),
       rgba(18, 28, 38, 0.95);
   }
 
@@ -368,7 +368,7 @@
   }
 
   .kicker.source {
-    background: rgba(122, 184, 230, 0.12);
+    background: rgba(255, 255, 255, 0.12);
     color: #9ecdf0;
   }
 

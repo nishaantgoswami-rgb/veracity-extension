@@ -412,13 +412,13 @@
   }
 
   .hp-filter-pill.active {
-    background: rgba(122, 184, 230, 0.12);
+    background: rgba(255, 255, 255, 0.12);
     border-color: var(--accent-primary);
     color: var(--accent-primary);
   }
 
   .hp-filter-pill.active.f-active {
-    background: rgba(122, 184, 230, 0.12);
+    background: rgba(255, 255, 255, 0.12);
     border-color: var(--accent-primary);
     color: var(--accent-primary);
   }
@@ -450,7 +450,7 @@
     align-items: center;
     justify-content: center;
     border-radius: 9px;
-    background: rgba(122, 184, 230, 0.08);
+    background: rgba(255, 255, 255, 0.08);
   }
 
   .hp-filter-pill.active .hp-filter-count {
@@ -525,7 +525,7 @@
   }
 
   .hp-card.active .hp-status-badge {
-    background: rgba(122, 184, 230, 0.15);
+    background: rgba(255, 255, 255, 0.15);
     color: var(--accent-primary);
   }
 
@@ -665,7 +665,7 @@
     letter-spacing: 0.04em;
     padding: 2px 6px;
     border-radius: 3px;
-    background: rgba(122, 184, 230, 0.12);
+    background: rgba(255, 255, 255, 0.12);
     color: var(--accent-primary);
   }
 
@@ -719,7 +719,7 @@
     padding: 8px 16px;
     border: 1px solid var(--accent-primary);
     border-radius: 8px;
-    background: rgba(122, 184, 230, 0.12);
+    background: rgba(255, 255, 255, 0.12);
     color: var(--accent-primary);
     font-size: 0.8rem;
     font-weight: 600;
@@ -729,7 +729,7 @@
   }
 
   .hp-add-btn:hover:not(:disabled) {
-    background: rgba(122, 184, 230, 0.2);
+    background: rgba(255, 255, 255, 0.2);
   }
 
   .hp-add-btn:disabled {

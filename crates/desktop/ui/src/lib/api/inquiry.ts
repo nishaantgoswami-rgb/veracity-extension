@@ -121,7 +121,7 @@ export async function fetchInquiryHistory(limit = 30, offset = 0): Promise<Inqui
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
   });
-  if (!res.ok) return [];
+  if (!res.ok) throw new Error(`Inquiry fetch failed: ${res.status}`);
   return res.json();
 }
 

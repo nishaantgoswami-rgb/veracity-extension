@@ -230,8 +230,8 @@
   }
 
   @keyframes ip-pulse {
-    0%, 100% { opacity: 0.4; box-shadow: 0 0 4px rgba(122, 184, 230, 0.2); }
-    50% { opacity: 1; box-shadow: 0 0 12px rgba(122, 184, 230, 0.5); }
+    0%, 100% { opacity: 0.4; box-shadow: 0 0 4px rgba(255, 255, 255, 0.2); }
+    50% { opacity: 1; box-shadow: 0 0 12px rgba(255, 255, 255, 0.5); }
   }
 
   @keyframes ip-pulse-synth {
@@ -314,16 +314,16 @@
     flex-shrink: 0;
   }
 
-  .ip-kind-search { color: var(--accent-primary); background: rgba(122, 184, 230, 0.12); }
+  .ip-kind-search { color: var(--accent-primary); background: rgba(255, 255, 255, 0.12); }
   .ip-kind-read { color: #a78bfa; background: rgba(167, 139, 250, 0.12); }
   .ip-kind-extract { color: var(--accent-warning, #e3b15b); background: rgba(227, 177, 91, 0.12); }
   .ip-kind-graph { color: #34d399; background: rgba(52, 211, 153, 0.12); }
   .ip-kind-crossref { color: #60a5fa; background: rgba(96, 165, 250, 0.12); }
   .ip-kind-source { color: var(--accent-success, #3fb950); background: rgba(63, 185, 80, 0.12); }
   .ip-kind-claim { color: #f59e0b; background: rgba(245, 158, 11, 0.12); }
-  .ip-kind-phase { color: var(--accent-primary); background: rgba(122, 184, 230, 0.12); }
+  .ip-kind-phase { color: var(--accent-primary); background: rgba(255, 255, 255, 0.12); }
   .ip-kind-delegate { color: #c084fc; background: rgba(192, 132, 252, 0.12); }
-  .ip-kind-thinking { color: var(--accent-primary); background: rgba(122, 184, 230, 0.12); }
+  .ip-kind-thinking { color: var(--accent-primary); background: rgba(255, 255, 255, 0.12); }
 
   .ip-current-msg {
     font-size: 0.78rem;
@@ -414,16 +414,16 @@
     margin-top: 1px;
   }
 
-  .ip-entry-search .ip-entry-icon { color: var(--accent-primary); background: rgba(122, 184, 230, 0.1); }
+  .ip-entry-search .ip-entry-icon { color: var(--accent-primary); background: rgba(255, 255, 255, 0.1); }
   .ip-entry-read .ip-entry-icon { color: #a78bfa; background: rgba(167, 139, 250, 0.1); }
   .ip-entry-extract .ip-entry-icon { color: var(--accent-warning, #e3b15b); background: rgba(227, 177, 91, 0.1); }
   .ip-entry-graph .ip-entry-icon { color: #34d399; background: rgba(52, 211, 153, 0.1); }
   .ip-entry-crossref .ip-entry-icon { color: #60a5fa; background: rgba(96, 165, 250, 0.1); }
   .ip-entry-source .ip-entry-icon { color: var(--accent-success, #3fb950); background: rgba(63, 185, 80, 0.1); }
   .ip-entry-claim .ip-entry-icon { color: #f59e0b; background: rgba(245, 158, 11, 0.1); }
-  .ip-entry-phase .ip-entry-icon { color: var(--accent-primary); background: rgba(122, 184, 230, 0.1); }
+  .ip-entry-phase .ip-entry-icon { color: var(--accent-primary); background: rgba(255, 255, 255, 0.1); }
   .ip-entry-delegate .ip-entry-icon { color: #c084fc; background: rgba(192, 132, 252, 0.1); }
-  .ip-entry-thinking .ip-entry-icon { color: var(--accent-primary); background: rgba(122, 184, 230, 0.1); }
+  .ip-entry-thinking .ip-entry-icon { color: var(--accent-primary); background: rgba(255, 255, 255, 0.1); }
 
   .ip-entry-msg {
     font-size: 0.76rem;

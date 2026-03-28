@@ -58,7 +58,11 @@
 
 <div class="icr" class:icr--streaming={message.isStreaming}>
   <div class="icr-content">
-    {@html htmlContent}
+    {#if message.isStreaming && !message.text}
+      <span class="icr-thinking">Searching and thinking<span class="icr-dots"></span></span>
+    {:else}
+      {@html htmlContent}
+    {/if}
   </div>
 
   {#if message.sources && message.sources.length > 0 && !message.isStreaming}
@@ -131,38 +135,40 @@
 
 <style>
   .icr {
-    background: var(--bg-secondary);
-    border: 1px solid var(--glass-border);
-    border-radius: 12px;
-    padding: 20px 24px;
+    background: transparent;
+    border: none;
+    border-radius: 0;
+    padding: 4px 0;
     max-width: 740px;
   }
 
   /* ── Content rendering ── */
   .icr-content {
-    color: var(--text-primary);
-    font-size: 0.9rem;
-    line-height: 1.7;
+    color: var(--text-secondary);
+    font-family: var(--font-sans);
+    font-size: var(--font-size-sm);
+    line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
   }
 
   .icr-content :global(p) {
-    margin: 0 0 12px;
+    margin: 0 0 16px;
   }
 
   .icr-content :global(p:last-child) {
     margin-bottom: 0;
   }
 
-  /* Section headers (## Answer, ## Key Findings, etc.) */
+  /* Section headers — quiet labels, not shouts */
   .icr-content :global(h2) {
-    font-size: 0.7rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.1em;
-    color: var(--accent-primary);
-    margin: 20px 0 8px;
-    padding-bottom: 4px;
-    border-bottom: 1px solid color-mix(in srgb, var(--accent-primary) 15%, transparent);
+    font-size: var(--font-size-sm);
+    font-weight: 600;
+    text-transform: none;
+    letter-spacing: 0;
+    color: var(--text-primary);
+    margin: 24px 0 8px;
+    padding: 0;
+    border-bottom: none;
   }
 
   .icr-content :global(h2:first-child) {
@@ -170,10 +176,10 @@
   }
 
   .icr-content :global(h3) {
-    font-size: 0.85rem;
+    font-size: var(--font-size-sm);
     font-weight: 600;
     color: var(--text-primary);
-    margin: 16px 0 6px;
+    margin: 18px 0 6px;
   }
 
   .icr-content :global(a:not(.icr-cite)) {
@@ -187,34 +193,46 @@
     border-bottom-color: var(--accent-primary);
   }
 
-  /* Inline citation links [N] */
+  /* Inline citation pills */
   .icr-content :global(.icr-cite) {
-    color: var(--accent-primary);
-    font-size: 0.75em;
-    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 18px;
+    height: 18px;
+    font-size: 0.65em;
+    font-weight: 600;
     text-decoration: none;
-    padding: 0 1px;
-    border-radius: 2px;
+    padding: 0 4px;
+    border-radius: 9px;
+    background: rgba(255, 255, 255, 0.08);
+    color: var(--text-muted);
     transition: background 0.12s, color 0.12s;
     cursor: pointer;
-    vertical-align: super;
+    vertical-align: middle;
     line-height: 1;
+    margin: 0 1px;
   }
 
   .icr-content :global(.icr-cite:hover) {
-    background: color-mix(in srgb, var(--accent-primary) 20%, transparent);
+    background: rgba(255, 255, 255, 0.15);
     color: var(--text-primary);
   }
 
   .icr-content :global(ul),
   .icr-content :global(ol) {
-    margin: 6px 0 12px;
+    margin: 8px 0 16px;
     padding-left: 20px;
   }
 
   .icr-content :global(li) {
-    margin: 6px 0;
+    margin: 0;
+    padding: 3px 0;
     line-height: 1.6;
+  }
+
+  .icr-content :global(li + li) {
+    margin-top: 4px;
   }
 
   .icr-content :global(strong) {
@@ -224,7 +242,32 @@
 
   .icr-content :global(em) {
     font-style: italic;
-    color: var(--text-secondary);
+  }
+
+  /* ── Tables ── */
+  .icr-content :global(table) {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 16px 0;
+    font-size: 0.84em;
+  }
+
+  .icr-content :global(th) {
+    text-align: left;
+    font-weight: 600;
+    color: var(--text-primary);
+    padding: 8px 12px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  }
+
+  .icr-content :global(td) {
+    padding: 8px 12px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    vertical-align: top;
+  }
+
+  .icr-content :global(tr:last-child td) {
+    border-bottom: none;
   }
 
   .icr-content :global(code) {
@@ -264,9 +307,9 @@
 
   /* ── Source cards ── */
   .icr-sources {
-    margin-top: 16px;
-    padding-top: 14px;
-    border-top: 1px solid var(--glass-border);
+    margin-top: 20px;
+    padding-top: 16px;
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
   }
 
   .icr-sources-header {
@@ -366,6 +409,25 @@
     overflow: hidden;
   }
 
+  /* ── Thinking indicator ── */
+  .icr-thinking {
+    font-size: 0.85rem;
+    color: var(--text-muted);
+    font-style: italic;
+  }
+
+  .icr-dots::after {
+    content: '';
+    animation: icr-dots 1.5s steps(4, end) infinite;
+  }
+
+  @keyframes icr-dots {
+    0% { content: ''; }
+    25% { content: '.'; }
+    50% { content: '..'; }
+    75% { content: '...'; }
+  }
+
   /* ── Streaming state — smooth text reveal ── */
   .icr--streaming .icr-content {
     /* Mask fades the last ~40px of content to transparent,
@@ -405,9 +467,9 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    margin-top: 12px;
-    padding-top: 12px;
-    border-top: 1px solid var(--glass-border);
+    margin-top: 16px;
+    padding-top: 0;
+    border-top: none;
     flex-wrap: wrap;
   }
 

@@ -3,37 +3,37 @@
  * Research desk theme
  */
 
-@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Serif:wght@500;600&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Serif:wght@500;600&family=Inter:wght@400;500;600;700&family=Source+Sans+3:wght@400;500;600;700&family=Geist:wght@400;500;600;700&family=DM+Sans:wght@400;500;600;700&family=Nunito+Sans:wght@400;500;600;700&display=swap');
 
 /* CSS Variables for theming - Canonical naming (kebab-case) */
 :root {
-  /* Colors - research desk */
-  --bg-primary: #0f1720;
-  --bg-secondary: #16212d;
-  --bg-tertiary: #1d2b39;
-  --bg-hover: #243748;
+  /* Colors - neutral dark */
+  --bg-primary: #1e1e1e;
+  --bg-secondary: #252525;
+  --bg-tertiary: #2d2d2d;
+  --bg-hover: #353535;
 
   /* Glass effect backgrounds */
-  --glass-bg: rgba(17, 26, 35, 0.78);
-  --glass-bg-light: rgba(28, 40, 53, 0.72);
-  --glass-bg-dark: rgba(10, 16, 24, 0.88);
-  --glass-border: rgba(133, 165, 194, 0.18);
-  --glass-border-light: rgba(182, 202, 221, 0.1);
-  --glass-border-hover: rgba(166, 197, 225, 0.34);
-  --glass-border-glow: rgba(116, 173, 224, 0.24);
-  --glass-glow: rgba(116, 173, 224, 0.12);
+  --glass-bg: rgba(20, 20, 20, 0.78);
+  --glass-bg-light: rgba(30, 30, 30, 0.72);
+  --glass-bg-dark: rgba(12, 12, 12, 0.88);
+  --glass-border: rgba(255, 255, 255, 0.1);
+  --glass-border-light: rgba(255, 255, 255, 0.06);
+  --glass-border-hover: rgba(255, 255, 255, 0.18);
+  --glass-border-glow: rgba(255, 255, 255, 0.12);
+  --glass-glow: rgba(255, 255, 255, 0.06);
 
-  --text-primary: #edf3f8;
-  --text-secondary: #b8c6d3;
-  --text-tertiary: #8fa2b5;
-  --text-muted: #72879a;
+  --text-primary: #ececec;
+  --text-secondary: #b4b4b4;
+  --text-tertiary: #8a8a8a;
+  --text-muted: #666666;
 
   --border-color: rgba(101, 126, 150, 0.35);
   --border-color-muted: rgba(67, 89, 109, 0.35);
 
   /* Accent colors - canonical names */
-  --accent-primary: #7ab8e6;
-  --accent-primary-hover: #9ecdf0;
+  --accent-primary: #a0a0a0;
+  --accent-primary-hover: #c0c0c0;
   --accent-success: #5fbf8b;
   --accent-warning: #e3b15b;
   --accent-danger: #e06d5f;
@@ -158,7 +158,7 @@ body {
   box-sizing: border-box;
 }
 
-/* Font size variants */
+/* Font size variants — zoom scales all hardcoded px/rem values too */
 :root[data-font-size="small"] {
   --font-size-xs: 12px;
   --font-size-sm: 13px;
@@ -166,6 +166,7 @@ body {
   --font-size-lg: 17px;
   --font-size-xl: 22px;
 }
+:root[data-font-size="small"] body { zoom: 0.88; }
 
 :root[data-font-size="large"] {
   --font-size-xs: 16px;
@@ -174,17 +175,14 @@ body {
   --font-size-lg: 23px;
   --font-size-xl: 30px;
 }
+:root[data-font-size="large"] body { zoom: 1.15; }
 
 body {
   font-family: var(--font-sans);
   font-size: var(--font-size-md);
   line-height: 1.6;
   color: var(--text-primary);
-  /* Solid dark background - matches article panel */
-  background:
-    radial-gradient(circle at top left, rgba(122, 184, 230, 0.08), transparent 28%),
-    radial-gradient(circle at top right, rgba(227, 177, 91, 0.08), transparent 24%),
-    linear-gradient(180deg, #0e151d 0%, #111b25 45%, #101923 100%);
+  background: var(--bg-primary);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   letter-spacing: 0.01em;

@@ -648,7 +648,7 @@
   }
 
   .kg-inquiry-chip.active {
-    background: rgba(122, 184, 230, 0.15);
+    background: rgba(255, 255, 255, 0.15);
     border-color: var(--accent-primary);
     color: var(--accent-primary);
   }

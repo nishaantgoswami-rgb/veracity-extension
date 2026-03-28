@@ -17,7 +17,7 @@
   let fontSize: 'small' | 'medium' | 'large' = $state('medium');
 
   // Font family setting
-  let fontFamily: 'ibm-plex' | 'system' | 'inter' | 'source-sans' = $state('ibm-plex');
+  let fontFamily: string = $state('ibm-plex');
 
   // Account: edit name
   let isEditingName = $state(false);
@@ -77,10 +77,13 @@
   const buildDate = '2026-03-10';
 
   const fontFamilies = [
-    { id: 'ibm-plex', name: 'IBM Plex Sans', value: "'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" },
     { id: 'system', name: 'System Default', value: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" },
-    { id: 'inter', name: 'Inter', value: "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" },
-    { id: 'source-sans', name: 'Source Sans 3', value: "'Source Sans 3', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" },
+    { id: 'inter', name: 'Inter', value: "'Inter', sans-serif" },
+    { id: 'dm-sans', name: 'DM Sans', value: "'DM Sans', sans-serif" },
+    { id: 'geist', name: 'Geist', value: "'Geist', sans-serif" },
+    { id: 'source-sans', name: 'Source Sans 3', value: "'Source Sans 3', sans-serif" },
+    { id: 'nunito-sans', name: 'Nunito Sans', value: "'Nunito Sans', sans-serif" },
+    { id: 'ibm-plex', name: 'IBM Plex Sans', value: "'IBM Plex Sans', sans-serif" },
   ];
 
   onMount(() => {
@@ -99,12 +102,18 @@
   function onFontSizeChange() {
     localStorage.setItem('veracity_font_size', fontSize);
     document.documentElement.setAttribute('data-font-size', fontSize);
+    const zoomMap: Record<string, string> = { small: '0.88', medium: '1', large: '1.15' };
+    document.body.style.zoom = zoomMap[fontSize] ?? '1';
   }
 
   function loadFontFamily() {
     const saved = localStorage.getItem('veracity_font_family');
     if (saved && fontFamilies.some(f => f.id === saved)) {
-      fontFamily = saved as typeof fontFamily;
+      fontFamily = saved;
+      const ff = fontFamilies.find(f => f.id === saved);
+      if (ff) {
+        document.documentElement.style.setProperty('--font-sans', ff.value);
+      }
     }
   }
 

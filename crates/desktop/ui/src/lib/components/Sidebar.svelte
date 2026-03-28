@@ -543,7 +543,7 @@
   }
 
   .view-btn.active {
-    background: rgba(122, 184, 230, 0.15);
+    background: rgba(255, 255, 255, 0.15);
     color: var(--accent-primary);
     font-weight: 500;
   }
@@ -588,7 +588,7 @@
   }
 
   .collapsed-views .nav-item.active {
-    background: rgba(122, 184, 230, 0.15);
+    background: rgba(255, 255, 255, 0.15);
     color: var(--accent-primary);
   }
 

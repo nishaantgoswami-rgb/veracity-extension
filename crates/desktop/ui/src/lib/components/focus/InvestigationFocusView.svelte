@@ -8,13 +8,15 @@
   import ActivityFeed from './ActivityFeed.svelte';
   import LifecycleStatusBadge from './LifecycleStatusBadge.svelte';
   import InquiryThreadBar from './InquiryThreadBar.svelte';
+  import { focusStore } from '../../stores/focuses.svelte';
 
   // ── Props ──
   interface Props {
     focusId: string;
+    onNotFound?: () => void;
   }
 
-  let { focusId }: Props = $props();
+  let { focusId, onNotFound }: Props = $props();
 
   // ── State ──
   let focus: Focus | null = $state(null);
@@ -77,7 +79,13 @@
         nodeCount: nodes.filter(n => n.provenance_id === inq.id).length,
       }));
     } catch (e) {
-      error = e instanceof Error ? e.message : 'Failed to load investigation data';
+      const msg = e instanceof Error ? e.message : '';
+      if (msg.includes('404')) {
+        focusStore.removeLocal(focusId);
+        onNotFound?.();
+        return;
+      }
+      error = msg || 'Failed to load investigation data';
     } finally {
       loading = false;
     }
@@ -627,7 +635,7 @@
     color: var(--text-muted);
   }
 
-  .inspector-type[data-type="entity"] { color: #7AB8E6; background: rgba(122, 184, 230, 0.12); }
+  .inspector-type[data-type="entity"] { color: #7AB8E6; background: rgba(255, 255, 255, 0.12); }
   .inspector-type[data-type="concept"] { color: #E6C97A; background: rgba(230, 201, 122, 0.12); }
   .inspector-type[data-type="claim"] { color: #7AE6A0; background: rgba(122, 230, 160, 0.12); }
   .inspector-type[data-type="source"] { color: #E67A7A; background: rgba(230, 122, 122, 0.12); }

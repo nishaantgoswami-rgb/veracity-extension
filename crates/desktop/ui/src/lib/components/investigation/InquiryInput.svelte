@@ -112,9 +112,9 @@
   }
 
   .ti-focused .ti-chrome {
-    border-color: rgba(122, 184, 230, 0.4);
+    border-color: rgba(255, 255, 255, 0.4);
     box-shadow:
-      0 0 0 1px rgba(122, 184, 230, 0.1),
+      0 0 0 1px rgba(255, 255, 255, 0.1),
       0 4px 24px -4px rgba(0, 0, 0, 0.3);
   }
 
@@ -141,7 +141,7 @@
 
   .ti-depth-btn:hover {
     color: var(--text-primary);
-    background: rgba(122, 184, 230, 0.04);
+    background: rgba(255, 255, 255, 0.04);
   }
 
   .ti-depth-letter {
@@ -151,7 +151,7 @@
     align-items: center;
     justify-content: center;
     border-radius: 4px;
-    background: rgba(122, 184, 230, 0.12);
+    background: rgba(255, 255, 255, 0.12);
     color: var(--accent-primary);
     font-size: 0.65rem;
     font-weight: 800;
@@ -257,11 +257,11 @@
   }
 
   .ti-send-queue {
-    background: rgba(122, 184, 230, 0.15);
+    background: rgba(255, 255, 255, 0.15);
     color: var(--accent-primary);
   }
 
   .ti-send-queue:hover:not(:disabled) {
-    background: rgba(122, 184, 230, 0.25);
+    background: rgba(255, 255, 255, 0.25);
   }
 </style>

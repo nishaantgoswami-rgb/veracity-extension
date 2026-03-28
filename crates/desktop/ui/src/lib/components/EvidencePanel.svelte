@@ -271,7 +271,7 @@
 
   :global(.ep .rw-pill.active) {
     border-color: var(--pill-accent, var(--accent-primary));
-    background: var(--pill-bg, rgba(122, 184, 230, 0.12));
+    background: var(--pill-bg, rgba(255, 255, 255, 0.12));
     color: var(--pill-accent, var(--accent-primary));
   }
 

@@ -363,13 +363,13 @@
     color: var(--accent-primary);
     text-decoration: none;
     padding: 2px 6px;
-    background: rgba(122, 184, 230, 0.08);
+    background: rgba(255, 255, 255, 0.08);
     border-radius: 3px;
     transition: background 0.12s;
   }
 
   .tv-source-link:hover {
-    background: rgba(122, 184, 230, 0.16);
+    background: rgba(255, 255, 255, 0.16);
   }
 
   /* ── Inline conflict dates ── */

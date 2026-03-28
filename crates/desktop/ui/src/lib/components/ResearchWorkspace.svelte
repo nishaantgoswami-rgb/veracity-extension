@@ -57,7 +57,7 @@
       placeholder: 'Ask any question — we\'ll find and cite real sources...',
       icon: '\u{1F50D}',
       accent: 'var(--accent-primary)',
-      accentBg: 'rgba(122, 184, 230, 0.12)',
+      accentBg: 'rgba(255, 255, 255, 0.12)',
       starters: [
         'What happened with the latest policy change?',
         'Who are the key players in this situation?',
@@ -713,7 +713,7 @@
     background: var(--bg-hover);
   }
   .rw-pill.active {
-    background: var(--pill-bg, rgba(122, 184, 230, 0.12));
+    background: var(--pill-bg, rgba(255, 255, 255, 0.12));
     border-color: color-mix(in srgb, var(--pill-accent, var(--accent-primary)) 30%, transparent);
     color: var(--pill-accent, var(--accent-primary));
     font-weight: 500;
@@ -893,7 +893,7 @@
   .rw-starters button:hover {
     border-color: var(--accent-primary);
     color: var(--text-primary);
-    background: rgba(122, 184, 230, 0.04);
+    background: rgba(255, 255, 255, 0.04);
   }
 
   /* ── Conversation ── */
@@ -983,7 +983,7 @@
   .rw-answer-text :global(a) {
     color: var(--accent-primary);
     text-decoration: none;
-    border-bottom: 1px solid rgba(122, 184, 230, 0.3);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.3);
     transition: border-color 0.12s;
   }
   .rw-answer-text :global(a:hover) {
@@ -1149,7 +1149,7 @@
     font-size: 0.7rem;
     font-weight: 700;
     color: var(--accent-primary);
-    background: rgba(122, 184, 230, 0.12);
+    background: rgba(255, 255, 255, 0.12);
     padding: 2px 7px;
     border-radius: 4px;
   }
@@ -1182,7 +1182,7 @@
     width: 22px;
     height: 22px;
     border-radius: 6px;
-    background: rgba(122, 184, 230, 0.1);
+    background: rgba(255, 255, 255, 0.1);
     color: var(--accent-primary);
     font-size: 0.65rem;
     font-weight: 700;

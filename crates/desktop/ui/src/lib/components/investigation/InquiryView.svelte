@@ -9,8 +9,8 @@
   import ErrorMessage from './ErrorMessage.svelte';
   import InquiryChatResponse from './InquiryChatResponse.svelte';
 
-  let { inquiry, onFollowUp, onAbort, onRetry, onNavigate }: {
-    inquiry: Inquiry;
+  let { inquiry = null, onFollowUp, onAbort, onRetry, onNavigate }: {
+    inquiry?: Inquiry | null;
     onFollowUp: (query: string, depth: InvestigationDepth) => void;
     onAbort: (investigationId: string) => void;
     onRetry?: () => void;
@@ -24,11 +24,12 @@
   let escalationMessage = $state('');
 
   // Check if inquiry is already linked to a workspace
-  let linkedFocus = $derived(isInquiryLinked(inquiry.id) ? getLinkedFocus(inquiry.id) : undefined);
+  let linkedFocus = $derived(inquiry && isInquiryLinked(inquiry.id) ? getLinkedFocus(inquiry.id) : undefined);
 
   let scrollContainer: HTMLDivElement;
 
   $effect(() => {
+    if (!inquiry) return;
     // Track both message count and last message update to scroll on new messages AND streaming updates
     const _len = inquiry.messages.length;
     const lastMsg = inquiry.messages[inquiry.messages.length - 1];
@@ -42,7 +43,7 @@
 
   // Handle escalation to Research
   async function handleResearchThis() {
-    if (isEscalating) return;
+    if (isEscalating || !inquiry) return;
     isEscalating = true;
     try {
       const result = await escalateToResearch(inquiry.id);
@@ -58,7 +59,7 @@
 
   // Handle escalation to Investigation
   async function handleInvestigateThis() {
-    if (isEscalating) return;
+    if (isEscalating || !inquiry) return;
     isEscalating = true;
     try {
       const result = await escalateToInvestigation(inquiry.id);
@@ -87,7 +88,7 @@
 
 <div class="thv" bind:this={scrollContainer}>
   <div class="thv-inner">
-    {#if inquiry.messages.length === 0}
+    {#if !inquiry || inquiry.messages.length === 0}
       <div class="thv-empty">
         <!-- Grid background -->
         <div class="thv-grid-bg"></div>
@@ -115,12 +116,12 @@
           <div class="thv-sigil">
             <svg width="32" height="32" viewBox="0 0 32 32" fill="none">
               <!-- Outer hexagon -->
-              <polygon points="16,2 28,9 28,23 16,30 4,23 4,9" stroke="rgba(122,184,230,0.25)" stroke-width="0.8" fill="none"/>
+              <polygon points="16,2 28,9 28,23 16,30 4,23 4,9" stroke="rgba(255,255,255,0.25)" stroke-width="0.8" fill="none"/>
               <!-- Inner crosshair -->
-              <line x1="16" y1="8" x2="16" y2="24" stroke="rgba(122,184,230,0.4)" stroke-width="0.6"/>
-              <line x1="8" y1="16" x2="24" y2="16" stroke="rgba(122,184,230,0.4)" stroke-width="0.6"/>
+              <line x1="16" y1="8" x2="16" y2="24" stroke="rgba(255,255,255,0.4)" stroke-width="0.6"/>
+              <line x1="8" y1="16" x2="24" y2="16" stroke="rgba(255,255,255,0.4)" stroke-width="0.6"/>
               <!-- Center diamond -->
-              <polygon points="16,12 20,16 16,20 12,16" fill="rgba(122,184,230,0.15)" stroke="var(--accent-primary)" stroke-width="1"/>
+              <polygon points="16,12 20,16 16,20 12,16" fill="rgba(255,255,255,0.15)" stroke="var(--accent-primary)" stroke-width="1"/>
               <!-- Pulsing center -->
               <circle cx="16" cy="16" r="2" fill="var(--accent-primary)" opacity="0.9">
                 <animate attributeName="r" values="2;3;2" dur="3s" repeatCount="indefinite"/>
@@ -179,7 +180,7 @@
               <ResultMessage message={msg} onFollowUp={(q) => onFollowUp(q, 'investigation')} />
             {:else if msg.kind === 'error'}
               <ErrorMessage message={msg} onRetry={onRetry} />
-            {:else if msg.kind === 'chat' && msg.text}
+            {:else if msg.kind === 'chat' && (msg.text || msg.isStreaming)}
               <InquiryChatResponse
                 message={msg}
                 onResearchThis={linkedFocus ? undefined : handleResearchThis}
@@ -192,7 +193,7 @@
       </div>
     {/if}
 
-    {#if inquiry.queue.length > 0}
+    {#if inquiry && inquiry.queue.length > 0}
       <div class="thv-queue">
         <span class="thv-queue-label">Queued</span>
         <div class="thv-queue-pills">
@@ -214,12 +215,12 @@
     min-height: 0;
     overflow-y: auto;
     scrollbar-width: thin;
-    scrollbar-color: rgba(122, 184, 230, 0.12) transparent;
+    scrollbar-color: rgba(255, 255, 255, 0.12) transparent;
   }
 
   .thv::-webkit-scrollbar { width: 4px; }
   .thv::-webkit-scrollbar-track { background: transparent; }
-  .thv::-webkit-scrollbar-thumb { background: rgba(122, 184, 230, 0.12); border-radius: 2px; }
+  .thv::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.12); border-radius: 2px; }
 
   .thv-inner {
     max-width: 800px;
@@ -250,8 +251,8 @@
     position: absolute;
     inset: 0;
     background-image:
-      linear-gradient(rgba(122, 184, 230, 0.03) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(122, 184, 230, 0.03) 1px, transparent 1px);
+      linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
     background-size: 48px 48px;
     mask-image: radial-gradient(ellipse 60% 50% at 50% 45%, black 20%, transparent 70%);
     -webkit-mask-image: radial-gradient(ellipse 60% 50% at 50% 45%, black 20%, transparent 70%);
@@ -264,7 +265,7 @@
     left: 0;
     right: 0;
     height: 1px;
-    background: linear-gradient(90deg, transparent, rgba(122, 184, 230, 0.15) 30%, rgba(122, 184, 230, 0.25) 50%, rgba(122, 184, 230, 0.15) 70%, transparent);
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.15) 30%, rgba(255, 255, 255, 0.25) 50%, rgba(255, 255, 255, 0.15) 70%, transparent);
     animation: thv-scan 8s linear infinite;
     pointer-events: none;
   }
@@ -286,8 +287,8 @@
     transform: translate(-50%, -50%);
     background: radial-gradient(
       ellipse at center,
-      rgba(122, 184, 230, 0.05) 0%,
-      rgba(122, 184, 230, 0.02) 35%,
+      rgba(255, 255, 255, 0.05) 0%,
+      rgba(255, 255, 255, 0.02) 35%,
       transparent 65%
     );
     pointer-events: none;
@@ -316,20 +317,20 @@
 
   .thv-orbit-1 {
     inset: 10px;
-    border-color: rgba(122, 184, 230, 0.12);
+    border-color: rgba(255, 255, 255, 0.12);
     animation: thv-spin 16s linear infinite;
   }
 
   .thv-orbit-2 {
     inset: -4px;
-    border-color: rgba(122, 184, 230, 0.07);
+    border-color: rgba(255, 255, 255, 0.07);
     border-style: dashed;
     animation: thv-spin 28s linear infinite reverse;
   }
 
   .thv-orbit-3 {
     inset: -20px;
-    border-color: rgba(122, 184, 230, 0.04);
+    border-color: rgba(255, 255, 255, 0.04);
     animation: thv-spin 40s linear infinite;
   }
 
@@ -350,7 +351,7 @@
     opacity: 0.7;
   }
 
-  .thv-orbit-1 .thv-orbit-dot { opacity: 0.9; width: 5px; height: 5px; box-shadow: 0 0 6px rgba(122, 184, 230, 0.5); }
+  .thv-orbit-1 .thv-orbit-dot { opacity: 0.9; width: 5px; height: 5px; box-shadow: 0 0 6px rgba(255, 255, 255, 0.5); }
   .thv-orbit-2 .thv-orbit-dot { opacity: 0.5; }
   .thv-orbit-3 .thv-orbit-dot { opacity: 0.3; width: 3px; height: 3px; }
 
@@ -420,9 +421,9 @@
     align-items: center;
     gap: 12px;
     padding: 10px 14px;
-    border: 1px solid rgba(122, 184, 230, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.06);
     border-radius: 8px;
-    background: rgba(122, 184, 230, 0.02);
+    background: rgba(255, 255, 255, 0.02);
     cursor: pointer;
     transition: all 0.2s ease;
     opacity: 0;
@@ -431,8 +432,8 @@
   }
 
   .thv-cap:hover {
-    border-color: rgba(122, 184, 230, 0.25);
-    background: rgba(122, 184, 230, 0.06);
+    border-color: rgba(255, 255, 255, 0.25);
+    background: rgba(255, 255, 255, 0.06);
   }
 
   .thv-cap:hover .thv-cap-arrow {
@@ -441,8 +442,8 @@
   }
 
   .thv-cap:hover .thv-cap-icon {
-    background: rgba(122, 184, 230, 0.15);
-    border-color: rgba(122, 184, 230, 0.3);
+    background: rgba(255, 255, 255, 0.15);
+    border-color: rgba(255, 255, 255, 0.3);
   }
 
   .thv-cap-icon {
@@ -453,8 +454,8 @@
     align-items: center;
     justify-content: center;
     border-radius: 6px;
-    background: rgba(122, 184, 230, 0.06);
-    border: 1px solid rgba(122, 184, 230, 0.1);
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.1);
     color: var(--accent-primary);
     transition: all 0.2s;
   }

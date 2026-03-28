@@ -45,7 +45,8 @@ function loadFromStorage(): Inquiry[] {
         m => m.kind !== 'chat' || (m.kind === 'chat' && 'text' in m && m.text)
       );
     }
-    return inquiries;
+    // Purge blank inquiries — they should never be persisted
+    return inquiries.filter(i => i.messages.length > 0);
   } catch {
     return [];
   }
@@ -190,13 +191,12 @@ class InquiryStore {
   async loadFromServer() {
     try {
       const serverInquiries = await fetchInquiryHistory();
-      if (serverInquiries.length > 0) {
-        this.inquiries = serverInquiries;
-        persistToStorage(this.inquiries);
-      }
+      // Always trust server as source of truth (even if empty)
+      this.inquiries = serverInquiries;
+      persistToStorage(this.inquiries);
       this._loaded = true;
     } catch {
-      // Fall back to localStorage (offline mode or no persistence)
+      // Offline — keep localStorage cache as fallback
       this._loaded = true;
     }
   }
