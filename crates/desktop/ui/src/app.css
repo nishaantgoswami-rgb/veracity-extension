@@ -5,50 +5,9 @@
 
 @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Serif:wght@500;600&family=Inter:wght@400;500;600;700&family=Source+Sans+3:wght@400;500;600;700&family=Geist:wght@400;500;600;700&family=DM+Sans:wght@400;500;600;700&family=Nunito+Sans:wght@400;500;600;700&display=swap');
 
-/* CSS Variables for theming - Canonical naming (kebab-case) */
+/* Non-color variables — spacing, typography, layout */
 :root {
-  /* Colors - neutral dark */
-  --bg-primary: #1e1e1e;
-  --bg-secondary: #252525;
-  --bg-tertiary: #2d2d2d;
-  --bg-hover: #353535;
-
-  /* Glass effect backgrounds */
-  --glass-bg: rgba(20, 20, 20, 0.78);
-  --glass-bg-light: rgba(30, 30, 30, 0.72);
-  --glass-bg-dark: rgba(12, 12, 12, 0.88);
-  --glass-border: rgba(255, 255, 255, 0.1);
-  --glass-border-light: rgba(255, 255, 255, 0.06);
-  --glass-border-hover: rgba(255, 255, 255, 0.18);
-  --glass-border-glow: rgba(255, 255, 255, 0.12);
-  --glass-glow: rgba(255, 255, 255, 0.06);
-
-  --text-primary: #ececec;
-  --text-secondary: #b4b4b4;
-  --text-tertiary: #8a8a8a;
-  --text-muted: #666666;
-
-  --border-color: rgba(101, 126, 150, 0.35);
-  --border-color-muted: rgba(67, 89, 109, 0.35);
-
-  /* Accent colors - canonical names */
-  --accent-primary: #a0a0a0;
-  --accent-primary-hover: #c0c0c0;
-  --accent-success: #5fbf8b;
-  --accent-warning: #e3b15b;
-  --accent-danger: #e06d5f;
-  --error: #e06d5f;
-
-  /* Provenance colors */
-  --provenance-high: #3fb950;
-  --provenance-medium: #d29922;
-  --provenance-low: #f85149;
-
-  /* Source type colors */
-  --source-independent: #f0b271;
-  --source-msm: #96a6b6;
-  --source-substack: #de8f61;
-  --source-government: #8ebfe8;
+  color-scheme: dark;
 
   /* Spacing */
   --spacing-xs: 4px;
@@ -68,23 +27,6 @@
   --font-size-lg: 20px;
   --font-size-xl: 26px;
 
-  /* Layout */
-  --sidebar-width: 220px;
-  --sidebar-collapsed-width: 48px;
-  --header-height: 48px;
-  --border-radius: 8px;
-  --border-radius-lg: 12px;
-
-  /* Glass effects */
-  --blur-amount: 12px;
-  --blur-heavy: 20px;
-  
-  /* Shadows */
-  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.3);
-  --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.4);
-  --shadow-lg: 0 8px 32px rgba(0, 0, 0, 0.5);
-  --shadow-glow: 0 0 20px var(--glass-glow);
-
   /* Font weights */
   --font-weight-normal: 400;
   --font-weight-medium: 500;
@@ -94,6 +36,18 @@
   /* Line heights */
   --line-height-tight: 1.25;
   --line-height-normal: 1.6;
+
+  /* Layout */
+  --sidebar-width: 220px;
+  --sidebar-collapsed-width: 48px;
+  --header-height: 48px;
+  --border-radius: 8px;
+  --border-radius-lg: 12px;
+  --border-radius-sm: 4px;
+
+  /* Glass effects (non-color) */
+  --blur-amount: 12px;
+  --blur-heavy: 20px;
 
   /* Z-index scale */
   --z-dropdown: 100;
@@ -107,8 +61,88 @@
   /* Disabled opacity */
   --opacity-disabled: 0.5;
 
-  /* Border radius small */
-  --border-radius-sm: 4px;
+  /* Modal customization (non-color) */
+  --modal-border-radius: var(--border-radius-lg);
+  --modal-padding: var(--spacing-lg);
+  --modal-min-width: 400px;
+  --modal-max-width: 500px;
+}
+
+/* Dark theme colors */
+[data-theme="dark"] {
+  /* Colors - neutral dark */
+  --bg-primary: #1e1e1e;
+  --bg-secondary: #252525;
+  --bg-tertiary: #2d2d2d;
+  --bg-hover: #353535;
+  --bg-elevated: #2d2d2d;
+  --bg-input: #1a1a1a;
+
+  /* Glass effect backgrounds */
+  --glass-bg: rgba(20, 20, 20, 0.78);
+  --glass-bg-light: rgba(30, 30, 30, 0.72);
+  --glass-bg-dark: rgba(12, 12, 12, 0.88);
+  --glass-border: rgba(255, 255, 255, 0.1);
+  --glass-border-light: rgba(255, 255, 255, 0.06);
+  --glass-border-hover: rgba(255, 255, 255, 0.18);
+  --glass-border-glow: rgba(255, 255, 255, 0.12);
+  --glass-glow: rgba(255, 255, 255, 0.06);
+
+  /* Text */
+  --text-primary: #ececec;
+  --text-secondary: #b4b4b4;
+  --text-tertiary: #8a8a8a;
+  --text-muted: #666666;
+  --text-inverse: #141414;
+
+  /* Borders */
+  --border-color: rgba(101, 126, 150, 0.35);
+  --border-color-muted: rgba(67, 89, 109, 0.35);
+  --border-primary: rgba(255, 255, 255, 0.1);
+  --border-subtle: rgba(255, 255, 255, 0.06);
+  --border-hover: rgba(255, 255, 255, 0.18);
+  --border-focus: rgba(255, 255, 255, 0.3);
+
+  /* Accent colors */
+  --accent-primary: #a0a0a0;
+  --accent-primary-hover: #c0c0c0;
+  --accent-success: #5fbf8b;
+  --accent-warning: #e3b15b;
+  --accent-danger: #e06d5f;
+  --error: #e06d5f;
+
+  /* Provenance colors */
+  --provenance-high: #3fb950;
+  --provenance-medium: #d29922;
+  --provenance-low: #f85149;
+
+  /* Source type colors */
+  --source-independent: #f0b271;
+  --source-msm: #96a6b6;
+  --source-substack: #de8f61;
+  --source-government: #8ebfe8;
+
+  /* Source badge backgrounds */
+  --source-independent-bg: rgba(163, 113, 247, 0.2);
+  --source-msm-bg: rgba(139, 148, 158, 0.2);
+  --source-substack-bg: rgba(247, 129, 102, 0.2);
+  --source-government-bg: rgba(88, 166, 255, 0.2);
+
+  /* Alert backgrounds */
+  --alert-warning-bg: rgba(210, 153, 34, 0.1);
+  --alert-danger-bg: rgba(248, 81, 73, 0.1);
+  --alert-info-bg: rgba(88, 166, 255, 0.1);
+
+  /* Overlay & scrollbar */
+  --overlay-bg: rgba(0, 0, 0, 0.6);
+  --scrollbar-thumb: rgba(255, 255, 255, 0.12);
+  --scrollbar-track: transparent;
+
+  /* Shadows */
+  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.3);
+  --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.4);
+  --shadow-lg: 0 8px 32px rgba(0, 0, 0, 0.5);
+  --shadow-glow: 0 0 20px var(--glass-glow);
 
   /* Evidence lifecycle state colors */
   --lifecycle-active: var(--provenance-high);
@@ -123,13 +157,104 @@
   --qualification-weakens: var(--provenance-low);
   --qualification-inconclusive: var(--accent-warning);
 
-  /* Modal customization */
+  /* Modal customization (color) */
   --modal-bg: var(--glass-bg);
   --modal-border: var(--glass-border);
-  --modal-border-radius: var(--border-radius-lg);
-  --modal-padding: var(--spacing-lg);
-  --modal-min-width: 400px;
-  --modal-max-width: 500px;
+  --modal-shadow: var(--shadow-lg), var(--shadow-glow);
+}
+
+/* Light theme colors */
+[data-theme="light"] {
+  /* Colors - neutral light */
+  --bg-primary: #ffffff;
+  --bg-secondary: #f5f5f5;
+  --bg-tertiary: #ebebeb;
+  --bg-hover: #e0e0e0;
+  --bg-elevated: #ffffff;
+  --bg-input: #f0f0f0;
+
+  /* Glass effect backgrounds */
+  --glass-bg: rgba(255, 255, 255, 0.78);
+  --glass-bg-light: rgba(245, 245, 245, 0.72);
+  --glass-bg-dark: rgba(235, 235, 235, 0.88);
+  --glass-border: rgba(0, 0, 0, 0.1);
+  --glass-border-light: rgba(0, 0, 0, 0.06);
+  --glass-border-hover: rgba(0, 0, 0, 0.18);
+  --glass-border-glow: rgba(0, 0, 0, 0.08);
+  --glass-glow: rgba(0, 0, 0, 0.04);
+
+  /* Text */
+  --text-primary: #1a1a1a;
+  --text-secondary: #4a4a4a;
+  --text-tertiary: #6a6a6a;
+  --text-muted: #999999;
+  --text-inverse: #ffffff;
+
+  /* Borders */
+  --border-color: rgba(0, 0, 0, 0.15);
+  --border-color-muted: rgba(0, 0, 0, 0.1);
+  --border-primary: rgba(0, 0, 0, 0.12);
+  --border-subtle: rgba(0, 0, 0, 0.06);
+  --border-hover: rgba(0, 0, 0, 0.2);
+  --border-focus: rgba(0, 0, 0, 0.35);
+
+  /* Accent colors - same as dark theme */
+  --accent-primary: #a0a0a0;
+  --accent-primary-hover: #c0c0c0;
+  --accent-success: #5fbf8b;
+  --accent-warning: #e3b15b;
+  --accent-danger: #e06d5f;
+  --error: #e06d5f;
+
+  /* Provenance colors */
+  --provenance-high: #3fb950;
+  --provenance-medium: #d29922;
+  --provenance-low: #f85149;
+
+  /* Source type colors */
+  --source-independent: #f0b271;
+  --source-msm: #96a6b6;
+  --source-substack: #de8f61;
+  --source-government: #8ebfe8;
+
+  /* Source badge backgrounds */
+  --source-independent-bg: rgba(163, 113, 247, 0.15);
+  --source-msm-bg: rgba(139, 148, 158, 0.15);
+  --source-substack-bg: rgba(247, 129, 102, 0.15);
+  --source-government-bg: rgba(88, 166, 255, 0.15);
+
+  /* Alert backgrounds */
+  --alert-warning-bg: rgba(210, 153, 34, 0.08);
+  --alert-danger-bg: rgba(248, 81, 73, 0.08);
+  --alert-info-bg: rgba(88, 166, 255, 0.08);
+
+  /* Overlay & scrollbar */
+  --overlay-bg: rgba(0, 0, 0, 0.3);
+  --scrollbar-thumb: rgba(0, 0, 0, 0.15);
+  --scrollbar-track: transparent;
+
+  /* Shadows - lighter values */
+  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.08);
+  --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.12);
+  --shadow-lg: 0 8px 32px rgba(0, 0, 0, 0.16);
+  --shadow-glow: 0 0 20px var(--glass-glow);
+
+  /* Evidence lifecycle state colors */
+  --lifecycle-active: var(--provenance-high);
+  --lifecycle-superseded: var(--provenance-medium);
+  --lifecycle-retracted: var(--provenance-low);
+  --lifecycle-negated: var(--provenance-low);
+  --lifecycle-fabricated: var(--provenance-low);
+  --lifecycle-recontextualized: var(--accent-warning);
+
+  /* Theory qualification */
+  --qualification-supports: var(--provenance-high);
+  --qualification-weakens: var(--provenance-low);
+  --qualification-inconclusive: var(--accent-warning);
+
+  /* Modal customization (color) */
+  --modal-bg: var(--glass-bg);
+  --modal-border: var(--glass-border);
   --modal-shadow: var(--shadow-lg), var(--shadow-glow);
 }
 
@@ -261,7 +386,7 @@ button:disabled {
 
 button.primary {
   background-color: var(--accent-primary);
-  color: var(--bg-primary);
+  color: var(--text-inverse);
 }
 
 button.primary:hover {
@@ -349,22 +474,22 @@ select option {
 }
 
 .source-badge.independent {
-  background-color: rgba(163, 113, 247, 0.2);
+  background-color: var(--source-independent-bg);
   color: var(--source-independent);
 }
 
 .source-badge.msm {
-  background-color: rgba(139, 148, 158, 0.2);
+  background-color: var(--source-msm-bg);
   color: var(--source-msm);
 }
 
 .source-badge.substack {
-  background-color: rgba(247, 129, 102, 0.2);
+  background-color: var(--source-substack-bg);
   color: var(--source-substack);
 }
 
 .source-badge.government {
-  background-color: rgba(88, 166, 255, 0.2);
+  background-color: var(--source-government-bg);
   color: var(--source-government);
 }
 
@@ -375,11 +500,11 @@ select option {
 }
 
 ::-webkit-scrollbar-track {
-  background: var(--bg-secondary);
+  background: var(--scrollbar-track);
 }
 
 ::-webkit-scrollbar-thumb {
-  background: var(--bg-hover);
+  background: var(--scrollbar-thumb);
   border-radius: 4px;
 }
 
@@ -412,17 +537,17 @@ select option {
 }
 
 .alert.warning {
-  background-color: rgba(210, 153, 34, 0.1);
+  background-color: var(--alert-warning-bg);
   border-color: var(--accent-warning);
 }
 
 .alert.danger {
-  background-color: rgba(248, 81, 73, 0.1);
+  background-color: var(--alert-danger-bg);
   border-color: var(--accent-danger);
 }
 
 .alert.info {
-  background-color: rgba(88, 166, 255, 0.1);
+  background-color: var(--alert-info-bg);
   border-color: var(--accent-primary);
 }
 
@@ -445,7 +570,7 @@ select option {
 .modal-overlay {
   position: fixed;
   inset: 0;
-  background-color: rgba(0, 0, 0, 0.6);
+  background-color: var(--overlay-bg);
   backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
   display: flex;
