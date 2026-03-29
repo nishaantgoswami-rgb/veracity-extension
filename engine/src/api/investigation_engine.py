@@ -1,5 +1,5 @@
 """Investigation Engine API endpoints for Researcher Engine control."""
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Header, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
@@ -19,7 +19,11 @@ class StartEngineRequest(BaseModel):
 
 
 @router.post("/{workspace_id}/start")
-async def start_engine(workspace_id: str, request: StartEngineRequest):
+async def start_engine(
+    workspace_id: str,
+    request: StartEngineRequest,
+    x_user_id: str = Header(default="anonymous"),
+):
     """Start a researcher engine for an investigation workspace."""
     # Get pool with graceful degradation if DB not initialized
     kg_repo = None
@@ -36,6 +40,7 @@ async def start_engine(workspace_id: str, request: StartEngineRequest):
         poll_interval=request.poll_interval,
         kg_repo=kg_repo,
         focus_id=workspace_id,
+        user_id=x_user_id,
     )
     return {"status": "started", "workspace_id": workspace_id}
 

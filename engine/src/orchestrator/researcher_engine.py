@@ -6,10 +6,15 @@ import time
 import uuid
 from collections.abc import AsyncGenerator
 from enum import Enum
+from typing import TYPE_CHECKING
 
 from ..config import settings
 from ..llm_client import acomplete
+from .tools.scrape_url import ScrapeUrlInput, ScrapeUrlTool
 from .tools.search_web import SearchWebInput, SearchWebTool
+
+if TYPE_CHECKING:
+    from ..repositories.kg_repo import KgRepository
 
 logger = logging.getLogger(__name__)
 
@@ -28,9 +33,11 @@ class ResearcherEngine:
     """
 
     def __init__(self, workspace_id: str, poll_interval: int = 300,
-                 kg_repo: "KgRepository | None" = None, focus_id: str | None = None):
+                 kg_repo: "KgRepository | None" = None, focus_id: str | None = None,
+                 user_id: str = "anonymous"):
         self.workspace_id = workspace_id
         self.focus_id = focus_id or workspace_id
+        self.user_id = user_id
         self.poll_interval = poll_interval  # seconds between cycles
         self.state = EngineState.ACTIVE
         self._task: asyncio.Task | None = None
@@ -43,8 +50,9 @@ class ResearcherEngine:
             "summary": "", "confidence": 0, "stability": "shifting", "gaps": []
         }
         self._cycle_count = 0
-        # Search tool instance
+        # Tool instances
         self._search_tool = SearchWebTool()
+        self._scrape_tool = ScrapeUrlTool()
 
     # ── Lifecycle ──
 
@@ -233,6 +241,18 @@ class ResearcherEngine:
                     "evidence_count": len(new_evidence),
                     "source_count": len(new_sources),
                 })
+
+                # Step 3b: Auto-enrich KG via Cognee extraction
+                if self.state == EngineState.ACTIVE and new_sources:
+                    enrichment = await self._run_cognee_extraction(new_sources)
+                    if enrichment["nodes_created"] > 0 or enrichment["edges_created"] > 0:
+                        self._emit("kg_enriched", {
+                            "nodes_created": enrichment["nodes_created"],
+                            "edges_created": enrichment["edges_created"],
+                            "entity_labels": enrichment["entity_labels"][:10],
+                            "relationship_types": enrichment["relationship_types"][:10],
+                            "cycle": self._cycle_count,
+                        })
 
                 # Step 4: Evaluate impact on existing claims
                 updates = await self._evaluate_evidence(new_evidence, new_sources)
@@ -635,7 +655,7 @@ If evidence doesn't relate to any existing claim, mark it as "new_claim" in clai
     async def _update_working_model_summary(self):
         """Update the working model summary using LLM."""
         claims = self._knowledge_graph.get("claims", [])
-        
+
         if not claims:
             return
 
@@ -651,8 +671,241 @@ Provide a brief (2-3 sentence) summary of what is known and the overall confiden
                 messages=[{"role": "user", "content": prompt}],
                 max_tokens=500,
             )
-            
+
             self._working_model["summary"] = response.choices[0].message.content
         except Exception as e:
             logger.error("Failed to update summary: %s", e)
             self._working_model["summary"] = f"Investigation in progress. {len(claims)} claims identified."
+
+    # ── Cognee auto-enrichment ──
+
+    async def _run_cognee_extraction(self, sources: list[dict]) -> dict:
+        """Feed discovered source content through Cognee to extract entities and
+        relationships, then write them back to the focus KG in Postgres.
+
+        This is the core auto-enrichment loop: web content -> Cognee cognify ->
+        extracted graph triplets -> KG nodes + edges with provenance_type='engine'.
+
+        Args:
+            sources: List of source dicts from _gather_evidence, each with
+                     url, title, snippet keys.
+
+        Returns:
+            Summary dict with nodes_created, edges_created, entity_labels,
+            relationship_types counts.
+        """
+        from ..knowledge.engine import add_content, cognify, get_extracted_graph
+
+        result = {
+            "nodes_created": 0,
+            "edges_created": 0,
+            "entity_labels": [],
+            "relationship_types": [],
+        }
+
+        if not sources:
+            return result
+
+        # Dataset scoped to this investigation focus
+        dataset_name = f"investigation-{self.focus_id}"
+
+        # Step 1: Scrape full article text for top sources (limit to avoid
+        # overwhelming Cognee in a single cycle)
+        max_scrape = 5
+        content_chunks: list[str] = []
+
+        scrape_tasks = []
+        scrape_sources: list[dict] = []
+        for source in sources[:max_scrape]:
+            url = source.get("url", "")
+            if not url:
+                continue
+            scrape_tasks.append(
+                self._scrape_tool.execute(ScrapeUrlInput(url=url))
+            )
+            scrape_sources.append(source)
+
+        if scrape_tasks:
+            scrape_results = await asyncio.gather(*scrape_tasks, return_exceptions=True)
+            for i, scrape_result in enumerate(scrape_results):
+                if isinstance(scrape_result, Exception):
+                    src_url = scrape_sources[i].get("url")
+                    logger.warning("Scrape failed for %s: %s", src_url, scrape_result)
+                    continue
+                if scrape_result.success and scrape_result.text:
+                    # Limit content size to avoid Cognee overload
+                    text = scrape_result.text[:10000]
+                    content_chunks.append(
+                        f"Source: {scrape_result.title}\nURL: {scrape_result.url}\n\n{text}"
+                    )
+
+        # Fall back to snippets if scraping yielded nothing
+        if not content_chunks:
+            for source in sources[:max_scrape]:
+                snippet = source.get("snippet", "")
+                title = source.get("title", "")
+                url = source.get("url", "")
+                if snippet:
+                    content_chunks.append(f"Source: {title}\nURL: {url}\n\n{snippet}")
+
+        if not content_chunks:
+            logger.info("No content to feed to Cognee for focus %s", self.focus_id)
+            return result
+
+        # Step 2: Feed content into Cognee
+        try:
+            combined_content = "\n\n---\n\n".join(content_chunks)
+            await add_content(
+                combined_content,
+                user_id=self.user_id,
+                dataset_name=dataset_name,
+            )
+            await cognify(user_id=self.user_id, dataset_name=dataset_name)
+            logger.info(
+                "Cognee processing complete for focus %s (%d content chunks)",
+                self.focus_id, len(content_chunks),
+            )
+        except Exception as e:
+            logger.error("Cognee add/cognify failed for focus %s: %s", self.focus_id, e)
+            # Log activity even on failure
+            if self._kg_repo:
+                await self._kg_repo.log_activity(
+                    focus_id=self.focus_id,
+                    kind="enrichment_failed",
+                    message=f"Cognee extraction failed: {e}",
+                    detail={"error": str(e), "source_count": len(sources)},
+                    cycle_id=self._cycle_count,
+                )
+            return result
+
+        # Step 3: Extract the graph triplets from Cognee/FalkorDB
+        try:
+            triplets = await get_extracted_graph(
+                user_id=self.user_id,
+                dataset_name=dataset_name,
+            )
+        except Exception as e:
+            logger.error("get_extracted_graph failed for focus %s: %s", self.focus_id, e)
+            return result
+
+        if not triplets:
+            logger.info("No triplets extracted by Cognee for focus %s", self.focus_id)
+            return result
+
+        # Step 4: Write extracted entities and relationships to the focus KG
+        if not self._kg_repo:
+            logger.warning(
+                "No kg_repo -- cannot persist Cognee enrichment for focus %s",
+                self.focus_id,
+            )
+            return result
+
+        # Build a map of entity label -> node_id to avoid duplicates and to
+        # link edges correctly
+        entity_node_ids: dict[str, str] = {}
+        relationship_types_seen: set[str] = set()
+
+        for triplet in triplets:
+            subject = triplet.get("subject", "")
+            subject_type = triplet.get("subject_type", "entity")
+            obj = triplet.get("object", "")
+            obj_type = triplet.get("object_type", "entity")
+            predicate = triplet.get("predicate", "related")
+            confidence = triplet.get("confidence", 0.5)
+
+            if not subject or not obj:
+                continue
+
+            # Upsert subject node
+            if subject not in entity_node_ids:
+                node_id = f"kgn_{int(time.time())}_{uuid.uuid4().hex[:6]}"
+                try:
+                    await self._kg_repo.upsert_node(
+                        id=node_id,
+                        focus_id=self.focus_id,
+                        label=subject,
+                        node_type=subject_type,
+                        confidence_score=confidence,
+                        provenance_type="engine",
+                        provenance_id=f"cognee-cycle-{self._cycle_count}",
+                        metadata={"source": "cognee_extraction", "cycle": self._cycle_count},
+                    )
+                    entity_node_ids[subject] = node_id
+                    result["nodes_created"] += 1
+                    result["entity_labels"].append(subject)
+                except Exception as e:
+                    logger.warning("Failed to upsert subject node '%s': %s", subject, e)
+                    continue
+
+            # Upsert object node
+            if obj not in entity_node_ids:
+                node_id = f"kgn_{int(time.time())}_{uuid.uuid4().hex[:6]}"
+                try:
+                    await self._kg_repo.upsert_node(
+                        id=node_id,
+                        focus_id=self.focus_id,
+                        label=obj,
+                        node_type=obj_type,
+                        confidence_score=confidence,
+                        provenance_type="engine",
+                        provenance_id=f"cognee-cycle-{self._cycle_count}",
+                        metadata={"source": "cognee_extraction", "cycle": self._cycle_count},
+                    )
+                    entity_node_ids[obj] = node_id
+                    result["nodes_created"] += 1
+                    result["entity_labels"].append(obj)
+                except Exception as e:
+                    logger.warning("Failed to upsert object node '%s': %s", obj, e)
+                    continue
+
+            # Create edge between subject and object
+            from_id = entity_node_ids.get(subject)
+            to_id = entity_node_ids.get(obj)
+            if from_id and to_id:
+                edge_id = f"kge_{int(time.time())}_{uuid.uuid4().hex[:6]}"
+                try:
+                    await self._kg_repo.upsert_edge(
+                        id=edge_id,
+                        focus_id=self.focus_id,
+                        from_node_id=from_id,
+                        to_node_id=to_id,
+                        relationship_type=predicate,
+                        confidence_score=confidence,
+                        provenance_type="engine",
+                        provenance_id=f"cognee-cycle-{self._cycle_count}",
+                    )
+                    result["edges_created"] += 1
+                    relationship_types_seen.add(predicate)
+                except Exception as e:
+                    logger.warning("Failed to upsert edge '%s'->'%s': %s", subject, obj, e)
+
+        result["relationship_types"] = list(relationship_types_seen)
+
+        # Step 5: Log activity for the frontend ActivityFeed
+        await self._kg_repo.log_activity(
+            focus_id=self.focus_id,
+            kind="kg_auto_enriched",
+            message=(
+                f"Auto-enrichment cycle {self._cycle_count}: "
+                f"added {result['nodes_created']} entities and "
+                f"{result['edges_created']} relationships from "
+                f"{len(content_chunks)} sources"
+            ),
+            detail={
+                "cycle": self._cycle_count,
+                "nodes_created": result["nodes_created"],
+                "edges_created": result["edges_created"],
+                "entity_labels": result["entity_labels"][:20],
+                "relationship_types": result["relationship_types"][:20],
+                "source_count": len(content_chunks),
+            },
+            cycle_id=self._cycle_count,
+        )
+
+        logger.info(
+            "Cognee enrichment for focus %s cycle %d: %d nodes, %d edges",
+            self.focus_id, self._cycle_count,
+            result["nodes_created"], result["edges_created"],
+        )
+
+        return result
