@@ -14,18 +14,18 @@
    DARK THEME — default palette
    ============================================================ */
 [data-theme="dark"] {
-  /* Colors - neutral dark, base #121212 */
-  --bg-primary: #121212;
-  --bg-secondary: #181818;
-  --bg-tertiary: #1f1f1f;
-  --bg-hover: #2a2a2a;
-  --bg-elevated: #1f1f1f;
-  --bg-input: #0e0e0e;
+  /* Colors - neutral dark */
+  --bg-primary: #1e1e1e;
+  --bg-secondary: #252525;
+  --bg-tertiary: #2d2d2d;
+  --bg-hover: #353535;
+  --bg-elevated: #2d2d2d;
+  --bg-input: #1a1a1a;
 
   /* Glass effect backgrounds */
-  --glass-bg: rgba(14, 14, 14, 0.78);
-  --glass-bg-light: rgba(22, 22, 22, 0.72);
-  --glass-bg-dark: rgba(8, 8, 8, 0.88);
+  --glass-bg: rgba(20, 20, 20, 0.78);
+  --glass-bg-light: rgba(30, 30, 30, 0.72);
+  --glass-bg-dark: rgba(12, 12, 12, 0.88);
   --glass-border: rgba(255, 255, 255, 0.1);
   --glass-border-light: rgba(255, 255, 255, 0.06);
   --glass-border-hover: rgba(255, 255, 255, 0.18);
