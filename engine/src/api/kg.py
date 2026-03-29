@@ -1,9 +1,12 @@
 """Knowledge Graph API endpoints — nodes, edges, and subgraph queries."""
+import logging
 import sys
 from typing import Any
 
 from fastapi import APIRouter, Header, HTTPException, Query
 from pydantic import BaseModel
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
@@ -225,3 +228,49 @@ async def get_subgraph(
     if repo is None:
         raise HTTPException(status_code=503, detail="Persistence not configured")
     return await repo.get_subgraph(focus_id, center, hops=hops)
+
+
+# ── Cognee extracted graph endpoint ──
+
+
+class ExtractedTriplet(BaseModel):
+    subject: str
+    subject_type: str
+    predicate: str
+    object: str
+    object_type: str
+    confidence: float
+
+
+class ExtractedGraphResponse(BaseModel):
+    dataset: str
+    triplet_count: int
+    triplets: list[ExtractedTriplet]
+
+
+@router.get("/knowledge/graph")
+async def get_extracted_graph(
+    dataset: str = Query(default="default", description="Dataset name to retrieve"),
+    x_user_id: str = Header(default="anonymous"),
+) -> ExtractedGraphResponse:
+    """Retrieve entities and relationships extracted by Cognee's cognify pipeline.
+
+    Returns the full set of triplets (subject-predicate-object) that were
+    extracted from content added via the knowledge pipeline and stored in FalkorDB.
+    """
+    from ..knowledge.engine import get_extracted_graph as _get_graph
+
+    try:
+        triplets = await _get_graph(user_id=x_user_id, dataset_name=dataset)
+    except Exception as e:
+        logger.error(f"Failed to retrieve extracted graph: {e}")
+        raise HTTPException(
+            status_code=502,
+            detail=f"Graph retrieval failed: {e}",
+        ) from e
+
+    return ExtractedGraphResponse(
+        dataset=dataset,
+        triplet_count=len(triplets),
+        triplets=[ExtractedTriplet(**t) for t in triplets],
+    )

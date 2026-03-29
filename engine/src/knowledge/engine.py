@@ -1,7 +1,9 @@
 """Cognee knowledge engine initialization and operations."""
 import logging
+from typing import Any
 
 import cognee
+from cognee.infrastructure.databases.graph import get_graph_engine
 from cognee_community_hybrid_adapter_falkor import register as _register_falkor  # noqa: F401
 
 from ..config import settings
@@ -93,3 +95,108 @@ async def reset_dataset(user_id: str, dataset_name: str) -> None:
     namespaced_dataset = _get_dataset_name(user_id, dataset_name)
     await cognee.delete(dataset_name=namespaced_dataset)
     logger.info(f"Reset dataset: {namespaced_dataset}")
+
+
+async def get_extracted_graph(
+    user_id: str, dataset_name: str
+) -> list[dict[str, Any]]:
+    """Retrieve entities and relationships extracted by cognify from FalkorDB.
+
+    Queries the Cognee graph engine for all edges (triplets) and returns
+    them as structured records with subject, predicate, and object details.
+
+    Args:
+        user_id: The user ID for multi-tenant data isolation
+        dataset_name: The dataset name to retrieve graph data for
+
+    Returns:
+        A list of triplet dicts, each containing:
+            subject, subject_type, predicate, object, object_type, confidence
+        Returns an empty list if FalkorDB is empty or unreachable.
+    """
+    namespaced_dataset = _get_dataset_name(user_id, dataset_name)
+
+    try:
+        graph_engine = await get_graph_engine()
+
+        if await graph_engine.is_empty():
+            logger.info(f"Graph is empty for dataset: {namespaced_dataset}")
+            return []
+
+        # get_graph_data() returns (nodes, edges) from the graph store.
+        # Nodes are dicts with at minimum an 'id' key; edges link source→target.
+        graph_data = await graph_engine.get_graph_data()
+
+        # graph_data is typically a tuple (nodes_list, edges_list)
+        if not graph_data or len(graph_data) < 2:
+            logger.info(f"No graph data returned for dataset: {namespaced_dataset}")
+            return []
+
+        raw_nodes, raw_edges = graph_data[0], graph_data[1]
+
+        # Build a lookup from node id → node properties for enrichment
+        node_map: dict[str, dict[str, Any]] = {}
+        for node in raw_nodes:
+            if isinstance(node, dict):
+                node_id = str(node.get("id", node.get("uuid", "")))
+                node_map[node_id] = node
+            elif isinstance(node, (list, tuple)) and len(node) >= 2:
+                # (id, properties_dict) format
+                node_id = str(node[0])
+                props = node[1] if isinstance(node[1], dict) else {}
+                node_map[node_id] = {"id": node_id, **props}
+
+        triplets: list[dict[str, Any]] = []
+
+        for edge in raw_edges:
+            try:
+                if isinstance(edge, dict):
+                    source_id = str(edge.get("source_node_id", edge.get("source", "")))
+                    target_id = str(edge.get("target_node_id", edge.get("target", "")))
+                    relationship = str(
+                        edge.get("relationship_name", edge.get("relationship_type", "related"))
+                    )
+                    edge_props = edge
+                elif isinstance(edge, (list, tuple)) and len(edge) >= 3:
+                    # (source_id, target_id, relationship, properties) format
+                    source_id = str(edge[0])
+                    target_id = str(edge[1])
+                    relationship = str(edge[2]) if len(edge) > 2 else "related"
+                    edge_props = edge[3] if len(edge) > 3 and isinstance(edge[3], dict) else {}
+                else:
+                    continue
+
+                source_node = node_map.get(source_id, {})
+                target_node = node_map.get(target_id, {})
+
+                triplets.append({
+                    "subject": source_node.get("name", source_node.get("label", source_id)),
+                    "subject_type": source_node.get(
+                        "type", source_node.get("node_type", "entity")
+                    ),
+                    "predicate": relationship,
+                    "object": target_node.get("name", target_node.get("label", target_id)),
+                    "object_type": target_node.get(
+                        "type", target_node.get("node_type", "entity")
+                    ),
+                    "confidence": float(
+                        edge_props.get("confidence", edge_props.get("weight", 1.0))
+                        if isinstance(edge_props, dict)
+                        else 1.0
+                    ),
+                })
+            except (KeyError, ValueError, TypeError) as e:
+                logger.debug(f"Skipping malformed edge: {e}")
+                continue
+
+        logger.info(
+            f"Retrieved {len(triplets)} triplets from dataset: {namespaced_dataset}"
+        )
+        return triplets
+
+    except ConnectionError:
+        logger.warning("FalkorDB unreachable — returning empty graph")
+        return []
+    except Exception as e:
+        logger.error(f"Failed to retrieve graph data: {e}")
+        return []
