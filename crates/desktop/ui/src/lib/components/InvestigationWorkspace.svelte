@@ -9,6 +9,8 @@
   import { focusStore } from '../stores/focuses.svelte';
   import { transformResult } from '../utils/transformResult';
   import type { FocusType } from '../types/focus';
+  import type { EscalationResult } from '../actions/escalate';
+  import type { ProposedEntity, ProposedRelationship } from '../utils/extractEntities';
 
   import InquiryView from './investigation/InquiryView.svelte';
   import InquiryInput from './investigation/InquiryInput.svelte';
@@ -34,6 +36,10 @@
   let searchQuery = $state('');
   let showSearch = $state(false);
   let showSettings = $state(false);
+
+  // Pending entity proposals from escalation (passed to ResearchWorkspaceView)
+  let pendingProposedEntities: ProposedEntity[] = $state([]);
+  let pendingProposedRelationships: ProposedRelationship[] = $state([]);
 
   // ── Derived ──
   let inquiries = $derived(inquiryStore.inquiries);
@@ -369,9 +375,17 @@
   }
 
   // ── Handlers ──
-  function handleSelect(id: string, type: 'inquiry' | 'research' | 'investigation') {
+  function handleSelect(id: string, type: 'inquiry' | 'research' | 'investigation', escalation?: EscalationResult) {
     selectedId = id;
     selectedType = type;
+    // If coming from escalation with proposals, pass them along
+    if (escalation && escalation.proposedEntities.length > 0) {
+      pendingProposedEntities = escalation.proposedEntities;
+      pendingProposedRelationships = escalation.proposedRelationships;
+    } else {
+      pendingProposedEntities = [];
+      pendingProposedRelationships = [];
+    }
   }
 
   function handleNewInquiry() {
@@ -523,7 +537,13 @@
         />
       {/key}
     {:else if selectedType === 'research' && selectedId}
-      <ResearchWorkspaceView focusId={selectedId} onNotFound={() => { selectedId = null; selectedType = 'inquiry'; }} />
+      <ResearchWorkspaceView
+        focusId={selectedId}
+        initialProposedEntities={pendingProposedEntities}
+        initialProposedRelationships={pendingProposedRelationships}
+        onNotFound={() => { selectedId = null; selectedType = 'inquiry'; }}
+        onProposalsConsumed={() => { pendingProposedEntities = []; pendingProposedRelationships = []; }}
+      />
     {:else if selectedType === 'investigation' && selectedId}
       <InvestigationFocusView focusId={selectedId} onNotFound={() => { selectedId = null; selectedType = 'inquiry'; }} />
     {/if}

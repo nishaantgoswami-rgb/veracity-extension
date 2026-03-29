@@ -8,14 +8,17 @@
 import { inquiryStore } from '../stores/inquiries.svelte';
 import { focusStore } from '../stores/focuses.svelte';
 import { startEngine } from '../api/researcher-engine';
-import { extractEntitiesFromChat, extractEntitiesFromResult } from '../utils/extractEntities';
-import { createKgNode, createKgEdge } from '../api/focus';
+import { extractEntitiesFromChat, extractEntitiesFromResult, type ProposedEntity, type ProposedRelationship } from '../utils/extractEntities';
 import type { Inquiry } from '../types/inquiry';
 import type { FocusType } from '../types/focus';
 
 export interface EscalationResult {
   focusId: string;
   type: FocusType;
+  /** Proposed entities extracted from inquiry messages (for user review). */
+  proposedEntities: ProposedEntity[];
+  /** Proposed relationships extracted from inquiry messages (for user review). */
+  proposedRelationships: ProposedRelationship[];
 }
 
 /**
@@ -66,14 +69,18 @@ export async function escalateToResearch(inquiryId: string): Promise<EscalationR
   // 3. Update inquiry's focusId (local store)
   inquiryStore.setWorkspaceId(inquiryId, focus.id);
 
-  // 4. Auto-extract entities from inquiry messages into the KG
+  // 4. Extract entity proposals from inquiry messages (for user review — NOT auto-committed)
+  let proposedEntities: ProposedEntity[] = [];
+  let proposedRelationships: ProposedRelationship[] = [];
   try {
-    await extractInquiryToKg(inquiry, focus.id);
+    const extracted = extractInquiryProposals(inquiry);
+    proposedEntities = extracted.entities;
+    proposedRelationships = extracted.relationships;
   } catch (e) {
     console.warn('[Escalation] Entity extraction failed (non-fatal):', e);
   }
 
-  return { focusId: focus.id, type: 'research' };
+  return { focusId: focus.id, type: 'research', proposedEntities, proposedRelationships };
 }
 
 /**
@@ -108,7 +115,7 @@ export async function escalateToInvestigation(inquiryId: string): Promise<Escala
     // Don't fail the escalation — focus was created, engine can be started manually
   }
 
-  return { focusId: focus.id, type: 'investigation' };
+  return { focusId: focus.id, type: 'investigation', proposedEntities: [], proposedRelationships: [] };
 }
 
 /**
@@ -153,12 +160,16 @@ export function getLinkedFocus(inquiryId: string) {
 }
 
 /**
- * Extract entities from an inquiry's messages and add them to a focus KG.
+ * Extract entity proposals from an inquiry's messages.
+ * Returns proposals for user review — does NOT commit to KG.
  * Handles both chat responses (quick_check) and structured investigation results.
  */
-async function extractInquiryToKg(inquiry: Inquiry, focusId: string): Promise<void> {
-  let allEntities: ReturnType<typeof extractEntitiesFromChat>['entities'] = [];
-  let allRelationships: ReturnType<typeof extractEntitiesFromChat>['relationships'] = [];
+function extractInquiryProposals(inquiry: Inquiry): {
+  entities: ProposedEntity[];
+  relationships: ProposedRelationship[];
+} {
+  let allEntities: ProposedEntity[] = [];
+  let allRelationships: ProposedRelationship[] = [];
 
   for (const msg of inquiry.messages) {
     if (msg.kind === 'chat' && msg.text) {
@@ -172,45 +183,5 @@ async function extractInquiryToKg(inquiry: Inquiry, focusId: string): Promise<vo
     }
   }
 
-  if (allEntities.length === 0) return;
-
-  // Create nodes — map tempId to real server ID
-  const tempToReal = new Map<string, string>();
-  for (const entity of allEntities) {
-    try {
-      const node = await createKgNode(focusId, {
-        label: entity.label,
-        node_type: entity.nodeType,
-        display_name: entity.displayName,
-        confidence_score: entity.confidenceScore,
-        confidence_level: entity.confidenceLevel,
-        provenance_type: 'user',
-        provenance_id: inquiry.id,
-        metadata: { source_text: entity.sourceText },
-      });
-      tempToReal.set(entity.tempId, node.id);
-    } catch (e) {
-      console.warn('[Extract] Failed to create node:', entity.displayName, e);
-    }
-  }
-
-  // Create edges
-  for (const rel of allRelationships) {
-    const fromId = tempToReal.get(rel.fromTempId);
-    const toId = tempToReal.get(rel.toTempId);
-    if (fromId && toId) {
-      try {
-        await createKgEdge(focusId, {
-          from_node_id: fromId,
-          to_node_id: toId,
-          relationship_type: rel.relationshipType,
-          confidence_score: rel.confidenceScore,
-          provenance_type: 'user',
-          provenance_id: inquiry.id,
-        });
-      } catch (e) {
-        console.warn('[Extract] Failed to create edge:', e);
-      }
-    }
-  }
+  return { entities: allEntities, relationships: allRelationships };
 }

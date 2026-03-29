@@ -14,17 +14,23 @@
   import { focusStore } from '../../stores/focuses.svelte';
   import EntityProposalModal from '../focus/EntityProposalModal.svelte';
   import AddNodeModal from '../focus/AddNodeModal.svelte';
-  import { extractEntitiesFromResult, type ProposedEntity, type ProposedRelationship } from '../../utils/extractEntities';
+  import { extractEntitiesFromResult, extractEntitiesFromChat, type ProposedEntity, type ProposedRelationship } from '../../utils/extractEntities';
   import { focusSelection, type FocusViewMode } from '../../stores/focusSelection.svelte';
   import type { KgNodeType } from '../../types/focus';
 
   // ── Props ──
   interface Props {
     focusId: string;
+    /** Initial entity proposals from escalation (shown on first mount). */
+    initialProposedEntities?: ProposedEntity[];
+    /** Initial relationship proposals from escalation. */
+    initialProposedRelationships?: ProposedRelationship[];
     onNotFound?: () => void;
+    /** Called after initial proposals have been consumed (shown in modal). */
+    onProposalsConsumed?: () => void;
   }
 
-  let { focusId, onNotFound }: Props = $props();
+  let { focusId, initialProposedEntities = [], initialProposedRelationships = [], onNotFound, onProposalsConsumed }: Props = $props();
 
   // ── State ──
   let focus: Focus | null = $state(null);
@@ -94,15 +100,29 @@
     linkedInquiries.map(inq => ({ id: inq.id, title: inq.title }))
   );
 
-  // ── Watch active inquiry for completed results ──
+  // ── Watch active inquiry for completed results and chat responses ──
   $effect(() => {
     if (!activeInquiry) return;
     const messages = activeInquiry.messages;
     for (const msg of messages) {
-      if (msg.kind === 'result' && !processedResultIds.has(msg.id)) {
+      if (processedResultIds.has(msg.id)) continue;
+      if (msg.kind === 'result') {
         processedResultIds.add(msg.id);
-        handleInquiryComplete(msg.result as unknown as Record<string, unknown>);
+        handleInquiryResult(msg.result as unknown as Record<string, unknown>);
+      } else if (msg.kind === 'chat' && msg.text && !msg.isStreaming) {
+        processedResultIds.add(msg.id);
+        handleChatComplete(msg.text, msg.sources || []);
       }
+    }
+  });
+
+  // ── Show initial proposals from escalation ──
+  $effect(() => {
+    if (initialProposedEntities.length > 0 && !showProposal) {
+      proposedEntities = [...initialProposedEntities];
+      proposedRelationships = [...initialProposedRelationships];
+      showProposal = true;
+      onProposalsConsumed?.();
     }
   });
 
@@ -208,8 +228,17 @@
     if (e.key === 'Escape') isEditingTitle = false;
   }
 
-  function handleInquiryComplete(result: Record<string, unknown>) {
+  function handleInquiryResult(result: Record<string, unknown>) {
     const { entities, relationships } = extractEntitiesFromResult(result as any);
+    if (entities.length > 0) {
+      proposedEntities = entities;
+      proposedRelationships = relationships;
+      showProposal = true;
+    }
+  }
+
+  function handleChatComplete(text: string, sources: Array<{ url: string; title: string; snippet?: string }>) {
+    const { entities, relationships } = extractEntitiesFromChat(text, sources);
     if (entities.length > 0) {
       proposedEntities = entities;
       proposedRelationships = relationships;

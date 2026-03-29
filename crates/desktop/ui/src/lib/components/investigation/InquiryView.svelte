@@ -2,7 +2,7 @@
   import { tick } from 'svelte';
   import type { Inquiry } from '../../types/inquiry';
   import type { InvestigationDepth } from '../../types/investigation';
-  import { escalateToResearch, escalateToInvestigation, isInquiryLinked, getLinkedFocus } from '../../actions/escalate';
+  import { escalateToResearch, escalateToInvestigation, isInquiryLinked, getLinkedFocus, type EscalationResult } from '../../actions/escalate';
   import QueryBubble from './QueryBubble.svelte';
   import InlineProgress from './InlineProgress.svelte';
   import ResultMessage from './ResultMessage.svelte';
@@ -14,7 +14,7 @@
     onFollowUp: (query: string, depth: InvestigationDepth) => void;
     onAbort: (investigationId: string) => void;
     onRetry?: () => void;
-    onNavigate?: (id: string, type: 'inquiry' | 'research' | 'investigation') => void;
+    onNavigate?: (id: string, type: 'inquiry' | 'research' | 'investigation', escalation?: EscalationResult) => void;
   } = $props();
 
   // Track escalation state for double-click prevention
@@ -47,7 +47,7 @@
     isEscalating = true;
     try {
       const result = await escalateToResearch(inquiry.id);
-      onNavigate?.(result.focusId, 'research');
+      onNavigate?.(result.focusId, 'research', result);
       escalationMessage = 'Research workspace created. Check the sidebar.';
       setTimeout(() => escalationMessage = '', 4000);
     } catch (e) {

@@ -14,10 +14,21 @@
 
   // ── State ──
   let localEntities = $state<ProposedEntity[]>([...entities]);
+  let localRelationships = $state<(ProposedRelationship & { selected: boolean })[]>(
+    relationships.map(r => ({ ...r, selected: true }))
+  );
 
   // ── Derived ──
   let selectedCount = $derived(localEntities.filter(e => e.selected).length);
   let totalCount = $derived(localEntities.length);
+  // Build a lookup from tempId → displayName for relationship labels
+  let entityNameMap = $derived(() => {
+    const map = new Map<string, string>();
+    for (const e of localEntities) {
+      map.set(e.tempId, e.displayName);
+    }
+    return map;
+  });
 
   // Group by node type
   let groupedEntities = $derived(() => {
@@ -28,6 +39,14 @@
     }
     return groups;
   });
+
+  // Only show relationships whose both endpoints are selected
+  let visibleRelationships = $derived(
+    localRelationships.filter(r => {
+      const selectedIds = new Set(localEntities.filter(e => e.selected).map(e => e.tempId));
+      return selectedIds.has(r.fromTempId) && selectedIds.has(r.toTempId);
+    })
+  );
 
   // ── Constants ──
   const NODE_TYPE_LABELS: Record<KgNodeType, string> = {
@@ -53,22 +72,34 @@
     );
   }
 
+  function toggleRelationship(index: number) {
+    localRelationships = localRelationships.map((r, i) =>
+      i === index ? { ...r, selected: !r.selected } : r
+    );
+  }
+
   function selectAll() {
     localEntities = localEntities.map(e => ({ ...e, selected: true }));
+    localRelationships = localRelationships.map(r => ({ ...r, selected: true }));
   }
 
   function deselectAll() {
     localEntities = localEntities.map(e => ({ ...e, selected: false }));
+    localRelationships = localRelationships.map(r => ({ ...r, selected: false }));
   }
 
   function handleConfirm() {
     const selected = localEntities.filter(e => e.selected);
     const selectedIds = new Set(selected.map(e => e.tempId));
-    // Only include relationships where both endpoints are selected
-    const validRels = relationships.filter(r =>
-      selectedIds.has(r.fromTempId) && selectedIds.has(r.toTempId)
-    );
+    // Only include relationships where both endpoints are selected AND relationship is checked
+    const validRels: ProposedRelationship[] = localRelationships
+      .filter(r => r.selected && selectedIds.has(r.fromTempId) && selectedIds.has(r.toTempId))
+      .map(({ selected: _sel, ...r }) => r);
     onConfirm(selected, validRels);
+  }
+
+  function formatRelType(type: string): string {
+    return type.replace(/_/g, ' ');
   }
 </script>
 
@@ -118,6 +149,37 @@
           {/each}
         </div>
       {/each}
+
+      {#if visibleRelationships.length > 0}
+        <div class="epm-group epm-rel-group">
+          <div class="epm-group-header">
+            <span class="epm-group-dot" style="background: var(--text-muted)"></span>
+            <span class="epm-group-label">Relationships</span>
+            <span class="epm-group-count">{visibleRelationships.length}</span>
+          </div>
+
+          {#each visibleRelationships as rel}
+            {@const nameMap = entityNameMap()}
+            <label class="epm-entity epm-rel" class:checked={rel.selected}>
+              <input
+                type="checkbox"
+                checked={rel.selected}
+                onchange={() => toggleRelationship(localRelationships.indexOf(rel))}
+                class="epm-checkbox"
+              />
+              <div class="epm-rel-info">
+                <span class="epm-rel-edge">
+                  <span class="epm-rel-node">{nameMap.get(rel.fromTempId) ?? '?'}</span>
+                  <span class="epm-rel-arrow">&rarr;</span>
+                  <span class="epm-rel-type">{formatRelType(rel.relationshipType)}</span>
+                  <span class="epm-rel-arrow">&rarr;</span>
+                  <span class="epm-rel-node">{nameMap.get(rel.toTempId) ?? '?'}</span>
+                </span>
+              </div>
+            </label>
+          {/each}
+        </div>
+      {/if}
     </div>
 
     <div class="epm-footer">
@@ -337,5 +399,50 @@
   .epm-btn--primary:disabled {
     opacity: 0.4;
     cursor: not-allowed;
+  }
+
+  /* ── Relationship styles ── */
+  .epm-rel-group {
+    border-top: 1px solid var(--glass-border);
+    padding-top: 12px;
+  }
+
+  .epm-rel-info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .epm-rel-edge {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.8rem;
+    flex-wrap: wrap;
+  }
+
+  .epm-rel-node {
+    color: var(--text-primary);
+    font-weight: 500;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 140px;
+  }
+
+  .epm-rel-arrow {
+    color: var(--text-muted);
+    flex-shrink: 0;
+    font-size: 0.7rem;
+  }
+
+  .epm-rel-type {
+    color: var(--accent-primary);
+    font-size: 0.7rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    flex-shrink: 0;
   }
 </style>
