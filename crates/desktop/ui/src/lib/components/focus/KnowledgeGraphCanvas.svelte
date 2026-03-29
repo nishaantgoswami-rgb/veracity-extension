@@ -14,6 +14,7 @@
     selectedNodeId: string | null;
     onSelectNode: (id: string | null) => void;
     onInvestigateGap?: (question: string) => void;
+    onRequestAddNode?: () => void;
     linkedInquiries?: { id: string; title: string }[];
     highlightedInquiryIds?: Set<string>;
     onToggleInquiryHighlight?: (inquiryId: string) => void;
@@ -26,6 +27,7 @@
     selectedNodeId,
     onSelectNode,
     onInvestigateGap,
+    onRequestAddNode,
     linkedInquiries,
     highlightedInquiryIds,
     onToggleInquiryHighlight,
@@ -552,7 +554,24 @@
     <div class="kg-empty">
       <p class="kg-empty-title">No knowledge yet</p>
       <p class="kg-empty-hint">Start an inquiry to build your knowledge graph.</p>
+      {#if onRequestAddNode}
+        <button class="kg-empty-add-btn" onclick={onRequestAddNode}>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <line x1="12" y1="5" x2="12" y2="19"/>
+            <line x1="5" y1="12" x2="19" y2="12"/>
+          </svg>
+          Add node manually
+        </button>
+      {/if}
     </div>
+  {/if}
+  {#if onRequestAddNode && nodes.length > 0}
+    <button class="kg-add-fab" onclick={onRequestAddNode} title="Add node">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+        <line x1="12" y1="5" x2="12" y2="19"/>
+        <line x1="5" y1="12" x2="19" y2="12"/>
+      </svg>
+    </button>
   {/if}
 </div>
 
@@ -592,6 +611,54 @@
     font-size: 0.85rem;
     color: var(--text-muted);
     margin: 0;
+  }
+
+  .kg-empty-add-btn {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 12px;
+    padding: 8px 16px;
+    border: 1px dashed var(--glass-border);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 0.8rem;
+    cursor: pointer;
+    pointer-events: auto;
+    transition: all 0.15s;
+  }
+
+  .kg-empty-add-btn:hover {
+    border-color: var(--accent-primary);
+    color: var(--accent-primary);
+    background: color-mix(in srgb, var(--accent-primary) 8%, transparent);
+  }
+
+  .kg-add-fab {
+    position: absolute;
+    bottom: 16px;
+    right: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border: 1px solid var(--glass-border);
+    border-radius: 50%;
+    background: var(--bg-secondary);
+    color: var(--text-muted);
+    cursor: pointer;
+    z-index: 10;
+    transition: all 0.15s;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+  }
+
+  .kg-add-fab:hover {
+    border-color: var(--accent-primary);
+    color: var(--accent-primary);
+    background: color-mix(in srgb, var(--accent-primary) 10%, transparent);
+    transform: scale(1.1);
   }
 
   .kg-toolbar {

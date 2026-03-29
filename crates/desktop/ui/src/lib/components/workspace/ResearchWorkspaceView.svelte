@@ -13,8 +13,10 @@
   import { inquiryStore } from '../../stores/inquiries.svelte';
   import { focusStore } from '../../stores/focuses.svelte';
   import EntityProposalModal from '../focus/EntityProposalModal.svelte';
+  import AddNodeModal from '../focus/AddNodeModal.svelte';
   import { extractEntitiesFromResult, type ProposedEntity, type ProposedRelationship } from '../../utils/extractEntities';
   import { focusSelection, type FocusViewMode } from '../../stores/focusSelection.svelte';
+  import type { KgNodeType } from '../../types/focus';
 
   // ── Props ──
   interface Props {
@@ -40,6 +42,9 @@
   let showProposal = $state(false);
   let proposedEntities: ProposedEntity[] = $state([]);
   let proposedRelationships: ProposedRelationship[] = $state([]);
+
+  // Add node modal state
+  let showAddNode = $state(false);
 
   // Track result message IDs we've already processed to avoid re-triggering
   let processedResultIds = new Set<string>();
@@ -371,6 +376,72 @@
     proposedEntities = [];
     proposedRelationships = [];
   }
+
+  // ── KG CRUD handlers ──
+  function handleRequestAddNode() {
+    showAddNode = true;
+  }
+
+  async function handleAddNodeConfirm(label: string, nodeType: KgNodeType) {
+    showAddNode = false;
+    try {
+      await focusStore.addNode(focusId, {
+        label,
+        node_type: nodeType,
+        display_name: label,
+        confidence_score: 1.0,
+        confidence_level: 'high',
+        provenance_type: 'user',
+        metadata: {},
+      });
+      await loadFocusData();
+    } catch (e) {
+      console.error('[Research] Failed to add node:', e);
+    }
+  }
+
+  async function handleDeleteNode(nodeId: string) {
+    try {
+      await focusStore.deleteNode(focusId, nodeId);
+      focusSelection.selectNode(null);
+      await loadFocusData();
+    } catch (e) {
+      console.error('[Research] Failed to delete node:', e);
+    }
+  }
+
+  async function handleUpdateNode(nodeId: string, updates: { label?: string; display_name?: string | null }) {
+    try {
+      await focusStore.updateNode(focusId, nodeId, updates);
+      await loadFocusData();
+    } catch (e) {
+      console.error('[Research] Failed to update node:', e);
+    }
+  }
+
+  async function handleDeleteEdge(edgeId: string) {
+    try {
+      await focusStore.deleteEdge(focusId, edgeId);
+      await loadFocusData();
+    } catch (e) {
+      console.error('[Research] Failed to delete edge:', e);
+    }
+  }
+
+  async function handleAddEdge(fromNodeId: string, toNodeId: string, relationshipType: string) {
+    try {
+      await focusStore.addEdge(focusId, {
+        from_node_id: fromNodeId,
+        to_node_id: toNodeId,
+        relationship_type: relationshipType,
+        confidence_score: 1.0,
+        provenance_type: 'user',
+      });
+      await loadFocusData();
+    } catch (e) {
+      console.error('[Research] Failed to add edge:', e);
+    }
+  }
 </script>
 
 <div class="rfv">
@@ -433,6 +504,7 @@
             edges={kgEdges}
             {selectedNodeId}
             onSelectNode={handleSelectNode}
+            onRequestAddNode={handleRequestAddNode}
             linkedInquiries={linkedInquiriesSimple}
             highlightedInquiryIds={focusSelection.highlightedInquiryIds}
             onToggleInquiryHighlight={(id) => focusSelection.toggleInquiryHighlight(id)}
@@ -470,6 +542,10 @@
           linkedInquiries={nodeLinkedInquiries}
           onNavigateToInquiry={handleNavigateToInquiry}
           onNavigateToNode={handleNavigateToNode}
+          onDeleteNode={handleDeleteNode}
+          onUpdateNode={handleUpdateNode}
+          onDeleteEdge={handleDeleteEdge}
+          onAddEdge={handleAddEdge}
         />
       </div>
     </div>
@@ -502,6 +578,13 @@
         relationships={proposedRelationships}
         onConfirm={handleProposalConfirm}
         onCancel={handleProposalCancel}
+      />
+    {/if}
+
+    {#if showAddNode}
+      <AddNodeModal
+        onConfirm={handleAddNodeConfirm}
+        onCancel={() => showAddNode = false}
       />
     {/if}
   {/if}
