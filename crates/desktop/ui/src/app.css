@@ -5,15 +5,12 @@
 
 @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Serif:wght@500;600&family=Inter:wght@400;500;600;700&family=Source+Sans+3:wght@400;500;600;700&family=Geist:wght@400;500;600;700&family=DM+Sans:wght@400;500;600;700&family=Nunito+Sans:wght@400;500;600;700&display=swap');
 
-/* Default color scheme */
+/* ============================================================
+   DARK THEME — default palette (loaded via :root)
+   Light theme kept in [data-theme="light"] for future use.
+   ============================================================ */
 :root {
   color-scheme: dark;
-}
-
-/* ============================================================
-   DARK THEME — default palette
-   ============================================================ */
-[data-theme="dark"] {
   /* Colors - neutral dark */
   --bg-primary: #1e1e1e;
   --bg-secondary: #252525;
