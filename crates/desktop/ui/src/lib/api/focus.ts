@@ -138,3 +138,42 @@ export async function createKgEdge(focusId: string, data: {
 export async function deleteKgEdge(focusId: string, edgeId: string): Promise<void> {
   await apiFetch<void>(`/focuses/${focusId}/kg/edges/${edgeId}`, { method: 'DELETE' });
 }
+
+// ── Entity Extraction ──
+
+export interface ExtractedEntity {
+  id: string;
+  label: string;
+  entity_type: string;
+  confidence: number;
+}
+
+export interface ExtractedRelationship {
+  from_entity: string;
+  to_entity: string;
+  relationship_type: string;
+  confidence: number;
+}
+
+export interface ExtractionResult {
+  entities: ExtractedEntity[];
+  relationships: ExtractedRelationship[];
+}
+
+/**
+ * Call the server-side entity extraction endpoint.
+ * The API uses Cognee to extract entities and relationships from text.
+ *
+ * For Investigation focuses the API auto-commits nodes/edges.
+ * For Research focuses the API returns proposals for user review.
+ *
+ * @param focusId - The focus to extract entities for
+ * @param text - The text content to extract entities from
+ * @returns Extracted entities and relationships
+ */
+export async function extractEntities(focusId: string, text: string): Promise<ExtractionResult> {
+  return apiFetch<ExtractionResult>(`/focuses/${focusId}/extract`, {
+    method: 'POST',
+    body: JSON.stringify({ text }),
+  });
+}

@@ -9,6 +9,7 @@ import { inquiryStore } from '../stores/inquiries.svelte';
 import { focusStore } from '../stores/focuses.svelte';
 import { startEngine } from '../api/researcher-engine';
 import { extractEntitiesFromChat, extractEntitiesFromResult, type ProposedEntity, type ProposedRelationship } from '../utils/extractEntities';
+import { createKgNode, createKgEdge, extractEntities as extractEntitiesApi } from '../api/focus';
 import type { Inquiry } from '../types/inquiry';
 import type { FocusType } from '../types/focus';
 
@@ -26,7 +27,7 @@ export interface EscalationResult {
  * Uses the first user query as the title (truncated).
  */
 function deriveTitle(inquiry: Inquiry): string {
-  const firstQuery = inquiry.messages.find(m => m.kind === 'query');
+  const firstQuery = inquiry.messages.find((m: Inquiry['messages'][number]) => m.kind === 'query');
   if (firstQuery && firstQuery.kind === 'query') {
     const text = firstQuery.query;
     return text.length > 60 ? text.slice(0, 57) + '...' : text;
@@ -40,8 +41,8 @@ function deriveTitle(inquiry: Inquiry): string {
  */
 function deriveFocusStatement(inquiry: Inquiry): string {
   const queries = inquiry.messages
-    .filter(m => m.kind === 'query')
-    .map(m => m.kind === 'query' ? m.query : '')
+    .filter((m: Inquiry['messages'][number]) => m.kind === 'query')
+    .map((m: Inquiry['messages'][number]) => m.kind === 'query' ? m.query : '')
     .join('; ');
   return queries || inquiry.title;
 }
@@ -49,12 +50,9 @@ function deriveFocusStatement(inquiry: Inquiry): string {
 /**
  * Escalate an inquiry to a Research focus.
  * Creates a Focus via the API and links the inquiry.
- *
- * @param inquiryId - The ID of the inquiry to escalate
- * @returns Promise resolving to the escalation result
  */
 export async function escalateToResearch(inquiryId: string): Promise<EscalationResult> {
-  const inquiry = inquiryStore.inquiries.find(i => i.id === inquiryId);
+  const inquiry = inquiryStore.inquiries.find((i: Inquiry) => i.id === inquiryId);
   if (!inquiry) throw new Error(`Inquiry ${inquiryId} not found`);
 
   const title = deriveTitle(inquiry);
@@ -69,13 +67,15 @@ export async function escalateToResearch(inquiryId: string): Promise<EscalationR
   // 3. Update inquiry's focusId (local store)
   inquiryStore.setWorkspaceId(inquiryId, focus.id);
 
-  // 4. Extract entity proposals from inquiry messages (for user review — NOT auto-committed)
+  // 4. Extract entities — return proposals for user review (NOT auto-committed)
   let proposedEntities: ProposedEntity[] = [];
   let proposedRelationships: ProposedRelationship[] = [];
   try {
-    const extracted = extractInquiryProposals(inquiry);
-    proposedEntities = extracted.entities;
-    proposedRelationships = extracted.relationships;
+    const result = await extractInquiryToKg(inquiry, focus.id, 'research');
+    if (result) {
+      proposedEntities = result.entities;
+      proposedRelationships = result.relationships;
+    }
   } catch (e) {
     console.warn('[Escalation] Entity extraction failed (non-fatal):', e);
   }
@@ -86,12 +86,9 @@ export async function escalateToResearch(inquiryId: string): Promise<EscalationR
 /**
  * Escalate an inquiry to an Investigation focus.
  * Creates a Focus via the API and links the inquiry.
- *
- * @param inquiryId - The ID of the inquiry to escalate
- * @returns Promise resolving to the escalation result
  */
 export async function escalateToInvestigation(inquiryId: string): Promise<EscalationResult> {
-  const inquiry = inquiryStore.inquiries.find(i => i.id === inquiryId);
+  const inquiry = inquiryStore.inquiries.find((i: Inquiry) => i.id === inquiryId);
   if (!inquiry) throw new Error(`Inquiry ${inquiryId} not found`);
 
   const title = deriveTitle(inquiry);
@@ -106,13 +103,19 @@ export async function escalateToInvestigation(inquiryId: string): Promise<Escala
   // 3. Update inquiry's focusId
   inquiryStore.setWorkspaceId(inquiryId, focus.id);
 
-  // 4. Start the Researcher Engine on the backend
+  // 4. Extract entities (API auto-commits for investigations)
+  try {
+    await extractInquiryToKg(inquiry, focus.id, 'investigation');
+  } catch (e) {
+    console.warn('[Investigation] Entity extraction failed (non-fatal):', e);
+  }
+
+  // 5. Start the Researcher Engine on the backend
   try {
     await startEngine(focus.id);
     console.log('[Investigation] Engine started for focus:', focus.id);
   } catch (e) {
     console.error('[Investigation] Failed to start researcher engine:', e);
-    // Don't fail the escalation — focus was created, engine can be started manually
   }
 
   return { focusId: focus.id, type: 'investigation', proposedEntities: [], proposedRelationships: [] };
@@ -120,9 +123,6 @@ export async function escalateToInvestigation(inquiryId: string): Promise<Escala
 
 /**
  * Link an existing inquiry to an existing focus.
- *
- * @param inquiryId - The ID of the inquiry to link
- * @param focusId - The ID of the target focus
  */
 export async function linkInquiryToFocus(inquiryId: string, focusId: string): Promise<void> {
   await focusStore.linkInquiry(focusId, inquiryId);
@@ -131,11 +131,9 @@ export async function linkInquiryToFocus(inquiryId: string, focusId: string): Pr
 
 /**
  * Unlink an inquiry from its focus.
- *
- * @param inquiryId - The ID of the inquiry to unlink
  */
 export async function unlinkInquiry(inquiryId: string): Promise<void> {
-  const inquiry = inquiryStore.inquiries.find(i => i.id === inquiryId);
+  const inquiry = inquiryStore.inquiries.find((i: Inquiry) => i.id === inquiryId);
   if (!inquiry?.workspaceId) return;
 
   await focusStore.unlinkInquiry(inquiry.workspaceId, inquiryId);
@@ -146,7 +144,7 @@ export async function unlinkInquiry(inquiryId: string): Promise<void> {
  * Check if an inquiry is linked to a focus.
  */
 export function isInquiryLinked(inquiryId: string): boolean {
-  const inquiry = inquiryStore.inquiries.find(i => i.id === inquiryId);
+  const inquiry = inquiryStore.inquiries.find((i: Inquiry) => i.id === inquiryId);
   return !!inquiry?.workspaceId;
 }
 
@@ -154,22 +152,107 @@ export function isInquiryLinked(inquiryId: string): boolean {
  * Get the linked focus for an inquiry (if any).
  */
 export function getLinkedFocus(inquiryId: string) {
-  const inquiry = inquiryStore.inquiries.find(i => i.id === inquiryId);
+  const inquiry = inquiryStore.inquiries.find((i: Inquiry) => i.id === inquiryId);
   if (!inquiry?.workspaceId) return undefined;
   return focusStore.get(inquiry.workspaceId);
 }
 
 /**
- * Extract entity proposals from an inquiry's messages.
- * Returns proposals for user review — does NOT commit to KG.
- * Handles both chat responses (quick_check) and structured investigation results.
+ * Collect all text content from an inquiry's messages for entity extraction.
  */
-function extractInquiryProposals(inquiry: Inquiry): {
-  entities: ProposedEntity[];
-  relationships: ProposedRelationship[];
-} {
-  let allEntities: ProposedEntity[] = [];
-  let allRelationships: ProposedRelationship[] = [];
+function collectInquiryText(inquiry: Inquiry): string {
+  const parts: string[] = [];
+  for (const msg of inquiry.messages) {
+    if (msg.kind === 'query') {
+      parts.push(msg.query);
+    } else if (msg.kind === 'chat' && msg.text) {
+      parts.push(msg.text);
+    } else if (msg.kind === 'result' && msg.result) {
+      const r = msg.result as { claims?: Array<{ text: string }>; sources?: Array<{ title: string; url: string }> };
+      if (r.claims) {
+        for (const claim of r.claims) parts.push(claim.text);
+      }
+      if (r.sources) {
+        for (const source of r.sources) parts.push(`${source.title}: ${source.url}`);
+      }
+    }
+  }
+  return parts.join('\n\n');
+}
+
+/**
+ * Map API extraction results into ProposedEntity/ProposedRelationship for the proposal modal.
+ */
+function apiResultToProposals(
+  apiResult: Awaited<ReturnType<typeof extractEntitiesApi>>
+): { entities: ProposedEntity[]; relationships: ProposedRelationship[] } {
+  const entities: ProposedEntity[] = apiResult.entities.map((e, i) => {
+    const score = e.confidence;
+    let confidenceLevel: import('../types/focus').ConfidenceLevel;
+    if (score >= 0.85) confidenceLevel = 'very_high';
+    else if (score >= 0.65) confidenceLevel = 'high';
+    else if (score >= 0.4) confidenceLevel = 'medium';
+    else confidenceLevel = 'low';
+
+    return {
+      tempId: e.id || `api_entity_${i}_${Date.now()}`,
+      label: e.label,
+      displayName: e.label.length > 60 ? e.label.slice(0, 57) + '...' : e.label,
+      nodeType: (e.entity_type as import('../types/focus').KgNodeType) || 'entity',
+      confidenceScore: score,
+      confidenceLevel,
+      sourceText: e.label,
+      selected: true,
+    };
+  });
+
+  const relationships: ProposedRelationship[] = apiResult.relationships.map(r => ({
+    fromTempId: r.from_entity,
+    toTempId: r.to_entity,
+    relationshipType: r.relationship_type,
+    confidenceScore: r.confidence,
+  }));
+
+  return { entities, relationships };
+}
+
+/**
+ * Extract entities from an inquiry's messages.
+ *
+ * Uses the API-driven extraction endpoint (Cognee). Falls back to regex-based
+ * extraction from extractEntities.ts if the API is unreachable.
+ *
+ * @param inquiry - The inquiry to extract from
+ * @param focusId - Target focus ID
+ * @param focusType - 'research' returns proposals for user review; 'investigation' auto-commits
+ */
+async function extractInquiryToKg(
+  inquiry: Inquiry,
+  focusId: string,
+  focusType: FocusType,
+): Promise<{ entities: ProposedEntity[]; relationships: ProposedRelationship[] } | undefined> {
+  const text = collectInquiryText(inquiry);
+  if (!text.trim()) return undefined;
+
+  // ── Try API-driven extraction first ──
+  try {
+    const apiResult = await extractEntitiesApi(focusId, text);
+    console.log(`[Extract] API returned ${apiResult.entities.length} entities, ${apiResult.relationships.length} relationships`);
+
+    if (focusType === 'research') {
+      const proposals = apiResultToProposals(apiResult);
+      return proposals.entities.length > 0 ? proposals : undefined;
+    }
+
+    // Investigation: API auto-commits, nothing more to do on the client side
+    return undefined;
+  } catch (apiError) {
+    console.warn('[Extract] API extraction failed, falling back to regex:', apiError);
+  }
+
+  // ── Fallback: regex-based extraction ──
+  let allEntities: ReturnType<typeof extractEntitiesFromChat>['entities'] = [];
+  let allRelationships: ReturnType<typeof extractEntitiesFromChat>['relationships'] = [];
 
   for (const msg of inquiry.messages) {
     if (msg.kind === 'chat' && msg.text) {
@@ -183,5 +266,50 @@ function extractInquiryProposals(inquiry: Inquiry): {
     }
   }
 
-  return { entities: allEntities, relationships: allRelationships };
+  if (allEntities.length === 0) return undefined;
+
+  if (focusType === 'research') {
+    return { entities: allEntities, relationships: allRelationships };
+  }
+
+  // Investigation fallback: create nodes/edges directly
+  const tempToReal = new Map<string, string>();
+  for (const entity of allEntities) {
+    try {
+      const node = await createKgNode(focusId, {
+        label: entity.label,
+        node_type: entity.nodeType,
+        display_name: entity.displayName,
+        confidence_score: entity.confidenceScore,
+        confidence_level: entity.confidenceLevel,
+        provenance_type: 'user',
+        provenance_id: inquiry.id,
+        metadata: { source_text: entity.sourceText },
+      });
+      tempToReal.set(entity.tempId, node.id);
+    } catch (e) {
+      console.warn('[Extract] Failed to create node:', entity.displayName, e);
+    }
+  }
+
+  for (const rel of allRelationships) {
+    const fromId = tempToReal.get(rel.fromTempId);
+    const toId = tempToReal.get(rel.toTempId);
+    if (fromId && toId) {
+      try {
+        await createKgEdge(focusId, {
+          from_node_id: fromId,
+          to_node_id: toId,
+          relationship_type: rel.relationshipType,
+          confidence_score: rel.confidenceScore,
+          provenance_type: 'user',
+          provenance_id: inquiry.id,
+        });
+      } catch (e) {
+        console.warn('[Extract] Failed to create edge:', e);
+      }
+    }
+  }
+
+  return undefined;
 }
