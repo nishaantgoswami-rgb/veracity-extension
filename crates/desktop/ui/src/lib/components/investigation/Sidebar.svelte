@@ -13,6 +13,7 @@
     onSearch,
     onSettings,
     onDeleteInquiry,
+    onDeleteFocus,
     onSwitchView,
   }: {
     selectedId: string | null;
@@ -22,22 +23,27 @@
     onSearch?: () => void;
     onSettings?: () => void;
     onDeleteInquiry?: (id: string) => void;
+    onDeleteFocus?: (id: string) => void;
     onSwitchView?: (view: string) => void;
   } = $props();
 
   let showNavMenu = $state(false);
 
   // Context menu state
-  let contextMenu: { x: number; y: number; inquiryId: string } | null = $state(null);
+  let contextMenu: { x: number; y: number; itemId: string; itemType: 'inquiry' | 'focus' } | null = $state(null);
 
-  function handleContextMenu(e: MouseEvent, inquiryId: string) {
+  function handleContextMenu(e: MouseEvent, itemId: string, itemType: 'inquiry' | 'focus' = 'inquiry') {
     e.preventDefault();
-    contextMenu = { x: e.clientX, y: e.clientY, inquiryId };
+    contextMenu = { x: e.clientX, y: e.clientY, itemId, itemType };
   }
 
-  function handleDeleteInquiry() {
+  function handleDeleteItem() {
     if (!contextMenu) return;
-    onDeleteInquiry?.(contextMenu.inquiryId);
+    if (contextMenu.itemType === 'inquiry') {
+      onDeleteInquiry?.(contextMenu.itemId);
+    } else {
+      onDeleteFocus?.(contextMenu.itemId);
+    }
     contextMenu = null;
   }
 
@@ -176,7 +182,7 @@
                   class="nav-item"
                   class:selected={selectedId === inquiry.id}
                   onclick={() => onSelect(inquiry.id, 'inquiry')}
-                  oncontextmenu={(e) => handleContextMenu(e, inquiry.id)}
+                  oncontextmenu={(e) => handleContextMenu(e, inquiry.id, 'inquiry')}
                 >
                   <span class="nav-item-title">{inquiry.title}</span>
                   {#if inquiry.workspaceId}
@@ -221,6 +227,7 @@
               class="nav-item"
               class:selected={selectedId === focus.id}
               onclick={() => onSelect(focus.id, 'research')}
+              oncontextmenu={(e) => handleContextMenu(e, focus.id, 'focus')}
             >
               <span class="nav-item-title">{focus.title}</span>
             </button>
@@ -253,6 +260,7 @@
               class="nav-item"
               class:selected={selectedId === focus.id}
               onclick={() => onSelect(focus.id, 'investigation')}
+              oncontextmenu={(e) => handleContextMenu(e, focus.id, 'focus')}
             >
               <span class="nav-item-title">{focus.title}</span>
               <span class="nav-item-badge">
@@ -278,7 +286,7 @@
   <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
   <div class="ctx-backdrop" onclick={closeContextMenu}></div>
   <div class="ctx-menu" style="left: {contextMenu.x}px; top: {contextMenu.y}px;">
-    <button class="ctx-item ctx-item--danger" onclick={handleDeleteInquiry}>
+    <button class="ctx-item ctx-item--danger" onclick={handleDeleteItem}>
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
       Delete
     </button>

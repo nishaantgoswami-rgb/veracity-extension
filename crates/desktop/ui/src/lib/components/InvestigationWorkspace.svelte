@@ -470,6 +470,14 @@
       console.error(`[NewFocus] Failed to create ${type}:`, e);
     }
   }
+
+  async function handleDeleteFocus(id: string) {
+    await focusStore.deleteFocus(id);
+    if (selectedId === id) {
+      selectedId = null;
+      selectedType = 'inquiry';
+    }
+  }
 </script>
 
 <div class="iw">
@@ -492,6 +500,7 @@
     onSearch={handleSearch}
     onSettings={handleSettings}
     onDeleteInquiry={handleDeleteInquiry}
+    onDeleteFocus={handleDeleteFocus}
     {onSwitchView}
   />
 
