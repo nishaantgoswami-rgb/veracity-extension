@@ -1,5 +1,8 @@
 <script lang="ts">
-  import type { KgNode, KgEdge, NodeType, ConfidenceLevel } from '../../types/focus';
+  import type { KgNode, KgEdge, KgNodeType, ConfidenceLevel } from '../../types/focus';
+
+  // Use KgNodeType consistently (alias for backward compat in templates)
+  type NodeType = KgNodeType;
 
   // ── Props ──
   interface Props {
@@ -9,9 +12,98 @@
     linkedInquiries: { id: string; title: string }[];
     onNavigateToInquiry: (id: string) => void;
     onNavigateToNode: (id: string) => void;
+    onDeleteNode?: (nodeId: string) => void;
+    onUpdateNode?: (nodeId: string, updates: { label?: string; display_name?: string | null }) => void;
+    onDeleteEdge?: (edgeId: string) => void;
+    onAddEdge?: (fromNodeId: string, toNodeId: string, relationshipType: string) => void;
   }
 
-  let { node, edges, allNodes, linkedInquiries, onNavigateToInquiry, onNavigateToNode }: Props = $props();
+  let {
+    node, edges, allNodes, linkedInquiries,
+    onNavigateToInquiry, onNavigateToNode,
+    onDeleteNode, onUpdateNode, onDeleteEdge, onAddEdge,
+  }: Props = $props();
+
+  // ── Inline editing state ──
+  let isEditingLabel = $state(false);
+  let editLabelValue = $state('');
+
+  // ── Connect-to state ──
+  let isConnecting = $state(false);
+  let connectRelType = $state('relates');
+
+  // ── Delete confirmation ──
+  let confirmDeleteNodeId: string | null = $state(null);
+  let confirmDeleteEdgeId: string | null = $state(null);
+
+  const RELATIONSHIP_TYPES = ['supports', 'contradicts', 'relates', 'caused_by', 'part_of', 'references'];
+
+  function startEditLabel() {
+    if (!node) return;
+    editLabelValue = node.display_name || node.label;
+    isEditingLabel = true;
+  }
+
+  function saveLabel() {
+    if (!node || !onUpdateNode) return;
+    const trimmed = editLabelValue.trim();
+    if (trimmed && trimmed !== (node.display_name || node.label)) {
+      onUpdateNode(node.id, { label: trimmed, display_name: trimmed });
+    }
+    isEditingLabel = false;
+  }
+
+  function handleLabelKeydown(e: KeyboardEvent) {
+    if (e.key === 'Enter') saveLabel();
+    if (e.key === 'Escape') isEditingLabel = false;
+  }
+
+  function handleDeleteNode() {
+    if (!node || !onDeleteNode) return;
+    if (confirmDeleteNodeId === node.id) {
+      onDeleteNode(node.id);
+      confirmDeleteNodeId = null;
+    } else {
+      confirmDeleteNodeId = node.id;
+    }
+  }
+
+  function handleDeleteEdge(edgeId: string) {
+    if (!onDeleteEdge) return;
+    if (confirmDeleteEdgeId === edgeId) {
+      onDeleteEdge(edgeId);
+      confirmDeleteEdgeId = null;
+    } else {
+      confirmDeleteEdgeId = edgeId;
+    }
+  }
+
+  function handleConnectTo(targetNodeId: string) {
+    if (!node || !onAddEdge) return;
+    onAddEdge(node.id, targetNodeId, connectRelType);
+    isConnecting = false;
+  }
+
+  // Reset state when node changes
+  $effect(() => {
+    void node;
+    isEditingLabel = false;
+    isConnecting = false;
+    confirmDeleteNodeId = null;
+    confirmDeleteEdgeId = null;
+  });
+
+  // Candidate nodes for "connect to" (exclude self and already-connected)
+  let connectCandidates = $derived(() => {
+    if (!node) return [];
+    const connectedIds = new Set<string>();
+    connectedIds.add(node.id);
+    for (const edge of edges) {
+      if (edge.from_node_id === node.id) connectedIds.add(edge.to_node_id);
+      if (edge.to_node_id === node.id) connectedIds.add(edge.from_node_id);
+    }
+    return allNodes.filter(n => !connectedIds.has(n.id));
+  });
 
   // ── Constants ──
   const NODE_TYPE_LABELS: Record<NodeType, string> = {
@@ -110,7 +202,42 @@
 
       <!-- Header -->
       <div class="ip-header">
-        <h3 class="ip-name">{node.display_name || node.label}</h3>
+        <div class="ip-header-top">
+          {#if isEditingLabel}
+            <input
+              class="ip-name-input"
+              bind:value={editLabelValue}
+              onblur={saveLabel}
+              onkeydown={handleLabelKeydown}
+            />
+          {:else}
+            <h3
+              class="ip-name"
+              class:editable={!!onUpdateNode}
+              onclick={onUpdateNode ? startEditLabel : undefined}
+              title={onUpdateNode ? 'Click to edit' : ''}
+            >{node.display_name || node.label}</h3>
+          {/if}
+          {#if onDeleteNode}
+            <button
+              class="ip-delete-btn"
+              class:confirm={confirmDeleteNodeId === node.id}
+              onclick={handleDeleteNode}
+              title={confirmDeleteNodeId === node.id ? 'Click again to confirm' : 'Delete node'}
+            >
+              {#if confirmDeleteNodeId === node.id}
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                  <polyline points="20 6 9 17 4 12"/>
+                </svg>
+              {:else}
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                  <polyline points="3 6 5 6 21 6"/>
+                  <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+                </svg>
+              {/if}
+            </button>
+          {/if}
+        </div>
         <div class="ip-badges">
           <span
             class="ip-type-badge"
@@ -177,6 +304,19 @@
                   <div class="ip-evidence-top">
                     <span class="ip-rel-badge">{edge.relationship_type}</span>
                     <span class="ip-direction-badge">{direction}</span>
+                    {#if onDeleteEdge}
+                      <button
+                        class="ip-edge-delete-btn"
+                        class:confirm={confirmDeleteEdgeId === edge.id}
+                        onclick={() => handleDeleteEdge(edge.id)}
+                        title={confirmDeleteEdgeId === edge.id ? 'Click again to confirm' : 'Delete edge'}
+                      >
+                        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+                          <line x1="18" y1="6" x2="6" y2="18"/>
+                          <line x1="6" y1="6" x2="18" y2="18"/>
+                        </svg>
+                      </button>
+                    {/if}
                   </div>
                   <button
                     class="ip-evidence-node"
@@ -221,6 +361,50 @@
           </div>
         {/if}
       </section>
+
+      <!-- Connect to... -->
+      {#if onAddEdge}
+        <section class="ip-section">
+          {#if isConnecting}
+            <h4 class="ip-section-title">Connect to...</h4>
+            <div class="ip-connect-controls">
+              <select class="ip-connect-select" bind:value={connectRelType}>
+                {#each RELATIONSHIP_TYPES as relType}
+                  <option value={relType}>{relType}</option>
+                {/each}
+              </select>
+            </div>
+            {#if connectCandidates().length === 0}
+              <p class="ip-empty">All nodes are already connected</p>
+            {:else}
+              <div class="ip-connect-list">
+                {#each connectCandidates() as candidate}
+                  <button
+                    class="ip-connect-item"
+                    onclick={() => handleConnectTo(candidate.id)}
+                  >
+                    <span
+                      class="ip-node-dot"
+                      style="background: {NODE_TYPE_COLORS[candidate.node_type]}"
+                    ></span>
+                    <span class="ip-connect-name">{candidate.display_name || candidate.label}</span>
+                    <span class="ip-connect-type">{NODE_TYPE_LABELS[candidate.node_type]}</span>
+                  </button>
+                {/each}
+              </div>
+            {/if}
+            <button class="ip-connect-cancel" onclick={() => isConnecting = false}>Cancel</button>
+          {:else}
+            <button class="ip-connect-trigger" onclick={() => isConnecting = true}>
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                <line x1="12" y1="5" x2="12" y2="19"/>
+                <line x1="5" y1="12" x2="19" y2="12"/>
+              </svg>
+              Connect to...
+            </button>
+          {/if}
+        </section>
+      {/if}
 
       <!-- Metadata -->
       {#if displayMetadata(node.metadata).length > 0}
@@ -632,5 +816,202 @@
     color: var(--text-primary);
     min-width: 24px;
     text-align: right;
+  }
+
+  /* ── Header top row (name + delete) ── */
+  .ip-header-top {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+
+  .ip-name.editable {
+    cursor: text;
+    border-bottom: 1px dashed transparent;
+    transition: border-color 0.15s;
+  }
+
+  .ip-name.editable:hover {
+    border-bottom-color: var(--text-muted);
+  }
+
+  .ip-name-input {
+    flex: 1;
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    background: var(--bg-primary);
+    border: 1px solid var(--accent-primary);
+    border-radius: 4px;
+    padding: 2px 6px;
+    outline: none;
+    line-height: 1.3;
+  }
+
+  /* ── Delete node button ── */
+  .ip-delete-btn {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 1px solid var(--glass-border);
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+
+  .ip-delete-btn:hover {
+    border-color: var(--accent-danger);
+    color: var(--accent-danger);
+    background: color-mix(in srgb, var(--accent-danger) 8%, transparent);
+  }
+
+  .ip-delete-btn.confirm {
+    border-color: var(--accent-danger);
+    color: var(--accent-danger);
+    background: color-mix(in srgb, var(--accent-danger) 15%, transparent);
+    animation: pulse-border 0.6s ease-in-out infinite alternate;
+  }
+
+  @keyframes pulse-border {
+    from { border-color: color-mix(in srgb, var(--accent-danger) 50%, transparent); }
+    to { border-color: var(--accent-danger); }
+  }
+
+  /* ── Edge delete button ── */
+  .ip-edge-delete-btn {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    border: none;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+    opacity: 0;
+    transition: all 0.12s;
+  }
+
+  .ip-evidence-item:hover .ip-edge-delete-btn {
+    opacity: 1;
+  }
+
+  .ip-edge-delete-btn:hover {
+    color: var(--accent-danger);
+    background: color-mix(in srgb, var(--accent-danger) 10%, transparent);
+  }
+
+  .ip-edge-delete-btn.confirm {
+    opacity: 1;
+    color: var(--accent-danger);
+    background: color-mix(in srgb, var(--accent-danger) 15%, transparent);
+  }
+
+  /* ── Connect-to section ── */
+  .ip-connect-trigger {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    padding: 8px 10px;
+    border: 1px dashed var(--glass-border);
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 0.8rem;
+    cursor: pointer;
+    transition: all 0.12s;
+  }
+
+  .ip-connect-trigger:hover {
+    border-color: var(--accent-primary);
+    color: var(--accent-primary);
+    background: color-mix(in srgb, var(--accent-primary) 6%, transparent);
+  }
+
+  .ip-connect-controls {
+    margin-bottom: 8px;
+  }
+
+  .ip-connect-select {
+    width: 100%;
+    padding: 5px 8px;
+    border: 1px solid var(--glass-border);
+    border-radius: 4px;
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    font-size: 0.75rem;
+    outline: none;
+  }
+
+  .ip-connect-list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    max-height: 200px;
+    overflow-y: auto;
+    margin-bottom: 8px;
+  }
+
+  .ip-connect-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 8px;
+    background: none;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: all 0.12s;
+  }
+
+  .ip-connect-item:hover {
+    background: color-mix(in srgb, var(--accent-primary) 8%, transparent);
+    border-color: var(--accent-primary);
+  }
+
+  .ip-connect-name {
+    flex: 1;
+    font-size: 0.8rem;
+    color: var(--text-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    text-align: left;
+  }
+
+  .ip-connect-type {
+    font-size: 0.65rem;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  .ip-connect-cancel {
+    display: block;
+    width: 100%;
+    padding: 5px;
+    border: none;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 0.72rem;
+    cursor: pointer;
+    transition: color 0.12s;
+  }
+
+  .ip-connect-cancel:hover {
+    color: var(--text-secondary);
   }
 </style>

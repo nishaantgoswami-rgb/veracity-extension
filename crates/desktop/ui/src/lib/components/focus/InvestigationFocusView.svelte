@@ -8,8 +8,10 @@
   import ActivityFeed from './ActivityFeed.svelte';
   import LifecycleStatusBadge from './LifecycleStatusBadge.svelte';
   import InquiryThreadBar from './InquiryThreadBar.svelte';
+  import AddNodeModal from './AddNodeModal.svelte';
   import { focusStore } from '../../stores/focuses.svelte';
   import { inquiryStore } from '../../stores/inquiries.svelte';
+  import type { KgNodeType } from '../../types/focus';
 
   // ── Props ──
   interface Props {
@@ -41,6 +43,16 @@
   // Title editing state
   let isEditingTitle = $state(false);
   let editTitle = $state('');
+
+  // Add node modal state
+  let showAddNode = $state(false);
+
+  // Inline label editing state
+  let isEditingNodeLabel = $state(false);
+  let editNodeLabel = $state('');
+
+  // Delete confirmation state
+  let confirmDeleteNodeId: string | null = $state(null);
 
   // Engine status (mapped to LifecycleStatusBadge-compatible values)
   type LifecycleStatus = 'active' | 'synthesizing' | 'dormant' | 'concluded';
@@ -248,6 +260,77 @@
     if (e.key === 'Enter') handleTitleSave();
     if (e.key === 'Escape') isEditingTitle = false;
   }
+
+  // ── KG CRUD handlers ──
+  function handleRequestAddNode() {
+    showAddNode = true;
+  }
+
+  async function handleAddNodeConfirm(label: string, nodeType: KgNodeType) {
+    showAddNode = false;
+    try {
+      await focusStore.addNode(focusId, {
+        label,
+        node_type: nodeType,
+        display_name: label,
+        confidence_score: 1.0,
+        confidence_level: 'high',
+        provenance_type: 'user',
+        metadata: {},
+      });
+      await loadData();
+    } catch (e) {
+      console.error('[Investigation] Failed to add node:', e);
+    }
+  }
+
+  async function handleDeleteNode() {
+    if (!selectedNode) return;
+    if (confirmDeleteNodeId === selectedNode.id) {
+      try {
+        await focusStore.deleteNode(focusId, selectedNode.id);
+        selectedNodeId = null;
+        confirmDeleteNodeId = null;
+        await loadData();
+      } catch (e) {
+        console.error('[Investigation] Failed to delete node:', e);
+      }
+    } else {
+      confirmDeleteNodeId = selectedNode.id;
+    }
+  }
+
+  function startEditNodeLabel() {
+    if (!selectedNode) return;
+    editNodeLabel = selectedNode.display_name || selectedNode.label;
+    isEditingNodeLabel = true;
+  }
+
+  async function saveNodeLabel() {
+    if (!selectedNode) return;
+    const trimmed = editNodeLabel.trim();
+    if (trimmed && trimmed !== (selectedNode.display_name || selectedNode.label)) {
+      try {
+        await focusStore.updateNode(focusId, selectedNode.id, { label: trimmed, display_name: trimmed });
+        await loadData();
+      } catch (e) {
+        console.error('[Investigation] Failed to update node:', e);
+      }
+    }
+    isEditingNodeLabel = false;
+  }
+
+  function handleNodeLabelKeydown(e: KeyboardEvent) {
+    if (e.key === 'Enter') saveNodeLabel();
+    if (e.key === 'Escape') isEditingNodeLabel = false;
+  }
+
+  // Reset editing state when selected node changes
+  $effect(() => {
+    void selectedNodeId;
+    isEditingNodeLabel = false;
+    confirmDeleteNodeId = null;
+  });
 </script>
 
 <div class="ifv">
@@ -306,6 +389,7 @@
           edges={kgEdges}
           {selectedNodeId}
           onSelectNode={handleSelectNode}
+          onRequestAddNode={handleRequestAddNode}
         />
       </div>
 
@@ -343,7 +427,39 @@
           {:else if rightPanel === 'inspector' && selectedNode}
             <div class="inspector">
               <div class="inspector-header">
-                <h3 class="inspector-label">{selectedNode.display_name || selectedNode.label}</h3>
+                <div class="inspector-header-top">
+                  {#if isEditingNodeLabel}
+                    <input
+                      class="inspector-label-input"
+                      bind:value={editNodeLabel}
+                      onblur={saveNodeLabel}
+                      onkeydown={handleNodeLabelKeydown}
+                    />
+                  {:else}
+                    <h3
+                      class="inspector-label editable"
+                      onclick={startEditNodeLabel}
+                      title="Click to edit"
+                    >{selectedNode.display_name || selectedNode.label}</h3>
+                  {/if}
+                  <button
+                    class="inspector-delete-btn"
+                    class:confirm={confirmDeleteNodeId === selectedNode.id}
+                    onclick={handleDeleteNode}
+                    title={confirmDeleteNodeId === selectedNode.id ? 'Click again to confirm' : 'Delete node'}
+                  >
+                    {#if confirmDeleteNodeId === selectedNode.id}
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                        <polyline points="20 6 9 17 4 12"/>
+                      </svg>
+                    {:else}
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                        <polyline points="3 6 5 6 21 6"/>
+                        <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+                      </svg>
+                    {/if}
+                  </button>
+                </div>
                 <span
                   class="inspector-type"
                   data-type={selectedNode.node_type}
@@ -419,6 +535,13 @@
         </div>
       </div>
     </div>
+
+    {#if showAddNode}
+      <AddNodeModal
+        onConfirm={handleAddNodeConfirm}
+        onCancel={() => showAddNode = false}
+      />
+    {/if}
 
     <!-- Inquiry thread bar (always at bottom) -->
     <InquiryThreadBar
@@ -697,10 +820,15 @@
 
   .inspector-header {
     display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 12px;
+    flex-direction: column;
+    gap: 8px;
     margin-bottom: 16px;
+  }
+
+  .inspector-header-top {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
   }
 
   .inspector-label {
@@ -710,6 +838,59 @@
     color: var(--text-primary);
     line-height: 1.3;
     word-break: break-word;
+    flex: 1;
+  }
+
+  .inspector-label.editable {
+    cursor: text;
+    border-bottom: 1px dashed transparent;
+    transition: border-color 0.15s;
+  }
+
+  .inspector-label.editable:hover {
+    border-bottom-color: var(--text-muted);
+  }
+
+  .inspector-label-input {
+    flex: 1;
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    background: var(--bg-primary);
+    border: 1px solid var(--accent-primary);
+    border-radius: 4px;
+    padding: 2px 6px;
+    outline: none;
+    line-height: 1.3;
+  }
+
+  .inspector-delete-btn {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 1px solid var(--glass-border);
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+
+  .inspector-delete-btn:hover {
+    border-color: var(--accent-danger);
+    color: var(--accent-danger);
+    background: color-mix(in srgb, var(--accent-danger) 8%, transparent);
+  }
+
+  .inspector-delete-btn.confirm {
+    border-color: var(--accent-danger);
+    color: var(--accent-danger);
+    background: color-mix(in srgb, var(--accent-danger) 15%, transparent);
   }
 
   .inspector-type {
