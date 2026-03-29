@@ -1,7 +1,9 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import type { Focus, KgNode, KgEdge } from '../../types/focus';
+  import type { InvestigationDepth } from '../../types/investigation';
   import { fetchFocus, fetchKgNodes, fetchKgEdges, fetchFocusInquiries, createKgNode, createKgEdge } from '../../api/focus';
+  import { streamInquiry } from '../../api/inquiry';
   import KnowledgeGraphCanvas from '../focus/KnowledgeGraphCanvas.svelte';
   import MatrixView from '../focus/MatrixView.svelte';
   import FocusTimelineView from '../focus/FocusTimelineView.svelte';
@@ -41,6 +43,9 @@
 
   // Track result message IDs we've already processed to avoid re-triggering
   let processedResultIds = new Set<string>();
+
+  // Track abort functions for drawer inquiries
+  let activeAborts = new Map<string, () => void>();
 
   // Title editing
   let isEditingTitle = $state(false);
@@ -160,10 +165,19 @@
     }
   }
 
-  function handleNewInquiry() {
-    activeInquiryId = inquiryStore.createInquiry();
+  async function handleNewInquiry() {
+    const newId = inquiryStore.createInquiry();
+    activeInquiryId = newId;
     isDrawerOpen = true;
-    // TODO (86l9.6): link new inquiry to this focus
+    // Link the new inquiry to this focus (both sides)
+    inquiryStore.setFocusId(newId, focusId);
+    try {
+      await focusStore.linkInquiry(focusId, newId);
+      // Refresh linked inquiries list
+      await loadFocusData();
+    } catch (e) {
+      console.error('[ResearchWorkspace] Failed to link inquiry to focus:', e);
+    }
   }
 
   function handleTitleEdit() {
@@ -172,10 +186,14 @@
     isEditingTitle = true;
   }
 
-  function handleTitleSave() {
-    // TODO (86l9.5): call updateFocus API
-    if (focus) {
+  async function handleTitleSave() {
+    if (focus && editTitle !== focus.title) {
       focus = { ...focus, title: editTitle };
+      try {
+        await focusStore.updateFocus(focusId, { title: editTitle });
+      } catch (e) {
+        console.error('[ResearchWorkspace] Failed to save title:', e);
+      }
     }
     isEditingTitle = false;
   }
@@ -243,6 +261,109 @@
 
     // Reload KG data
     await loadFocusData();
+  }
+
+  // ── Drawer inquiry handlers ──
+  function handleDrawerFollowUp(query: string, _depth: InvestigationDepth) {
+    if (!activeInquiryId) return;
+    const inquiryId = activeInquiryId;
+
+    // Add query message
+    inquiryStore.addMessage(inquiryId, {
+      kind: 'query',
+      id: 'q_' + Date.now(),
+      query,
+      ts: Date.now(),
+    });
+
+    // Add streaming chat placeholder
+    const chatId = 'chat_' + Date.now();
+    inquiryStore.addMessage(inquiryId, {
+      kind: 'chat',
+      id: chatId,
+      text: '',
+      sources: [],
+      ts: Date.now(),
+      isStreaming: true,
+    });
+
+    const lang = navigator.language;
+    const { abort, done } = streamInquiry(
+      query,
+      {
+        onStart(serverInquiryId) {
+          inquiryStore.updateInquiryId(inquiryId, serverInquiryId);
+          if (activeInquiryId === inquiryId) {
+            activeInquiryId = serverInquiryId;
+          }
+        },
+        onSearchResults() {},
+        onChunk(text) {
+          const inq = inquiryStore.inquiries.find(i => i.id === (activeInquiryId ?? inquiryId));
+          const chatMsg = inq?.messages.find(m => m.id === chatId);
+          if (chatMsg && chatMsg.kind === 'chat') {
+            inquiryStore.addMessage(activeInquiryId ?? inquiryId, {
+              ...chatMsg,
+              text: chatMsg.text + text,
+            });
+          }
+        },
+        onComplete(response, sources) {
+          const currentId = activeInquiryId ?? inquiryId;
+          const inq = inquiryStore.inquiries.find(i => i.id === currentId);
+          const chatMsg = inq?.messages.find(m => m.id === chatId);
+          if (chatMsg && chatMsg.kind === 'chat') {
+            inquiryStore.addMessage(currentId, {
+              ...chatMsg,
+              text: response,
+              sources: sources,
+              isStreaming: false,
+            });
+          }
+          activeAborts.delete(currentId);
+        },
+        onError(message) {
+          const currentId = activeInquiryId ?? inquiryId;
+          inquiryStore.addMessage(currentId, {
+            kind: 'error',
+            id: 'err_' + Date.now(),
+            message,
+            ts: Date.now(),
+          });
+          activeAborts.delete(currentId);
+        },
+      },
+      lang,
+    );
+
+    activeAborts.set(inquiryId, abort);
+    done.catch(() => activeAborts.delete(activeInquiryId ?? inquiryId));
+  }
+
+  function handleDrawerAbort(_investigationId: string) {
+    if (!activeInquiryId) return;
+    activeAborts.get(activeInquiryId)?.();
+    activeAborts.delete(activeInquiryId);
+    inquiryStore.setActiveInvestigation(activeInquiryId, null);
+    inquiryStore.addMessage(activeInquiryId, {
+      kind: 'error',
+      id: 'abort_' + Date.now(),
+      message: 'Investigation aborted.',
+      ts: Date.now(),
+    });
+  }
+
+  function handleDrawerRetry() {
+    if (!activeInquiryId || !activeInquiry) return;
+    const msgs = activeInquiry.messages;
+    const lastQuery = [...msgs].reverse().find(m => m.kind === 'query');
+    if (!lastQuery || lastQuery.kind !== 'query') return;
+    inquiryStore.removeMessagesAfter(activeInquiryId, lastQuery.id);
+    handleDrawerFollowUp(lastQuery.query, 'quick_check');
+  }
+
+  function handleDrawerNavigate(id: string, _type: 'inquiry' | 'research' | 'investigation') {
+    handleNavigateToInquiry(id);
   }
 
   function handleProposalCancel() {
@@ -358,10 +479,10 @@
       <div class="rfv-drawer">
         <InquiryView
           inquiry={activeInquiry}
-          onFollowUp={() => {}}
-          onAbort={() => {}}
-          onRetry={() => {}}
-          onNavigate={() => {}}
+          onFollowUp={handleDrawerFollowUp}
+          onAbort={handleDrawerAbort}
+          onRetry={handleDrawerRetry}
+          onNavigate={handleDrawerNavigate}
         />
       </div>
     {/if}

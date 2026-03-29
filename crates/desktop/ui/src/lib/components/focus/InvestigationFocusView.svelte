@@ -9,6 +9,7 @@
   import LifecycleStatusBadge from './LifecycleStatusBadge.svelte';
   import InquiryThreadBar from './InquiryThreadBar.svelte';
   import { focusStore } from '../../stores/focuses.svelte';
+  import { inquiryStore } from '../../stores/inquiries.svelte';
 
   // ── Props ──
   interface Props {
@@ -167,9 +168,19 @@
     }
   }
 
-  function handleNewInquiry() {
-    // TODO (jabi.6): link new inquiry to this investigation focus
-    console.log('[Investigation] New inquiry requested for focus', focusId);
+  async function handleNewInquiry() {
+    const newId = inquiryStore.createInquiry();
+    activeInquiryId = newId;
+    isDrawerOpen = true;
+    // Link the new inquiry to this focus (both sides)
+    inquiryStore.setFocusId(newId, focusId);
+    try {
+      await focusStore.linkInquiry(focusId, newId);
+      // Refresh linked inquiries list
+      await loadData();
+    } catch (e) {
+      console.error('[InvestigationFocus] Failed to link inquiry to focus:', e);
+    }
   }
 
   // ── Title editing ──
@@ -179,9 +190,14 @@
     isEditingTitle = true;
   }
 
-  function handleTitleSave() {
-    if (focus) {
+  async function handleTitleSave() {
+    if (focus && editTitle !== focus.title) {
       focus = { ...focus, title: editTitle };
+      try {
+        await focusStore.updateFocus(focusId, { title: editTitle });
+      } catch (e) {
+        console.error('[InvestigationFocus] Failed to save title:', e);
+      }
     }
     isEditingTitle = false;
   }
