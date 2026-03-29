@@ -201,10 +201,12 @@ async function extractInquiryToKg(inquiry: Inquiry, focusId: string): Promise<vo
     if (fromId && toId) {
       try {
         await createKgEdge(focusId, {
-          source_node_id: fromId,
-          target_node_id: toId,
+          from_node_id: fromId,
+          to_node_id: toId,
           relationship_type: rel.relationshipType,
           confidence_score: rel.confidenceScore,
+          provenance_type: 'user',
+          provenance_id: inquiry.id,
         });
       } catch (e) {
         console.warn('[Extract] Failed to create edge:', e);
