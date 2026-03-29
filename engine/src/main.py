@@ -84,12 +84,8 @@ async def health() -> dict:
     """Health check with Cognee status."""
     cognee_ok = True
     try:
-        # Quick check that Cognee is initialized
-        # The init_cognee function configures the stores on startup
-        # We can verify by checking if config is set
-        from cognee.shared.settings import config as cognee_config
-        # Just try to access the config - if it fails, Cognee is not ready
-        _ = cognee_config
+        import cognee
+        _ = cognee.config
     except Exception:
         cognee_ok = False
 

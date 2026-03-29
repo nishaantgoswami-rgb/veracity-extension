@@ -412,7 +412,7 @@
   /* ── Thinking indicator ── */
   .icr-thinking {
     font-size: 0.85rem;
-    color: var(--text-muted);
+    color: var(--text-secondary);
     font-style: italic;
   }
 

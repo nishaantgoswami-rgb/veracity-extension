@@ -73,7 +73,7 @@ pub struct KgNode {
     pub label: String,
     pub node_type: String,
     pub display_name: Option<String>,
-    pub confidence_score: f64,
+    pub confidence_score: f32,
     pub confidence_level: String,
     pub provenance_type: String,
     pub provenance_id: Option<String>,
@@ -100,7 +100,7 @@ pub struct KgEdge {
     pub to_node_id: String,
     pub relationship_type: String,
     pub label: Option<String>,
-    pub confidence_score: f64,
+    pub confidence_score: f32,
     pub provenance_type: String,
     pub provenance_id: Option<String>,
     pub created_at: DateTime<Utc>,
@@ -113,7 +113,7 @@ pub struct CreateKgNodeRequest {
     pub node_type: String,
     pub display_name: Option<String>,
     #[serde(default = "default_confidence_score")]
-    pub confidence_score: f64,
+    pub confidence_score: f32,
     #[serde(default = "default_confidence_level")]
     pub confidence_level: String,
     #[serde(default = "default_provenance_type")]
@@ -127,7 +127,7 @@ pub struct CreateKgNodeRequest {
 pub struct UpdateKgNodeRequest {
     pub label: Option<String>,
     pub display_name: Option<String>,
-    pub confidence_score: Option<f64>,
+    pub confidence_score: Option<f32>,
     pub confidence_level: Option<String>,
     pub metadata: Option<serde_json::Value>,
 }
@@ -140,13 +140,13 @@ pub struct CreateKgEdgeRequest {
     pub relationship_type: String,
     pub label: Option<String>,
     #[serde(default = "default_confidence_score")]
-    pub confidence_score: f64,
+    pub confidence_score: f32,
     #[serde(default = "default_provenance_type")]
     pub provenance_type: String,
     pub provenance_id: Option<String>,
 }
 
-fn default_confidence_score() -> f64 {
+fn default_confidence_score() -> f32 {
     0.5
 }
 

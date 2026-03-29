@@ -47,7 +47,7 @@
     isEscalating = true;
     try {
       const result = await escalateToResearch(inquiry.id);
-      onNavigate?.(result.workspaceId, 'research');
+      onNavigate?.(result.focusId, 'research');
       escalationMessage = 'Research workspace created. Check the sidebar.';
       setTimeout(() => escalationMessage = '', 4000);
     } catch (e) {
@@ -63,7 +63,7 @@
     isEscalating = true;
     try {
       const result = await escalateToInvestigation(inquiry.id);
-      onNavigate?.(result.workspaceId, 'investigation');
+      onNavigate?.(result.focusId, 'investigation');
       escalationMessage = 'Investigation launched. Check the sidebar.';
       setTimeout(() => escalationMessage = '', 4000);
     } catch (e) {

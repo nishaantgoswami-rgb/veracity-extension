@@ -1,51 +1,115 @@
-"""Thin LLM client wrapper around the Anthropic SDK.
+"""LLM client with direct provider routing.
 
-Supports both Anthropic models (default endpoint) and MiniMax models
-(via their Anthropic-compatible API at https://api.minimax.io/anthropic).
+Supports multiple providers via OpenAI-compatible endpoints:
+  - gemini/model-name  → Google Gemini (OpenAI-compatible)
+  - minimax/model-name → MiniMax (OpenAI-compatible)
+  - openai/model-name  → OpenAI
+  - anthropic/model-name → Anthropic (native SDK)
+
+Model names use the provider/model format. The provider prefix
+determines which client and endpoint to use.
 """
-import os
+import json
 import logging
+import os
 from dataclasses import dataclass, field
 
 import anthropic
+import openai
 
 logger = logging.getLogger(__name__)
 
-# ── Singleton clients ──
+# ── Provider routing ──
 
-_anthropic_client: anthropic.AsyncAnthropic | None = None
-_minimax_client: anthropic.AsyncAnthropic | None = None
+_OPENAI_COMPAT_PROVIDERS: dict[str, dict] = {
+    "gemini": {
+        "base_url": "https://generativelanguage.googleapis.com/v1beta/openai/",
+        "api_key_env": "GEMINI_API_KEY",
+    },
+    "openai": {
+        "base_url": "https://api.openai.com/v1",
+        "api_key_env": "OPENAI_API_KEY",
+    },
+    "groq": {
+        "base_url": "https://api.groq.com/openai/v1",
+        "api_key_env": "GROQ_API_KEY",
+    },
+    "deepseek": {
+        "base_url": "https://api.deepseek.com/v1",
+        "api_key_env": "DEEPSEEK_API_KEY",
+    },
+}
+
+# Anthropic-compatible providers (use Anthropic SDK with custom base_url)
+_ANTHROPIC_COMPAT_PROVIDERS: dict[str, dict] = {
+    "anthropic": {
+        "base_url": None,  # default Anthropic endpoint
+        "api_key_env": "ANTHROPIC_API_KEY",
+    },
+    "minimax": {
+        "base_url": "https://api.minimax.io/anthropic",
+        "api_key_env": "MINIMAX_API_KEY",
+    },
+}
+
+# Singleton clients per provider
+_openai_clients: dict[str, openai.AsyncOpenAI] = {}
+_anthropic_clients: dict[str, anthropic.AsyncAnthropic] = {}
 
 
-def _get_anthropic_client() -> anthropic.AsyncAnthropic:
-    global _anthropic_client
-    if _anthropic_client is None:
-        _anthropic_client = anthropic.AsyncAnthropic(
-            api_key=os.environ.get("ANTHROPIC_API_KEY", ""),
+def _parse_model(model: str) -> tuple[str, str]:
+    """Parse 'provider/model-name' into (provider, model_name)."""
+    if "/" in model:
+        provider, model_name = model.split("/", 1)
+        return provider.lower(), model_name
+    # No prefix — guess from model name
+    lower = model.lower()
+    if lower.startswith("gemini"):
+        return "gemini", model
+    if lower.startswith("minimax"):
+        return "minimax", model
+    if lower.startswith("claude"):
+        return "anthropic", model
+    return "openai", model
+
+
+def _get_openai_client(provider: str) -> openai.AsyncOpenAI:
+    """Get or create an OpenAI-compatible client for the given provider."""
+    if provider not in _openai_clients:
+        config = _OPENAI_COMPAT_PROVIDERS.get(provider)
+        if not config:
+            raise ValueError(f"Unknown provider: {provider}")
+        api_key = os.environ.get(config["api_key_env"], "")
+        if not api_key:
+            raise ValueError(
+                f"{config['api_key_env']} environment variable is required for {provider}"
+            )
+        _openai_clients[provider] = openai.AsyncOpenAI(
+            api_key=api_key,
+            base_url=config["base_url"],
         )
-    return _anthropic_client
+    return _openai_clients[provider]
 
 
-def _get_minimax_client() -> anthropic.AsyncAnthropic:
-    global _minimax_client
-    if _minimax_client is None:
-        _minimax_client = anthropic.AsyncAnthropic(
-            api_key=os.environ.get("MINIMAX_API_KEY", ""),
-            base_url="https://api.minimax.io/anthropic",
-        )
-    return _minimax_client
-
-
-def _client_for_model(model: str) -> anthropic.AsyncAnthropic:
-    """Return the appropriate client based on model name."""
-    if model.lower().startswith("minimax"):
-        return _get_minimax_client()
-    return _get_anthropic_client()
+def _get_anthropic_client(provider: str = "anthropic") -> anthropic.AsyncAnthropic:
+    """Get or create an Anthropic-compatible client for the given provider."""
+    if provider not in _anthropic_clients:
+        config = _ANTHROPIC_COMPAT_PROVIDERS.get(provider)
+        if not config:
+            raise ValueError(f"Unknown Anthropic-compatible provider: {provider}")
+        api_key = os.environ.get(config["api_key_env"], "")
+        if not api_key:
+            raise ValueError(
+                f"{config['api_key_env']} environment variable is required for {provider}"
+            )
+        kwargs: dict = {"api_key": api_key}
+        if config["base_url"]:
+            kwargs["base_url"] = config["base_url"]
+        _anthropic_clients[provider] = anthropic.AsyncAnthropic(**kwargs)
+    return _anthropic_clients[provider]
 
 
 # ── Response wrappers ──
-# These provide a consistent interface so callers can access response data
-# uniformly regardless of provider.
 
 
 @dataclass
@@ -73,7 +137,6 @@ class ResponseMessage:
             blocks.append({"type": "text", "text": self.content})
         if self.tool_calls:
             for tc in self.tool_calls:
-                import json
                 blocks.append({
                     "type": "tool_use",
                     "id": tc.id,
@@ -91,22 +154,92 @@ class ResponseChoice:
 
 @dataclass
 class LLMResponse:
-    """Wrapper that mimics the structure callers expect from litellm."""
+    """Wrapper matching the structure callers expect."""
     choices: list[ResponseChoice] = field(default_factory=list)
 
 
-# ── Tool format conversion ──
+# ── Streaming wrappers ──
+
+
+@dataclass
+class StreamDelta:
+    """A single chunk from a streaming response."""
+    content: str | None = None
+
+
+@dataclass
+class StreamChoice:
+    delta: StreamDelta
+
+
+@dataclass
+class StreamChunk:
+    choices: list[StreamChoice]
+
+
+# ── OpenAI-compatible path ──
+
+
+async def _acomplete_openai(
+    provider: str,
+    model_name: str,
+    messages: list[dict],
+    **kwargs,
+) -> LLMResponse:
+    """Call an OpenAI-compatible endpoint."""
+    client = _get_openai_client(provider)
+
+    call_kwargs: dict = {
+        "model": model_name,
+        "messages": messages,
+        "max_tokens": kwargs.get("max_tokens", 4096),
+    }
+    if kwargs.get("tools"):
+        call_kwargs["tools"] = kwargs["tools"]
+    if kwargs.get("tool_choice") is not None:
+        call_kwargs["tool_choice"] = kwargs["tool_choice"]
+    if kwargs.get("temperature") is not None:
+        call_kwargs["temperature"] = kwargs["temperature"]
+    if kwargs.get("response_format") is not None:
+        call_kwargs["response_format"] = kwargs["response_format"]
+
+    response = await client.chat.completions.create(**call_kwargs)
+    return _wrap_openai_response(response)
+
+
+def _wrap_openai_response(response) -> LLMResponse:
+    """Convert OpenAI SDK response to our wrapper format."""
+    choice = response.choices[0]
+    msg = choice.message
+
+    tool_calls_out: list[ToolCall] | None = None
+    if msg.tool_calls:
+        tool_calls_out = [
+            ToolCall(
+                id=tc.id,
+                function=ToolCallFunction(
+                    name=tc.function.name,
+                    arguments=tc.function.arguments,
+                ),
+            )
+            for tc in msg.tool_calls
+        ]
+
+    return LLMResponse(
+        choices=[ResponseChoice(
+            message=ResponseMessage(
+                content=msg.content,
+                tool_calls=tool_calls_out,
+            )
+        )]
+    )
+
+
+# ── Anthropic path ──
 
 
 def _convert_tools_to_anthropic(tools: list[dict] | None) -> list[dict] | None:
-    """Convert OpenAI-format tool definitions to Anthropic format.
-
-    OpenAI format:
-        {"type": "function", "function": {"name": ..., "description": ..., "parameters": ...}}
-
-    Anthropic format:
-        {"name": ..., "description": ..., "input_schema": ...}
-    """
+    """Convert OpenAI-format tool definitions to Anthropic format."""
     if not tools:
         return None
     converted = []
@@ -120,14 +253,8 @@ def _convert_tools_to_anthropic(tools: list[dict] | None) -> list[dict] | None:
     return converted
 
 
-# ── Message format conversion ──
-
-
-def _convert_messages(messages: list[dict]) -> tuple[str | None, list[dict]]:
-    """Extract system prompt and convert messages to Anthropic format.
-
-    Returns (system_prompt, anthropic_messages).
-    """
+def _convert_messages_for_anthropic(messages: list[dict]) -> tuple[str | None, list[dict]]:
+    """Extract system prompt and convert messages to Anthropic format."""
     system_parts: list[str] = []
     anthropic_messages: list[dict] = []
 
@@ -138,21 +265,17 @@ def _convert_messages(messages: list[dict]) -> tuple[str | None, list[dict]]:
             system_parts.append(msg["content"])
 
         elif role == "assistant":
-            # Could be a plain text message or one with tool_use blocks
             content = msg.get("content")
             if isinstance(content, list):
-                # Already in Anthropic block format (from model_dump)
                 anthropic_messages.append({"role": "assistant", "content": content})
             elif isinstance(content, str):
                 anthropic_messages.append({"role": "assistant", "content": content})
             else:
-                # Reconstruct from tool_calls if present
                 blocks: list[dict] = []
                 if content:
                     blocks.append({"type": "text", "text": content})
                 tool_calls = msg.get("tool_calls", [])
                 if tool_calls:
-                    import json
                     for tc in tool_calls:
                         fn = tc.get("function", {})
                         args = fn.get("arguments", "{}")
@@ -171,11 +294,8 @@ def _convert_messages(messages: list[dict]) -> tuple[str | None, list[dict]]:
                     anthropic_messages.append({"role": "assistant", "content": blocks})
 
         elif role == "tool":
-            # Anthropic uses role="user" with tool_result content blocks
             tool_call_id = msg.get("tool_call_id", "")
             tool_content = msg.get("content", "")
-            # If the last message is already a user message with tool_result blocks,
-            # append to it. Otherwise create a new one.
             if (
                 anthropic_messages
                 and anthropic_messages[-1]["role"] == "user"
@@ -193,13 +313,11 @@ def _convert_messages(messages: list[dict]) -> tuple[str | None, list[dict]]:
             else:
                 anthropic_messages.append({
                     "role": "user",
-                    "content": [
-                        {
-                            "type": "tool_result",
-                            "tool_use_id": tool_call_id,
-                            "content": tool_content,
-                        }
-                    ],
+                    "content": [{
+                        "type": "tool_result",
+                        "tool_use_id": tool_call_id,
+                        "content": tool_content,
+                    }],
                 })
 
         elif role == "user":
@@ -207,6 +325,107 @@ def _convert_messages(messages: list[dict]) -> tuple[str | None, list[dict]]:
 
     system = "\n\n".join(system_parts) if system_parts else None
     return system, anthropic_messages
+
+
+async def _acomplete_anthropic(
+    provider: str,
+    model_name: str,
+    messages: list[dict],
+    **kwargs,
+) -> LLMResponse:
+    """Call an Anthropic-compatible API (Anthropic, MiniMax)."""
+    client = _get_anthropic_client(provider)
+
+    system, converted_messages = _convert_messages_for_anthropic(messages)
+    anthropic_tools = _convert_tools_to_anthropic(kwargs.get("tools"))
+
+    call_kwargs: dict = {
+        "model": model_name,
+        "messages": converted_messages,
+        "max_tokens": kwargs.get("max_tokens", 4096),
+    }
+    if system:
+        call_kwargs["system"] = system
+    if anthropic_tools:
+        call_kwargs["tools"] = anthropic_tools
+    tc = kwargs.get("tool_choice")
+    if tc is not None:
+        if tc == "none":
+            call_kwargs.pop("tools", None)
+        elif tc == "auto":
+            call_kwargs["tool_choice"] = {"type": "auto"}
+        elif isinstance(tc, dict):
+            call_kwargs["tool_choice"] = tc
+    if kwargs.get("temperature") is not None:
+        call_kwargs["temperature"] = kwargs["temperature"]
+
+    response = await client.messages.create(**call_kwargs)
+    return _wrap_anthropic_response(response)
+
+
+def _wrap_anthropic_response(response) -> LLMResponse:
+    """Convert Anthropic response to our wrapper format."""
+    text_parts: list[str] = []
+    tool_calls: list[ToolCall] = []
+
+    for block in response.content:
+        if block.type == "text":
+            text_parts.append(block.text)
+        elif block.type == "tool_use":
+            tool_calls.append(ToolCall(
+                id=block.id,
+                function=ToolCallFunction(
+                    name=block.name,
+                    arguments=json.dumps(block.input),
+                ),
+            ))
+
+    content = "\n".join(text_parts) if text_parts else None
+    return LLMResponse(
+        choices=[ResponseChoice(
+            message=ResponseMessage(
+                content=content,
+                tool_calls=tool_calls if tool_calls else None,
+            )
+        )]
+    )
+
+
+# ── Streaming (OpenAI-compatible only) ──
+
+
+class AsyncStreamIterator:
+    """Async iterator wrapping OpenAI-compatible streaming."""
+
+    def __init__(self, provider: str, model_name: str, kwargs: dict):
+        self._provider = provider
+        self._model_name = model_name
+        self._kwargs = kwargs
+
+    def __aiter__(self):
+        return self._iterate()
+
+    async def _iterate(self):
+        client = _get_openai_client(self._provider)
+        call_kwargs = {
+            "model": self._model_name,
+            "messages": self._kwargs["messages"],
+            "max_tokens": self._kwargs.get("max_tokens", 4096),
+            "stream": True,
+        }
+        if self._kwargs.get("tools"):
+            call_kwargs["tools"] = self._kwargs["tools"]
+        if self._kwargs.get("temperature") is not None:
+            call_kwargs["temperature"] = self._kwargs["temperature"]
+
+        response = await client.chat.completions.create(**call_kwargs)
+        async for chunk in response:
+            if chunk.choices and chunk.choices[0].delta.content:
+                yield StreamChunk(
+                    choices=[StreamChoice(
+                        delta=StreamDelta(content=chunk.choices[0].delta.content)
+                    )]
+                )
 
 
 # ── Main API ──
@@ -226,155 +445,34 @@ async def acomplete(
     extra_body: dict | None = None,
     thinking: dict | None = None,
 ) -> "LLMResponse | AsyncStreamIterator":
-    """Call the LLM via the Anthropic SDK.
+    """Call the LLM, routing to the correct provider.
 
-    Accepts the same message format the codebase already uses (OpenAI-style
-    with role="system" messages) and transparently converts to Anthropic format.
-
-    For streaming, returns an async iterator yielding StreamDelta objects.
-
-    Parameters
-    ----------
-    model : str
-        Model identifier (e.g., "MiniMax-M2.5-highspeed", "claude-sonnet-4-20250514").
-    messages : list[dict]
-        Conversation messages. System messages are extracted automatically.
-    system : str, optional
-        Explicit system prompt (takes precedence over system messages in ``messages``).
-    max_tokens : int
-        Maximum tokens in the response.
-    stream : bool
-        Whether to stream the response.
-    tools : list[dict], optional
-        Tool definitions in OpenAI function-calling format.
-    tool_choice : str | dict, optional
-        Tool choice strategy ("auto", "none", or specific tool).
-    temperature : float, optional
-        Sampling temperature.
-    response_format : dict, optional
-        Ignored (Anthropic SDK doesn't support this directly; JSON mode is
-        handled via system prompts).
-    extra_body : dict, optional
-        Legacy litellm parameter. ``reasoning_split`` is converted to
-        Anthropic ``thinking`` parameter.
-    thinking : dict, optional
-        Anthropic thinking/extended-thinking configuration.
+    Model names use provider/model format:
+      - gemini/gemini-2.0-flash
+      - minimax/MiniMax-M2.5-highspeed
+      - anthropic/claude-sonnet-4-20250514
+      - openai/gpt-4o
     """
-    client = _client_for_model(model)
+    provider, model_name = _parse_model(model)
 
-    # Convert messages: extract system prompt, translate tool messages
-    extracted_system, converted_messages = _convert_messages(messages)
+    # Prepend system message for OpenAI-compatible providers
+    if system:
+        messages = [{"role": "system", "content": system}] + messages
 
-    # Explicit system param takes precedence
-    final_system = system if system is not None else extracted_system
-
-    # Convert tools from OpenAI to Anthropic format
-    anthropic_tools = _convert_tools_to_anthropic(tools)
-
-    # Handle extra_body reasoning_split -> thinking conversion
-    if extra_body and extra_body.get("reasoning_split") and thinking is None:
-        thinking = {"type": "enabled", "budget_tokens": max_tokens}
-
-    # Build kwargs
-    kwargs: dict = {
-        "model": model,
-        "messages": converted_messages,
-        "max_tokens": max_tokens,
-    }
-    if final_system:
-        kwargs["system"] = final_system
-    if anthropic_tools:
-        kwargs["tools"] = anthropic_tools
-    if tool_choice is not None:
-        if tool_choice == "none":
-            # Remove tools entirely when tool_choice is "none"
-            kwargs.pop("tools", None)
-        elif tool_choice == "auto":
-            kwargs["tool_choice"] = {"type": "auto"}
-        elif isinstance(tool_choice, dict):
-            kwargs["tool_choice"] = tool_choice
-    if temperature is not None:
-        # Anthropic doesn't allow temperature with thinking
-        if thinking is None:
-            kwargs["temperature"] = temperature
-    if thinking:
-        kwargs["thinking"] = thinking
-        # When thinking is enabled, max_tokens must account for thinking budget
-        # The Anthropic API requires max_tokens >= budget_tokens
-        budget = thinking.get("budget_tokens", 0)
-        if budget and kwargs["max_tokens"] < budget + 1024:
-            kwargs["max_tokens"] = budget + 1024
-
-    if stream:
-        return AsyncStreamIterator(client, kwargs)
-
-    # Non-streaming call
-    response = await client.messages.create(**kwargs)
-    return _wrap_response(response)
-
-
-def _wrap_response(response) -> LLMResponse:
-    """Convert Anthropic response to our wrapper format."""
-    text_parts: list[str] = []
-    tool_calls: list[ToolCall] = []
-
-    for block in response.content:
-        if block.type == "text":
-            text_parts.append(block.text)
-        elif block.type == "tool_use":
-            import json
-            tool_calls.append(ToolCall(
-                id=block.id,
-                function=ToolCallFunction(
-                    name=block.name,
-                    arguments=json.dumps(block.input),
-                ),
-            ))
-
-    content = "\n".join(text_parts) if text_parts else None
-    msg = ResponseMessage(
-        content=content,
-        tool_calls=tool_calls if tool_calls else None,
+    kwargs = dict(
+        max_tokens=max_tokens,
+        tools=tools,
+        tool_choice=tool_choice,
+        temperature=temperature,
+        response_format=response_format,
     )
-    return LLMResponse(choices=[ResponseChoice(message=msg)])
 
+    is_anthropic_compat = provider in _ANTHROPIC_COMPAT_PROVIDERS
 
-# ── Streaming ──
+    if stream and not is_anthropic_compat:
+        return AsyncStreamIterator(provider, model_name, {"messages": messages, **kwargs})
 
-
-@dataclass
-class StreamDelta:
-    """A single chunk from a streaming response."""
-    content: str | None = None
-
-
-@dataclass
-class StreamChoice:
-    delta: StreamDelta
-
-
-@dataclass
-class StreamChunk:
-    choices: list[StreamChoice]
-
-
-class AsyncStreamIterator:
-    """Async iterator that wraps Anthropic streaming into the format callers expect."""
-
-    def __init__(self, client: anthropic.AsyncAnthropic, kwargs: dict):
-        self._client = client
-        self._kwargs = kwargs
-        self._stream = None
-
-    def __aiter__(self):
-        return self._iterate()
-
-    async def _iterate(self):
-        async with self._client.messages.stream(**self._kwargs) as stream:
-            async for event in stream:
-                if hasattr(event, "type"):
-                    if event.type == "content_block_delta":
-                        if hasattr(event.delta, "text"):
-                            yield StreamChunk(
-                                choices=[StreamChoice(delta=StreamDelta(content=event.delta.text))]
-                            )
+    if is_anthropic_compat:
+        return await _acomplete_anthropic(provider, model_name, messages, **kwargs)
+    else:
+        return await _acomplete_openai(provider, model_name, messages, **kwargs)

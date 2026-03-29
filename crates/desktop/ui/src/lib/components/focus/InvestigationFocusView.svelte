@@ -89,6 +89,12 @@
     } finally {
       loading = false;
     }
+
+    // Auto-open the inquiry drawer when KG is empty but there are linked inquiries
+    if (kgNodes.length === 0 && linkedInquiries.length > 0) {
+      activeInquiryId = linkedInquiries[0].id;
+      isDrawerOpen = true;
+    }
   }
 
   onMount(() => {

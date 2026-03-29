@@ -35,7 +35,7 @@ pub async fn create_node(
     label: &str,
     node_type: &str,
     display_name: Option<&str>,
-    confidence_score: f64,
+    confidence_score: f32,
     confidence_level: &str,
     provenance_type: &str,
     provenance_id: Option<&str>,
@@ -117,7 +117,7 @@ pub async fn update_node(
     node_id: &str,
     label: Option<&str>,
     display_name: Option<&str>,
-    confidence_score: Option<f64>,
+    confidence_score: Option<f32>,
     confidence_level: Option<&str>,
     metadata: Option<&serde_json::Value>,
 ) -> Result<Option<KgNode>, sqlx::Error> {
@@ -169,7 +169,7 @@ pub async fn create_edge(
     to_node_id: &str,
     relationship_type: &str,
     label: Option<&str>,
-    confidence_score: f64,
+    confidence_score: f32,
     provenance_type: &str,
     provenance_id: Option<&str>,
 ) -> Result<KgEdge, sqlx::Error> {
