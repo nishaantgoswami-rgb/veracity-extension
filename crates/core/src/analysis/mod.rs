@@ -21,7 +21,8 @@ mod traits;
 mod types;
 
 pub use entity_resolution::{
-    resolve_within_document, MergeRecord, ResolutionResult, ResolutionRule,
+    find_matching_label, resolve_within_document, DeduplicationConfig, LabelMatch, LabelMatchKind,
+    MergeRecord, ResolutionResult, ResolutionRule,
 };
 pub use kg_types::{
     fact_to_kg, KgClaim, KgClaimType, KgEntity, KgEntityType, KgLinkSubtype, KgRelation,

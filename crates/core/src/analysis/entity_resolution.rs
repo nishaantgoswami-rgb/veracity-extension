@@ -279,6 +279,106 @@ pub fn resolve_within_document(entities: Vec<KgEntity>) -> ResolutionResult {
 }
 
 // ---------------------------------------------------------------------------
+// Label-level dedup for KG nodes
+// ---------------------------------------------------------------------------
+
+/// Configuration for label-level entity dedup at KG node creation time.
+#[derive(Debug, Clone)]
+pub struct DeduplicationConfig {
+    /// Jaro-Winkler threshold for fuzzy matching. Default: 0.92.
+    pub jw_threshold: f64,
+    /// Whether dedup is enabled at all. Default: true.
+    pub enabled: bool,
+}
+
+impl Default for DeduplicationConfig {
+    fn default() -> Self {
+        Self {
+            jw_threshold: 0.92,
+            enabled: true,
+        }
+    }
+}
+
+/// The kind of match found when checking an incoming label against existing labels.
+#[derive(Debug, Clone)]
+pub enum LabelMatchKind {
+    /// NFC-normalised case-insensitive exact match.
+    Exact,
+    /// One label is a substring of the other.
+    Substring,
+    /// Jaro-Winkler similarity at or above the configured threshold.
+    Fuzzy { similarity: f64 },
+}
+
+/// Result of checking a new label against existing KG node labels.
+#[derive(Debug, Clone)]
+pub struct LabelMatch {
+    /// Index into the `existing_labels` slice that matched.
+    pub matched_index: usize,
+    /// What kind of match was found.
+    pub kind: LabelMatchKind,
+}
+
+/// Check whether `new_label` matches any of `existing_labels` using the same
+/// three-rule strategy as [`resolve_within_document`]:
+///
+/// 1. Exact match (NFC-normalised, case-insensitive)
+/// 2. Substring containment
+/// 3. Jaro-Winkler similarity >= threshold
+///
+/// Returns the first match found (rules are checked in priority order).
+/// `node_type` filtering should be done by the caller before passing labels.
+pub fn find_matching_label(
+    new_label: &str,
+    existing_labels: &[&str],
+    config: &DeduplicationConfig,
+) -> Option<LabelMatch> {
+    if !config.enabled || existing_labels.is_empty() {
+        return None;
+    }
+
+    let new_norm = normalise(new_label);
+
+    // Rule 1: Exact match
+    for (i, existing) in existing_labels.iter().enumerate() {
+        if normalise(existing) == new_norm {
+            return Some(LabelMatch {
+                matched_index: i,
+                kind: LabelMatchKind::Exact,
+            });
+        }
+    }
+
+    // Rule 2: Substring match
+    for (i, existing) in existing_labels.iter().enumerate() {
+        let existing_lower = existing.to_lowercase();
+        let new_lower = new_label.to_lowercase();
+        if existing_lower != new_lower
+            && (existing_lower.contains(&new_lower) || new_lower.contains(&existing_lower))
+        {
+            return Some(LabelMatch {
+                matched_index: i,
+                kind: LabelMatchKind::Substring,
+            });
+        }
+    }
+
+    // Rule 3: Jaro-Winkler
+    for (i, existing) in existing_labels.iter().enumerate() {
+        let similarity = strsim::jaro_winkler(new_label, existing);
+        if similarity >= config.jw_threshold {
+            return Some(LabelMatch {
+                matched_index: i,
+                kind: LabelMatchKind::Fuzzy { similarity },
+            });
+        }
+    }
+
+    None
+}
+
+// ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
 
@@ -477,5 +577,80 @@ mod tests {
         assert_eq!(result.entities.len(), 1);
         assert_eq!(result.entities[0].id, id);
         assert!(result.merge_log.is_empty());
+    }
+
+    // -----------------------------------------------------------------------
+    // find_matching_label tests
+    // -----------------------------------------------------------------------
+
+    #[test]
+    fn test_label_match_exact() {
+        let config = DeduplicationConfig::default();
+        let existing = vec!["Barack Obama", "Donald Trump"];
+        let result = find_matching_label("barack obama", &existing, &config);
+        assert!(result.is_some());
+        let m = result.unwrap();
+        assert_eq!(m.matched_index, 0);
+        assert!(matches!(m.kind, LabelMatchKind::Exact));
+    }
+
+    #[test]
+    fn test_label_match_substring() {
+        let config = DeduplicationConfig::default();
+        let existing = vec!["Barack Hussein Obama"];
+        let result = find_matching_label("Obama", &existing, &config);
+        assert!(result.is_some());
+        let m = result.unwrap();
+        assert_eq!(m.matched_index, 0);
+        assert!(matches!(m.kind, LabelMatchKind::Substring));
+    }
+
+    #[test]
+    fn test_label_match_fuzzy() {
+        let config = DeduplicationConfig::default();
+        let existing = vec!["Barack Obama"];
+        let result = find_matching_label("Barak Obama", &existing, &config);
+        assert!(result.is_some());
+        let m = result.unwrap();
+        assert!(matches!(m.kind, LabelMatchKind::Fuzzy { .. }));
+    }
+
+    #[test]
+    fn test_label_match_no_match() {
+        let config = DeduplicationConfig::default();
+        let existing = vec!["Barack Obama"];
+        let result = find_matching_label("Donald Trump", &existing, &config);
+        assert!(result.is_none());
+    }
+
+    #[test]
+    fn test_label_match_disabled() {
+        let config = DeduplicationConfig {
+            enabled: false,
+            ..Default::default()
+        };
+        let existing = vec!["Barack Obama"];
+        let result = find_matching_label("Barack Obama", &existing, &config);
+        assert!(result.is_none());
+    }
+
+    #[test]
+    fn test_label_match_custom_threshold() {
+        let config = DeduplicationConfig {
+            jw_threshold: 0.99, // very strict
+            ..Default::default()
+        };
+        let existing = vec!["Barack Obama"];
+        // "Barak Obama" is similar but not 0.99
+        let result = find_matching_label("Barak Obama", &existing, &config);
+        assert!(result.is_none());
+    }
+
+    #[test]
+    fn test_label_match_empty_existing() {
+        let config = DeduplicationConfig::default();
+        let existing: Vec<&str> = vec![];
+        let result = find_matching_label("Barack Obama", &existing, &config);
+        assert!(result.is_none());
     }
 }

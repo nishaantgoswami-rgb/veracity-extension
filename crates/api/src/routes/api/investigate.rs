@@ -1463,7 +1463,12 @@ async fn create_kg_node_handler(
     let user_id = user.id.to_string();
     verify_focus_ownership(pool, &id, &user_id).await?;
 
-    let node = kg_repo::create_node(
+    let dedup_config = veracity_core::analysis::DeduplicationConfig {
+        enabled: body.dedup_enabled,
+        jw_threshold: body.dedup_threshold.unwrap_or(0.92),
+    };
+
+    let outcome = kg_repo::create_node_dedup(
         pool,
         &id,
         &body.label,
@@ -1474,6 +1479,7 @@ async fn create_kg_node_handler(
         &body.provenance_type,
         body.provenance_id.as_deref(),
         body.metadata.as_ref(),
+        Some(&dedup_config),
     )
     .await
     .map_err(|e| {
@@ -1484,7 +1490,17 @@ async fn create_kg_node_handler(
         )
     })?;
 
-    Ok(Json(serde_json::to_value(node).unwrap()))
+    let (node, merged) = match outcome {
+        kg_repo::CreateNodeOutcome::Created(n) => (n, false),
+        kg_repo::CreateNodeOutcome::Merged { node: n, .. } => (n, true),
+    };
+
+    let mut val = serde_json::to_value(&node).unwrap();
+    if let Some(obj) = val.as_object_mut() {
+        obj.insert("dedup_merged".to_string(), serde_json::Value::Bool(merged));
+    }
+
+    Ok(Json(val))
 }
 
 async fn update_kg_node_handler(
@@ -1593,13 +1609,33 @@ async fn create_kg_edge_handler(
     let user_id = user.id.to_string();
     verify_focus_ownership(pool, &id, &user_id).await?;
 
+    // Normalize the relationship type through the typed KgLinkSubtype mapping.
+    // This maps raw extraction labels (e.g. "employed_by", "funded_by") to
+    // canonical subtypes (e.g. "affiliation", "funding"), and passes through
+    // unrecognized labels as-is via the ExtractedLink variant.
+    let link_subtype = veracity_core::analysis::KgLinkSubtype::from_label(&body.relationship_type);
+    let normalized_type = link_subtype.typedb_subtype();
+    // For ExtractedLink, keep the original raw label for display;
+    // for typed subtypes, use the subtype name as the label.
+    let edge_label = match &link_subtype {
+        veracity_core::analysis::KgLinkSubtype::ExtractedLink(_) => {
+            // Preserve original label if caller provided one, else use the raw relationship type
+            Some(
+                body.label
+                    .as_deref()
+                    .unwrap_or(&body.relationship_type),
+            )
+        }
+        _ => body.label.as_deref(),
+    };
+
     let edge = kg_repo::create_edge(
         pool,
         &id,
         &body.from_node_id,
         &body.to_node_id,
-        &body.relationship_type,
-        body.label.as_deref(),
+        normalized_type,
+        edge_label,
         body.confidence_score,
         &body.provenance_type,
         body.provenance_id.as_deref(),

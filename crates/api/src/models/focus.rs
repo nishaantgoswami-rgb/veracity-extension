@@ -120,6 +120,17 @@ pub struct CreateKgNodeRequest {
     pub provenance_type: String,
     pub provenance_id: Option<String>,
     pub metadata: Option<serde_json::Value>,
+    /// Whether to run entity deduplication. Default: true.
+    /// Set to false for bulk imports where speed is more important.
+    #[serde(default = "default_dedup_enabled")]
+    pub dedup_enabled: bool,
+    /// Jaro-Winkler similarity threshold for fuzzy dedup matching.
+    /// Only used when `dedup_enabled` is true. Default: 0.92.
+    pub dedup_threshold: Option<f64>,
+}
+
+fn default_dedup_enabled() -> bool {
+    true
 }
 
 /// Request body for updating a KG node.
