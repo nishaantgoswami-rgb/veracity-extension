@@ -214,10 +214,10 @@
       .attr('stroke-width', 2)
       .attr('class', 'needs-review-pulse');
 
-    // Engine marker gear icons
+    // Engine marker gear icons (only for unreviewed engine nodes)
     const gearGroup = container.append('g').attr('class', 'engine-markers');
     const gearElements = gearGroup.selectAll('g')
-      .data(simNodes.filter(d => d.data.provenance_type === 'engine'))
+      .data(simNodes.filter(d => d.data.provenance_type === 'engine' && !d.data.metadata?.reviewed))
       .join('g')
       .attr('class', 'engine-marker');
 
