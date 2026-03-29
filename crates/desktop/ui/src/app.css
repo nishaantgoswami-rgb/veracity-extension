@@ -26,10 +26,10 @@
   --glass-bg: rgba(20, 20, 20, 0.78);
   --glass-bg-light: rgba(30, 30, 30, 0.72);
   --glass-bg-dark: rgba(12, 12, 12, 0.88);
-  --glass-border: #3d3d3d;
-  --glass-border-light: #333333;
-  --glass-border-hover: #4a4a4a;
-  --glass-border-glow: #3d3d3d;
+  --glass-border: #2f2f2f;
+  --glass-border-light: #2a2a2a;
+  --glass-border-hover: #3a3a3a;
+  --glass-border-glow: #2f2f2f;
   --glass-glow: rgba(255, 255, 255, 0.08);
 
   /* Text */
@@ -42,9 +42,9 @@
   /* Borders */
   --border-color: rgba(101, 126, 150, 0.35);
   --border-color-muted: rgba(67, 89, 109, 0.35);
-  --border-primary: #3d3d3d;
-  --border-subtle: #333333;
-  --border-hover: #4a4a4a;
+  --border-primary: #2f2f2f;
+  --border-subtle: #2a2a2a;
+  --border-hover: #3a3a3a;
   --border-focus: rgba(255, 255, 255, 0.3);
 
   /* Accent colors */
