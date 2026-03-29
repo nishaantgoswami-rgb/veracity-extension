@@ -412,31 +412,31 @@
   }
 
   .hp-filter-pill.active {
-    background: rgba(255, 255, 255, 0.12);
+    background: var(--glass-border-glow);
     border-color: var(--accent-primary);
     color: var(--accent-primary);
   }
 
   .hp-filter-pill.active.f-active {
-    background: rgba(255, 255, 255, 0.12);
+    background: var(--glass-border-glow);
     border-color: var(--accent-primary);
     color: var(--accent-primary);
   }
 
   .hp-filter-pill.active.f-confirmed {
-    background: rgba(63, 185, 80, 0.12);
+    background: color-mix(in srgb, var(--accent-success) 12%, transparent);
     border-color: var(--accent-success);
     color: var(--accent-success);
   }
 
   .hp-filter-pill.active.f-refuted {
-    background: rgba(224, 109, 95, 0.12);
+    background: color-mix(in srgb, var(--accent-danger) 12%, transparent);
     border-color: var(--accent-danger);
     color: var(--accent-danger);
   }
 
   .hp-filter-pill.active.f-abandoned {
-    background: rgba(114, 121, 154, 0.12);
+    background: color-mix(in srgb, var(--text-muted) 12%, transparent);
     border-color: var(--text-muted);
     color: var(--text-muted);
   }
@@ -450,11 +450,11 @@
     align-items: center;
     justify-content: center;
     border-radius: 9px;
-    background: rgba(255, 255, 255, 0.08);
+    background: var(--glass-border);
   }
 
   .hp-filter-pill.active .hp-filter-count {
-    background: rgba(255, 255, 255, 0.12);
+    background: var(--glass-border-glow);
   }
 
   /* -- Hypothesis cards -- */
@@ -525,22 +525,22 @@
   }
 
   .hp-card.active .hp-status-badge {
-    background: rgba(255, 255, 255, 0.15);
+    background: var(--glass-border-hover);
     color: var(--accent-primary);
   }
 
   .hp-card.confirmed .hp-status-badge {
-    background: rgba(63, 185, 80, 0.15);
+    background: color-mix(in srgb, var(--accent-success) 15%, transparent);
     color: var(--accent-success);
   }
 
   .hp-card.refuted .hp-status-badge {
-    background: rgba(224, 109, 95, 0.15);
+    background: color-mix(in srgb, var(--accent-danger) 15%, transparent);
     color: var(--accent-danger);
   }
 
   .hp-card.abandoned .hp-status-badge {
-    background: rgba(114, 121, 154, 0.15);
+    background: color-mix(in srgb, var(--text-muted) 15%, transparent);
     color: var(--text-muted);
   }
 
@@ -665,7 +665,7 @@
     letter-spacing: 0.04em;
     padding: 2px 6px;
     border-radius: 3px;
-    background: rgba(255, 255, 255, 0.12);
+    background: var(--glass-border-glow);
     color: var(--accent-primary);
   }
 
@@ -719,7 +719,7 @@
     padding: 8px 16px;
     border: 1px solid var(--accent-primary);
     border-radius: 8px;
-    background: rgba(255, 255, 255, 0.12);
+    background: var(--glass-border-glow);
     color: var(--accent-primary);
     font-size: 0.8rem;
     font-weight: 600;
@@ -729,7 +729,7 @@
   }
 
   .hp-add-btn:hover:not(:disabled) {
-    background: rgba(255, 255, 255, 0.2);
+    background: var(--glass-border-hover);
   }
 
   .hp-add-btn:disabled {

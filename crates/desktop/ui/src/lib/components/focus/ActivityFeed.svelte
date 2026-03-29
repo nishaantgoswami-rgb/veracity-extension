@@ -157,29 +157,29 @@
                 <polyline points="8,0 10,3 6,3" fill="var(--accent-primary)" stroke="none"/>
               </svg>
             {:else if activity.kind === 'cycle_complete'}
-              <svg viewBox="0 0 16 16" fill="none" stroke="#4ade80" stroke-width="1.5">
+              <svg viewBox="0 0 16 16" fill="none" stroke="var(--accent-success)" stroke-width="1.5">
                 <polyline points="3,8 6.5,12 13,4" stroke-linecap="round" stroke-linejoin="round"/>
               </svg>
             {:else if activity.kind === 'cycle_error'}
-              <svg viewBox="0 0 16 16" fill="none" stroke="#ef4444" stroke-width="1.5">
+              <svg viewBox="0 0 16 16" fill="none" stroke="var(--accent-danger)" stroke-width="1.5">
                 <circle cx="8" cy="8" r="6"/>
                 <line x1="5.5" y1="5.5" x2="10.5" y2="10.5" stroke-linecap="round"/>
                 <line x1="10.5" y1="5.5" x2="5.5" y2="10.5" stroke-linecap="round"/>
               </svg>
             {:else if activity.kind === 'gaps_identified'}
-              <svg viewBox="0 0 16 16" fill="none" stroke="#fbbf24" stroke-width="1.5">
+              <svg viewBox="0 0 16 16" fill="none" stroke="var(--accent-warning)" stroke-width="1.5">
                 <circle cx="7" cy="7" r="4.5"/>
                 <line x1="10.5" y1="10.5" x2="14" y2="14" stroke-linecap="round"/>
               </svg>
             {:else if activity.kind === 'evidence_gathered'}
-              <svg viewBox="0 0 16 16" fill="none" stroke="#818cf8" stroke-width="1.5">
+              <svg viewBox="0 0 16 16" fill="none" stroke="var(--accent-primary)" stroke-width="1.5">
                 <rect x="3" y="2" width="10" height="12" rx="1"/>
                 <line x1="5.5" y1="5.5" x2="10.5" y2="5.5" stroke-linecap="round"/>
                 <line x1="5.5" y1="8" x2="10.5" y2="8" stroke-linecap="round"/>
                 <line x1="5.5" y1="10.5" x2="8" y2="10.5" stroke-linecap="round"/>
               </svg>
             {:else if activity.kind === 'evaluation_complete'}
-              <svg viewBox="0 0 16 16" fill="none" stroke="#a78bfa" stroke-width="1.5">
+              <svg viewBox="0 0 16 16" fill="none" stroke="var(--accent-primary)" stroke-width="1.5">
                 <line x1="8" y1="2" x2="8" y2="13" stroke-linecap="round"/>
                 <line x1="3" y1="6" x2="13" y2="6" stroke-linecap="round"/>
                 <path d="M4.5 6 L3 10" stroke-linecap="round"/>
@@ -200,12 +200,12 @@
                 <line x1="11" y1="9" x2="11.5" y2="10.5"/>
               </svg>
             {:else if activity.kind === 'engine_paused'}
-              <svg viewBox="0 0 16 16" fill="none" stroke="#fbbf24" stroke-width="1.5">
+              <svg viewBox="0 0 16 16" fill="none" stroke="var(--accent-warning)" stroke-width="1.5">
                 <rect x="4" y="3" width="3" height="10" rx="1"/>
                 <rect x="9" y="3" width="3" height="10" rx="1"/>
               </svg>
             {:else if activity.kind === 'engine_complete'}
-              <svg viewBox="0 0 16 16" fill="none" stroke="#9ca3af" stroke-width="1.5">
+              <svg viewBox="0 0 16 16" fill="none" stroke="var(--text-muted)" stroke-width="1.5">
                 <path d="M3 13 L8 3 L13 13" stroke-linecap="round" stroke-linejoin="round"/>
                 <line x1="5" y1="10" x2="11" y2="10" stroke-linecap="round"/>
               </svg>
@@ -255,8 +255,8 @@
     display: flex;
     flex-direction: column;
     height: 100%;
-    background: var(--bg-secondary, #1a1a2e);
-    border: 1px solid var(--glass-border, rgba(255, 255, 255, 0.08));
+    background: var(--bg-secondary);
+    border: 1px solid var(--glass-border);
     border-radius: 8px;
     overflow: hidden;
   }
@@ -267,7 +267,7 @@
     align-items: center;
     gap: 10px;
     padding: 10px 14px;
-    border-bottom: 1px solid var(--glass-border, rgba(255, 255, 255, 0.08));
+    border-bottom: 1px solid var(--glass-border);
     flex-shrink: 0;
     flex-wrap: wrap;
   }
@@ -276,13 +276,13 @@
     font-size: 11px;
     font-weight: 700;
     letter-spacing: 0.08em;
-    color: var(--text-muted, #666);
+    color: var(--text-muted);
   }
 
   .review-badge {
-    background: rgba(251, 191, 36, 0.15);
-    border: 1px solid rgba(251, 191, 36, 0.4);
-    color: #fbbf24;
+    background: color-mix(in srgb, var(--accent-warning) 15%, transparent);
+    border: 1px solid color-mix(in srgb, var(--accent-warning) 40%, transparent);
+    color: var(--accent-warning);
     font-size: 11px;
     font-weight: 600;
     padding: 2px 9px;
@@ -293,7 +293,7 @@
   }
 
   .review-badge:hover {
-    background: rgba(251, 191, 36, 0.25);
+    background: color-mix(in srgb, var(--accent-warning) 25%, transparent);
   }
 
   .filter-group {
@@ -306,22 +306,22 @@
     font-size: 11px;
     padding: 2px 8px;
     border-radius: 4px;
-    border: 1px solid var(--glass-border, rgba(255, 255, 255, 0.08));
+    border: 1px solid var(--glass-border);
     background: transparent;
-    color: var(--text-muted, #666);
+    color: var(--text-muted);
     cursor: pointer;
     transition: background 0.15s, color 0.15s, border-color 0.15s;
   }
 
   .filter-btn:hover {
-    background: rgba(255, 255, 255, 0.05);
-    color: var(--text-secondary, #aaa);
+    background: var(--glass-border-light);
+    color: var(--text-secondary);
   }
 
   .filter-btn.active {
-    background: rgba(255, 255, 255, 0.08);
-    color: var(--text-primary, #eee);
-    border-color: rgba(255, 255, 255, 0.2);
+    background: var(--glass-border);
+    color: var(--text-primary);
+    border-color: var(--glass-border-hover);
   }
 
   /* ── Feed list ── */
@@ -333,20 +333,20 @@
   }
 
   .feed-item {
-    border-bottom: 1px solid var(--glass-border, rgba(255, 255, 255, 0.04));
+    border-bottom: 1px solid var(--glass-border-light);
     transition: background 0.15s;
   }
 
   .feed-item:hover {
-    background: rgba(255, 255, 255, 0.04);
+    background: var(--glass-border-light);
   }
 
   .feed-item.error {
-    background: rgba(255, 0, 0, 0.07);
+    background: color-mix(in srgb, var(--accent-danger) 7%, transparent);
   }
 
   .feed-item.error:hover {
-    background: rgba(255, 0, 0, 0.12);
+    background: color-mix(in srgb, var(--accent-danger) 12%, transparent);
   }
 
   /* ── Feed row ── */
@@ -376,20 +376,20 @@
     flex-shrink: 0;
     font-size: 10px;
     font-family: monospace;
-    color: var(--text-muted, #666);
+    color: var(--text-muted);
     min-width: 52px;
   }
 
   .feed-message {
     flex: 1;
     font-size: 12px;
-    color: var(--text-secondary, #aaa);
+    color: var(--text-secondary);
     word-break: break-word;
   }
 
   .expand-toggle {
     flex-shrink: 0;
-    color: var(--text-muted, #666);
+    color: var(--text-muted);
     cursor: pointer;
     display: flex;
     align-items: center;
@@ -411,7 +411,7 @@
     display: flex;
     flex-direction: column;
     gap: 3px;
-    background: rgba(0, 0, 0, 0.15);
+    background: var(--glass-bg-dark);
   }
 
   .detail-row {
@@ -422,14 +422,14 @@
 
   .detail-key {
     flex-shrink: 0;
-    color: var(--text-muted, #666);
+    color: var(--text-muted);
     font-family: monospace;
     min-width: 80px;
     text-align: right;
   }
 
   .detail-value {
-    color: var(--text-secondary, #aaa);
+    color: var(--text-secondary);
     font-family: monospace;
     word-break: break-all;
     white-space: pre-wrap;
@@ -439,7 +439,7 @@
   .feed-empty {
     padding: 24px 16px;
     text-align: center;
-    color: var(--text-muted, #666);
+    color: var(--text-muted);
     font-size: 12px;
     font-style: italic;
     margin: 0;
@@ -455,11 +455,11 @@
   }
 
   .feed-list::-webkit-scrollbar-thumb {
-    background: rgba(255, 255, 255, 0.1);
+    background: var(--glass-border);
     border-radius: 2px;
   }
 
   .feed-list::-webkit-scrollbar-thumb:hover {
-    background: rgba(255, 255, 255, 0.2);
+    background: var(--glass-border-hover);
   }
 </style>

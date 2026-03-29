@@ -20,11 +20,11 @@
 
   // Accent colors per section type
   const TYPE_ACCENTS: Record<SectionType, string> = {
-    fact: '#34d399',
-    warning: '#f59e0b',
-    analysis: 'var(--accent-primary, #7ab8e6)',
-    gap: '#a78bfa',
-    comparison: '#f472b6',
+    fact: 'var(--accent-success)',
+    warning: 'var(--accent-warning)',
+    analysis: 'var(--accent-primary)',
+    gap: 'var(--source-independent)',
+    comparison: 'var(--accent-danger)',
     default: 'transparent',
   };
 
@@ -90,33 +90,33 @@
               <span class="ma-section-icon" aria-hidden="true">
                 {#if section.type === 'fact'}
                   <!-- Checkmark in circle (green) -->
-                  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#34d399" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="var(--accent-success)" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
                     <circle cx="8" cy="8" r="6.5"/>
                     <polyline points="5,8.5 7,10.5 11,6"/>
                   </svg>
                 {:else if section.type === 'warning'}
                   <!-- Warning triangle (amber) -->
-                  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#f59e0b" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="var(--accent-warning)" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M8 2L14.5 13.5H1.5L8 2z"/>
                     <line x1="8" y1="6.5" x2="8" y2="9.5"/>
-                    <circle cx="8" cy="11.5" r="0.5" fill="#f59e0b"/>
+                    <circle cx="8" cy="11.5" r="0.5" fill="var(--accent-warning)"/>
                   </svg>
                 {:else if section.type === 'analysis'}
                   <!-- Magnifying glass (blue) -->
-                  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="var(--accent-primary, #7ab8e6)" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="var(--accent-primary)" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
                     <circle cx="7" cy="7" r="4.5"/>
                     <line x1="10.5" y1="10.5" x2="13.5" y2="13.5"/>
                   </svg>
                 {:else if section.type === 'gap'}
                   <!-- Compass arrow pointing out (purple) -->
-                  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#a78bfa" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="var(--source-independent)" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
                     <circle cx="8" cy="8" r="6.5"/>
                     <polygon points="10.5,4 12,8 10.5,12 8,10.5 5.5,12 4,8 5.5,4 8,5.5" fill="none"/>
-                    <circle cx="8" cy="8" r="1.25" fill="#a78bfa" stroke="none"/>
+                    <circle cx="8" cy="8" r="1.25" fill="var(--source-independent)" stroke="none"/>
                   </svg>
                 {:else if section.type === 'comparison'}
                   <!-- Two arrows facing each other (pink) -->
-                  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#f472b6" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="var(--accent-danger)" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
                     <line x1="2" y1="6" x2="10" y2="6"/>
                     <polyline points="7,3.5 10,6 7,8.5"/>
                     <line x1="14" y1="10" x2="6" y2="10"/>
@@ -173,7 +173,7 @@
   }
 
   .ma-section--default {
-    background: rgba(255, 255, 255, 0.02);
+    background: var(--glass-glow);
     border-left-color: var(--glass-border);
   }
 
@@ -227,13 +227,13 @@
     font-size: 0.85em;
     padding: 2px 6px;
     border-radius: 4px;
-    background: rgba(255, 255, 255, 0.06);
+    background: var(--glass-glow);
     color: var(--accent-primary);
   }
   .ma-section-body :global(a) {
     color: var(--accent-primary);
     text-decoration: none;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.3);
+    border-bottom: 1px solid var(--border-focus);
     transition: border-color 0.12s;
   }
   .ma-section-body :global(a:hover) {
@@ -305,7 +305,7 @@
   .ma-preamble :global(a) {
     color: var(--accent-primary);
     text-decoration: none;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.3);
+    border-bottom: 1px solid var(--border-focus);
   }
   .ma-preamble :global(table) {
     width: 100%;

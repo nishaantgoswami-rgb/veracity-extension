@@ -112,10 +112,10 @@
   }
 
   .ti-focused .ti-chrome {
-    border-color: rgba(255, 255, 255, 0.4);
+    border-color: var(--border-focus);
     box-shadow:
-      0 0 0 1px rgba(255, 255, 255, 0.1),
-      0 4px 24px -4px rgba(0, 0, 0, 0.3);
+      0 0 0 1px var(--glass-border),
+      var(--shadow-sm);
   }
 
   .ti-row {
@@ -141,7 +141,7 @@
 
   .ti-depth-btn:hover {
     color: var(--text-primary);
-    background: rgba(255, 255, 255, 0.04);
+    background: var(--glass-glow);
   }
 
   .ti-depth-letter {
@@ -151,12 +151,12 @@
     align-items: center;
     justify-content: center;
     border-radius: 4px;
-    background: rgba(255, 255, 255, 0.12);
+    background: var(--glass-border-glow);
     color: var(--accent-primary);
     font-size: 0.65rem;
     font-weight: 800;
     letter-spacing: 0;
-    font-family: var(--font-mono, monospace);
+    font-family: var(--font-mono);
   }
 
   .ti-depth-label {
@@ -169,7 +169,7 @@
 
   .ti-depth-desc {
     font-size: 11px;
-    color: var(--text-tertiary, #666);
+    color: var(--text-tertiary);
     display: block;
     line-height: 1.2;
   }
@@ -257,11 +257,11 @@
   }
 
   .ti-send-queue {
-    background: rgba(255, 255, 255, 0.15);
+    background: var(--glass-border-glow);
     color: var(--accent-primary);
   }
 
   .ti-send-queue:hover:not(:disabled) {
-    background: rgba(255, 255, 255, 0.25);
+    background: var(--glass-border-hover);
   }
 </style>

@@ -51,13 +51,13 @@
   .banner.warning {
     border-left-color: var(--accent-warning);
     color: var(--accent-warning);
-    background: rgba(227, 177, 91, 0.08);
+    background: var(--alert-warning-bg);
   }
 
   .banner.danger {
     border-left-color: var(--accent-danger);
     color: var(--accent-danger);
-    background: rgba(224, 109, 95, 0.08);
+    background: var(--alert-danger-bg);
   }
 
   .banner-dot {

@@ -191,9 +191,9 @@
 
   .tv-conflict-card {
     padding: 12px 14px;
-    border: 1px solid rgba(224, 109, 95, 0.3);
+    border: 1px solid color-mix(in srgb, var(--accent-danger) 30%, transparent);
     border-radius: 8px;
-    background: rgba(224, 109, 95, 0.06);
+    background: color-mix(in srgb, var(--accent-danger) 6%, transparent);
   }
 
   .tv-conflict-desc {
@@ -214,7 +214,7 @@
     font-weight: 600;
     padding: 3px 8px;
     border-radius: 4px;
-    background: rgba(224, 109, 95, 0.12);
+    background: color-mix(in srgb, var(--accent-danger) 12%, transparent);
     color: var(--accent-danger);
   }
 
@@ -285,8 +285,8 @@
   }
 
   .tv-content.conflict {
-    border-color: rgba(224, 109, 95, 0.35);
-    background: rgba(224, 109, 95, 0.04);
+    border-color: color-mix(in srgb, var(--accent-danger) 35%, transparent);
+    background: color-mix(in srgb, var(--accent-danger) 4%, transparent);
   }
 
   .tv-date-row {
@@ -327,7 +327,7 @@
     letter-spacing: 0.04em;
     padding: 2px 6px;
     border-radius: 3px;
-    background: rgba(224, 109, 95, 0.15);
+    background: color-mix(in srgb, var(--accent-danger) 15%, transparent);
     color: var(--accent-danger);
   }
 
@@ -363,13 +363,13 @@
     color: var(--accent-primary);
     text-decoration: none;
     padding: 2px 6px;
-    background: rgba(255, 255, 255, 0.08);
+    background: var(--glass-border);
     border-radius: 3px;
     transition: background 0.12s;
   }
 
   .tv-source-link:hover {
-    background: rgba(255, 255, 255, 0.16);
+    background: var(--glass-border-hover);
   }
 
   /* ── Inline conflict dates ── */
@@ -391,7 +391,7 @@
 
   .tv-inline-conflict-date {
     padding: 2px 6px;
-    background: rgba(224, 109, 95, 0.1);
+    background: color-mix(in srgb, var(--accent-danger) 10%, transparent);
     border-radius: 3px;
     color: var(--accent-danger);
     font-weight: 600;

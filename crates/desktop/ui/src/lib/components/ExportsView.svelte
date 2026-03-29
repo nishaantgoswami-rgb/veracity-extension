@@ -134,7 +134,7 @@
     justify-content: center;
     width: 48px;
     height: 48px;
-    background: rgba(88, 166, 255, 0.1);
+    background: var(--alert-info-bg);
     border-radius: var(--border-radius-lg);
     color: var(--accent-primary);
     flex-shrink: 0;
@@ -186,7 +186,7 @@
     gap: var(--spacing-sm);
     margin-top: var(--spacing-xl);
     padding: var(--spacing-sm) var(--spacing-md);
-    background: rgba(88, 166, 255, 0.1);
+    background: var(--alert-info-bg);
     border-radius: var(--border-radius);
     color: var(--text-secondary);
     font-size: var(--font-size-sm);

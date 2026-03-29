@@ -273,21 +273,21 @@
   }
 
   .mv-cell.gap {
-    background: rgba(122, 121, 154, 0.05);
+    background: color-mix(in srgb, var(--text-muted) 5%, transparent);
     border-style: dashed;
     opacity: 0.6;
   }
 
   .mv-cell.high {
-    background: rgba(63, 185, 80, 0.2);
+    background: color-mix(in srgb, var(--accent-success) 20%, transparent);
   }
 
   .mv-cell.medium {
-    background: rgba(227, 177, 91, 0.2);
+    background: color-mix(in srgb, var(--accent-warning) 20%, transparent);
   }
 
   .mv-cell.low {
-    background: rgba(224, 109, 95, 0.2);
+    background: color-mix(in srgb, var(--accent-danger) 20%, transparent);
   }
 
   .mv-cell.selected {

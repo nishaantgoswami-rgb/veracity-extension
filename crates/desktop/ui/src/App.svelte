@@ -984,8 +984,8 @@
     align-items: center;
     justify-content: space-between;
     height: 38px;
-    background: #141414;
-    border-bottom: 1px solid #2d2d2d;
+    background: var(--bg-input);
+    border-bottom: 1px solid var(--bg-elevated);
     padding: 0 12px;
     user-select: none;
     -webkit-app-region: drag;
@@ -1020,14 +1020,14 @@
   .titlebar-pill {
     padding: 4px 8px;
     border-radius: 999px;
-    background: rgba(255, 255, 255, 0.12);
-    color: #a9d1ef;
+    background: var(--glass-border-glow);
+    color: var(--text-secondary);
     font-size: 11px;
     white-space: nowrap;
   }
 
   .titlebar-pill.muted {
-    background: rgba(255, 255, 255, 0.05);
+    background: var(--glass-border-light);
     color: var(--text-secondary);
   }
 
@@ -1036,7 +1036,7 @@
     font-weight: 700;
     letter-spacing: 0.1em;
     color: var(--accent-primary);
-    text-shadow: 0 0 20px rgba(88, 166, 255, 0.4);
+    text-shadow: 0 0 20px color-mix(in srgb, var(--accent-primary) 40%, transparent);
   }
 
   .titlebar-controls {
@@ -1062,13 +1062,13 @@
   }
 
   .titlebar-btn:hover {
-    background: rgba(255, 255, 255, 0.08);
+    background: var(--glass-border);
     color: var(--text-primary);
   }
 
   .titlebar-btn.close:hover {
-    background: #e81123;
-    color: white;
+    background: var(--accent-danger);
+    color: var(--text-inverse);
   }
 
   .app {
@@ -1088,8 +1088,8 @@
     flex-direction: column;
     overflow: hidden;
     background:
-      radial-gradient(circle at top, rgba(255, 255, 255, 0.06), transparent 32%),
-      linear-gradient(180deg, #111b25 0%, #0f1822 100%);
+      radial-gradient(circle at top, var(--glass-border-light), transparent 32%),
+      linear-gradient(180deg, var(--bg-secondary) 0%, var(--bg-primary) 100%);
     min-width: 0;
   }
 
@@ -1100,8 +1100,8 @@
     justify-content: space-between;
     gap: 24px;
     padding: 22px 24px 18px;
-    background: rgba(14, 22, 30, 0.88);
-    border-bottom: 1px solid rgba(133, 165, 194, 0.14);
+    background: var(--glass-bg-dark);
+    border-bottom: 1px solid var(--border-color-muted);
     flex-shrink: 0;
   }
 
@@ -1127,8 +1127,8 @@
 
   .article-count {
     font-size: 0.76rem;
-    color: #aad3ef;
-    background: rgba(255, 255, 255, 0.12);
+    color: var(--text-secondary);
+    background: var(--glass-border-glow);
     padding: 8px 12px;
     border-radius: 999px;
     flex-shrink: 0;
@@ -1138,7 +1138,7 @@
 
   .article-count.muted {
     color: var(--text-secondary);
-    background: rgba(255, 255, 255, 0.05);
+    background: var(--glass-border-light);
   }
 
   .header-right {
@@ -1230,7 +1230,7 @@
     gap: var(--spacing-sm);
     padding: var(--spacing-md);
     border-radius: var(--border-radius);
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+    box-shadow: var(--shadow-sm);
     animation: slideIn 0.2s ease-out;
   }
 
@@ -1246,27 +1246,27 @@
   }
 
   .notification-error {
-    background-color: rgba(248, 81, 73, 0.95);
-    color: white;
-    border-left: 3px solid #f85149;
+    background-color: color-mix(in srgb, var(--accent-danger) 95%, transparent);
+    color: var(--text-inverse);
+    border-left: 3px solid var(--accent-danger);
   }
 
   .notification-warning {
-    background-color: rgba(210, 153, 34, 0.95);
-    color: white;
-    border-left: 3px solid #d29922;
+    background-color: color-mix(in srgb, var(--accent-warning) 95%, transparent);
+    color: var(--text-inverse);
+    border-left: 3px solid var(--accent-warning);
   }
 
   .notification-success {
-    background-color: rgba(46, 160, 67, 0.95);
-    color: white;
-    border-left: 3px solid #2ea043;
+    background-color: color-mix(in srgb, var(--accent-success) 95%, transparent);
+    color: var(--text-inverse);
+    border-left: 3px solid var(--accent-success);
   }
 
   .notification-info {
-    background-color: rgba(88, 166, 255, 0.95);
-    color: white;
-    border-left: 3px solid #58a6ff;
+    background-color: color-mix(in srgb, var(--accent-primary) 95%, transparent);
+    color: var(--text-inverse);
+    border-left: 3px solid var(--accent-primary);
   }
 
   .notification-icon {
@@ -1295,10 +1295,10 @@
 
   .notification-action {
     padding: 4px 10px;
-    background-color: rgba(255, 255, 255, 0.2);
+    background-color: var(--glass-border-hover);
     border: none;
     border-radius: 4px;
-    color: white;
+    color: var(--text-inverse);
     font-size: 0.8rem;
     font-weight: 500;
     cursor: pointer;
@@ -1306,7 +1306,7 @@
   }
 
   .notification-action:hover {
-    background-color: rgba(255, 255, 255, 0.3);
+    background-color: var(--border-focus);
   }
 
   .notification-dismiss {
@@ -1319,14 +1319,14 @@
     background: transparent;
     border: none;
     border-radius: 50%;
-    color: rgba(255, 255, 255, 0.7);
+    color: var(--text-secondary);
     cursor: pointer;
     transition: all 0.15s;
   }
 
   .notification-dismiss:hover {
-    background-color: rgba(255, 255, 255, 0.1);
-    color: white;
+    background-color: var(--glass-border);
+    color: var(--text-inverse);
   }
 
   .notification-dismiss svg {
@@ -1377,7 +1377,7 @@
   .mobile-menu-overlay {
     position: fixed;
     inset: 0;
-    background: rgba(0, 0, 0, 0.6);
+    background: var(--overlay-bg);
     backdrop-filter: blur(4px);
     z-index: 100;
     animation: fadeIn 0.15s ease;
@@ -1467,7 +1467,7 @@
   }
 
   .mobile-nav-item.active {
-    background: rgba(88, 166, 255, 0.15);
+    background: color-mix(in srgb, var(--accent-primary) 15%, transparent);
     color: var(--accent-primary);
   }
 
@@ -1518,8 +1518,8 @@
     gap: 8px;
     padding: 18px;
     border-radius: 18px;
-    border: 1px solid rgba(133, 165, 194, 0.14);
-    background: rgba(18, 29, 40, 0.88);
+    border: 1px solid var(--border-color-muted);
+    background: var(--glass-bg-dark);
   }
 
   .sourcebook-value {
@@ -1545,8 +1545,8 @@
   .source-badge {
     padding: 5px 9px;
     border-radius: 999px;
-    background: rgba(255, 255, 255, 0.1);
-    color: #a9d1ef;
+    background: var(--glass-border);
+    color: var(--text-secondary);
     font-size: 0.72rem;
     text-transform: uppercase;
     letter-spacing: 0.08em;
@@ -1565,8 +1565,8 @@
     justify-content: space-between;
     gap: 20px;
     padding: 20px;
-    background: rgba(18, 29, 40, 0.88);
-    border: 1px solid rgba(133, 165, 194, 0.14);
+    background: var(--glass-bg-dark);
+    border: 1px solid var(--border-color-muted);
     border-radius: 18px;
     transition: all 0.15s ease;
     text-align: left;
@@ -1574,7 +1574,7 @@
   }
 
   .source-item:hover {
-    background: rgba(22, 34, 47, 0.94);
+    background: var(--glass-bg);
     border-color: var(--glass-border-hover);
   }
 
@@ -1611,14 +1611,14 @@
     font-size: 0.75rem;
     padding: 5px 9px;
     border-radius: 999px;
-    background: rgba(46, 160, 67, 0.15);
-    color: #2ea043;
+    background: color-mix(in srgb, var(--accent-success) 15%, transparent);
+    color: var(--accent-success);
     flex-shrink: 0;
   }
 
   .source-type.inactive {
-    background: rgba(248, 81, 73, 0.15);
-    color: #f85149;
+    background: color-mix(in srgb, var(--accent-danger) 15%, transparent);
+    color: var(--accent-danger);
   }
 
   .sources-list .empty-state {
@@ -1636,9 +1636,9 @@
 
   .source-action {
     padding: 10px 14px;
-    border: 1px solid rgba(133, 165, 194, 0.18);
+    border: 1px solid var(--border-color);
     border-radius: 12px;
-    background: rgba(255, 255, 255, 0.03);
+    background: var(--glass-border-light);
     color: var(--text-primary);
     cursor: pointer;
   }
@@ -1648,7 +1648,7 @@
     background: var(--accent-primary);
     border: none;
     border-radius: 8px;
-    color: white;
+    color: var(--text-inverse);
     font-size: 0.9rem;
     cursor: pointer;
     transition: all 0.15s ease;
@@ -1660,8 +1660,8 @@
 
   .add-source-btn.secondary {
     margin-top: 0;
-    background: rgba(255, 255, 255, 0.04);
-    border: 1px solid rgba(133, 165, 194, 0.16);
+    background: var(--glass-border-light);
+    border: 1px solid var(--border-color-muted);
     color: var(--text-primary);
   }
 

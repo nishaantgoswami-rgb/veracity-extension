@@ -5,14 +5,14 @@
 
   // Accent color palette for narrative frames — cycles through
   const FRAME_ACCENTS = [
-    '#7ab8e6', // blue
-    '#a78bfa', // purple
-    '#f59e0b', // amber
-    '#34d399', // emerald
-    '#f472b6', // pink
-    '#60a5fa', // sky
-    '#e3b15b', // gold
-    '#e06d5f', // coral
+    'var(--source-government)', // blue
+    'var(--source-independent)', // warm
+    'var(--accent-warning)', // amber
+    'var(--accent-success)', // emerald
+    'var(--accent-danger)', // coral
+    'var(--source-msm)', // muted blue
+    'var(--provenance-medium)', // gold
+    'var(--source-substack)', // orange
   ];
 
   function accentFor(index: number): string {

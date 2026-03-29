@@ -39,13 +39,13 @@
   // Icon colors per source type
   const TYPE_COLORS: Record<InvestigationSourceType, string> = {
     government: 'var(--source-government)',
-    academic: '#a78bfa',
+    academic: 'var(--source-independent)',
     news: 'var(--source-msm)',
     blog: 'var(--source-substack)',
-    social_media: '#f472b6',
+    social_media: 'var(--accent-danger)',
     press_release: 'var(--accent-warning)',
-    legal: '#60a5fa',
-    data_repository: '#34d399',
+    legal: 'var(--source-government)',
+    data_repository: 'var(--accent-success)',
     primary_document: 'var(--provenance-high)',
     other: 'var(--text-muted)',
   };
@@ -172,7 +172,7 @@
     align-items: center;
     justify-content: center;
     border-radius: 9px;
-    background: rgba(255, 255, 255, 0.08);
+    background: var(--glass-border);
   }
 
   /* ── Source cards ── */
@@ -201,11 +201,11 @@
 
   .eb-card.primary {
     border-left: 3px solid var(--provenance-high);
-    background: rgba(63, 185, 80, 0.04);
+    background: color-mix(in srgb, var(--provenance-high) 4%, transparent);
   }
 
   .eb-card.primary:hover {
-    background: rgba(63, 185, 80, 0.08);
+    background: color-mix(in srgb, var(--provenance-high) 8%, transparent);
   }
 
   .eb-card-top {
@@ -233,7 +233,7 @@
     letter-spacing: 0.06em;
     padding: 2px 6px;
     border-radius: 3px;
-    background: rgba(63, 185, 80, 0.15);
+    background: color-mix(in srgb, var(--provenance-high) 15%, transparent);
     color: var(--provenance-high);
     flex-shrink: 0;
     white-space: nowrap;

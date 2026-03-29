@@ -676,8 +676,8 @@
     max-width: 848px;
     margin: 0 auto;
     padding: 0 24px;
-    border-bottom: 1px solid rgba(133, 165, 194, 0.14);
-    background: rgba(14, 22, 30, 0.88);
+    border-bottom: 1px solid var(--border-color-muted);
+    background: var(--glass-bg-dark);
     flex-shrink: 0;
   }
 
@@ -790,11 +790,11 @@
     letter-spacing: 0.06em;
     padding: 3px 10px;
     border-radius: 4px;
-    color: white;
+    color: var(--text-inverse);
     flex-shrink: 0;
   }
 
-  .plan-tag--premium { background: #a855f7; }
+  .plan-tag--premium { background: var(--source-independent); }
   .plan-tag--standard { background: var(--accent-primary); }
   .plan-tag--free { background: var(--text-muted); }
 
@@ -1124,7 +1124,7 @@
 
   .btn-primary {
     background: var(--accent-primary);
-    color: #ffffff;
+    color: var(--text-inverse);
     border: none;
     padding: var(--spacing-sm) var(--spacing-lg);
     font-weight: var(--font-weight-medium, 500);
@@ -1142,14 +1142,14 @@
   }
 
   .btn-danger {
-    background: rgba(248, 81, 73, 0.2);
+    background: color-mix(in srgb, var(--accent-danger) 20%, transparent);
     color: var(--accent-danger);
     border: 1px solid var(--accent-danger);
     padding: var(--spacing-sm) var(--spacing-md);
   }
 
   .btn-danger:hover {
-    background: rgba(248, 81, 73, 0.3);
+    background: color-mix(in srgb, var(--accent-danger) 30%, transparent);
   }
 
   .btn-secondary {
@@ -1174,7 +1174,7 @@
     width: 64px;
     height: 64px;
     margin: 0 auto var(--spacing-md);
-    background: linear-gradient(135deg, var(--accent-primary), #a855f7);
+    background: linear-gradient(135deg, var(--accent-primary), var(--source-independent));
     border-radius: 16px;
     display: flex;
     align-items: center;
@@ -1184,7 +1184,7 @@
   .logo-text {
     font-size: 32px;
     font-weight: var(--font-weight-bold);
-    color: #ffffff;
+    color: var(--text-inverse);
   }
 
   .about-info h4 {
@@ -1290,12 +1290,12 @@
 
   .searxng-status.success {
     color: var(--accent-success);
-    background: rgba(34, 197, 94, 0.1);
+    background: color-mix(in srgb, var(--accent-success) 10%, transparent);
   }
 
   .searxng-status.error {
     color: var(--accent-danger);
-    background: rgba(248, 81, 73, 0.1);
+    background: color-mix(in srgb, var(--accent-danger) 10%, transparent);
   }
 
   .save-message {

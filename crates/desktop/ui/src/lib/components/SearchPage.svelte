@@ -340,7 +340,7 @@
   .search-input:focus {
     outline: none;
     border-color: var(--accent-primary);
-    box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-primary) 10%, transparent);
   }
 
   .search-input::placeholder {
@@ -449,7 +449,7 @@
 
   .source-card.subscribed {
     border-color: var(--accent-success);
-    background: rgba(34, 197, 94, 0.05);
+    background: color-mix(in srgb, var(--accent-success) 5%, transparent);
   }
 
   .source-info {
@@ -478,12 +478,12 @@
   }
 
   .badge.rss {
-    background: rgba(59, 130, 246, 0.15);
+    background: color-mix(in srgb, var(--accent-primary) 15%, transparent);
     color: var(--accent-primary);
   }
 
   .badge.scrape {
-    background: rgba(245, 158, 11, 0.15);
+    background: color-mix(in srgb, var(--accent-warning) 15%, transparent);
     color: var(--accent-warning);
   }
 
@@ -509,7 +509,7 @@
   .follow-btn {
     padding: var(--spacing-sm) var(--spacing-md);
     background: var(--accent-primary);
-    color: white;
+    color: var(--text-inverse);
     border: none;
     border-radius: var(--radius-md);
     font-size: 0.875rem;
@@ -533,8 +533,8 @@
   .btn-spinner {
     width: 14px;
     height: 14px;
-    border: 2px solid rgba(255,255,255,0.3);
-    border-top-color: white;
+    border: 2px solid var(--glass-border);
+    border-top-color: var(--text-primary);
     border-radius: 50%;
     animation: spin 0.8s linear infinite;
   }
@@ -568,14 +568,14 @@
     justify-content: space-between;
     align-items: center;
     padding: var(--spacing-md);
-    background: linear-gradient(135deg, rgba(139, 92, 246, 0.08) 0%, rgba(139, 92, 246, 0.02) 100%);
-    border: 1px solid rgba(139, 92, 246, 0.2);
+    background: linear-gradient(135deg, color-mix(in srgb, var(--source-independent) 8%, transparent) 0%, color-mix(in srgb, var(--source-independent) 2%, transparent) 100%);
+    border: 1px solid color-mix(in srgb, var(--source-independent) 20%, transparent);
     border-radius: var(--radius-md);
     margin-bottom: var(--spacing-lg);
   }
 
   .topic-card.followed {
-    background: rgba(34, 197, 94, 0.05);
+    background: color-mix(in srgb, var(--accent-success) 5%, transparent);
     border-color: var(--accent-success);
   }
 
@@ -591,13 +591,13 @@
     justify-content: center;
     width: 40px;
     height: 40px;
-    background: rgba(139, 92, 246, 0.15);
+    background: color-mix(in srgb, var(--source-independent) 15%, transparent);
     border-radius: var(--radius-md);
-    color: #8b5cf6;
+    color: var(--source-independent);
   }
 
   .topic-card.followed .topic-icon {
-    background: rgba(34, 197, 94, 0.15);
+    background: color-mix(in srgb, var(--accent-success) 15%, transparent);
     color: var(--accent-success);
   }
 
@@ -619,8 +619,8 @@
 
   .follow-topic-btn {
     padding: var(--spacing-sm) var(--spacing-md);
-    background: #8b5cf6;
-    color: white;
+    background: var(--source-independent);
+    color: var(--text-inverse);
     border: none;
     border-radius: var(--radius-md);
     font-size: 0.875rem;
@@ -633,7 +633,7 @@
   }
 
   .follow-topic-btn:hover:not(:disabled) {
-    background: #7c3aed;
+    background: color-mix(in srgb, var(--source-independent) 85%, black);
   }
 
   .follow-topic-btn:disabled {

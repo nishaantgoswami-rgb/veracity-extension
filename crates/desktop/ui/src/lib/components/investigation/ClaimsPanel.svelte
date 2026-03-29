@@ -196,31 +196,31 @@
   }
 
   .cp-filter-pill.active {
-    background: rgba(255, 255, 255, 0.12);
+    background: var(--glass-border-glow);
     border-color: var(--accent-primary);
     color: var(--accent-primary);
   }
 
   .cp-filter-pill.active.verified {
-    background: rgba(63, 185, 80, 0.12);
+    background: color-mix(in srgb, var(--accent-success) 12%, transparent);
     border-color: var(--accent-success);
     color: var(--accent-success);
   }
 
   .cp-filter-pill.active.disputed {
-    background: rgba(224, 109, 95, 0.12);
+    background: color-mix(in srgb, var(--accent-danger) 12%, transparent);
     border-color: var(--accent-danger);
     color: var(--accent-danger);
   }
 
   .cp-filter-pill.active.unverified {
-    background: rgba(227, 177, 91, 0.12);
+    background: color-mix(in srgb, var(--accent-warning) 12%, transparent);
     border-color: var(--accent-warning);
     color: var(--accent-warning);
   }
 
   .cp-filter-pill.active.opinion {
-    background: rgba(114, 121, 154, 0.12);
+    background: color-mix(in srgb, var(--text-muted) 12%, transparent);
     border-color: var(--text-muted);
     color: var(--text-muted);
   }
@@ -234,11 +234,11 @@
     align-items: center;
     justify-content: center;
     border-radius: 9px;
-    background: rgba(255, 255, 255, 0.08);
+    background: var(--glass-border);
   }
 
   .cp-filter-pill.active .cp-filter-count {
-    background: rgba(255, 255, 255, 0.12);
+    background: var(--glass-border-glow);
   }
 
   /* ── Claim cards ── */
@@ -299,22 +299,22 @@
   }
 
   .cp-card.verified .cp-status-badge {
-    background: rgba(63, 185, 80, 0.15);
+    background: color-mix(in srgb, var(--accent-success) 15%, transparent);
     color: var(--accent-success);
   }
 
   .cp-card.disputed .cp-status-badge {
-    background: rgba(224, 109, 95, 0.15);
+    background: color-mix(in srgb, var(--accent-danger) 15%, transparent);
     color: var(--accent-danger);
   }
 
   .cp-card.unverified .cp-status-badge {
-    background: rgba(227, 177, 91, 0.15);
+    background: color-mix(in srgb, var(--accent-warning) 15%, transparent);
     color: var(--accent-warning);
   }
 
   .cp-card.opinion .cp-status-badge {
-    background: rgba(114, 121, 154, 0.15);
+    background: color-mix(in srgb, var(--text-muted) 15%, transparent);
     color: var(--text-muted);
   }
 
@@ -445,17 +445,17 @@
   }
 
   .cp-evidence-item.supports .cp-evidence-rel-badge {
-    background: rgba(63, 185, 80, 0.12);
+    background: color-mix(in srgb, var(--accent-success) 12%, transparent);
     color: var(--accent-success);
   }
 
   .cp-evidence-item.contradicts .cp-evidence-rel-badge {
-    background: rgba(224, 109, 95, 0.12);
+    background: color-mix(in srgb, var(--accent-danger) 12%, transparent);
     color: var(--accent-danger);
   }
 
   .cp-evidence-item.qualifies .cp-evidence-rel-badge {
-    background: rgba(227, 177, 91, 0.12);
+    background: color-mix(in srgb, var(--accent-warning) 12%, transparent);
     color: var(--accent-warning);
   }
 

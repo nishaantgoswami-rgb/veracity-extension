@@ -245,8 +245,8 @@
   }
 
   .error-message {
-    background: rgba(248, 81, 73, 0.1);
-    border: 1px solid rgba(248, 81, 73, 0.3);
+    background: var(--alert-danger-bg);
+    border: 1px solid color-mix(in srgb, var(--accent-danger) 30%, transparent);
     color: var(--accent-danger);
     padding: var(--spacing-md);
     border-radius: var(--border-radius);
@@ -255,9 +255,9 @@
   }
 
   .confirm-message {
-    background: rgba(45, 164, 78, 0.1);
-    border: 1px solid rgba(45, 164, 78, 0.3);
-    color: var(--accent-success, #2da44e);
+    background: color-mix(in srgb, var(--accent-success) 10%, transparent);
+    border: 1px solid color-mix(in srgb, var(--accent-success) 30%, transparent);
+    color: var(--accent-success);
     padding: var(--spacing-md);
     border-radius: var(--border-radius);
     margin-bottom: var(--spacing-md);

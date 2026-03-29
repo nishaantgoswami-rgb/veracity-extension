@@ -784,7 +784,7 @@
 
   .tm-btn--danger {
     background: var(--accent-danger);
-    color: white;
+    color: var(--text-inverse);
     border-color: var(--accent-danger);
   }
 
@@ -795,7 +795,7 @@
   }
 
   .tm-btn--danger-outline:hover:not(:disabled) {
-    background: rgba(224, 109, 95, 0.1);
+    background: color-mix(in srgb, var(--accent-danger) 10%, transparent);
   }
 
   /* Create form */

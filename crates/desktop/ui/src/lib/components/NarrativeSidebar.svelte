@@ -119,7 +119,7 @@
     flex-direction: column;
     overflow: hidden;
     flex-shrink: 0;
-    box-shadow: inset 1px 0 0 rgba(255, 255, 255, 0.03);
+    box-shadow: inset 1px 0 0 var(--glass-glow);
     transition: width 0.2s ease;
   }
 
@@ -134,7 +134,7 @@
     align-items: center;
     gap: var(--spacing-sm);
     min-height: 48px;
-    background: linear-gradient(180deg, rgba(255,255,255,0.04) 0%, transparent 100%);
+    background: linear-gradient(180deg, var(--glass-glow) 0%, transparent 100%);
   }
 
   .narrative-sidebar.collapsed .sidebar-header {
@@ -249,7 +249,7 @@
 
   .cluster-item:hover {
     border-color: var(--cluster-color, var(--accent-primary));
-    background: rgba(255, 255, 255, 0.05);
+    background: var(--glass-glow);
     box-shadow: 0 0 12px color-mix(in srgb, var(--cluster-color, var(--accent-primary)) 20%, transparent);
   }
 
@@ -328,6 +328,6 @@
     font-size: var(--font-size-xs);
     color: var(--text-secondary);
     text-align: center;
-    background: linear-gradient(0deg, rgba(0,0,0,0.15) 0%, transparent 100%);
+    background: linear-gradient(0deg, var(--glass-bg-dark) 0%, transparent 100%);
   }
 </style>

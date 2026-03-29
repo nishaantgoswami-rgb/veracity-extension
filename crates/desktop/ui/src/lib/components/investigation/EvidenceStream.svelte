@@ -65,21 +65,21 @@
 
 <style>
   .es { display: flex; flex-direction: column; gap: 6px; }
-  .es-stats { display: flex; align-items: center; gap: 12px; padding: 6px 8px; background: rgba(255,255,255,0.03); border-radius: 6px; }
+  .es-stats { display: flex; align-items: center; gap: 12px; padding: 6px 8px; background: var(--glass-border-light); border-radius: 6px; }
   .es-stat { display: flex; align-items: baseline; gap: 4px; }
-  .es-stat-value { font-size: 1.1rem; font-weight: 700; color: var(--text-primary, #e2e8f0); font-variant-numeric: tabular-nums; transition: all 0.3s ease; }
-  .es-stat-label { font-size: 0.6rem; color: var(--text-muted, #64748b); text-transform: uppercase; letter-spacing: 0.05em; }
-  .es-divider { width: 1px; height: 20px; background: var(--glass-border, rgba(255,255,255,0.1)); }
+  .es-stat-value { font-size: 1.1rem; font-weight: 700; color: var(--text-primary); font-variant-numeric: tabular-nums; transition: all 0.3s ease; }
+  .es-stat-label { font-size: 0.6rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; }
+  .es-divider { width: 1px; height: 20px; background: var(--glass-border); }
   .es-confidence { display: flex; align-items: center; gap: 6px; flex: 1; }
-  .es-conf-bar { flex: 1; height: 4px; background: rgba(255,255,255,0.08); border-radius: 2px; overflow: hidden; }
-  .es-conf-fill { height: 100%; background: #60a5fa; border-radius: 2px; transition: width 0.8s ease; }
-  .es-conf-label { font-size: 0.7rem; font-weight: 600; color: #60a5fa; font-variant-numeric: tabular-nums; min-width: 28px; }
-  .es-stability { font-size: 0.6rem; padding: 2px 6px; border-radius: 3px; background: rgba(251,191,36,0.15); color: #fbbf24; text-transform: uppercase; letter-spacing: 0.04em; }
-  .es-stabilizing { background: rgba(96,165,250,0.15); color: #60a5fa; }
-  .es-stable { background: rgba(52,211,153,0.15); color: #34d399; }
+  .es-conf-bar { flex: 1; height: 4px; background: var(--glass-border); border-radius: 2px; overflow: hidden; }
+  .es-conf-fill { height: 100%; background: var(--source-government); border-radius: 2px; transition: width 0.8s ease; }
+  .es-conf-label { font-size: 0.7rem; font-weight: 600; color: var(--source-government); font-variant-numeric: tabular-nums; min-width: 28px; }
+  .es-stability { font-size: 0.6rem; padding: 2px 6px; border-radius: 3px; background: color-mix(in srgb, var(--accent-warning) 15%, transparent); color: var(--accent-warning); text-transform: uppercase; letter-spacing: 0.04em; }
+  .es-stabilizing { background: color-mix(in srgb, var(--source-government) 15%, transparent); color: var(--source-government); }
+  .es-stable { background: color-mix(in srgb, var(--accent-success) 15%, transparent); color: var(--accent-success); }
   .es-ticker { display: flex; flex-direction: column; gap: 2px; max-height: 90px; overflow: hidden; }
   .es-tick-item { display: flex; align-items: center; gap: 6px; padding: 3px 8px; animation: tick-slide 0.3s ease-out; }
   @keyframes tick-slide { from { opacity: 0; transform: translateX(20px); } to { opacity: 1; transform: translateX(0); } }
-  .es-tick-domain { font-size: 0.6rem; font-weight: 600; color: #60a5fa; background: rgba(96,165,250,0.1); padding: 1px 5px; border-radius: 3px; flex-shrink: 0; max-width: 100px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .es-tick-title { font-size: 0.7rem; color: var(--text-secondary, #94a3b8); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .es-tick-domain { font-size: 0.6rem; font-weight: 600; color: var(--source-government); background: color-mix(in srgb, var(--source-government) 10%, transparent); padding: 1px 5px; border-radius: 3px; flex-shrink: 0; max-width: 100px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .es-tick-title { font-size: 0.7rem; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>

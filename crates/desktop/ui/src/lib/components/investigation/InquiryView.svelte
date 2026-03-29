@@ -116,12 +116,12 @@
           <div class="thv-sigil">
             <svg width="32" height="32" viewBox="0 0 32 32" fill="none">
               <!-- Outer hexagon -->
-              <polygon points="16,2 28,9 28,23 16,30 4,23 4,9" stroke="rgba(255,255,255,0.25)" stroke-width="0.8" fill="none"/>
+              <polygon points="16,2 28,9 28,23 16,30 4,23 4,9" stroke="currentColor" stroke-opacity="0.25" stroke-width="0.8" fill="none"/>
               <!-- Inner crosshair -->
-              <line x1="16" y1="8" x2="16" y2="24" stroke="rgba(255,255,255,0.4)" stroke-width="0.6"/>
-              <line x1="8" y1="16" x2="24" y2="16" stroke="rgba(255,255,255,0.4)" stroke-width="0.6"/>
+              <line x1="16" y1="8" x2="16" y2="24" stroke="currentColor" stroke-opacity="0.4" stroke-width="0.6"/>
+              <line x1="8" y1="16" x2="24" y2="16" stroke="currentColor" stroke-opacity="0.4" stroke-width="0.6"/>
               <!-- Center diamond -->
-              <polygon points="16,12 20,16 16,20 12,16" fill="rgba(255,255,255,0.15)" stroke="var(--accent-primary)" stroke-width="1"/>
+              <polygon points="16,12 20,16 16,20 12,16" fill="currentColor" fill-opacity="0.15" stroke="var(--accent-primary)" stroke-width="1"/>
               <!-- Pulsing center -->
               <circle cx="16" cy="16" r="2" fill="var(--accent-primary)" opacity="0.9">
                 <animate attributeName="r" values="2;3;2" dur="3s" repeatCount="indefinite"/>
@@ -215,12 +215,12 @@
     min-height: 0;
     overflow-y: auto;
     scrollbar-width: thin;
-    scrollbar-color: rgba(255, 255, 255, 0.12) transparent;
+    scrollbar-color: var(--scrollbar-thumb) transparent;
   }
 
   .thv::-webkit-scrollbar { width: 4px; }
   .thv::-webkit-scrollbar-track { background: transparent; }
-  .thv::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.12); border-radius: 2px; }
+  .thv::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: 2px; }
 
   .thv-inner {
     max-width: 800px;
@@ -251,8 +251,8 @@
     position: absolute;
     inset: 0;
     background-image:
-      linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+      linear-gradient(var(--glass-border-light) 1px, transparent 1px),
+      linear-gradient(90deg, var(--glass-border-light) 1px, transparent 1px);
     background-size: 48px 48px;
     mask-image: radial-gradient(ellipse 60% 50% at 50% 45%, black 20%, transparent 70%);
     -webkit-mask-image: radial-gradient(ellipse 60% 50% at 50% 45%, black 20%, transparent 70%);
@@ -265,7 +265,7 @@
     left: 0;
     right: 0;
     height: 1px;
-    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.15) 30%, rgba(255, 255, 255, 0.25) 50%, rgba(255, 255, 255, 0.15) 70%, transparent);
+    background: linear-gradient(90deg, transparent, var(--glass-border-glow) 30%, var(--glass-border-hover) 50%, var(--glass-border-glow) 70%, transparent);
     animation: thv-scan 8s linear infinite;
     pointer-events: none;
   }
@@ -287,8 +287,8 @@
     transform: translate(-50%, -50%);
     background: radial-gradient(
       ellipse at center,
-      rgba(255, 255, 255, 0.05) 0%,
-      rgba(255, 255, 255, 0.02) 35%,
+      var(--glass-glow) 0%,
+      var(--glass-border-light) 35%,
       transparent 65%
     );
     pointer-events: none;
@@ -317,20 +317,20 @@
 
   .thv-orbit-1 {
     inset: 10px;
-    border-color: rgba(255, 255, 255, 0.12);
+    border-color: var(--glass-border-glow);
     animation: thv-spin 16s linear infinite;
   }
 
   .thv-orbit-2 {
     inset: -4px;
-    border-color: rgba(255, 255, 255, 0.07);
+    border-color: var(--glass-border-light);
     border-style: dashed;
     animation: thv-spin 28s linear infinite reverse;
   }
 
   .thv-orbit-3 {
     inset: -20px;
-    border-color: rgba(255, 255, 255, 0.04);
+    border-color: var(--glass-glow);
     animation: thv-spin 40s linear infinite;
   }
 
@@ -351,7 +351,7 @@
     opacity: 0.7;
   }
 
-  .thv-orbit-1 .thv-orbit-dot { opacity: 0.9; width: 5px; height: 5px; box-shadow: 0 0 6px rgba(255, 255, 255, 0.5); }
+  .thv-orbit-1 .thv-orbit-dot { opacity: 0.9; width: 5px; height: 5px; box-shadow: 0 0 6px var(--glass-border-hover); }
   .thv-orbit-2 .thv-orbit-dot { opacity: 0.5; }
   .thv-orbit-3 .thv-orbit-dot { opacity: 0.3; width: 3px; height: 3px; }
 
@@ -421,9 +421,9 @@
     align-items: center;
     gap: 12px;
     padding: 10px 14px;
-    border: 1px solid rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--glass-border-light);
     border-radius: 8px;
-    background: rgba(255, 255, 255, 0.02);
+    background: var(--glass-border-light);
     cursor: pointer;
     transition: all 0.2s ease;
     opacity: 0;
@@ -432,8 +432,8 @@
   }
 
   .thv-cap:hover {
-    border-color: rgba(255, 255, 255, 0.25);
-    background: rgba(255, 255, 255, 0.06);
+    border-color: var(--glass-border-hover);
+    background: var(--glass-border-light);
   }
 
   .thv-cap:hover .thv-cap-arrow {
@@ -442,8 +442,8 @@
   }
 
   .thv-cap:hover .thv-cap-icon {
-    background: rgba(255, 255, 255, 0.15);
-    border-color: rgba(255, 255, 255, 0.3);
+    background: var(--glass-border-glow);
+    border-color: var(--border-focus);
   }
 
   .thv-cap-icon {
@@ -454,8 +454,8 @@
     align-items: center;
     justify-content: center;
     border-radius: 6px;
-    background: rgba(255, 255, 255, 0.06);
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: var(--glass-border-light);
+    border: 1px solid var(--glass-border);
     color: var(--accent-primary);
     transition: all 0.2s;
   }
@@ -510,8 +510,8 @@
     width: 5px;
     height: 5px;
     border-radius: 50%;
-    background: #34d399;
-    box-shadow: 0 0 4px rgba(52, 211, 153, 0.5);
+    background: var(--accent-success);
+    box-shadow: 0 0 4px color-mix(in srgb, var(--accent-success) 50%, transparent);
     animation: thv-status-pulse 2.5s ease-in-out infinite;
   }
 
@@ -522,7 +522,7 @@
 
   .thv-status-text {
     font-weight: 600;
-    color: #34d399;
+    color: var(--accent-success);
     text-transform: uppercase;
     letter-spacing: 0.06em;
   }
@@ -559,7 +559,7 @@
     padding: 8px 16px;
     font-size: 13px;
     color: var(--accent-primary);
-    background: rgba(var(--accent-primary-rgb), 0.1);
+    background: color-mix(in srgb, var(--accent-primary) 10%, transparent);
     border-radius: 6px;
     margin-bottom: 8px;
   }

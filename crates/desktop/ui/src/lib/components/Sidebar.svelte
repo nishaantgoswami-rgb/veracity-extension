@@ -469,7 +469,7 @@
     cursor: pointer;
     opacity: 0;
     transition: opacity 0.15s ease, color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+    box-shadow: var(--shadow-sm);
   }
 
   .sidebar:hover .edge-handle,
@@ -479,9 +479,9 @@
 
   .edge-handle:hover {
     color: var(--accent-primary);
-    border-color: rgba(88, 166, 255, 0.4);
+    border-color: color-mix(in srgb, var(--accent-primary) 40%, transparent);
     background: var(--bg-secondary);
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+    box-shadow: var(--shadow-sm);
   }
 
   .edge-handle svg {
@@ -543,7 +543,7 @@
   }
 
   .view-btn.active {
-    background: rgba(255, 255, 255, 0.15);
+    background: var(--glass-border-hover);
     color: var(--accent-primary);
     font-weight: 500;
   }
@@ -554,8 +554,8 @@
     height: 18px;
     padding: 0 5px;
     border-radius: 9px;
-    background: #dc2626;
-    color: white;
+    background: var(--accent-danger);
+    color: var(--text-inverse);
     font-size: 0.65rem;
     font-weight: 700;
     display: flex;
@@ -588,7 +588,7 @@
   }
 
   .collapsed-views .nav-item.active {
-    background: rgba(255, 255, 255, 0.15);
+    background: var(--glass-border-hover);
     color: var(--accent-primary);
   }
 
@@ -637,7 +637,7 @@
   }
 
   .nav-item.active {
-    background: linear-gradient(90deg, rgba(88, 166, 255, 0.18) 0%, rgba(88, 166, 255, 0.05) 100%);
+    background: linear-gradient(90deg, color-mix(in srgb, var(--accent-primary) 18%, transparent) 0%, color-mix(in srgb, var(--accent-primary) 5%, transparent) 100%);
     color: var(--accent-primary);
   }
 
@@ -686,10 +686,10 @@
   }
 
   .feed-item.selected {
-    background: linear-gradient(90deg, rgba(88, 166, 255, 0.18) 0%, rgba(88, 166, 255, 0.05) 100%);
+    background: linear-gradient(90deg, color-mix(in srgb, var(--accent-primary) 18%, transparent) 0%, color-mix(in srgb, var(--accent-primary) 5%, transparent) 100%);
     border-left: 2px solid var(--accent-primary);
     color: var(--text-primary);
-    box-shadow: inset 0 0 20px rgba(88, 166, 255, 0.08);
+    box-shadow: inset 0 0 20px color-mix(in srgb, var(--accent-primary) 8%, transparent);
   }
 
   .feed-item.inactive {
@@ -777,7 +777,7 @@
   .topic-icon {
     flex-shrink: 0;
     opacity: 0.6;
-    color: #a371f7;
+    color: var(--source-independent);
   }
 
   .topic-item:hover .topic-icon {

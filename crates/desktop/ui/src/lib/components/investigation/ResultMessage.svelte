@@ -251,12 +251,12 @@
   .rm-markdown :global(code) {
     font-family: 'JetBrains Mono', 'Fira Code', monospace;
     font-size: 12px;
-    background: rgba(255, 255, 255, 0.06);
+    background: var(--glass-border-light);
     border-radius: 4px;
     padding: 1px 5px;
   }
   .rm-markdown :global(pre) {
-    background: rgba(255, 255, 255, 0.04);
+    background: var(--glass-glow);
     border: 1px solid var(--glass-border);
     border-radius: 8px;
     padding: 12px 16px;
@@ -342,11 +342,11 @@
   }
 
   .rm-section-toggle:hover {
-    background: rgba(255, 255, 255, 0.04);
+    background: var(--glass-glow);
   }
 
   .rm-section--open .rm-section-toggle {
-    background: rgba(255, 255, 255, 0.03);
+    background: var(--glass-border-light);
     color: var(--accent-primary);
   }
 

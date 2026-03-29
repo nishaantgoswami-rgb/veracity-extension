@@ -6,21 +6,21 @@
   let { message, onAbort, query = '' }: { message: ProgressMessage; onAbort?: () => void; query?: string } = $props();
 
   const KIND_META: Record<string, { color: string; label: string }> = {
-    search:   { color: '#7ab8e6', label: 'Search' },
-    read:     { color: '#a78bfa', label: 'Read' },
-    extract:  { color: '#f59e0b', label: 'Extract' },
-    graph:    { color: '#34d399', label: 'Graph' },
-    crossref: { color: '#60a5fa', label: 'Cross-ref' },
-    source:   { color: '#3fb950', label: 'Source' },
-    claim:    { color: '#f59e0b', label: 'Claim' },
-    phase:    { color: '#7ab8e6', label: 'Phase' },
-    delegate: { color: '#c084fc', label: 'Delegate' },
-    thinking: { color: '#7ab8e6', label: 'Thinking' },
-    classify: { color: '#818cf8', label: 'Classify' },
-    plan:     { color: '#38bdf8', label: 'Plan' },
-    evaluate: { color: '#fb923c', label: 'Evaluate' },
-    critique: { color: '#f472b6', label: 'Critique' },
-    evidence: { color: '#34d399', label: 'Evidence' },
+    search:   { color: 'var(--source-government)', label: 'Search' },
+    read:     { color: 'var(--source-independent)', label: 'Read' },
+    extract:  { color: 'var(--accent-warning)', label: 'Extract' },
+    graph:    { color: 'var(--accent-success)', label: 'Graph' },
+    crossref: { color: 'var(--source-government)', label: 'Cross-ref' },
+    source:   { color: 'var(--provenance-high)', label: 'Source' },
+    claim:    { color: 'var(--accent-warning)', label: 'Claim' },
+    phase:    { color: 'var(--source-government)', label: 'Phase' },
+    delegate: { color: 'var(--source-independent)', label: 'Delegate' },
+    thinking: { color: 'var(--source-government)', label: 'Thinking' },
+    classify: { color: 'var(--source-independent)', label: 'Classify' },
+    plan:     { color: 'var(--source-government)', label: 'Plan' },
+    evaluate: { color: 'var(--source-substack)', label: 'Evaluate' },
+    critique: { color: 'var(--accent-danger)', label: 'Critique' },
+    evidence: { color: 'var(--accent-success)', label: 'Evidence' },
   };
 
   // v2 LOI tracking
@@ -138,7 +138,7 @@
       .filter(a => a.kind !== 'phase' && a.kind !== 'source' && a.kind !== 'claim')
       .map(a => ({
         id: a.id,
-        color: KIND_META[a.kind]?.color ?? '#7ab8e6',
+        color: KIND_META[a.kind]?.color ?? 'var(--source-government)',
         kind: a.kind,
       }))
   );
@@ -202,7 +202,7 @@
           <div class="ilp-legend">
             {#each activeKinds as [kind, count]}
               <div class="ilp-legend-item">
-                <div class="ilp-legend-dot" style="background: {KIND_META[kind]?.color ?? '#7ab8e6'}"></div>
+                <div class="ilp-legend-dot" style="background: {KIND_META[kind]?.color ?? 'var(--source-government)'}"></div>
                 <span class="ilp-legend-count">{count}</span>
                 <span class="ilp-legend-label">{KIND_META[kind]?.label ?? kind}</span>
               </div>
@@ -231,7 +231,7 @@
         <div class="ilp-feed">
           {#each reversedActivities.slice(0, 10) as entry (entry.id)}
             <div class="ilp-entry">
-              <div class="ilp-entry-dot" style="--kind-color: {KIND_META[entry.kind]?.color ?? '#7ab8e6'}; background: var(--kind-color)"></div>
+              <div class="ilp-entry-dot" style="--kind-color: {KIND_META[entry.kind]?.color ?? 'var(--source-government)'}; background: var(--kind-color)"></div>
               <span class="ilp-entry-msg">{entry.message}</span>
             </div>
           {/each}
@@ -294,7 +294,7 @@
   }
 
   .ilp-pulse-bar.ilp-synth {
-    background: #a78bfa;
+    background: var(--accent-warning);
     animation: ilp-bar-pulse-synth 1.2s ease-in-out infinite;
   }
 
@@ -348,7 +348,7 @@
   }
 
   .ilp-synth-dot {
-    background: #a78bfa;
+    background: var(--accent-warning);
   }
 
   @keyframes ilp-dot-glow {
@@ -397,7 +397,7 @@
     height: 220px;
     border-radius: 8px;
     overflow: hidden;
-    background: rgba(0, 0, 0, 0.12);
+    background: var(--glass-bg-dark);
     animation: ilp-organism-in 0.5s ease-out;
   }
 
@@ -553,8 +553,8 @@
   .ilp-loi-section { margin-top: 2px; }
   .ilp-loi-header { font-size: 0.6rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 4px; }
   .ilp-loi-cards { display: flex; flex-direction: column; gap: 3px; }
-  .ilp-loi-card { display: flex; align-items: center; gap: 6px; font-size: 0.73rem; padding: 3px 6px; border-radius: 4px; background: rgba(255,255,255,0.03); }
-  .ilp-loi-active { background: rgba(251,191,36,0.08); }
+  .ilp-loi-card { display: flex; align-items: center; gap: 6px; font-size: 0.73rem; padding: 3px 6px; border-radius: 4px; background: var(--glass-border-light); }
+  .ilp-loi-active { background: color-mix(in srgb, var(--accent-warning) 8%, transparent); }
   .ilp-loi-complete { opacity: 0.7; }
   .ilp-loi-dead { opacity: 0.4; text-decoration: line-through; }
   .ilp-loi-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
@@ -564,18 +564,18 @@
   /* ── Working model (v2) ── */
   .ilp-wm { display: flex; align-items: center; gap: 8px; font-size: 0.65rem; }
   .ilp-wm-bar { flex: 1; height: 4px; background: var(--bg-tertiary); border-radius: 2px; overflow: hidden; }
-  .ilp-wm-fill { height: 100%; background: #60a5fa; transition: width 0.5s ease; border-radius: 2px; }
+  .ilp-wm-fill { height: 100%; background: var(--source-government); transition: width 0.5s ease; border-radius: 2px; }
   .ilp-wm-badge { color: var(--text-muted); }
   .ilp-wm-iter { color: var(--text-muted); opacity: 0.7; }
 
   /* ── Critique (v2) ── */
   .ilp-critique { font-size: 0.65rem; padding: 4px 8px; border-radius: 4px; }
-  .ilp-critique-pass { background: rgba(52,211,153,0.1); color: #34d399; }
-  .ilp-critique-fail { background: rgba(248,113,113,0.1); color: #f87171; }
+  .ilp-critique-pass { background: color-mix(in srgb, var(--accent-success) 10%, transparent); color: var(--accent-success); }
+  .ilp-critique-fail { background: color-mix(in srgb, var(--accent-danger) 10%, transparent); color: var(--accent-danger); }
 
   /* ── Complete state ── */
   .ilp-card--complete {
-    border-color: rgba(63, 185, 80, 0.2);
+    border-color: color-mix(in srgb, var(--accent-success) 20%, transparent);
   }
 
   /* ── Skeleton loading ── */
@@ -615,7 +615,7 @@
     width: 6px;
     height: 6px;
     border-radius: 50%;
-    background: var(--border-primary, #333);
+    background: var(--border-primary);
     flex-shrink: 0;
     transition: background 0.3s, box-shadow 0.3s;
   }
@@ -626,13 +626,13 @@
   }
 
   .phase-step.done .phase-dot {
-    background: var(--text-success, #34d399);
+    background: var(--accent-success);
   }
 
   .phase-label {
     font-size: 10px;
     font-family: var(--font-mono, monospace);
-    color: var(--text-tertiary, #555);
+    color: var(--text-tertiary);
     white-space: nowrap;
     transition: color 0.3s;
   }
@@ -642,13 +642,13 @@
   }
 
   .phase-step.done .phase-label {
-    color: var(--text-success, #34d399);
+    color: var(--accent-success);
   }
 
   .phase-connector {
     width: 16px;
     height: 1px;
-    background: var(--border-primary, #333);
+    background: var(--border-primary);
     flex-shrink: 0;
     margin: 0 2px;
   }

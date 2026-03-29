@@ -545,7 +545,7 @@
 
   .search-box:focus-within {
     border-color: var(--accent-primary);
-    box-shadow: 0 0 0 2px rgba(88, 166, 255, 0.15);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-primary) 15%, transparent);
   }
 
   .search-icon {
@@ -627,7 +627,7 @@
   .category-chip.active {
     background-color: var(--accent-primary);
     border-color: var(--accent-primary);
-    color: white;
+    color: var(--text-inverse);
   }
 
   .feed-grid {
@@ -650,12 +650,12 @@
   }
 
   .feed-card:hover {
-    border-color: var(--border-color-hover, #555);
+    border-color: var(--border-hover);
   }
 
   .feed-card.subscribed {
-    border-color: var(--accent-success, #22c55e);
-    background-color: rgba(34, 197, 94, 0.05);
+    border-color: var(--accent-success);
+    background-color: color-mix(in srgb, var(--accent-success) 5%, transparent);
   }
 
   .feed-card-content {
@@ -697,7 +697,7 @@
     font-size: var(--font-size-xs);
     padding: 2px 6px;
     background-color: var(--accent-primary);
-    color: white;
+    color: var(--text-inverse);
     border-radius: 4px;
     white-space: nowrap;
   }
@@ -728,7 +728,7 @@
     gap: var(--spacing-xs);
     padding: var(--spacing-sm) var(--spacing-md);
     background-color: var(--accent-primary);
-    color: white;
+    color: var(--text-inverse);
     border: none;
     border-radius: var(--border-radius);
     font-size: var(--font-size-sm);
@@ -739,7 +739,7 @@
   }
 
   .add-btn:hover:not(:disabled) {
-    background-color: var(--accent-primary-hover, #3b82f6);
+    background-color: var(--accent-primary-hover);
     transform: scale(1.02);
   }
 
@@ -751,8 +751,8 @@
   .btn-spinner {
     width: 14px;
     height: 14px;
-    border: 2px solid rgba(255,255,255,0.3);
-    border-top-color: white;
+    border: 2px solid var(--glass-border);
+    border-top-color: var(--text-primary);
     border-radius: 50%;
     animation: spin 0.8s linear infinite;
   }
@@ -762,7 +762,7 @@
     align-items: center;
     gap: var(--spacing-xs);
     padding: var(--spacing-sm) var(--spacing-md);
-    color: var(--accent-success, #22c55e);
+    color: var(--accent-success);
     font-size: var(--font-size-sm);
     font-weight: 500;
     white-space: nowrap;
@@ -787,19 +787,19 @@
 
   .search-web-btn:hover {
     background-color: var(--accent-primary);
-    color: white;
+    color: var(--text-inverse);
   }
 
   .search-web-btn.primary {
     background-color: var(--accent-primary);
-    color: white;
+    color: var(--text-inverse);
     padding: var(--spacing-md) var(--spacing-lg);
     font-size: var(--font-size-md);
     font-weight: 500;
   }
 
   .search-web-btn.primary:hover {
-    background-color: var(--accent-primary-hover, #2563eb);
+    background-color: var(--accent-primary-hover);
     transform: scale(1.02);
   }
 
@@ -827,7 +827,7 @@
   }
 
   .feed-badge.scrape {
-    background-color: var(--accent-warning, #f59e0b);
+    background-color: var(--accent-warning);
     color: var(--bg-primary);
   }
 
@@ -837,11 +837,11 @@
   }
 
   .add-btn-scrape {
-    background-color: var(--accent-warning, #f59e0b);
+    background-color: var(--accent-warning);
   }
 
   .add-btn-scrape:hover:not(:disabled) {
-    background-color: var(--accent-warning-hover, #d97706);
+    background-color: color-mix(in srgb, var(--accent-warning) 85%, black);
   }
 
   .feed-url {

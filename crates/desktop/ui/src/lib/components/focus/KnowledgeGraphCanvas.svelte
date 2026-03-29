@@ -170,7 +170,7 @@
     const edgePulseElements = edgePulseGroup.selectAll('line')
       .data(freshLinks)
       .join('line')
-      .attr('stroke', 'var(--accent-primary, #4ade80)')
+      .attr('stroke', 'var(--accent-primary)')
       .attr('stroke-width', 2)
       .attr('class', 'edge-pulse')
       .attr('pointer-events', 'none')
@@ -184,7 +184,7 @@
       .join('circle')
       .attr('r', (d: SimNode) => BASE_RADIUS + RADIUS_PER_EDGE * d.edgeCount + 6)
       .attr('fill', 'none')
-      .attr('stroke', 'var(--accent-primary, #4ade80)')
+      .attr('stroke', 'var(--accent-primary)')
       .attr('stroke-width', 1.5)
       .attr('class', 'node-pulse')
       .attr('pointer-events', 'none')
@@ -197,7 +197,7 @@
       .data(simNodes)
       .join('circle')
       .attr('r', (d: SimNode) => BASE_RADIUS + RADIUS_PER_EDGE * d.edgeCount)
-      .attr('fill', (d: SimNode) => NODE_COLORS[d.data.node_type] || '#999')
+      .attr('fill', (d: SimNode) => NODE_COLORS[d.data.node_type] || 'var(--text-muted)')
       .attr('opacity', (d: SimNode) => Math.max(MIN_OPACITY, d.data.confidence_score))
       .attr('stroke', 'var(--bg-primary)')
       .attr('stroke-width', 2)
@@ -210,7 +210,7 @@
       .join('circle')
       .attr('r', (d: SimNode) => BASE_RADIUS + RADIUS_PER_EDGE * d.edgeCount + 3)
       .attr('fill', 'none')
-      .attr('stroke', '#fbbf24')
+      .attr('stroke', 'var(--accent-warning)')
       .attr('stroke-width', 2)
       .attr('class', 'needs-review-pulse');
 
@@ -223,14 +223,14 @@
 
     gearElements.append('path')
       .attr('d', 'M5 1.5L6 0h-2l1 1.5zm0 7L4 10h2L5 8.5zM1.5 5L0 4v2l1.5-1zm7 0L10 6V4L8.5 5zM2.5 2.5L1 1.5.3 2.8l1.5 1zM7.5 7.5L9 8.5l.7-1.3-1.5-1zM2.5 7.5l-1.2.7L2 9.5l1-1.5zM7.5 2.5l1.2-.7L8 .5 7 2z')
-      .attr('fill', 'var(--text-muted, #666)');
+      .attr('fill', 'var(--text-muted)');
 
     gearElements.append('circle')
       .attr('cx', 5)
       .attr('cy', 5)
       .attr('r', 2)
       .attr('fill', 'none')
-      .attr('stroke', 'var(--text-muted, #666)')
+      .attr('stroke', 'var(--text-muted)')
       .attr('stroke-width', 0.5);
 
     // Node labels
@@ -603,7 +603,7 @@
     align-items: center;
     gap: 8px;
     padding: 6px 10px;
-    background: rgba(var(--bg-primary-rgb, 18, 18, 18), 0.85);
+    background: var(--glass-bg-dark);
     backdrop-filter: blur(8px);
     border: 1px solid var(--glass-border);
     border-radius: 8px;
@@ -648,7 +648,7 @@
   }
 
   .kg-inquiry-chip.active {
-    background: rgba(255, 255, 255, 0.15);
+    background: var(--glass-border-hover);
     border-color: var(--accent-primary);
     color: var(--accent-primary);
   }
@@ -658,14 +658,14 @@
     padding: 3px 8px;
     border: none;
     border-radius: 4px;
-    background: rgba(224, 109, 95, 0.12);
+    background: color-mix(in srgb, var(--accent-danger) 12%, transparent);
     color: var(--accent-danger);
     cursor: pointer;
     transition: background 0.12s;
   }
 
   .kg-clear-filter-btn:hover {
-    background: rgba(224, 109, 95, 0.2);
+    background: color-mix(in srgb, var(--accent-danger) 20%, transparent);
   }
 
   .kg-canvas svg :global(.needs-review-pulse) {

@@ -270,8 +270,8 @@
     font-weight: 600;
     padding: 5px 14px;
     border-radius: 999px;
-    background: rgba(220, 38, 38, 0.15);
-    color: #dc2626;
+    background: var(--alert-danger-bg);
+    color: var(--accent-danger);
   }
 
   /* Loading */
@@ -421,7 +421,7 @@
   }
 
   .update-item:hover {
-    background: rgba(255, 255, 255, 0.02);
+    background: var(--glass-glow);
   }
 
   .update-content {
@@ -491,8 +491,8 @@
   }
 
   .ack-btn:hover {
-    background: rgba(16, 185, 129, 0.1);
-    border-color: #10b981;
-    color: #10b981;
+    background: color-mix(in srgb, var(--accent-success) 10%, transparent);
+    border-color: var(--accent-success);
+    color: var(--accent-success);
   }
 </style>

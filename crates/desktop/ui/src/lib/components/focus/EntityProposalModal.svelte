@@ -141,7 +141,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    background: rgba(0, 0, 0, 0.6);
+    background: var(--overlay-bg);
     backdrop-filter: blur(4px);
     -webkit-backdrop-filter: blur(4px);
   }
@@ -155,7 +155,7 @@
     background: var(--bg-primary);
     border: 1px solid var(--glass-border);
     border-radius: 12px;
-    box-shadow: 0 16px 48px rgba(0, 0, 0, 0.5);
+    box-shadow: var(--shadow-lg);
   }
 
   .epm-header {
@@ -249,7 +249,7 @@
     align-items: center;
     justify-content: center;
     border-radius: 9px;
-    background: rgba(255, 255, 255, 0.08);
+    background: var(--glass-border);
   }
 
   .epm-entity {
@@ -267,7 +267,7 @@
   }
 
   .epm-entity.checked {
-    background: rgba(255, 255, 255, 0.06);
+    background: var(--glass-border-light);
   }
 
   .epm-checkbox {

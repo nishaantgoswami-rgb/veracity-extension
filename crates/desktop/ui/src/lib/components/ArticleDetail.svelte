@@ -427,7 +427,7 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    background: #0d1117;
+    background: var(--bg-primary);
   }
 
   .scrollable-content {
@@ -458,7 +458,7 @@
     align-items: flex-start;
     gap: var(--spacing-md);
     padding: var(--spacing-lg);
-    border-bottom: 1px solid rgba(48, 54, 61, 0.6);
+    border-bottom: 1px solid var(--glass-border);
   }
 
   .back-btn {
@@ -501,7 +501,7 @@
     gap: var(--spacing-md);
     padding: var(--spacing-md) var(--spacing-lg);
     border-bottom: 1px solid var(--glass-border-light);
-    background: rgba(0, 0, 0, 0.15);
+    background: var(--glass-bg-dark);
   }
 
   .score-card {
@@ -608,8 +608,8 @@
     align-items: center;
     gap: var(--spacing-xs);
     padding: var(--spacing-xs) var(--spacing-md);
-    background: rgba(88, 166, 255, 0.1);
-    border: 1px solid rgba(88, 166, 255, 0.3);
+    background: var(--alert-info-bg);
+    border: 1px solid color-mix(in srgb, var(--accent-primary) 30%, transparent);
     border-radius: var(--border-radius);
     color: var(--accent-primary);
     font-size: var(--font-size-sm);
@@ -618,8 +618,8 @@
   }
 
   .open-external-btn:hover {
-    background: rgba(88, 166, 255, 0.2);
-    border-color: rgba(88, 166, 255, 0.5);
+    background: color-mix(in srgb, var(--accent-primary) 20%, transparent);
+    border-color: color-mix(in srgb, var(--accent-primary) 50%, transparent);
   }
 
   .prose {
@@ -683,7 +683,7 @@
   }
 
   .hearsay-badge {
-    background-color: rgba(248, 81, 73, 0.2);
+    background-color: var(--alert-danger-bg);
     color: var(--accent-danger);
   }
 
@@ -718,7 +718,7 @@
   .hearsay-indicator {
     font-size: var(--font-size-xs);
     color: var(--accent-danger);
-    background-color: rgba(248, 81, 73, 0.1);
+    background-color: var(--alert-danger-bg);
     padding: 2px 6px;
     border-radius: 3px;
   }
@@ -853,22 +853,22 @@
   }
 
   .rank-primary {
-    background-color: rgba(63, 185, 80, 0.2);
+    background-color: color-mix(in srgb, var(--accent-success) 20%, transparent);
     color: var(--accent-success);
   }
 
   .rank-secondary {
-    background-color: rgba(136, 198, 190, 0.2);
-    color: var(--accent-secondary);
+    background-color: color-mix(in srgb, var(--accent-primary) 20%, transparent);
+    color: var(--accent-primary);
   }
 
   .rank-tertiary {
-    background-color: rgba(210, 153, 34, 0.2);
+    background-color: color-mix(in srgb, var(--accent-warning) 20%, transparent);
     color: var(--accent-warning);
   }
 
   .rank-hearsay {
-    background-color: rgba(248, 81, 73, 0.2);
+    background-color: color-mix(in srgb, var(--accent-danger) 20%, transparent);
     color: var(--accent-danger);
   }
 
@@ -910,8 +910,8 @@
   .community-note-alert {
     margin: var(--spacing-md) var(--spacing-lg);
     padding: var(--spacing-md);
-    background-color: rgba(88, 166, 255, 0.15);
-    border: 1px solid rgba(88, 166, 255, 0.4);
+    background-color: var(--alert-info-bg);
+    border: 1px solid color-mix(in srgb, var(--accent-primary) 40%, transparent);
     border-radius: var(--border-radius);
     border-left: 4px solid var(--accent-primary);
   }
@@ -957,8 +957,8 @@
   .content-blocked-alert {
     margin: var(--spacing-md) var(--spacing-lg);
     padding: var(--spacing-md);
-    background-color: rgba(210, 153, 34, 0.15);
-    border: 1px solid rgba(210, 153, 34, 0.4);
+    background-color: var(--alert-warning-bg);
+    border: 1px solid color-mix(in srgb, var(--accent-warning) 40%, transparent);
     border-radius: var(--border-radius);
     border-left: 4px solid var(--accent-warning);
   }
@@ -1021,7 +1021,7 @@
 
   .progress-bar {
     height: 100%;
-    background: linear-gradient(90deg, var(--accent-primary), #a855f7);
+    background: linear-gradient(90deg, var(--accent-primary), var(--source-independent));
     border-radius: 3px;
     transition: width 0.3s ease;
   }
@@ -1054,20 +1054,20 @@
 
   .stage.completed .stage-dot {
     background-color: var(--accent-success);
-    color: white;
+    color: var(--text-inverse);
   }
 
   .stage.active .stage-dot {
     background-color: var(--accent-primary);
-    color: white;
-    box-shadow: 0 0 0 3px rgba(88, 166, 255, 0.3);
+    color: var(--text-inverse);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-primary) 30%, transparent);
   }
 
   .stage-spinner {
     width: 10px;
     height: 10px;
-    border: 2px solid rgba(255, 255, 255, 0.3);
-    border-top-color: white;
+    border: 2px solid var(--glass-border);
+    border-top-color: var(--text-primary);
     border-radius: 50%;
     animation: spin 0.8s linear infinite;
   }

@@ -461,36 +461,36 @@
   }
 
   .ctrl-btn--pause {
-    background: rgba(251, 191, 36, 0.12);
-    border-color: rgba(251, 191, 36, 0.35);
-    color: #fbbf24;
+    background: color-mix(in srgb, var(--accent-warning) 12%, transparent);
+    border-color: color-mix(in srgb, var(--accent-warning) 35%, transparent);
+    color: var(--accent-warning);
   }
 
   .ctrl-btn--pause:hover {
-    background: rgba(251, 191, 36, 0.22);
-    border-color: rgba(251, 191, 36, 0.55);
+    background: color-mix(in srgb, var(--accent-warning) 22%, transparent);
+    border-color: color-mix(in srgb, var(--accent-warning) 55%, transparent);
   }
 
   .ctrl-btn--resume {
-    background: rgba(74, 222, 128, 0.12);
-    border-color: rgba(74, 222, 128, 0.35);
-    color: #4ade80;
+    background: color-mix(in srgb, var(--accent-success) 12%, transparent);
+    border-color: color-mix(in srgb, var(--accent-success) 35%, transparent);
+    color: var(--accent-success);
   }
 
   .ctrl-btn--resume:hover {
-    background: rgba(74, 222, 128, 0.22);
-    border-color: rgba(74, 222, 128, 0.55);
+    background: color-mix(in srgb, var(--accent-success) 22%, transparent);
+    border-color: color-mix(in srgb, var(--accent-success) 55%, transparent);
   }
 
   .ctrl-btn--stop {
-    background: rgba(239, 68, 68, 0.1);
-    border-color: rgba(239, 68, 68, 0.3);
-    color: #ef4444;
+    background: color-mix(in srgb, var(--accent-danger) 10%, transparent);
+    border-color: color-mix(in srgb, var(--accent-danger) 30%, transparent);
+    color: var(--accent-danger);
   }
 
   .ctrl-btn--stop:hover {
-    background: rgba(239, 68, 68, 0.2);
-    border-color: rgba(239, 68, 68, 0.5);
+    background: color-mix(in srgb, var(--accent-danger) 20%, transparent);
+    border-color: color-mix(in srgb, var(--accent-danger) 50%, transparent);
   }
 
   /* ── Body: graph + panel ── */
@@ -572,8 +572,8 @@
     height: 18px;
     padding: 0 5px;
     border-radius: 999px;
-    background: rgba(251, 191, 36, 0.2);
-    color: #fbbf24;
+    background: color-mix(in srgb, var(--accent-warning) 20%, transparent);
+    color: var(--accent-warning);
     font-size: 10px;
     font-weight: 700;
     letter-spacing: 0;
@@ -631,15 +631,15 @@
     letter-spacing: 0.06em;
     padding: 3px 8px;
     border-radius: 4px;
-    background: rgba(255, 255, 255, 0.06);
+    background: var(--glass-border-light);
     color: var(--text-muted);
   }
 
-  .inspector-type[data-type="entity"] { color: #7AB8E6; background: rgba(255, 255, 255, 0.12); }
-  .inspector-type[data-type="concept"] { color: #E6C97A; background: rgba(230, 201, 122, 0.12); }
-  .inspector-type[data-type="claim"] { color: #7AE6A0; background: rgba(122, 230, 160, 0.12); }
-  .inspector-type[data-type="source"] { color: #E67A7A; background: rgba(230, 122, 122, 0.12); }
-  .inspector-type[data-type="event"] { color: #C97AE6; background: rgba(201, 122, 230, 0.12); }
+  .inspector-type[data-type="entity"] { color: #7AB8E6; background: color-mix(in srgb, #7AB8E6 12%, transparent); }
+  .inspector-type[data-type="concept"] { color: #E6C97A; background: color-mix(in srgb, #E6C97A 12%, transparent); }
+  .inspector-type[data-type="claim"] { color: #7AE6A0; background: color-mix(in srgb, #7AE6A0 12%, transparent); }
+  .inspector-type[data-type="source"] { color: #E67A7A; background: color-mix(in srgb, #E67A7A 12%, transparent); }
+  .inspector-type[data-type="event"] { color: #C97AE6; background: color-mix(in srgb, #C97AE6 12%, transparent); }
 
   .inspector-details {
     margin: 0;
@@ -679,7 +679,7 @@
     display: inline-block;
     width: 60px;
     height: 4px;
-    background: rgba(255, 255, 255, 0.08);
+    background: var(--glass-border);
     border-radius: 2px;
     overflow: hidden;
     flex-shrink: 0;
@@ -704,18 +704,18 @@
   }
 
   .provenance-badge.engine {
-    background: rgba(251, 191, 36, 0.12);
-    color: #fbbf24;
+    background: color-mix(in srgb, var(--accent-warning) 12%, transparent);
+    color: var(--accent-warning);
   }
 
   .provenance-badge.user {
-    background: rgba(74, 222, 128, 0.12);
-    color: #4ade80;
+    background: color-mix(in srgb, var(--accent-success) 12%, transparent);
+    color: var(--accent-success);
   }
 
   .provenance-badge.inquiry {
-    background: rgba(129, 140, 248, 0.12);
-    color: #818cf8;
+    background: color-mix(in srgb, var(--accent-primary) 12%, transparent);
+    color: var(--accent-primary);
   }
 
   /* Review notice */
@@ -728,9 +728,9 @@
   .needs-review {
     font-size: 11px;
     font-weight: 600;
-    color: #fbbf24;
-    background: rgba(251, 191, 36, 0.12);
-    border: 1px solid rgba(251, 191, 36, 0.3);
+    color: var(--accent-warning);
+    background: color-mix(in srgb, var(--accent-warning) 12%, transparent);
+    border: 1px solid color-mix(in srgb, var(--accent-warning) 30%, transparent);
     padding: 2px 8px;
     border-radius: 4px;
   }

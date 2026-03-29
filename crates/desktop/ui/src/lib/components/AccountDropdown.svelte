@@ -177,14 +177,14 @@
     text-transform: uppercase;
     padding: 2px 6px;
     border-radius: 4px;
-    color: white;
+    color: var(--text-inverse);
     font-weight: 600;
     letter-spacing: 0.5px;
     opacity: 0.9;
   }
 
   .plan-badge--premium {
-    background-color: #a855f7;
+    background-color: var(--source-independent);
   }
 
   .plan-badge--standard {
@@ -235,7 +235,7 @@
     background: var(--bg-secondary);
     border: 1px solid var(--glass-border);
     border-radius: var(--border-radius);
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+    box-shadow: var(--shadow-sm);
     min-width: 200px;
     z-index: var(--z-dropdown);
     overflow: hidden;
