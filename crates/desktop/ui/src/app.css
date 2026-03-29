@@ -15,22 +15,22 @@
    ============================================================ */
 [data-theme="dark"] {
   /* Colors - neutral dark */
-  --bg-primary: #151515;
-  --bg-secondary: #1a1a1a;
-  --bg-tertiary: #212121;
-  --bg-hover: #2a2a2a;
-  --bg-elevated: #212121;
-  --bg-input: #111111;
+  --bg-primary: #1e1e1e;
+  --bg-secondary: #252525;
+  --bg-tertiary: #2d2d2d;
+  --bg-hover: #353535;
+  --bg-elevated: #2d2d2d;
+  --bg-input: #1a1a1a;
 
   /* Glass effect backgrounds */
   --glass-bg: rgba(20, 20, 20, 0.78);
   --glass-bg-light: rgba(30, 30, 30, 0.72);
   --glass-bg-dark: rgba(12, 12, 12, 0.88);
-  --glass-border: #2f2f2f;
-  --glass-border-light: #2a2a2a;
-  --glass-border-hover: #3a3a3a;
-  --glass-border-glow: #2f2f2f;
-  --glass-glow: rgba(255, 255, 255, 0.08);
+  --glass-border: rgba(255, 255, 255, 0.1);
+  --glass-border-light: rgba(255, 255, 255, 0.06);
+  --glass-border-hover: rgba(255, 255, 255, 0.18);
+  --glass-border-glow: rgba(255, 255, 255, 0.12);
+  --glass-glow: rgba(255, 255, 255, 0.06);
 
   /* Text */
   --text-primary: #ececec;
@@ -42,9 +42,9 @@
   /* Borders */
   --border-color: rgba(101, 126, 150, 0.35);
   --border-color-muted: rgba(67, 89, 109, 0.35);
-  --border-primary: #2f2f2f;
-  --border-subtle: #2a2a2a;
-  --border-hover: #3a3a3a;
+  --border-primary: rgba(255, 255, 255, 0.1);
+  --border-subtle: rgba(255, 255, 255, 0.06);
+  --border-hover: rgba(255, 255, 255, 0.18);
   --border-focus: rgba(255, 255, 255, 0.3);
 
   /* Accent colors */
