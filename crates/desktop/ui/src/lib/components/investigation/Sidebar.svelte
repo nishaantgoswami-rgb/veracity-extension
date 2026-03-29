@@ -275,7 +275,7 @@
     flex-direction: column;
     width: 260px;
     height: 100%;
-    background: var(--bg-secondary);
+    background: var(--bg-primary);
     border-right: 1px solid var(--glass-border);
     overflow: hidden;
   }

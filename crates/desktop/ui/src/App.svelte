@@ -1087,9 +1087,7 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    background:
-      radial-gradient(circle at top, var(--glass-border-light), transparent 32%),
-      linear-gradient(180deg, var(--bg-secondary) 0%, var(--bg-primary) 100%);
+    background: var(--bg-primary);
     min-width: 0;
   }
 

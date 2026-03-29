@@ -96,9 +96,6 @@
         <!-- Scanning line -->
         <div class="thv-scanline"></div>
 
-        <!-- Radial gradient atmosphere -->
-        <div class="thv-atmosphere"></div>
-
         <!-- Central emblem -->
         <div class="thv-emblem-area">
           <!-- Orbital paths -->
@@ -275,29 +272,6 @@
     5% { opacity: 1; }
     95% { opacity: 1; }
     100% { top: 90%; opacity: 0; }
-  }
-
-  /* ── Atmosphere radial ── */
-  .thv-atmosphere {
-    position: absolute;
-    top: 35%;
-    left: 50%;
-    width: 600px;
-    height: 400px;
-    transform: translate(-50%, -50%);
-    background: radial-gradient(
-      ellipse at center,
-      var(--glass-glow) 0%,
-      var(--glass-border-light) 35%,
-      transparent 65%
-    );
-    pointer-events: none;
-    animation: thv-breathe 7s ease-in-out infinite;
-  }
-
-  @keyframes thv-breathe {
-    0%, 100% { opacity: 0.6; }
-    50% { opacity: 1; }
   }
 
   /* ── Emblem area ── */
