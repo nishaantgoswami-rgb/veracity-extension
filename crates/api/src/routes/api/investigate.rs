@@ -99,6 +99,8 @@ pub fn router() -> Router<AppState> {
         .route("/focuses/{id}/kg/nodes/{node_id}", put(update_kg_node_handler).delete(delete_kg_node_handler))
         .route("/focuses/{id}/kg/edges", get(list_kg_edges_handler).post(create_kg_edge_handler))
         .route("/focuses/{id}/kg/edges/{edge_id}", delete(delete_kg_edge_handler))
+        // Entity extraction — proxy to Python engine, then store results
+        .route("/focuses/{id}/extract", post(extract_handler))
         // Activity feed — still proxied to Python engine
         .route("/focuses/{id}/activity", get(proxy_focus_activity))
 }
@@ -1641,6 +1643,203 @@ async fn delete_kg_edge_handler(
     }
 
     Ok(Json(serde_json::json!({"status": "deleted"})))
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Entity Extraction — proxy to Python engine, then store as KG nodes/edges
+// ═══════════════════════════════════════════════════════════════════════════
+
+/// Request body for entity extraction.
+#[derive(Debug, Deserialize)]
+pub struct ExtractRequest {
+    pub text: String,
+}
+
+/// An entity returned by the Python extraction engine.
+#[derive(Debug, Deserialize)]
+struct EngineEntity {
+    id: String,
+    label: String,
+    entity_type: String,
+    confidence: f32,
+}
+
+/// A relationship returned by the Python extraction engine.
+#[derive(Debug, Deserialize)]
+struct EngineRelationship {
+    from_entity: String,
+    to_entity: String,
+    relationship_type: String,
+    confidence: f32,
+}
+
+/// Response from the Python extraction engine.
+#[derive(Debug, Deserialize)]
+struct EngineExtractResponse {
+    entities: Vec<EngineEntity>,
+    relationships: Vec<EngineRelationship>,
+}
+
+/// Response for the extraction endpoint — created nodes and edges.
+#[derive(Debug, Serialize)]
+struct ExtractResponse {
+    nodes: Vec<serde_json::Value>,
+    edges: Vec<serde_json::Value>,
+}
+
+/// POST /focuses/:id/extract — Extract entities from text, store as KG nodes/edges.
+async fn extract_handler(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(focus_id): Path<String>,
+    Json(body): Json<ExtractRequest>,
+) -> Result<Json<ExtractResponse>, (axum::http::StatusCode, String)> {
+    let pool = require_pg_pool(&state)?;
+    let user_id = user.id.to_string();
+
+    // Verify focus ownership
+    verify_focus_ownership(pool, &focus_id, &user_id).await?;
+
+    // Proxy to Python engine's extraction endpoint
+    let engine_url = state.config.investigation_engine_url.trim_end_matches('/');
+    let url = format!("{}/api/v1/extract", engine_url);
+
+    let engine_body = serde_json::json!({
+        "text": body.text,
+        "user_id": user_id,
+        "dataset_name": format!("focus-{}", focus_id),
+    });
+
+    let response = state
+        .investigation_client
+        .post(&url)
+        .header("Content-Type", "application/json")
+        .json(&engine_body)
+        .send()
+        .await
+        .map_err(|e| {
+            tracing::error!(error = %e, "Failed to call extraction engine");
+            (
+                axum::http::StatusCode::BAD_GATEWAY,
+                "Failed to call extraction engine".to_string(),
+            )
+        })?;
+
+    if !response.status().is_success() {
+        let status = response.status();
+        let resp_body = response.text().await.unwrap_or_default();
+        tracing::error!(status = %status, body = %resp_body, "Extraction engine error");
+        return Err((
+            axum::http::StatusCode::BAD_GATEWAY,
+            "Extraction engine returned error".to_string(),
+        ));
+    }
+
+    let engine_result: EngineExtractResponse = response.json().await.map_err(|e| {
+        tracing::error!(error = %e, "Failed to parse extraction response");
+        (
+            axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+            "Failed to parse extraction response".to_string(),
+        )
+    })?;
+
+    // Store extracted entities as KG nodes
+    let mut created_nodes: Vec<serde_json::Value> = Vec::new();
+    // Map engine entity id → created KG node id for edge wiring
+    let mut entity_to_node: std::collections::HashMap<String, String> =
+        std::collections::HashMap::new();
+
+    for entity in &engine_result.entities {
+        let node = kg_repo::create_node(
+            pool,
+            &focus_id,
+            &entity.label,
+            &entity.entity_type,
+            Some(&entity.label), // display_name
+            entity.confidence,
+            if entity.confidence >= 0.8 {
+                "high"
+            } else if entity.confidence >= 0.5 {
+                "medium"
+            } else {
+                "low"
+            },
+            "engine",      // provenance_type
+            None,          // provenance_id
+            None,          // metadata
+        )
+        .await
+        .map_err(|e| {
+            tracing::error!(error = %e, "Failed to create KG node from extraction");
+            (
+                axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+                format!("Failed to store extracted entity: {e}"),
+            )
+        })?;
+
+        entity_to_node.insert(entity.id.clone(), node.id.clone());
+        created_nodes.push(serde_json::to_value(&node).unwrap());
+    }
+
+    // Store extracted relationships as KG edges
+    let mut created_edges: Vec<serde_json::Value> = Vec::new();
+
+    for rel in &engine_result.relationships {
+        let from_node_id = match entity_to_node.get(&rel.from_entity) {
+            Some(id) => id.clone(),
+            None => {
+                tracing::warn!(
+                    from_entity = %rel.from_entity,
+                    "Skipping edge — source entity not found in created nodes"
+                );
+                continue;
+            }
+        };
+        let to_node_id = match entity_to_node.get(&rel.to_entity) {
+            Some(id) => id.clone(),
+            None => {
+                tracing::warn!(
+                    to_entity = %rel.to_entity,
+                    "Skipping edge — target entity not found in created nodes"
+                );
+                continue;
+            }
+        };
+
+        let edge = kg_repo::create_edge(
+            pool,
+            &focus_id,
+            &from_node_id,
+            &to_node_id,
+            &rel.relationship_type,
+            None,              // label
+            rel.confidence,
+            "engine",          // provenance_type
+            None,              // provenance_id
+        )
+        .await
+        .map_err(|e| {
+            tracing::error!(error = %e, "Failed to create KG edge from extraction");
+            (
+                axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+                format!("Failed to store extracted relationship: {e}"),
+            )
+        })?;
+
+        created_edges.push(serde_json::to_value(&edge).unwrap());
+    }
+
+    tracing::info!(
+        focus_id = %focus_id,
+        nodes = created_nodes.len(),
+        edges = created_edges.len(),
+        "Entity extraction complete"
+    );
+
+    Ok(Json(ExtractResponse {
+        nodes: created_nodes,
+        edges: created_edges,
+    }))
 }
 
 // ── Activity feed — still proxied to Python engine ──

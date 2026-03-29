@@ -1,4 +1,4 @@
-"""Knowledge Graph API endpoints — nodes, edges, and subgraph queries."""
+"""Knowledge Graph API endpoints — nodes, edges, subgraph queries, and extraction."""
 import logging
 import sys
 from typing import Any
@@ -273,4 +273,122 @@ async def get_extracted_graph(
         dataset=dataset,
         triplet_count=len(triplets),
         triplets=[ExtractedTriplet(**t) for t in triplets],
+    )
+
+
+# ── Entity extraction pipeline endpoint ──
+
+
+class ExtractRequest(BaseModel):
+    text: str
+    user_id: str
+    dataset_name: str
+
+
+class ExtractedEntity(BaseModel):
+    id: str
+    label: str
+    entity_type: str
+    confidence: float
+
+
+class ExtractedRelationship(BaseModel):
+    from_entity: str
+    to_entity: str
+    relationship_type: str
+    confidence: float
+
+
+class ExtractResponse(BaseModel):
+    entities: list[ExtractedEntity]
+    relationships: list[ExtractedRelationship]
+
+
+@router.post("/extract")
+async def extract_entities(body: ExtractRequest) -> ExtractResponse:
+    """Run the full extraction pipeline: ingest, cognify, and retrieve results.
+
+    1. Adds the text content to Cognee for processing.
+    2. Runs cognify to extract entities and relationships via NLP.
+    3. Retrieves the extracted graph and returns structured entities/relationships.
+    """
+    from ..knowledge.engine import (
+        add_content as _add_content,
+        cognify as _cognify,
+        get_extracted_graph as _get_graph,
+    )
+
+    try:
+        await _add_content(
+            text=body.text,
+            user_id=body.user_id,
+            dataset_name=body.dataset_name,
+        )
+    except Exception as e:
+        logger.error(f"Failed to add content for extraction: {e}")
+        raise HTTPException(
+            status_code=502,
+            detail=f"Content ingestion failed: {e}",
+        ) from e
+
+    try:
+        await _cognify(user_id=body.user_id, dataset_name=body.dataset_name)
+    except Exception as e:
+        logger.error(f"Cognify failed during extraction: {e}")
+        raise HTTPException(
+            status_code=502,
+            detail=f"NLP extraction failed: {e}",
+        ) from e
+
+    try:
+        triplets = await _get_graph(
+            user_id=body.user_id, dataset_name=body.dataset_name
+        )
+    except Exception as e:
+        logger.error(f"Failed to retrieve extracted graph: {e}")
+        raise HTTPException(
+            status_code=502,
+            detail=f"Graph retrieval failed: {e}",
+        ) from e
+
+    # Deduplicate entities from triplets (subjects and objects)
+    entity_map: dict[str, ExtractedEntity] = {}
+    relationships: list[ExtractedRelationship] = []
+
+    for triplet in triplets:
+        subject_id = triplet["subject"]
+        if subject_id not in entity_map:
+            entity_map[subject_id] = ExtractedEntity(
+                id=subject_id,
+                label=subject_id,
+                entity_type=triplet.get("subject_type", "concept"),
+                confidence=triplet.get("confidence", 1.0),
+            )
+
+        object_id = triplet["object"]
+        if object_id not in entity_map:
+            entity_map[object_id] = ExtractedEntity(
+                id=object_id,
+                label=object_id,
+                entity_type=triplet.get("object_type", "concept"),
+                confidence=triplet.get("confidence", 1.0),
+            )
+
+        relationships.append(
+            ExtractedRelationship(
+                from_entity=subject_id,
+                to_entity=object_id,
+                relationship_type=triplet.get("predicate", "related"),
+                confidence=triplet.get("confidence", 1.0),
+            )
+        )
+
+    logger.info(
+        f"Extraction complete: {len(entity_map)} entities, "
+        f"{len(relationships)} relationships"
+    )
+
+    return ExtractResponse(
+        entities=list(entity_map.values()),
+        relationships=relationships,
     )
