@@ -8,14 +8,16 @@
 import { inquiryStore } from '../stores/inquiries.svelte';
 import { focusStore } from '../stores/focuses.svelte';
 import { startEngine } from '../api/researcher-engine';
-import { extractEntitiesFromChat, extractEntitiesFromResult } from '../utils/extractEntities';
-import { createKgNode, createKgEdge } from '../api/focus';
+import { extractEntitiesFromChat, extractEntitiesFromResult, type ProposedEntity, type ProposedRelationship } from '../utils/extractEntities';
+import { createKgNode, createKgEdge, extractEntities as extractEntitiesApi } from '../api/focus';
 import type { Inquiry } from '../types/inquiry';
 import type { FocusType } from '../types/focus';
 
 export interface EscalationResult {
   focusId: string;
   type: FocusType;
+  /** Proposed entities for user review (Research focus only). */
+  proposals?: { entities: ProposedEntity[]; relationships: ProposedRelationship[] };
 }
 
 /**
@@ -66,14 +68,15 @@ export async function escalateToResearch(inquiryId: string): Promise<EscalationR
   // 3. Update inquiry's focusId (local store)
   inquiryStore.setWorkspaceId(inquiryId, focus.id);
 
-  // 4. Auto-extract entities from inquiry messages into the KG
+  // 4. Extract entities from inquiry messages — return proposals for user review
+  let proposals: { entities: ProposedEntity[]; relationships: ProposedRelationship[] } | undefined;
   try {
-    await extractInquiryToKg(inquiry, focus.id);
+    proposals = await extractInquiryToKg(inquiry, focus.id, 'research');
   } catch (e) {
     console.warn('[Escalation] Entity extraction failed (non-fatal):', e);
   }
 
-  return { focusId: focus.id, type: 'research' };
+  return { focusId: focus.id, type: 'research', proposals };
 }
 
 /**
@@ -99,7 +102,14 @@ export async function escalateToInvestigation(inquiryId: string): Promise<Escala
   // 3. Update inquiry's focusId
   inquiryStore.setWorkspaceId(inquiryId, focus.id);
 
-  // 4. Start the Researcher Engine on the backend
+  // 4. Extract entities (API auto-commits for investigations)
+  try {
+    await extractInquiryToKg(inquiry, focus.id, 'investigation');
+  } catch (e) {
+    console.warn('[Investigation] Entity extraction failed (non-fatal):', e);
+  }
+
+  // 5. Start the Researcher Engine on the backend
   try {
     await startEngine(focus.id);
     console.log('[Investigation] Engine started for focus:', focus.id);
@@ -153,10 +163,102 @@ export function getLinkedFocus(inquiryId: string) {
 }
 
 /**
- * Extract entities from an inquiry's messages and add them to a focus KG.
- * Handles both chat responses (quick_check) and structured investigation results.
+ * Collect all text content from an inquiry's messages for entity extraction.
  */
-async function extractInquiryToKg(inquiry: Inquiry, focusId: string): Promise<void> {
+function collectInquiryText(inquiry: Inquiry): string {
+  const parts: string[] = [];
+  for (const msg of inquiry.messages) {
+    if (msg.kind === 'query') {
+      parts.push(msg.query);
+    } else if (msg.kind === 'chat' && msg.text) {
+      parts.push(msg.text);
+    } else if (msg.kind === 'result' && msg.result) {
+      // Flatten structured results into text
+      const r = msg.result as { claims?: Array<{ text: string }>; sources?: Array<{ title: string; url: string }> };
+      if (r.claims) {
+        for (const claim of r.claims) parts.push(claim.text);
+      }
+      if (r.sources) {
+        for (const source of r.sources) parts.push(`${source.title}: ${source.url}`);
+      }
+    }
+  }
+  return parts.join('\n\n');
+}
+
+/**
+ * Map API extraction results into ProposedEntity/ProposedRelationship for the proposal modal.
+ */
+function apiResultToProposals(
+  apiResult: Awaited<ReturnType<typeof extractEntitiesApi>>
+): { entities: ProposedEntity[]; relationships: ProposedRelationship[] } {
+  const entities: ProposedEntity[] = apiResult.entities.map((e, i) => {
+    const score = e.confidence;
+    let confidenceLevel: import('../types/focus').ConfidenceLevel;
+    if (score >= 0.85) confidenceLevel = 'very_high';
+    else if (score >= 0.65) confidenceLevel = 'high';
+    else if (score >= 0.4) confidenceLevel = 'medium';
+    else confidenceLevel = 'low';
+
+    return {
+      tempId: e.id || `api_entity_${i}_${Date.now()}`,
+      label: e.label,
+      displayName: e.label.length > 60 ? e.label.slice(0, 57) + '...' : e.label,
+      nodeType: (e.entity_type as import('../types/focus').KgNodeType) || 'entity',
+      confidenceScore: score,
+      confidenceLevel,
+      sourceText: e.label,
+      selected: true,
+    };
+  });
+
+  const relationships: ProposedRelationship[] = apiResult.relationships.map(r => ({
+    fromTempId: r.from_entity,
+    toTempId: r.to_entity,
+    relationshipType: r.relationship_type,
+    confidenceScore: r.confidence,
+  }));
+
+  return { entities, relationships };
+}
+
+/**
+ * Extract entities from an inquiry's messages and add them to a focus KG.
+ *
+ * Uses the API-driven extraction endpoint (Cognee). Falls back to regex-based
+ * extraction from extractEntities.ts if the API is unreachable.
+ *
+ * @param inquiry - The inquiry to extract from
+ * @param focusId - Target focus ID
+ * @param focusType - 'research' returns proposals for user review; 'investigation' auto-commits
+ * @returns For research: proposed entities/relationships. For investigation: undefined (auto-committed).
+ */
+async function extractInquiryToKg(
+  inquiry: Inquiry,
+  focusId: string,
+  focusType: import('../types/focus').FocusType,
+): Promise<{ entities: ProposedEntity[]; relationships: ProposedRelationship[] } | undefined> {
+  const text = collectInquiryText(inquiry);
+  if (!text.trim()) return undefined;
+
+  // ── Try API-driven extraction first ──
+  try {
+    const apiResult = await extractEntitiesApi(focusId, text);
+    console.log(`[Extract] API returned ${apiResult.entities.length} entities, ${apiResult.relationships.length} relationships`);
+
+    if (focusType === 'research') {
+      // Research: return proposals for user to review via EntityProposalModal
+      const proposals = apiResultToProposals(apiResult);
+      return proposals.entities.length > 0 ? proposals : undefined;
+    }
+
+    // Investigation: API auto-commits, nothing more to do on the client side
+    return undefined;
+  } catch (apiError) {
+    console.warn('[Extract] API extraction failed, falling back to regex:', apiError);
+  }
+
+  // ── Fallback: regex-based extraction ──
   let allEntities: ReturnType<typeof extractEntitiesFromChat>['entities'] = [];
   let allRelationships: ReturnType<typeof extractEntitiesFromChat>['relationships'] = [];
 
@@ -172,9 +274,14 @@ async function extractInquiryToKg(inquiry: Inquiry, focusId: string): Promise<vo
     }
   }
 
-  if (allEntities.length === 0) return;
+  if (allEntities.length === 0) return undefined;
 
-  // Create nodes — map tempId to real server ID
+  if (focusType === 'research') {
+    // Return proposals for user review
+    return { entities: allEntities, relationships: allRelationships };
+  }
+
+  // Investigation fallback: create nodes/edges directly (same as old behavior)
   const tempToReal = new Map<string, string>();
   for (const entity of allEntities) {
     try {
@@ -194,7 +301,6 @@ async function extractInquiryToKg(inquiry: Inquiry, focusId: string): Promise<vo
     }
   }
 
-  // Create edges
   for (const rel of allRelationships) {
     const fromId = tempToReal.get(rel.fromTempId);
     const toId = tempToReal.get(rel.toTempId);
@@ -213,4 +319,6 @@ async function extractInquiryToKg(inquiry: Inquiry, focusId: string): Promise<vo
       }
     }
   }
+
+  return undefined;
 }
