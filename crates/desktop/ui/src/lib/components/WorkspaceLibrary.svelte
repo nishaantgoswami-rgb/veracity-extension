@@ -419,7 +419,7 @@
 
   .workspace-card:hover {
     border-color: var(--glass-border-hover);
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+    box-shadow: var(--shadow-md);
   }
 
   .card-header {
@@ -510,7 +510,7 @@
   .modal-overlay {
     position: fixed;
     inset: 0;
-    background: rgba(0, 0, 0, 0.6);
+    background: var(--overlay-bg);
     backdrop-filter: blur(4px);
     z-index: 100;
     display: flex;
@@ -525,7 +525,7 @@
     border-radius: 12px;
     width: 100%;
     max-width: 480px;
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+    box-shadow: var(--shadow-lg);
   }
 
   .modal-header {
@@ -607,12 +607,12 @@
 
   .template-option:hover {
     border-color: var(--accent-primary);
-    background: rgba(88, 166, 255, 0.05);
+    background: color-mix(in srgb, var(--source-government) 5%, transparent);
   }
 
   .template-option.selected {
     border-color: var(--accent-primary);
-    background: rgba(88, 166, 255, 0.12);
+    background: color-mix(in srgb, var(--source-government) 12%, transparent);
   }
 
   .template-label {
@@ -633,7 +633,7 @@
     letter-spacing: 0.05em;
     padding: 2px 8px;
     border-radius: 4px;
-    background: rgba(88, 166, 255, 0.1);
+    background: color-mix(in srgb, var(--source-government) 10%, transparent);
     color: var(--accent-primary);
     align-self: flex-start;
   }

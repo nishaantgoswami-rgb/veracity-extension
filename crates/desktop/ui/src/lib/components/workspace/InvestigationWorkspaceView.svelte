@@ -225,9 +225,9 @@
 
   // ── Derived ──
   let statusColor = $derived(
-    engineStatus === 'active' ? 'var(--accent-primary, #4ade80)' :
-    engineStatus === 'paused' ? '#fbbf24' :
-    engineStatus === 'complete' ? '#9ca3af' : '#6b7280'
+    engineStatus === 'active' ? 'var(--accent-success)' :
+    engineStatus === 'paused' ? 'var(--accent-warning)' :
+    engineStatus === 'complete' ? 'var(--text-tertiary)' : 'var(--text-muted)'
   );
   
   let statusLabel = $derived(
@@ -427,18 +427,18 @@
   }
 
   .control-btn.pause {
-    background: #fbbf2420;
-    color: #fbbf24;
+    background: color-mix(in srgb, var(--accent-warning) 12.5%, transparent);
+    color: var(--accent-warning);
   }
 
   .control-btn.stop {
-    background: #ef444420;
-    color: #ef4444;
+    background: color-mix(in srgb, var(--accent-danger) 12.5%, transparent);
+    color: var(--accent-danger);
   }
 
   .control-btn.resume {
-    background: #4ade8020;
-    color: #4ade80;
+    background: color-mix(in srgb, var(--accent-success) 12.5%, transparent);
+    color: var(--accent-success);
   }
 
   .working-model {

@@ -124,8 +124,8 @@
   function getNoteTypeColor(type: string | null): string {
     switch (type) {
       case 'observation': return 'var(--accent-primary)';
-      case 'evidence': return '#10b981';
-      case 'question': return '#f59e0b';
+      case 'evidence': return 'var(--accent-success)';
+      case 'question': return 'var(--accent-warning)';
       default: return 'var(--text-tertiary)';
     }
   }
@@ -554,13 +554,13 @@
   }
 
   .status-badge.active {
-    background: rgba(16, 185, 129, 0.15);
-    color: #10b981;
+    background: color-mix(in srgb, var(--accent-success) 15%, transparent);
+    color: var(--accent-success);
   }
 
   .status-badge.archived {
-    background: rgba(245, 158, 11, 0.15);
-    color: #f59e0b;
+    background: color-mix(in srgb, var(--accent-warning) 15%, transparent);
+    color: var(--accent-warning);
   }
 
   .header-main h1 {
@@ -613,9 +613,9 @@
   }
 
   .monitoring-toggle.enabled {
-    border-color: rgba(16, 185, 129, 0.4);
-    background: rgba(16, 185, 129, 0.1);
-    color: #10b981;
+    border-color: color-mix(in srgb, var(--accent-success) 40%, transparent);
+    background: color-mix(in srgb, var(--accent-success) 10%, transparent);
+    color: var(--accent-success);
   }
 
   .stat-value {
@@ -1009,7 +1009,7 @@
     height: 16px;
     padding: 0 4px;
     border-radius: 8px;
-    background: #dc2626;
+    background: var(--accent-danger);
     color: white;
     font-size: 0.6rem;
     font-weight: 700;
@@ -1085,9 +1085,9 @@
   }
 
   .ack-btn:hover {
-    background: rgba(16, 185, 129, 0.1);
-    border-color: #10b981;
-    color: #10b981;
+    background: color-mix(in srgb, var(--accent-success) 10%, transparent);
+    border-color: var(--accent-success);
+    color: var(--accent-success);
   }
 
   @keyframes spin {

@@ -57,7 +57,7 @@
       placeholder: 'Ask any question — we\'ll find and cite real sources...',
       icon: '\u{1F50D}',
       accent: 'var(--accent-primary)',
-      accentBg: 'rgba(255, 255, 255, 0.12)',
+      accentBg: 'color-mix(in srgb, var(--accent-primary) 12%, transparent)',
       starters: [
         'What happened with the latest policy change?',
         'Who are the key players in this situation?',
@@ -69,8 +69,8 @@
       description: 'Multi-step investigation \u2014 follows citation chains and cross-references sources recursively',
       placeholder: 'Enter a complex topic for deep investigation...',
       icon: '\u{1F9EC}',
-      accent: '#a78bfa',
-      accentBg: 'rgba(167, 139, 250, 0.12)',
+      accent: 'var(--accent-primary)',
+      accentBg: 'color-mix(in srgb, var(--accent-primary) 12%, transparent)',
       starters: [
         'Trace the origins and funding of this organization',
         'Map the timeline of events leading to this decision',
@@ -82,8 +82,8 @@
       description: 'Strips opinion, emotional language, and spin \u2014 leaves only verifiable facts',
       placeholder: 'Paste an article URL or text to extract just the facts...',
       icon: '\u2702\uFE0F',
-      accent: '#f59e0b',
-      accentBg: 'rgba(245, 158, 11, 0.12)',
+      accent: 'var(--accent-warning)',
+      accentBg: 'color-mix(in srgb, var(--accent-warning) 12%, transparent)',
       starters: [
         'Strip emotional language from this report',
         'What are the verifiable claims in this piece?',
@@ -95,8 +95,8 @@
       description: 'Bypasses commentary \u2014 retrieves origin documents, court filings, and official records',
       placeholder: 'What topic needs primary source verification?',
       icon: '\u{1F3DB}\uFE0F',
-      accent: '#34d399',
-      accentBg: 'rgba(52, 211, 153, 0.12)',
+      accent: 'var(--accent-success)',
+      accentBg: 'color-mix(in srgb, var(--accent-success) 12%, transparent)',
       starters: [
         'Find the original government documents on this policy',
         'Locate the court filings related to this case',
@@ -108,8 +108,8 @@
       description: 'Side-by-side analysis of how different outlets frame the same story',
       placeholder: 'Enter a topic to compare how outlets frame it...',
       icon: '\u{1F504}',
-      accent: '#f472b6',
-      accentBg: 'rgba(244, 114, 182, 0.12)',
+      accent: 'var(--accent-danger)',
+      accentBg: 'color-mix(in srgb, var(--accent-danger) 12%, transparent)',
       starters: [
         'How do left vs right media cover this story?',
         'Compare international vs domestic reporting on this',
@@ -121,8 +121,8 @@
       description: 'Combine your saved sources with web research for deeper synthesis',
       placeholder: 'Search across your saved sources and the web...',
       icon: '\u{1F4DA}',
-      accent: '#fb923c',
-      accentBg: 'rgba(251, 146, 60, 0.12)',
+      accent: 'var(--source-independent)',
+      accentBg: 'color-mix(in srgb, var(--source-independent) 12%, transparent)',
       starters: [
         'Cross-reference my saved sources on this topic',
         'What do my sources say vs current web results?',
@@ -424,7 +424,7 @@
             class="rw-pill"
             class:active={localTab === 'evidence'}
             onclick={() => { localTab = 'evidence'; }}
-            style={localTab === 'evidence' ? '--pill-accent: var(--accent-success); --pill-bg: rgba(95, 191, 139, 0.12)' : ''}
+            style={localTab === 'evidence' ? '--pill-accent: var(--accent-success); --pill-bg: color-mix(in srgb, var(--accent-success) 12%, transparent)' : ''}
           >
             Evidence
           </button>
@@ -432,7 +432,7 @@
             class="rw-pill"
             class:active={localTab === 'theories'}
             onclick={() => { localTab = 'theories'; }}
-            style={localTab === 'theories' ? '--pill-accent: var(--accent-success); --pill-bg: rgba(95, 191, 139, 0.12)' : ''}
+            style={localTab === 'theories' ? '--pill-accent: var(--accent-success); --pill-bg: color-mix(in srgb, var(--accent-success) 12%, transparent)' : ''}
           >
             Theories
           </button>
@@ -713,7 +713,7 @@
     background: var(--bg-hover);
   }
   .rw-pill.active {
-    background: var(--pill-bg, rgba(255, 255, 255, 0.12));
+    background: var(--pill-bg, color-mix(in srgb, var(--accent-primary) 12%, transparent));
     border-color: color-mix(in srgb, var(--pill-accent, var(--accent-primary)) 30%, transparent);
     color: var(--pill-accent, var(--accent-primary));
     font-weight: 500;
@@ -758,7 +758,7 @@
     color: var(--text-primary);
   }
   .rw-action--stop:hover {
-    background: rgba(224, 109, 95, 0.15);
+    background: color-mix(in srgb, var(--accent-danger) 15%, transparent);
     color: var(--accent-danger);
   }
 
@@ -893,7 +893,7 @@
   .rw-starters button:hover {
     border-color: var(--accent-primary);
     color: var(--text-primary);
-    background: rgba(255, 255, 255, 0.04);
+    background: color-mix(in srgb, var(--text-primary) 4%, transparent);
   }
 
   /* ── Conversation ── */
@@ -977,13 +977,13 @@
     font-size: 0.85em;
     padding: 2px 6px;
     border-radius: 4px;
-    background: rgba(255, 255, 255, 0.06);
+    background: color-mix(in srgb, var(--text-primary) 6%, transparent);
     color: var(--accent-primary);
   }
   .rw-answer-text :global(a) {
     color: var(--accent-primary);
     text-decoration: none;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.3);
+    border-bottom: 1px solid color-mix(in srgb, var(--text-primary) 30%, transparent);
     transition: border-color 0.12s;
   }
   .rw-answer-text :global(a:hover) {
@@ -1149,7 +1149,7 @@
     font-size: 0.7rem;
     font-weight: 700;
     color: var(--accent-primary);
-    background: rgba(255, 255, 255, 0.12);
+    background: color-mix(in srgb, var(--text-primary) 12%, transparent);
     padding: 2px 7px;
     border-radius: 4px;
   }
@@ -1182,7 +1182,7 @@
     width: 22px;
     height: 22px;
     border-radius: 6px;
-    background: rgba(255, 255, 255, 0.1);
+    background: color-mix(in srgb, var(--text-primary) 10%, transparent);
     color: var(--accent-primary);
     font-size: 0.65rem;
     font-weight: 700;
@@ -1193,7 +1193,7 @@
     margin-top: 1px;
   }
   .rw-source.primary .rw-source-idx {
-    background: rgba(63, 185, 80, 0.1);
+    background: color-mix(in srgb, var(--provenance-high) 10%, transparent);
     color: var(--provenance-high);
   }
 
@@ -1228,7 +1228,7 @@
   .rw-source-bar {
     flex: 1;
     height: 3px;
-    background: rgba(133, 165, 194, 0.12);
+    background: color-mix(in srgb, var(--source-msm) 12%, transparent);
     border-radius: 2px;
     overflow: hidden;
   }

@@ -65,7 +65,7 @@
     display: flex;
     flex-direction: column;
     height: 100%;
-    background: var(--bg-secondary, #1a1a2e);
+    background: var(--bg-secondary);
     border-radius: 8px;
     overflow: hidden;
   }
@@ -73,10 +73,10 @@
   .feed-title {
     font-size: 14px;
     font-weight: 600;
-    color: var(--text-primary, #eee);
+    color: var(--text-primary);
     padding: 12px 16px 8px;
     margin: 0;
-    border-bottom: 1px solid var(--glass-border, rgba(255,255,255,0.1));
+    border-bottom: 1px solid var(--glass-border);
   }
 
   .feed-list {
@@ -91,16 +91,16 @@
     gap: 8px;
     padding: 8px 16px;
     font-size: 13px;
-    color: var(--text-secondary, #aaa);
+    color: var(--text-secondary);
     transition: background-color 0.2s;
   }
 
   .feed-item:hover {
-    background: rgba(255, 255, 255, 0.05);
+    background: var(--bg-hover);
   }
 
   .feed-item.error {
-    background: rgba(255, 0, 0, 0.1);
+    background: var(--alert-danger-bg);
   }
 
   .feed-icon {
@@ -110,7 +110,7 @@
 
   .feed-time {
     flex-shrink: 0;
-    color: var(--text-muted, #666);
+    color: var(--text-muted);
     font-family: monospace;
     font-size: 11px;
   }
@@ -123,7 +123,7 @@
   .feed-empty {
     padding: 16px;
     text-align: center;
-    color: var(--text-muted, #666);
+    color: var(--text-muted);
     font-size: 13px;
     font-style: italic;
     margin: 0;
