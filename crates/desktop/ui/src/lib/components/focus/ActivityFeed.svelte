@@ -82,31 +82,16 @@
     }
   }
 
-  async function fetchReviewCount() {
-    try {
-      const res = await fetch(`/api/focuses/${focusId}/activity/review`);
-      if (res.ok) {
-        const data = await res.json();
-        reviewCount = (data.items ?? []).length;
-      }
-    } catch {
-      // Network error — keep existing count
-    }
-  }
-
   function handleReviewClick() {
     if (!onReviewItem) return;
-    // Find oldest unreviewed item (last in newest-first list)
-    const oldest = [...filteredActivities].at(-1);
-    if (oldest) onReviewItem(oldest.id);
+    // Delegate to parent which navigates to first unreviewed node
+    onReviewItem('');
   }
 
   onMount(() => {
     fetchActivities();
-    fetchReviewCount();
     pollInterval = setInterval(() => {
       fetchActivities();
-      fetchReviewCount();
     }, 30000);
   });
 

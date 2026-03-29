@@ -26,6 +26,7 @@
   let linkedInquiries: { id: string; title: string; nodeCount: number }[] = $state([]);
   let activities: EngineActivity[] = $state([]);
   let reviewCount = $state(0);
+  // reviewCount is kept in sync with unreviewed engine nodes via $effect below
   let loading = $state(true);
   let error: string | null = $state(null);
 
@@ -149,12 +150,53 @@
     }
   }
 
+  // ── Derived: unreviewed engine nodes ──
+  let unreviewedNodes = $derived(
+    kgNodes.filter(n => n.provenance_type === 'engine' && !n.metadata?.reviewed)
+  );
+
+  // Keep reviewCount in sync with actual unreviewed nodes
+  $effect(() => {
+    reviewCount = unreviewedNodes.length;
+  });
+
   // ── Review handler ──
-  function handleReviewItem(activityId: string) {
-    // Scroll the graph to the relevant node if provenance matches
-    const relatedNode = kgNodes.find(n => n.provenance_id === activityId);
-    if (relatedNode) {
-      selectedNodeId = relatedNode.id;
+  function handleReviewItem(_activityId: string) {
+    // Navigate to the first unreviewed engine node (not activity)
+    if (unreviewedNodes.length > 0) {
+      selectedNodeId = unreviewedNodes[0].id;
+      rightPanel = 'inspector';
+    }
+  }
+
+  // ── Node review actions ──
+  async function handleApproveNode() {
+    if (!selectedNode || !focus) return;
+    try {
+      const existingMeta = selectedNode.metadata ?? {};
+      await focusStore.updateNode(focus.id, selectedNode.id, {
+        metadata: { ...existingMeta, reviewed: true },
+      });
+      // Refresh local state
+      const updatedNode = { ...selectedNode, metadata: { ...existingMeta, reviewed: true } };
+      kgNodes = kgNodes.map(n => n.id === updatedNode.id ? updatedNode : n);
+    } catch (e) {
+      console.error('[Investigation] Failed to approve node:', e);
+    }
+  }
+
+  async function handleRejectNode() {
+    if (!selectedNode || !focus) return;
+    const nodeId = selectedNode.id;
+    try {
+      await focusStore.deleteNode(focus.id, nodeId);
+      // Remove from local state and deselect
+      kgNodes = kgNodes.filter(n => n.id !== nodeId);
+      kgEdges = kgEdges.filter(e => e.from_node_id !== nodeId && e.to_node_id !== nodeId);
+      selectedNodeId = null;
+      rightPanel = 'activity';
+    } catch (e) {
+      console.error('[Investigation] Failed to reject node:', e);
     }
   }
 
@@ -338,7 +380,33 @@
                 {#if selectedNode.provenance_type === 'engine' && !selectedNode.metadata?.reviewed}
                   <div class="inspector-row inspector-review-notice">
                     <dt>Review</dt>
-                    <dd><span class="needs-review">Needs review</span></dd>
+                    <dd>
+                      <span class="needs-review">Needs review</span>
+                      <button
+                        class="review-action-btn review-action-btn--approve"
+                        onclick={handleApproveNode}
+                        title="Approve this node"
+                      >
+                        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                          <polyline points="3,8 6.5,12 13,4"/>
+                        </svg>
+                      </button>
+                      <button
+                        class="review-action-btn review-action-btn--reject"
+                        onclick={handleRejectNode}
+                        title="Reject and remove this node"
+                      >
+                        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                          <line x1="4" y1="4" x2="12" y2="12"/>
+                          <line x1="12" y1="4" x2="4" y2="12"/>
+                        </svg>
+                      </button>
+                    </dd>
+                  </div>
+                {:else if selectedNode.provenance_type === 'engine' && selectedNode.metadata?.reviewed}
+                  <div class="inspector-row inspector-review-notice">
+                    <dt>Review</dt>
+                    <dd><span class="reviewed-badge">Approved</span></dd>
                   </div>
                 {/if}
               </dl>
@@ -754,5 +822,56 @@
     border: 1px solid color-mix(in srgb, var(--accent-warning) 30%, transparent);
     padding: 2px 8px;
     border-radius: 4px;
+  }
+
+  .reviewed-badge {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--accent-success);
+    background: color-mix(in srgb, var(--accent-success) 12%, transparent);
+    border: 1px solid color-mix(in srgb, var(--accent-success) 30%, transparent);
+    padding: 2px 8px;
+    border-radius: 4px;
+  }
+
+  /* ── Review action buttons ── */
+  .review-action-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    background: transparent;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s, color 0.15s;
+    flex-shrink: 0;
+  }
+
+  .review-action-btn svg {
+    width: 14px;
+    height: 14px;
+  }
+
+  .review-action-btn--approve {
+    color: var(--accent-success);
+    border-color: color-mix(in srgb, var(--accent-success) 30%, transparent);
+  }
+
+  .review-action-btn--approve:hover {
+    background: color-mix(in srgb, var(--accent-success) 18%, transparent);
+    border-color: color-mix(in srgb, var(--accent-success) 55%, transparent);
+  }
+
+  .review-action-btn--reject {
+    color: var(--accent-danger);
+    border-color: color-mix(in srgb, var(--accent-danger) 30%, transparent);
+  }
+
+  .review-action-btn--reject:hover {
+    background: color-mix(in srgb, var(--accent-danger) 18%, transparent);
+    border-color: color-mix(in srgb, var(--accent-danger) 55%, transparent);
   }
 </style>
