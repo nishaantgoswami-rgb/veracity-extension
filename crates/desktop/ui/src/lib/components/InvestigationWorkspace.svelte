@@ -8,6 +8,7 @@
   import { inquiryStore } from '../stores/inquiries.svelte';
   import { focusStore } from '../stores/focuses.svelte';
   import { transformResult } from '../utils/transformResult';
+  import type { FocusType } from '../types/focus';
 
   import InquiryView from './investigation/InquiryView.svelte';
   import InquiryInput from './investigation/InquiryInput.svelte';
@@ -39,13 +40,6 @@
   let activeInquiry = $derived(selectedType === 'inquiry' && selectedId ? inquiries.find(t => t.id === selectedId) ?? null : null);
   let isRunning = $derived(activeInquiry?.activeInvestigationId != null);
   let queueLength = $derived(activeInquiry?.queue.length ?? 0);
-
-  // Filter inquiries by search query
-  let filteredInquiries = $derived(
-    searchQuery
-      ? inquiries.filter(i => i.title.toLowerCase().includes(searchQuery.toLowerCase()))
-      : inquiries
-  );
 
   // ── Init: load from server and select first inquiry ──
   let initialized = false;
@@ -462,6 +456,20 @@
       selectedType = 'inquiry';
     }
   }
+
+  async function handleNewFocus(type: FocusType) {
+    const defaultTitle = type === 'research' ? 'New Research' : 'New Investigation';
+    const title = prompt(`${type === 'research' ? 'Research' : 'Investigation'} title:`, defaultTitle);
+    if (!title) return; // User cancelled
+
+    try {
+      const focus = await focusStore.createFocus(type, title);
+      selectedId = focus.id;
+      selectedType = type;
+    } catch (e) {
+      console.error(`[NewFocus] Failed to create ${type}:`, e);
+    }
+  }
 </script>
 
 <div class="iw">
@@ -477,10 +485,10 @@
   {/if}
 
   <Sidebar
-    inquiries={filteredInquiries}
     selectedId={selectedId}
     onSelect={handleSelect}
     onNewInquiry={handleNewInquiry}
+    onNewFocus={handleNewFocus}
     onSearch={handleSearch}
     onSettings={handleSettings}
     onDeleteInquiry={handleDeleteInquiry}

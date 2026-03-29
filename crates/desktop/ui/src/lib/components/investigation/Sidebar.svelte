@@ -3,12 +3,13 @@
   import { focusStore } from '../../stores/focuses.svelte';
   import LifecycleStatusBadge from '../focus/LifecycleStatusBadge.svelte';
   import type { Inquiry } from '../../types/inquiry';
-  import type { Focus, FocusType } from '../../types/focus';
+  import type { FocusType } from '../../types/focus';
   
   let {
     selectedId,
     onSelect,
     onNewInquiry,
+    onNewFocus,
     onSearch,
     onSettings,
     onDeleteInquiry,
@@ -17,6 +18,7 @@
     selectedId: string | null;
     onSelect: (id: string, type: 'inquiry' | 'research' | 'investigation') => void;
     onNewInquiry: () => void;
+    onNewFocus?: (type: FocusType) => void;
     onSearch?: () => void;
     onSettings?: () => void;
     onDeleteInquiry?: (id: string) => void;
@@ -197,12 +199,19 @@
 
     <!-- RESEARCH section -->
     <section class="sidebar-section">
-      <button class="section-header" onclick={() => researchExpanded = !researchExpanded}>
-        <span class="section-title">Research</span>
-        <svg class="section-chevron" class:rotated={!researchExpanded} width="12" height="12" viewBox="0 0 12 12" fill="currentColor">
-          <path d="M4 2l4 4-4 4V2z"/>
-        </svg>
-      </button>
+      <div class="section-header-row">
+        <button class="section-header" onclick={() => researchExpanded = !researchExpanded}>
+          <span class="section-title">Research</span>
+          <svg class="section-chevron" class:rotated={!researchExpanded} width="12" height="12" viewBox="0 0 12 12" fill="currentColor">
+            <path d="M4 2l4 4-4 4V2z"/>
+          </svg>
+        </button>
+        <button class="section-add-btn" onclick={() => onNewFocus?.('research')} title="New research focus">
+          <svg width="12" height="12" viewBox="0 0 16 16" fill="none">
+            <path d="M8 2v12M2 8h12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
       {#if researchExpanded}
         {#if researchFocuses.length === 0}
           <p class="section-empty">Your research focuses will show up here</p>
@@ -222,12 +231,19 @@
 
     <!-- INVESTIGATIONS section -->
     <section class="sidebar-section">
-      <button class="section-header" onclick={() => investigationsExpanded = !investigationsExpanded}>
-        <span class="section-title">Investigations</span>
-        <svg class="section-chevron" class:rotated={!investigationsExpanded} width="12" height="12" viewBox="0 0 12 12" fill="currentColor">
-          <path d="M4 2l4 4-4 4V2z"/>
-        </svg>
-      </button>
+      <div class="section-header-row">
+        <button class="section-header" onclick={() => investigationsExpanded = !investigationsExpanded}>
+          <span class="section-title">Investigations</span>
+          <svg class="section-chevron" class:rotated={!investigationsExpanded} width="12" height="12" viewBox="0 0 12 12" fill="currentColor">
+            <path d="M4 2l4 4-4 4V2z"/>
+          </svg>
+        </button>
+        <button class="section-add-btn" onclick={() => onNewFocus?.('investigation')} title="New investigation focus">
+          <svg width="12" height="12" viewBox="0 0 16 16" fill="none">
+            <path d="M8 2v12M2 8h12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
       {#if investigationsExpanded}
         {#if investigationFocuses.length === 0}
           <p class="section-empty">Your investigations will show up here</p>
@@ -418,11 +434,17 @@
     margin-bottom: 4px;
   }
 
+  .section-header-row {
+    display: flex;
+    align-items: center;
+    padding-right: 8px;
+  }
+
   .section-header {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    width: 100%;
+    flex: 1;
     padding: 8px 16px;
     background: none;
     border: none;
@@ -432,6 +454,31 @@
 
   .section-header:hover {
     color: var(--text-secondary);
+  }
+
+  .section-add-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    border: none;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+    flex-shrink: 0;
+    opacity: 0;
+    transition: opacity 0.12s, background 0.12s, color 0.12s;
+  }
+
+  .section-header-row:hover .section-add-btn {
+    opacity: 1;
+  }
+
+  .section-add-btn:hover {
+    background: var(--bg-hover);
+    color: var(--accent-primary);
   }
 
   .section-title {
