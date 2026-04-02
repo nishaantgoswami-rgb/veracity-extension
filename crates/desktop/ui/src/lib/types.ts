@@ -353,8 +353,8 @@ export function getProvenanceColor(score: number): string {
   return 'provenance-low';
 }
 
-/** View state for the application */
-export type ViewState = 'feed' | 'article' | 'settings';
+/** View state for the application — canonical product spine */
+export type ViewState = 'feed' | 'research' | 'library' | 'workspace_detail' | 'monitor' | 'settings';
 
 /** Application state */
 export interface AppState {

@@ -9,7 +9,7 @@
     topics: Topic[];
     selectedId: string | null;
     collapsed?: boolean;
-    currentView?: 'feed' | 'research' | 'library' | 'workspace_detail' | 'sources' | 'discover' | 'exports' | 'settings' | 'monitor';
+    currentView?: 'feed' | 'research' | 'library' | 'workspace_detail' | 'settings' | 'monitor';
     onSelect: (id: string) => void;
     onUnsubscribe: (id: string) => void;
     onUnfollowTopic: (id: string) => void;
@@ -17,7 +17,7 @@
     onShowSettings: () => void;
     monitorUpdateCount?: number;
     onToggleCollapse?: () => void;
-    onSwitchView?: (view: 'feed' | 'research' | 'library' | 'workspace_detail' | 'sources' | 'discover' | 'exports' | 'settings' | 'monitor') => void;
+    onSwitchView?: (view: 'feed' | 'research' | 'library' | 'workspace_detail' | 'settings' | 'monitor') => void;
     /** KG entity count for the selected workspace; null if graph not loaded */
     kgEntityCount?: number | null;
     /** Theory count for the selected workspace; null if not loaded */
@@ -131,69 +131,17 @@
       </button>
       <button
         class="view-btn"
-        class:active={currentView === 'library'}
+        class:active={currentView === 'library' || currentView === 'workspace_detail'}
         onclick={() => onSwitchView?.('library')}
-        title="Case Library"
+        title="Workspaces"
       >
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M3 7v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-6l-2-2H5a2 2 0 0 0-2 2z"/>
         </svg>
-        <span>Casefiles</span>
+        <span>Workspaces</span>
         {#if monitorUpdateCount > 0}
           <span class="monitor-badge">{monitorUpdateCount}</span>
         {/if}
-      </button>
-      <button
-        class="view-btn"
-        class:active={currentView === 'monitor'}
-        onclick={() => onSwitchView?.('monitor')}
-        title="Monitor Updates"
-      >
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <circle cx="12" cy="12" r="10"/>
-          <path d="M12 6v6l4 2"/>
-        </svg>
-        <span>Updates</span>
-        {#if monitorUpdateCount > 0}
-          <span class="monitor-badge">{monitorUpdateCount}</span>
-        {/if}
-      </button>
-      <button
-        class="view-btn"
-        class:active={currentView === 'sources'}
-        onclick={() => onSwitchView?.('sources')}
-        title="Sourcebook"
-      >
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
-          <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
-        </svg>
-        <span>Sourcebook</span>
-      </button>
-      <button
-        class="view-btn"
-        class:active={currentView === 'discover'}
-        onclick={() => onSwitchView?.('discover')}
-        title="Scout New Sources"
-      >
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <circle cx="12" cy="12" r="10"/>
-          <path d="M12 16v-4M12 8h.01"/>
-        </svg>
-        <span>Scout</span>
-      </button>
-      <button
-        class="view-btn"
-        class:active={currentView === 'exports'}
-        onclick={() => onSwitchView?.('exports')}
-        title="Export Archive"
-      >
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-          <polyline points="7 10 12 15 17 10"/>
-          <line x1="12" y1="15" x2="12" y2="3"/>
-        </svg>
-        <span>Archive</span>
       </button>
       <button
         class="view-btn"
@@ -237,62 +185,13 @@
       </button>
       <button
         class="nav-item"
-        class:active={currentView === 'library'}
+        class:active={currentView === 'library' || currentView === 'workspace_detail'}
         onclick={() => onSwitchView?.('library')}
-        aria-label="Casefiles"
-        title="Casefiles"
+        aria-label="Workspaces"
+        title="Workspaces"
       >
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
           <path d="M3 7v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-6l-2-2H5a2 2 0 0 0-2 2z"/>
-        </svg>
-      </button>
-      <button
-        class="nav-item"
-        class:active={currentView === 'monitor'}
-        onclick={() => onSwitchView?.('monitor')}
-        aria-label="Updates"
-        title="Updates"
-      >
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-          <circle cx="12" cy="12" r="10"/>
-          <path d="M12 6v6l4 2"/>
-        </svg>
-      </button>
-      <button
-        class="nav-item"
-        class:active={currentView === 'sources'}
-        onclick={() => onSwitchView?.('sources')}
-        aria-label="Sourcebook"
-        title="Sourcebook"
-      >
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-          <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
-          <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
-        </svg>
-      </button>
-      <button
-        class="nav-item"
-        class:active={currentView === 'discover'}
-        onclick={() => onSwitchView?.('discover')}
-        aria-label="Scout"
-        title="Scout"
-      >
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-          <circle cx="12" cy="12" r="10"/>
-          <path d="M12 16v-4M12 8h.01"/>
-        </svg>
-      </button>
-      <button
-        class="nav-item"
-        class:active={currentView === 'exports'}
-        onclick={() => onSwitchView?.('exports')}
-        aria-label="Archive"
-        title="Archive"
-      >
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-          <polyline points="7 10 12 15 17 10"/>
-          <line x1="12" y1="15" x2="12" y2="3"/>
         </svg>
       </button>
       <button

@@ -23,8 +23,6 @@
   import WorkspaceLibrary from './lib/components/WorkspaceLibrary.svelte';
   import WorkspaceDetail from './lib/components/WorkspaceDetail.svelte';
   import MonitorPage from './lib/components/MonitorPage.svelte';
-  import ExportsView from './lib/components/ExportsView.svelte';
-  
   import LoginModal from './lib/components/LoginModal.svelte';
   import SettingsModal from './lib/components/SettingsModal.svelte';
   import { auth, handleOAuthCallback, setupDeepLinkListener } from './lib/stores/auth';
@@ -91,7 +89,7 @@
   let showMobileMenu = $state(false);
 
   // View navigation state
-  let currentView: 'feed' | 'research' | 'library' | 'workspace_detail' | 'sources' | 'discover' | 'exports' | 'settings' | 'monitor' = $state('research');
+  let currentView: 'feed' | 'research' | 'library' | 'workspace_detail' | 'settings' | 'monitor' = $state('research');
   let researchMode: ResearchMode = $state(
     (localStorage.getItem('veracity:research-mode') as ResearchMode) || 'research'
   );
@@ -109,11 +107,11 @@
       await Promise.allSettled(
         data.sources.map(s => addWorkspaceSource(ws.id, s.url, s.title))
       );
-      showSuccess(`Created casefile "${ws.name}" with ${data.sources.length} sources`);
+      showSuccess(`Created workspace "${ws.name}" with ${data.sources.length} sources`);
       currentView = 'library';
     } catch (e) {
       console.error('Failed to promote to workspace:', e);
-      showError('Failed to create casefile from research session.');
+      showError('Failed to create workspace from research session.');
     }
   }
 
@@ -545,7 +543,6 @@
 
   function handleAddFeed() {
     showFeedDiscovery = true;
-    currentView = 'discover';
   }
 
   async function handleSubscribeFromCatalog(entry: any) {
@@ -707,91 +704,6 @@
       <MonitorPage
         onNavigateToWorkspace={(wsId) => { selectedWorkspaceId = wsId; currentView = 'workspace_detail'; }}
       />
-    {:else if currentView === 'sources'}
-      <header class="content-header">
-        <div class="header-left">
-          <div class="header-copy">
-            <p class="header-kicker">Sourcebook</p>
-            <h1 class="content-title">Source Registry</h1>
-            <p class="content-subtitle">Manage the source network behind the monitor: inspect what is active, what is stale, and which source types dominate your intake.</p>
-          </div>
-        </div>
-        <div class="header-right">
-          <span class="article-count">{$subscriptions.length} sources</span>
-          <button class="add-source-btn secondary" onclick={() => currentView = 'discover'}>
-            Scout sources
-          </button>
-        </div>
-      </header>
-      <div class="article-area sources-area">
-        <section class="sourcebook-overview">
-          <div class="sourcebook-metric">
-            <span class="sourcebook-value">{activeSubscriptionCount}</span>
-            <span class="sourcebook-label">active</span>
-          </div>
-          <div class="sourcebook-metric">
-            <span class="sourcebook-value">{inactiveSubscriptionCount}</span>
-            <span class="sourcebook-label">inactive</span>
-          </div>
-          <div class="sourcebook-breakdown">
-            <span class="sourcebook-label">mix</span>
-            <div class="sourcebook-tags">
-              {#each sourceTypeBreakdown.slice(0, 4) as [type, count]}
-                <span class="sourcebook-tag">{type} {count}</span>
-              {/each}
-            </div>
-          </div>
-        </section>
-
-        <div class="sources-list">
-          {#each $subscriptions as sub (sub.id)}
-            <article class="source-item">
-              <div class="source-info">
-                <div class="source-meta-row">
-                  <span class="source-badge">{sub.source_type || 'other'}</span>
-                  <span class="source-type" class:inactive={!sub.is_active}>
-                    {sub.is_active ? 'Active' : 'Inactive'}
-                  </span>
-                </div>
-                <span class="source-name">{sub.name}</span>
-                <span class="source-url">{sub.feed_url}</span>
-              </div>
-              <div class="source-actions">
-                <button class="source-action" onclick={() => handleSubscriptionSelect(sub.id)}>
-                  Open monitor
-                </button>
-              </div>
-            </article>
-          {/each}
-          {#if $subscriptions.length === 0}
-            <div class="empty-state">
-              <p>No sources connected yet</p>
-              <button class="add-source-btn" onclick={() => currentView = 'discover'}>
-                Scout sources
-              </button>
-            </div>
-          {/if}
-        </div>
-      </div>
-    {:else if currentView === 'discover'}
-      <header class="content-header">
-        <div class="header-left">
-          <div class="header-copy">
-            <p class="header-kicker">Scout</p>
-            <h1 class="content-title">Find New Research Inputs</h1>
-            <p class="content-subtitle">Bring in niche publications, independent analysts, official sources, and any site worth monitoring.</p>
-          </div>
-        </div>
-      </header>
-      <div class="article-area">
-        <FeedDiscovery
-          onSubscribe={handleSubscribeFromCatalog}
-          onSubscribeUrl={handleSubscribeFromUrl}
-          {subscribedFeedUrls}
-        />
-      </div>
-    {:else if currentView === 'exports'}
-      <ExportsView />
     {:else if currentView === 'settings'}
       <SettingsModal />
     {:else if showFeedDiscovery}
