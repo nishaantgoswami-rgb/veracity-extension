@@ -45,7 +45,7 @@ MAIN_BRANCH="main"
 SWARM_MOL_ROOT="${SWARM_MOL_ROOT:-}"
 
 # ── Build ──
-SWARM_SHARED_TARGET_DIR=""
+SWARM_SHARED_TARGET_DIR=".swarm/shared-target"
 SWARM_MAX_BUILD_JOBS=0
 
 # ── Hardware Pressure Monitor ──
@@ -128,8 +128,14 @@ try:
     with open(input_path) as f:
         data = json.load(f)
 
-    # Resolve molecule → epic via bd show
-    epic_id = None
+    all_json = subprocess.run(
+        ["bd", "list", "--all", "--json", "--flat"],
+        capture_output=True, text=True, timeout=10
+    )
+    all_items = json.loads(all_json.stdout) if all_json.stdout else []
+
+    # Resolve molecule/root → root issue via bd show
+    root_id = None
     try:
         mol_json = subprocess.run(
             ["bd", "show", mol_root, "--json"],
@@ -138,41 +144,59 @@ try:
         mol_data = json.loads(mol_json.stdout)
         mol = mol_data[0] if isinstance(mol_data, list) else mol_data
         for dep in mol.get('dependencies', []):
-            if dep.get('issue_type') == 'epic':
-                epic_id = dep.get('id')
+            if dep.get('issue_type') in ('epic', 'feature', 'task'):
+                root_id = dep.get('id')
                 break
     except:
         pass
 
-    if not epic_id:
-        for item in data:
-            if item.get('id') == mol_root and item.get('issue_type') == 'epic':
-                epic_id = mol_root
+    if not root_id:
+        for item in all_items:
+            if item.get('id') == mol_root and item.get('issue_type') in ('epic', 'feature', 'task'):
+                root_id = mol_root
                 break
 
-    if not epic_id:
+    if not root_id:
         sys.exit(0)
 
-    # Find children of the epic in the input data
+    # Find all descendant non-epic/non-molecule issues under the root.
     input_ids = {item.get('id') for item in data}
-    epic_children = set()
-    for item in data:
-        if item.get('parent') == epic_id and item.get('issue_type') not in ('epic', 'molecule'):
-            epic_children.add(item['id'])
+    children_by_parent = {}
+    for item in all_items:
+        children_by_parent.setdefault(item.get('parent'), []).append(item)
 
-    # Fallback: query bd children directly
-    if not epic_children:
+    target_ids = set()
+
+    def collect(parent_id):
+        for child in children_by_parent.get(parent_id, []):
+            ctype = child.get('issue_type')
+            cid = child.get('id')
+            if ctype not in ('epic', 'molecule'):
+                target_ids.add(cid)
+            collect(cid)
+
+    collect(root_id)
+
+    # If the root itself is a concrete work item and there are no descendants,
+    # dispatch the root bead directly.
+    if not target_ids:
+        root = next((item for item in all_items if item.get('id') == root_id), None)
+        if root and root.get('issue_type') not in ('epic', 'molecule'):
+            target_ids.add(root_id)
+
+    # Fallback: query bd children directly if the recursive list was empty.
+    if not target_ids:
         try:
             children_json = subprocess.run(
-                ["bd", "children", epic_id, "--json"],
+                ["bd", "children", root_id, "--json"],
                 capture_output=True, text=True, timeout=5
             )
             all_children = json.loads(children_json.stdout)
-            epic_children = {c.get('id') for c in all_children if c.get('issue_type') not in ('epic', 'molecule')}
+            target_ids = {c.get('id') for c in all_children if c.get('issue_type') not in ('epic', 'molecule')}
         except:
             pass
 
-    for cid in epic_children:
+    for cid in target_ids:
         if cid in input_ids:
             print(cid)
 except:
@@ -192,22 +216,24 @@ try:
     mol_root = '${MOL_ROOT}'
     by_id = {item['id']: item for item in data}
 
-    # Resolve molecule -> epic
-    epic_id = None
+    # Resolve molecule -> root issue
+    root_id = None
     mol = by_id.get(mol_root, {})
     mol_show = subprocess.run(['bd', 'show', mol_root, '--json'], capture_output=True, text=True, timeout=5)
     mol_data = json.loads(mol_show.stdout)
     m = mol_data[0] if isinstance(mol_data, list) else mol_data
     for dep in m.get('dependencies', []):
-        if dep.get('issue_type') == 'epic':
-            epic_id = dep.get('id')
+        if dep.get('issue_type') in ('epic', 'feature', 'task'):
+            root_id = dep.get('id')
             break
-    if not epic_id and mol.get('issue_type') == 'epic':
-        epic_id = mol_root
+    if not root_id and mol.get('issue_type') in ('epic', 'feature', 'task'):
+        root_id = mol_root
 
-    if not epic_id:
+    if not root_id:
         print(0)
         sys.exit(0)
+
+    root = by_id.get(root_id, {})
 
     def count_open(parent_id):
         n = 0
@@ -219,7 +245,11 @@ try:
                 n += count_open(item['id'])
         return n
 
-    print(count_open(epic_id))
+    total = count_open(root_id)
+    if total == 0 and root.get('issue_type') not in ('epic', 'molecule') and root.get('status') not in ('closed',):
+        total = 1
+
+    print(total)
 except:
     print(0)
 " 2>/dev/null || echo "0"
