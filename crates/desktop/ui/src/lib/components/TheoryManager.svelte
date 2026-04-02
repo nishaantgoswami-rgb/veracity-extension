@@ -520,7 +520,6 @@
     color: var(--text-primary);
     margin: 0;
     line-height: var(--line-height-normal);
-    line-clamp: 3;
     display: -webkit-box;
     -webkit-line-clamp: 3;
     -webkit-box-orient: vertical;

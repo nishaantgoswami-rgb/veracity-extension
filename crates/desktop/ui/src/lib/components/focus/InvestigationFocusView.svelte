@@ -4,7 +4,6 @@
   import type { EngineActivity } from '../../types/activity';
   import { fetchFocus, fetchKgNodes, fetchKgEdges, fetchFocusInquiries } from '../../api/focus';
   import { pauseEngine, resumeEngine, stopEngine } from '../../api/researcher-engine';
-  import { showError } from '../../stores/notifications';
   import KnowledgeGraphCanvas from './KnowledgeGraphCanvas.svelte';
   import ActivityFeed from './ActivityFeed.svelte';
   import LifecycleStatusBadge from './LifecycleStatusBadge.svelte';
@@ -58,7 +57,6 @@
   // Engine status (mapped to LifecycleStatusBadge-compatible values)
   type LifecycleStatus = 'active' | 'synthesizing' | 'dormant' | 'concluded';
   let engineStatus: LifecycleStatus = $state('dormant');
-  let pendingEngineAction: 'pause' | 'resume' | 'stop' | null = $state(null);
 
   // ── Derived ──
   let selectedNode = $derived(
@@ -138,44 +136,29 @@
 
   // ── Engine control handlers ──
   async function handlePause() {
-    if (pendingEngineAction) return;
-    pendingEngineAction = 'pause';
     try {
       await pauseEngine(focusId);
       engineStatus = 'dormant';
     } catch (e) {
       console.error('[Investigation] Failed to pause engine:', e);
-      showError(e instanceof Error ? e.message : 'Failed to pause engine');
-    } finally {
-      pendingEngineAction = null;
     }
   }
 
   async function handleResume() {
-    if (pendingEngineAction) return;
-    pendingEngineAction = 'resume';
     try {
       await resumeEngine(focusId);
       engineStatus = 'active';
     } catch (e) {
       console.error('[Investigation] Failed to resume engine:', e);
-      showError(e instanceof Error ? e.message : 'Failed to resume engine');
-    } finally {
-      pendingEngineAction = null;
     }
   }
 
   async function handleStop() {
-    if (pendingEngineAction) return;
-    pendingEngineAction = 'stop';
     try {
       await stopEngine(focusId);
       engineStatus = 'concluded';
     } catch (e) {
       console.error('[Investigation] Failed to stop engine:', e);
-      showError(e instanceof Error ? e.message : 'Failed to stop engine');
-    } finally {
-      pendingEngineAction = null;
     }
   }
 
@@ -386,13 +369,13 @@
 
       <div class="ifv-topbar-right">
         {#if engineStatus === 'active'}
-          <button class="ctrl-btn ctrl-btn--pause" onclick={handlePause} disabled={pendingEngineAction !== null}>Pause</button>
-          <button class="ctrl-btn ctrl-btn--stop" onclick={handleStop} disabled={pendingEngineAction !== null}>Stop</button>
+          <button class="ctrl-btn ctrl-btn--pause" onclick={handlePause}>Pause</button>
+          <button class="ctrl-btn ctrl-btn--stop" onclick={handleStop}>Stop</button>
         {:else if engineStatus === 'dormant'}
-          <button class="ctrl-btn ctrl-btn--resume" onclick={handleResume} disabled={pendingEngineAction !== null}>Resume</button>
-          <button class="ctrl-btn ctrl-btn--stop" onclick={handleStop} disabled={pendingEngineAction !== null}>Stop</button>
+          <button class="ctrl-btn ctrl-btn--resume" onclick={handleResume}>Resume</button>
+          <button class="ctrl-btn ctrl-btn--stop" onclick={handleStop}>Stop</button>
         {:else if engineStatus === 'synthesizing'}
-          <button class="ctrl-btn ctrl-btn--stop" onclick={handleStop} disabled={pendingEngineAction !== null}>Stop</button>
+          <button class="ctrl-btn ctrl-btn--stop" onclick={handleStop}>Stop</button>
         {/if}
       </div>
     </div>
@@ -453,12 +436,11 @@
                       onkeydown={handleNodeLabelKeydown}
                     />
                   {:else}
-                    <button
-                      type="button"
+                    <h3
                       class="inspector-label editable"
                       onclick={startEditNodeLabel}
                       title="Click to edit"
-                    >{selectedNode.display_name || selectedNode.label}</button>
+                    >{selectedNode.display_name || selectedNode.label}</h3>
                   {/if}
                   <button
                     class="inspector-delete-btn"
@@ -851,10 +833,6 @@
 
   .inspector-label {
     margin: 0;
-    padding: 0;
-    background: none;
-    border: none;
-    text-align: left;
     font-size: 1rem;
     font-weight: 600;
     color: var(--text-primary);

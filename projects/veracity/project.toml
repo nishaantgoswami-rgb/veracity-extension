@@ -9,13 +9,11 @@ prompt_dir = "projects/veracity/prompts/templates"
 provider = "minimax"
 model = "MiniMax-M2.7-highspeed"
 harness = "minimax-direct"
-max_turns = 100
 
 [agents.review]
 provider = "minimax"
 model = "MiniMax-M2.7-highspeed"
 harness = "minimax-direct"
-max_turns = 100
 
 [agents.qa]
 provider = "claude"

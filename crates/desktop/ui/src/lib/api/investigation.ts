@@ -1,33 +1,56 @@
+import { getAccessToken } from '../stores/auth';
 import type {
   InvestigateRequest,
   InvestigateResponse,
   InvestigationResult,
   SSEEventType,
 } from '../types/investigation';
-import { createApiHeaders, requestApi, resolveApiUrl } from '../transport/request';
+
+const API_BASE = '/api'; // proxied by Rust API
 
 /**
  * Start a new investigation.
  * Returns the investigation ID for streaming progress.
  */
 export async function startInvestigation(
-  request: InvestigateRequest,
+  request: InvestigateRequest
 ): Promise<InvestigateResponse> {
-  return requestApi<InvestigateResponse>('/api/investigate', {
+  const token = getAccessToken();
+  const resp = await fetch(`${API_BASE}/investigate`, {
     method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
     body: JSON.stringify(request),
   });
+
+  if (!resp.ok) {
+    const error = await resp.text();
+    throw new Error(`Failed to start investigation: ${error}`);
+  }
+
+  return resp.json();
 }
 
 /**
  * Get a completed investigation result.
  */
 export async function getInvestigation(
-  investigationId: string,
+  investigationId: string
 ): Promise<InvestigationResult> {
-  return requestApi<InvestigationResult>(`/api/investigate/${investigationId}`, {
-    contentType: null,
+  const token = getAccessToken();
+  const resp = await fetch(`${API_BASE}/investigate/${investigationId}`, {
+    headers: {
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
   });
+
+  if (!resp.ok) {
+    throw new Error(`Failed to get investigation: ${resp.statusText}`);
+  }
+
+  return resp.json();
 }
 
 /**
@@ -41,6 +64,7 @@ export interface InvestigationStreamCallbacks {
   onAnalysisUpdate?: (data: Record<string, unknown>) => void;
   onComplete?: (result: InvestigationResult) => void;
   onError?: (message: string) => void;
+  // v2 events
   onQueryClassified?: (data: { type: string; strategy: Record<string, unknown> }) => void;
   onInquiryPlanned?: (data: { id: string; question: string; priority: number; hypothesis: string }) => void;
   onInquiryStarted?: (data: { id: string; question: string; agent_id: string }) => void;
@@ -53,19 +77,30 @@ export interface InvestigationStreamCallbacks {
 
 /**
  * Stream investigation progress via SSE.
+ *
+ * Returns an object with:
+ * - `abort()`: cancel the stream
+ * - `done`: promise that resolves when the stream ends
  */
 export function streamInvestigation(
   investigationId: string,
-  callbacks: InvestigationStreamCallbacks,
+  callbacks: InvestigationStreamCallbacks
 ): { abort: () => void; done: Promise<void> } {
+  const token = getAccessToken();
   const abortController = new AbortController();
 
   const done = (async () => {
     try {
-      const resp = await fetch(resolveApiUrl(`/api/investigate/${investigationId}/stream`), {
-        headers: createApiHeaders({ headers: { Accept: 'text/event-stream' } }),
-        signal: abortController.signal,
-      });
+      const resp = await fetch(
+        `${API_BASE}/investigate/${investigationId}/stream`,
+        {
+          headers: {
+            Accept: 'text/event-stream',
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          signal: abortController.signal,
+        }
+      );
 
       if (!resp.ok) {
         callbacks.onError?.(`Stream failed: ${resp.statusText}`);
@@ -87,8 +122,9 @@ export function streamInvestigation(
 
         buffer += decoder.decode(value, { stream: true });
 
+        // Parse SSE events from buffer
         const lines = buffer.split('\n');
-        buffer = lines.pop() ?? '';
+        buffer = lines.pop() ?? ''; // keep incomplete line in buffer
 
         let currentEvent = '';
         let currentData = '';
@@ -99,11 +135,12 @@ export function streamInvestigation(
           } else if (line.startsWith('data: ')) {
             currentData = line.slice(6);
           } else if (line === '' && currentEvent) {
+            // End of event — dispatch
             try {
               const data = JSON.parse(currentData);
-              dispatchEvent(currentEvent as SSEEventType, data, callbacks);
+              _dispatchEvent(currentEvent as SSEEventType, data, callbacks);
             } catch {
-              // Skip malformed events.
+              // Skip malformed events
             }
             currentEvent = '';
             currentData = '';
@@ -123,28 +160,31 @@ export function streamInvestigation(
   };
 }
 
-function dispatchEvent(
+function _dispatchEvent(
   event: SSEEventType,
   data: Record<string, unknown>,
-  callbacks: InvestigationStreamCallbacks,
+  callbacks: InvestigationStreamCallbacks
 ): void {
   switch (event) {
     case 'phase_start':
       callbacks.onPhaseStart?.(data.phase as string);
       break;
     case 'tool_call':
-      callbacks.onToolCall?.(data.tool as string, data.input as Record<string, unknown>);
+      callbacks.onToolCall?.(
+        data.tool as string,
+        data.input as Record<string, unknown>
+      );
       break;
     case 'sources_found':
       callbacks.onSourcesFound?.(
         data.count as number,
-        data.sources as Array<{ url: string; title: string }>,
+        data.sources as Array<{ url: string; title: string }>
       );
       break;
     case 'claims_extracted':
       callbacks.onClaimsExtracted?.(
         data.count as number,
-        data.claims as Array<{ text: string }>,
+        data.claims as Array<{ text: string }>
       );
       break;
     case 'analysis_update':
@@ -156,6 +196,7 @@ function dispatchEvent(
     case 'error':
       callbacks.onError?.(data.message as string);
       break;
+    // v2 events
     case 'query_classified':
       callbacks.onQueryClassified?.(data as any);
       break;
@@ -188,7 +229,7 @@ function dispatchEvent(
  */
 export async function investigate(
   request: InvestigateRequest,
-  callbacks: InvestigationStreamCallbacks,
+  callbacks: InvestigationStreamCallbacks
 ): Promise<{ investigationId: string; abort: () => void; done: Promise<void> }> {
   const response = await startInvestigation(request);
   const stream = streamInvestigation(response.investigation_id, callbacks);

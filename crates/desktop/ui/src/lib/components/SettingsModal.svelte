@@ -37,6 +37,8 @@
 
   // Provider configuration - cloud providers first, then local options
   // Cloud providers work out of the box with just an API key
+  // Top 5 providers shown first, then separator, then the rest
+  const TOP_PROVIDER_COUNT = 5;
   const llmProviders = [
     // ── Recommended ──
     { id: 'minimax', name: 'MiniMax', defaultEndpoint: 'https://api.minimax.io/v1', requiresApiKey: true, popularModels: ['abab6.5s-chat'] },
@@ -421,9 +423,9 @@
             {/if}
 
             <div class="setting-group">
-              <div class="setting-label" role="presentation">
+              <label class="setting-label">
                 <span class="setting-name">Connection Status</span>
-              </div>
+              </label>
               <div class="llm-status-row">
                 {#if isTestingLlm}
                   <span class="status-checking">
@@ -579,10 +581,10 @@
             <h3>Data & Storage</h3>
             
             <div class="setting-group">
-              <div class="setting-label" role="presentation">
+              <label class="setting-label">
                 <span class="setting-name">Clear Read History</span>
                 <span class="setting-description">Remove all read article markers</span>
-              </div>
+              </label>
               <button
                 class="btn-danger"
                 onclick={async () => {
@@ -599,10 +601,10 @@
             </div>
 
             <div class="setting-group">
-              <div class="setting-label" role="presentation">
+              <label class="setting-label">
                 <span class="setting-name">Export Data</span>
                 <span class="setting-description">Download your subscriptions and settings</span>
-              </div>
+              </label>
               <button class="btn-secondary" disabled>
                 Export (Coming Soon)
               </button>
@@ -1062,6 +1064,16 @@
     color: var(--accent-warning);
   }
 
+  .model-missing code {
+    display: block;
+    margin-top: var(--spacing-xs);
+    font-family: var(--font-mono);
+    font-size: var(--font-size-xs);
+    background: var(--bg-secondary);
+    padding: var(--spacing-xs) var(--spacing-sm);
+    border-radius: 4px;
+  }
+
   .info-box {
     background: var(--bg-secondary);
     border: 1px solid var(--border-color);
@@ -1074,6 +1086,30 @@
     margin: 0 0 var(--spacing-sm) 0;
     font-size: var(--font-size-sm);
     color: var(--text-primary);
+  }
+
+  .info-box ol,
+  .info-box ul {
+    margin: 0;
+    padding-left: var(--spacing-lg);
+    font-size: var(--font-size-sm);
+    color: var(--text-secondary);
+  }
+
+  .info-box li {
+    margin-bottom: var(--spacing-xs);
+  }
+
+  .info-box li strong {
+    color: var(--text-primary);
+  }
+
+  .info-box code {
+    font-family: var(--font-mono);
+    font-size: var(--font-size-xs);
+    background: var(--bg-tertiary);
+    padding: 2px 6px;
+    border-radius: 4px;
   }
 
   .info-box a {
@@ -1151,6 +1187,11 @@
     color: var(--text-inverse);
   }
 
+  .about-info h4 {
+    margin: 0 0 var(--spacing-xs) 0;
+    font-size: var(--font-size-lg);
+  }
+
   .version {
     font-size: var(--font-size-sm);
     color: var(--text-secondary);
@@ -1170,9 +1211,21 @@
     margin-bottom: var(--spacing-lg);
   }
 
+  .about-description p {
+    margin: 0;
+    font-size: var(--font-size-sm);
+    line-height: 1.6;
+    color: var(--text-secondary);
+  }
+
   .about-links {
     text-align: center;
     margin-bottom: var(--spacing-lg);
+  }
+
+  .about-links a {
+    font-size: var(--font-size-sm);
+    color: var(--accent-primary);
   }
 
   .separator {
@@ -1184,6 +1237,12 @@
     text-align: center;
     padding-top: var(--spacing-md);
     border-top: 1px solid var(--border-color);
+  }
+
+  .credits p {
+    margin: 0;
+    font-size: var(--font-size-xs);
+    line-height: 1.6;
   }
 
   /* SearXNG settings */
@@ -1258,6 +1317,11 @@
     margin: var(--spacing-xs) 0 0 0;
     font-size: var(--font-size-sm);
     color: var(--text-secondary);
+  }
+
+  .info-box code {
+    display: block;
+    margin-top: var(--spacing-sm);
   }
 
   .text-muted {

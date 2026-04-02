@@ -15,15 +15,12 @@
   import InquiryView from './investigation/InquiryView.svelte';
   import InquiryInput from './investigation/InquiryInput.svelte';
   import Sidebar from './investigation/Sidebar.svelte';
-
-  const loadResearchWorkspaceView = () => import('./workspace/ResearchWorkspaceView.svelte');
-  const loadInvestigationFocusView = () => import('./focus/InvestigationFocusView.svelte');
-  const loadSettingsModal = () => import('./SettingsModal.svelte');
-
-  type AppView = 'feed' | 'research' | 'library' | 'workspace_detail' | 'sources' | 'discover' | 'exports' | 'settings' | 'monitor';
+  import ResearchWorkspaceView from './workspace/ResearchWorkspaceView.svelte';
+  import InvestigationFocusView from './focus/InvestigationFocusView.svelte';
+  import SettingsModal from './SettingsModal.svelte';
 
   let { onSwitchView }: {
-    onSwitchView?: (view: AppView) => void;
+    onSwitchView?: (view: string) => void;
   } = $props();
 
   // ── State ──
@@ -51,6 +48,7 @@
   let queueLength = $derived(activeInquiry?.queue.length ?? 0);
 
   // ── Init: load from server and select first inquiry ──
+  let initialized = false;
   onMount(async () => {
     if (!inquiryStore._loaded) {
       await inquiryStore.loadFromServer();
@@ -65,6 +63,7 @@
         selectedId = withMessages.id;
       }
     }
+    initialized = true;
   });
 
   // ── Tool → human-readable translation ──
@@ -417,7 +416,7 @@
     handleSubmit(query, depth);
   }
 
-  function handleAbort(_investigationId: string) {
+  function handleAbort(investigationId: string) {
     if (!selectedId || selectedType !== 'inquiry') return;
     activeAborts.get(selectedId)?.();
     activeAborts.delete(selectedId);
@@ -538,21 +537,15 @@
         />
       {/key}
     {:else if selectedType === 'research' && selectedId}
-      {#await loadResearchWorkspaceView() then module}
-        {@const ResearchWorkspaceView = module.default}
-        <ResearchWorkspaceView
-          focusId={selectedId}
-          initialProposedEntities={pendingProposedEntities}
-          initialProposedRelationships={pendingProposedRelationships}
-          onNotFound={() => { selectedId = null; selectedType = 'inquiry'; }}
-          onProposalsConsumed={() => { pendingProposedEntities = []; pendingProposedRelationships = []; }}
-        />
-      {/await}
+      <ResearchWorkspaceView
+        focusId={selectedId}
+        initialProposedEntities={pendingProposedEntities}
+        initialProposedRelationships={pendingProposedRelationships}
+        onNotFound={() => { selectedId = null; selectedType = 'inquiry'; }}
+        onProposalsConsumed={() => { pendingProposedEntities = []; pendingProposedRelationships = []; }}
+      />
     {:else if selectedType === 'investigation' && selectedId}
-      {#await loadInvestigationFocusView() then module}
-        {@const InvestigationFocusView = module.default}
-        <InvestigationFocusView focusId={selectedId} onNotFound={() => { selectedId = null; selectedType = 'inquiry'; }} />
-      {/await}
+      <InvestigationFocusView focusId={selectedId} onNotFound={() => { selectedId = null; selectedType = 'inquiry'; }} />
     {/if}
   </div>
 </div>
@@ -563,10 +556,7 @@
       <button class="modal-close" onclick={() => showSettings = false} aria-label="Close settings">
         &times;
       </button>
-      {#await loadSettingsModal() then module}
-        {@const SettingsModal = module.default}
-        <SettingsModal />
-      {/await}
+      <SettingsModal />
     </div>
   </div>
 {/if}
@@ -585,6 +575,29 @@
     min-width: 0;
     min-height: 0;
     overflow: hidden;
+  }
+
+  .placeholder {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    padding: 32px;
+    text-align: center;
+  }
+
+  .placeholder h2 {
+    margin: 0 0 8px;
+    font-size: 18px;
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+
+  .placeholder p {
+    margin: 0;
+    font-size: 14px;
+    color: var(--text-muted);
   }
 
   /* ── Settings modal ── */

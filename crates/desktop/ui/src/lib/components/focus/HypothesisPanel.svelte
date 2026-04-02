@@ -228,12 +228,6 @@
           role="button"
           tabindex="0"
           onclick={() => onSelectHypothesis(isSelected ? null : hypothesis.id)}
-          onkeydown={(e: KeyboardEvent) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault();
-              onSelectHypothesis(isSelected ? null : hypothesis.id);
-            }
-          }}
           ondragover={(e: DragEvent) => handleDragOver(e, hypothesis.id)}
           ondragleave={() => handleDragLeave(hypothesis.id)}
           ondrop={(e: DragEvent) => handleDrop(e, hypothesis)}

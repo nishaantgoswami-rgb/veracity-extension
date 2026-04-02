@@ -29,12 +29,10 @@ import type {
   WorkspaceNoteInfo,
   MonitorUpdate,
   SearxngStatus,
-  InvestigateRequest,
-  InvestigateResponse,
 } from '../types';
 
 export function createTauriTransport(config?: TransportConfig): Transport {
-  const httpDelegate = createHttpTransport(config);
+  const httpKgDelegate = createHttpTransport(config);
   return {
     async fetchFeed(url: string, _signal?: AbortSignal): Promise<FeedItem[]> {
       return invoke<FeedItem[]>('fetch_feed', { url });
@@ -281,10 +279,6 @@ export function createTauriTransport(config?: TransportConfig): Transport {
       });
     },
 
-    startInvestigation(input: InvestigateRequest, signal?: AbortSignal): Promise<InvestigateResponse> {
-      return httpDelegate.startInvestigation(input, signal);
-    },
-
     async createWorkspace(name: string, description?: string | null, _signal?: AbortSignal): Promise<Workspace> {
       return invoke<Workspace>('create_workspace', {
         name,
@@ -365,19 +359,19 @@ export function createTauriTransport(config?: TransportConfig): Transport {
     },
 
     // KG methods delegate to HTTP (TypeDB is remote-only)
-    getWorkspaceGraph: httpDelegate.getWorkspaceGraph.bind(httpDelegate),
-    getEntityDetail: httpDelegate.getEntityDetail.bind(httpDelegate),
-    getEntityRelationships: httpDelegate.getEntityRelationships.bind(httpDelegate),
-    getEntityLifecycle: httpDelegate.getEntityLifecycle.bind(httpDelegate),
-    getWorkspaceTheories: httpDelegate.getWorkspaceTheories.bind(httpDelegate),
-    getWorkspaceQuestions: httpDelegate.getWorkspaceQuestions.bind(httpDelegate),
-    createTheory: httpDelegate.createTheory.bind(httpDelegate),
-    updateTheory: httpDelegate.updateTheory.bind(httpDelegate),
-    deleteTheory: httpDelegate.deleteTheory.bind(httpDelegate),
-    linkEvidence: httpDelegate.linkEvidence.bind(httpDelegate),
-    unlinkEvidence: httpDelegate.unlinkEvidence.bind(httpDelegate),
-    createTheoryRelationship: httpDelegate.createTheoryRelationship.bind(httpDelegate),
-    createQuestion: httpDelegate.createQuestion.bind(httpDelegate),
-    addReasoningStep: httpDelegate.addReasoningStep.bind(httpDelegate),
+    getWorkspaceGraph: httpKgDelegate.getWorkspaceGraph.bind(httpKgDelegate),
+    getEntityDetail: httpKgDelegate.getEntityDetail.bind(httpKgDelegate),
+    getEntityRelationships: httpKgDelegate.getEntityRelationships.bind(httpKgDelegate),
+    getEntityLifecycle: httpKgDelegate.getEntityLifecycle.bind(httpKgDelegate),
+    getWorkspaceTheories: httpKgDelegate.getWorkspaceTheories.bind(httpKgDelegate),
+    getWorkspaceQuestions: httpKgDelegate.getWorkspaceQuestions.bind(httpKgDelegate),
+    createTheory: httpKgDelegate.createTheory.bind(httpKgDelegate),
+    updateTheory: httpKgDelegate.updateTheory.bind(httpKgDelegate),
+    deleteTheory: httpKgDelegate.deleteTheory.bind(httpKgDelegate),
+    linkEvidence: httpKgDelegate.linkEvidence.bind(httpKgDelegate),
+    unlinkEvidence: httpKgDelegate.unlinkEvidence.bind(httpKgDelegate),
+    createTheoryRelationship: httpKgDelegate.createTheoryRelationship.bind(httpKgDelegate),
+    createQuestion: httpKgDelegate.createQuestion.bind(httpKgDelegate),
+    addReasoningStep: httpKgDelegate.addReasoningStep.bind(httpKgDelegate),
   };
 }

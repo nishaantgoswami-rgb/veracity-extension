@@ -1,6 +1,6 @@
 <script lang="ts">
   import { getWorkspaceGraph, subscribeToGraphEvents } from '../api';
-  import type { WorkspaceGraph, EvidenceLifecycleState } from '../types/kg';
+  import type { WorkspaceGraph, EvidenceEntity, EvidenceLifecycleState } from '../types/kg';
   import GraphSyncBanner from './GraphSyncBanner.svelte';
   import EntityRelationships from './EntityRelationships.svelte';
   import EvidenceTimeline from './EvidenceTimeline.svelte';
@@ -13,15 +13,11 @@
 
   let { workspaceId, initialEntityId = null }: Props = $props();
 
-  let graph = $state<WorkspaceGraph | null>(null);
+  let graph: WorkspaceGraph | null = $state(null);
   let loading = $state(true);
   let error: string | null = $state(null);
-  let selectedEntityId = $state<string | null>(null);
+  let selectedEntityId: string | null = $state(initialEntityId);
   let activeTab: 'entities' | 'documents' | 'claims' = $state('entities');
-
-  $effect(() => {
-    selectedEntityId = initialEntityId;
-  });
 
   async function loadGraph() {
     loading = true;
@@ -72,7 +68,7 @@
   );
 
   let selectedEntity = $derived(
-    selectedEntityId ? graph?.entities.find((entity) => entity.entity_id === selectedEntityId) ?? null : null
+    selectedEntityId ? graph?.entities.find(e => e.entity_id === selectedEntityId) ?? null : null
   );
 
   function lifecycleColor(state: EvidenceLifecycleState): string {

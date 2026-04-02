@@ -116,7 +116,7 @@ pub async fn get_articles(
     let offset = offset.unwrap_or(0);
 
     let source_feed_url = source_feed
-        .map(Url::parse)
+        .map(|s| Url::parse(s))
         .transpose()
         .map_err(|e| ServiceError::InvalidUrl(format!("Invalid source feed URL: {}", e)))?;
 

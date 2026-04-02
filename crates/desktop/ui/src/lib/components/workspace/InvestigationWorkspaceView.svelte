@@ -6,11 +6,11 @@
     resumeEngine, 
     stopEngine, 
     streamEngine, 
+    type EngineStatus, 
     type EngineStreamCallbacks, 
     type ActivityItem,
     eventToActivity 
-  } from '../../api/researcher-engine';
-  import { showError } from '../../stores/notifications';
+  } from '../api/researcher-engine';
   import ActivityFeed from './ActivityFeed.svelte';
   
   // Types for workspace data
@@ -62,58 +62,44 @@
   }: Props = $props();
 
   // ── State ──
-  let engineStatus = $state<Workspace['engineStatus']>('not_running');
+  let engineStatus: Workspace['engineStatus'] = $state(workspace.engineStatus || 'not_running');
   let cycleCount = $state(0);
   let nextCycleIn = $state(0);
   let activities: ActivityItem[] = $state([]);
-  let confidence = $state(0);
-  let stability = $state('shifting');
-  let totalClaims = $state(0);
-  let totalEvidence = $state(0);
-  let totalSources = $state(0);
+  let confidence = $state(workspace.workingModel?.confidence || 0);
+  let stability = $state(workspace.workingModel?.stability || 'shifting');
+  let totalClaims = $state(workspace.knowledgeGraph?.claims?.length || 0);
+  let totalEvidence = $state(workspace.knowledgeGraph?.evidence?.length || 0);
+  let totalSources = $state(workspace.knowledgeGraph?.sources?.length || 0);
 
   let streamAbort: (() => void) | null = null;
-  let pendingEngineAction: 'start' | 'pause' | 'resume' | 'stop' | null = $state(null);
-
-  $effect(() => {
-    engineStatus = workspace.engineStatus || 'not_running';
-    confidence = workspace.workingModel?.confidence || 0;
-    stability = workspace.workingModel?.stability || 'shifting';
-    totalClaims = workspace.knowledgeGraph?.claims?.length || 0;
-    totalEvidence = workspace.knowledgeGraph?.evidence?.length || 0;
-    totalSources = workspace.knowledgeGraph?.sources?.length || 0;
-  });
+  let streamDone: Promise<void> | null = null;
 
   // ── Engine callbacks ──
   const engineCallbacks: EngineStreamCallbacks = {
-    onCycleStart(cycle: number) {
+    onCycleStart(cycle) {
       cycleCount = cycle;
       activities = [...activities, eventToActivity('cycle_start', { cycle })];
     },
-    onGapsIdentified(gaps: Array<{ type: string; claim_text: string; priority: number }>) {
+    onGapsIdentified(gaps) {
       activities = [...activities, eventToActivity('gaps_identified', { 
         count: gaps.length, 
-        gaps: gaps.map((gap) => ({ claim_text: gap.claim_text, priority: gap.priority })) 
+        gaps: gaps.map(g => ({ claim_text: g.claim_text, priority: g.priority })) 
       })];
     },
-    onNoGapsFound(message: string) {
+    onNoGapsFound(message) {
       activities = [...activities, eventToActivity('no_gaps_found', { message })];
     },
-    onSearchesPlanned(count: number) {
+    onSearchesPlanned(count) {
       activities = [...activities, eventToActivity('searches_planned', { count })];
     },
-    onEvidenceGathered(data: { evidence_count: number; source_count: number }) {
+    onEvidenceGathered(data) {
       activities = [...activities, eventToActivity('evidence_gathered', data)];
     },
-    onEvaluationComplete(data: { claims_updated: number; new_connections: number }) {
+    onEvaluationComplete(data) {
       activities = [...activities, eventToActivity('evaluation_complete', data)];
     },
-    onGraphUpdated(data: {
-      total_claims: number;
-      total_evidence: number;
-      total_sources: number;
-      working_model: { confidence?: number; stability?: string } | object;
-    }) {
+    onGraphUpdated(data) {
       totalClaims = data.total_claims;
       totalEvidence = data.total_evidence;
       totalSources = data.total_sources;
@@ -139,11 +125,11 @@
         gaps: workspace.workingModel.gaps,
       });
     },
-    onCycleComplete(data: { cycle: number; next_cycle_in: number }) {
+    onCycleComplete(data) {
       nextCycleIn = data.next_cycle_in;
       activities = [...activities, eventToActivity('cycle_complete', data)];
     },
-    onCycleError(data: { cycle: number; error: string }) {
+    onCycleError(data) {
       activities = [...activities, eventToActivity('cycle_error', data)];
     },
     onEnginePaused() {
@@ -161,7 +147,7 @@
       activities = [...activities, eventToActivity('engine_complete', {})];
       onEngineStatusChange?.('complete');
     },
-    onError(message: string) {
+    onError(message) {
       activities = [...activities, eventToActivity('error', { message })];
     },
   };
@@ -182,8 +168,6 @@
 
   // ── Actions ──
   async function startResearchEngine() {
-    if (pendingEngineAction) return;
-    pendingEngineAction = 'start';
     try {
       await startEngine(
         workspace.id,
@@ -196,65 +180,40 @@
       // Start streaming events
       const stream = streamEngine(workspace.id, engineCallbacks);
       streamAbort = stream.abort;
+      streamDone = stream.done;
       
       activities = [...activities, eventToActivity('cycle_start', { cycle: 1 })];
     } catch (err) {
       console.error('Failed to start researcher engine:', err);
-      const message = err instanceof Error ? err.message : 'Failed to start engine';
-      activities = [...activities, eventToActivity('error', { message })];
-      showError(message);
-    } finally {
-      pendingEngineAction = null;
+      activities = [...activities, eventToActivity('error', { message: 'Failed to start engine' })];
     }
   }
 
   async function handlePause() {
-    if (pendingEngineAction) return;
-    pendingEngineAction = 'pause';
     try {
       await pauseEngine(workspace.id);
-      engineStatus = 'paused';
-      onEngineStatusChange?.('paused');
     } catch (err) {
       console.error('Failed to pause engine:', err);
-      showError(err instanceof Error ? err.message : 'Failed to pause engine');
-    } finally {
-      pendingEngineAction = null;
     }
   }
 
   async function handleResume() {
-    if (pendingEngineAction) return;
-    pendingEngineAction = 'resume';
     try {
       await resumeEngine(workspace.id);
-      engineStatus = 'active';
-      onEngineStatusChange?.('active');
     } catch (err) {
       console.error('Failed to resume engine:', err);
-      showError(err instanceof Error ? err.message : 'Failed to resume engine');
-    } finally {
-      pendingEngineAction = null;
     }
   }
 
   async function handleStop() {
-    if (pendingEngineAction) return;
-    pendingEngineAction = 'stop';
     try {
       await stopEngine(workspace.id);
-      engineStatus = 'complete';
-      onEngineStatusChange?.('complete');
-      activities = [...activities, eventToActivity('engine_complete', {})];
       if (streamAbort) {
         streamAbort();
         streamAbort = null;
       }
     } catch (err) {
       console.error('Failed to stop engine:', err);
-      showError(err instanceof Error ? err.message : 'Failed to stop engine');
-    } finally {
-      pendingEngineAction = null;
     }
   }
 
@@ -290,17 +249,17 @@
         <span class="status-label">Engine: {statusLabel}</span>
       </div>
       {#if engineStatus === 'active'}
-        <button class="control-btn pause" onclick={handlePause} title="Pause" disabled={pendingEngineAction !== null}>
+        <button class="control-btn pause" onclick={handlePause} title="Pause">
           ⏸️ Pause
         </button>
-        <button class="control-btn stop" onclick={handleStop} title="Stop" disabled={pendingEngineAction !== null}>
+        <button class="control-btn stop" onclick={handleStop} title="Stop">
           ⏹️ Stop
         </button>
       {:else if engineStatus === 'paused'}
-        <button class="control-btn resume" onclick={handleResume} title="Resume" disabled={pendingEngineAction !== null}>
+        <button class="control-btn resume" onclick={handleResume} title="Resume">
           ▶️ Resume
         </button>
-        <button class="control-btn stop" onclick={handleStop} title="Stop" disabled={pendingEngineAction !== null}>
+        <button class="control-btn stop" onclick={handleStop} title="Stop">
           ⏹️ Stop
         </button>
       {/if}

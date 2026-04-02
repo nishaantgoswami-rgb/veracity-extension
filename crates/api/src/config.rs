@@ -2,7 +2,6 @@
 
 use anyhow::{Context, Result};
 use axum::http::HeaderValue;
-use std::net::IpAddr;
 
 /// Server configuration loaded from environment variables.
 #[derive(Debug, Clone)]
@@ -81,9 +80,6 @@ pub struct Config {
 
     /// Valid API keys for premium tier
     pub api_keys: Option<Vec<String>>,
-
-    /// Trusted proxy IPs allowed to supply forwarded client IP headers
-    pub trusted_proxies: Vec<IpAddr>,
 
     // CORS
     /// Comma-separated list of additional allowed CORS origins (optional)
@@ -178,21 +174,6 @@ impl Config {
                         .filter(|k| !k.is_empty())
                         .collect()
                 }),
-            trusted_proxies: std::env::var("TRUSTED_PROXIES")
-                .ok()
-                .map(|value| {
-                    value
-                        .split(',')
-                        .filter(|entry| !entry.trim().is_empty())
-                        .map(|entry| {
-                            entry.trim().parse::<IpAddr>().with_context(|| {
-                                format!("Invalid TRUSTED_PROXIES entry: {}", entry.trim())
-                            })
-                        })
-                        .collect::<Result<Vec<_>>>()
-                })
-                .transpose()?
-                .unwrap_or_default(),
 
             // CORS
             cors_origins: std::env::var("CORS_ORIGINS").ok(),

@@ -98,6 +98,12 @@ const SEED_BASE_RADIUS = 24;
 const SEED_GLOW_RADIUS = 60;
 const PARTICLE_SPAWN_INTERVAL = 0.3; // seconds between particle spawns per active tendril
 
+// -- Easing --
+
+function easeInOutCubic(t: number): number {
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+}
+
 function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * Math.min(t, 1);
 }

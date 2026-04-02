@@ -82,7 +82,7 @@
   });
 
   // ── Reactive Effects ──
-  // NOTE: Always read reactive deps (query, lois, confidence, stability, engine) BEFORE
+  // NOTE: Always read reactive deps (query, lois, confidence, engine) BEFORE
   // any early return, so Svelte 5 tracks them for re-runs.
 
   // Query changes
@@ -95,8 +95,6 @@
   // Confidence changes
   $effect(() => {
     const c = confidence;
-    const s = stability;
-    void s;
     const e = engine;
     e?.setConfidence(c);
   });

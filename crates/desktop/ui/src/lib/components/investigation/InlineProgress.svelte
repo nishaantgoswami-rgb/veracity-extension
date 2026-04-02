@@ -549,6 +549,25 @@
     font-style: italic;
   }
 
+  /* ── LOI cards (v2) ── */
+  .ilp-loi-section { margin-top: 2px; }
+  .ilp-loi-header { font-size: 0.6rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 4px; }
+  .ilp-loi-cards { display: flex; flex-direction: column; gap: 3px; }
+  .ilp-loi-card { display: flex; align-items: center; gap: 6px; font-size: 0.73rem; padding: 3px 6px; border-radius: 4px; background: var(--glass-border-light); }
+  .ilp-loi-active { background: color-mix(in srgb, var(--accent-warning) 8%, transparent); }
+  .ilp-loi-complete { opacity: 0.7; }
+  .ilp-loi-dead { opacity: 0.4; text-decoration: line-through; }
+  .ilp-loi-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
+  .ilp-loi-question { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; color: var(--text-secondary); }
+  .ilp-loi-stats { font-size: 0.6rem; color: var(--text-muted); flex-shrink: 0; }
+
+  /* ── Working model (v2) ── */
+  .ilp-wm { display: flex; align-items: center; gap: 8px; font-size: 0.65rem; }
+  .ilp-wm-bar { flex: 1; height: 4px; background: var(--bg-tertiary); border-radius: 2px; overflow: hidden; }
+  .ilp-wm-fill { height: 100%; background: var(--source-government); transition: width 0.5s ease; border-radius: 2px; }
+  .ilp-wm-badge { color: var(--text-muted); }
+  .ilp-wm-iter { color: var(--text-muted); opacity: 0.7; }
+
   /* ── Critique (v2) ── */
   .ilp-critique { font-size: 0.65rem; padding: 4px 8px; border-radius: 4px; }
   .ilp-critique-pass { background: color-mix(in srgb, var(--accent-success) 10%, transparent); color: var(--accent-success); }

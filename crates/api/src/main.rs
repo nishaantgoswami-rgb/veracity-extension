@@ -23,7 +23,6 @@ mod search;
 mod services;
 mod sync_worker;
 
-use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -360,7 +359,7 @@ async fn main() -> anyhow::Result<()> {
     let listener = TcpListener::bind(&addr).await?;
     tracing::info!(address = %addr, "Server listening");
 
-    axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()).await?;
+    axum::serve(listener, app).await?;
 
     Ok(())
 }

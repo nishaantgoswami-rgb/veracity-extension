@@ -1,4 +1,4 @@
-import type { KgNode, KgEdge } from '../types/focus';
+import type { KgNode, KgEdge, KgNodeType } from '../types/focus';
 
 export interface GhostNode {
   id: string;                    // 'ghost-' prefix + deterministic hash
@@ -85,8 +85,8 @@ export function detectGaps(
         const clusterA = clusters[i];
         const clusterB = clusters[j];
         // Pick representative nodes (highest edge count in each cluster)
-        const repA = pickRepresentative(clusterA, edges);
-        const repB = pickRepresentative(clusterB, edges);
+        const repA = pickRepresentative(clusterA, edges, nodes);
+        const repB = pickRepresentative(clusterB, edges, nodes);
         if (repA && repB) {
           ghosts.push({
             id: `ghost-bridge-${repA.id}-${repB.id}`,
@@ -147,7 +147,7 @@ function findClusters(nodes: KgNode[], edges: KgEdge[]): KgNode[][] {
   return [...groups.values()];
 }
 
-function pickRepresentative(cluster: KgNode[], edges: KgEdge[]): KgNode | null {
+function pickRepresentative(cluster: KgNode[], edges: KgEdge[], allNodes: KgNode[]): KgNode | null {
   if (cluster.length === 0) return null;
   const clusterIds = new Set(cluster.map(n => n.id));
   let best = cluster[0];

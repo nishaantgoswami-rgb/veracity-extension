@@ -33,6 +33,7 @@ import type {
   MonitorUpdate,
   ResearchMode,
   ResearchSource,
+  InvestigateRequest,
 } from './types';
 
 let transport: Transport | null = null;

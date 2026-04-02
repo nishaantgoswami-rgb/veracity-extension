@@ -13,13 +13,10 @@
   let { entities, relationships, onConfirm, onCancel }: Props = $props();
 
   // ── State ──
-  let localEntities = $state<ProposedEntity[]>([]);
-  let localRelationships = $state<(ProposedRelationship & { selected: boolean })[]>([]);
-
-  $effect(() => {
-    localEntities = entities.map((entity) => ({ ...entity }));
-    localRelationships = relationships.map((relationship) => ({ ...relationship, selected: true }));
-  });
+  let localEntities = $state<ProposedEntity[]>([...entities]);
+  let localRelationships = $state<(ProposedRelationship & { selected: boolean })[]>(
+    relationships.map(r => ({ ...r, selected: true }))
+  );
 
   // ── Derived ──
   let selectedCount = $derived(localEntities.filter(e => e.selected).length);
@@ -104,23 +101,11 @@
   function formatRelType(type: string): string {
     return type.replace(/_/g, ' ');
   }
-
-  function handleOverlayClick(e: MouseEvent) {
-    if (e.target === e.currentTarget) {
-      onCancel();
-    }
-  }
-
-  function handleOverlayKeydown(e: KeyboardEvent) {
-    if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      onCancel();
-    }
-  }
 </script>
 
-<div class="epm-overlay" role="button" tabindex="0" aria-label="Close entity review" onclick={handleOverlayClick} onkeydown={handleOverlayKeydown}>
-  <div class="epm-modal">
+<!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
+<div class="epm-overlay" onclick={onCancel}>
+  <div class="epm-modal" onclick={(e) => e.stopPropagation()}>
     <div class="epm-header">
       <h2 class="epm-title">Review Extracted Entities</h2>
       <p class="epm-subtitle">

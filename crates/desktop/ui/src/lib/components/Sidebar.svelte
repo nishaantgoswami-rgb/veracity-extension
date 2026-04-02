@@ -14,6 +14,7 @@
     onUnsubscribe: (id: string) => void;
     onUnfollowTopic: (id: string) => void;
     onShowLogin: () => void;
+    onShowSettings: () => void;
     monitorUpdateCount?: number;
     onToggleCollapse?: () => void;
     onSwitchView?: (view: 'feed' | 'research' | 'library' | 'workspace_detail' | 'settings' | 'monitor') => void;
@@ -23,7 +24,7 @@
     kgTheoryCount?: number | null;
   }
 
-  let { subscriptions, topics, selectedId, collapsed = false, currentView = 'feed', monitorUpdateCount = 0, onSelect, onUnsubscribe, onUnfollowTopic, onShowLogin, onToggleCollapse, onSwitchView, kgEntityCount = null, kgTheoryCount = null }: Props = $props();
+  let { subscriptions, topics, selectedId, collapsed = false, currentView = 'feed', monitorUpdateCount = 0, onSelect, onUnsubscribe, onUnfollowTopic, onShowLogin, onShowSettings, onToggleCollapse, onSwitchView, kgEntityCount = null, kgTheoryCount = null }: Props = $props();
 
   // Track window width for responsive auto-collapse
   let windowWidth = $state(typeof window !== 'undefined' ? window.innerWidth : 1200);

@@ -29,7 +29,6 @@ import type {
   MonitorUpdate,
   SearxngStatus,
   InvestigateRequest,
-  InvestigateResponse,
 } from '../types';
 import type {
   WorkspaceGraph,
@@ -45,15 +44,42 @@ import type {
   AddReasoningStepInput,
   CreateTheoryRelationshipInput,
 } from '../types/kg';
-import { requestApi, resolveApiBaseUrl } from './request';
+
+const DEFAULT_API_URL = typeof import.meta !== 'undefined'
+  ? ((import.meta as { env?: Record<string, unknown> }).env?.VITE_API_URL as string | undefined) ?? 'http://localhost:3000'
+  : 'http://localhost:3000';
 
 export function createHttpTransport(config?: TransportConfig): Transport {
+  const baseUrl = config?.baseUrl ?? DEFAULT_API_URL;
+  const apiKey = config?.apiKey;
+  const getToken = config?.getToken;
+
   async function request<T>(endpoint: string, options?: RequestInit & { signal?: AbortSignal }): Promise<T> {
-    return requestApi<T>(endpoint, {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+    };
+
+    // Dynamic token takes priority over static apiKey
+    const token = getToken?.() ?? apiKey;
+    if (token) {
+      headers['Authorization'] = `Bearer ${token}`;
+    }
+
+    const response = await fetch(`${baseUrl}${endpoint}`, {
       ...options,
-      config,
+      headers: {
+        ...headers,
+        ...options?.headers,
+      },
       signal: options?.signal,
     });
+
+    if (!response.ok) {
+      const error = await response.text();
+      throw new Error(`HTTP ${response.status}: ${error || response.statusText}`);
+    }
+
+    return response.json();
   }
 
   return {
@@ -363,8 +389,8 @@ export function createHttpTransport(config?: TransportConfig): Transport {
       });
     },
 
-    async startInvestigation(input: InvestigateRequest): Promise<InvestigateResponse> {
-      return request<InvestigateResponse>('/api/investigate', {
+    async startInvestigation(input: { query: string; depth: string }): Promise<{ investigation_id: string; status: string }> {
+      return request<{ investigation_id: string; status: string }>('/api/investigate', {
         method: 'POST',
         body: JSON.stringify(input),
       });
@@ -573,7 +599,7 @@ export function streamResearchQuery(
     onError?: (error: string) => void;
   },
 ): { abort: () => void; done: Promise<void> } {
-  const baseUrl = resolveApiBaseUrl(config);
+  const baseUrl = config?.baseUrl ?? DEFAULT_API_URL;
   const controller = new AbortController();
 
   const done = (async () => {
@@ -671,7 +697,7 @@ export function streamChat(
     onError?: (error: string) => void;
   },
 ): { abort: () => void; done: Promise<void> } {
-  const baseUrl = resolveApiBaseUrl(config);
+  const baseUrl = config?.baseUrl ?? DEFAULT_API_URL;
   const controller = new AbortController();
 
   const done = (async () => {

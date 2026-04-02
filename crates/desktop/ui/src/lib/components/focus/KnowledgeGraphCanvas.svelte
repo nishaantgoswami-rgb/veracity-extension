@@ -158,7 +158,7 @@
 
     // Edge lines
     const linkGroup = container.append('g').attr('class', 'links');
-    const linkElements = linkGroup.selectAll<SVGLineElement, SimLink>('line')
+    const linkElements = linkGroup.selectAll('line')
       .data(simLinks)
       .join('line')
       .attr('stroke', 'var(--text-muted)')
@@ -169,7 +169,7 @@
     // Edge freshness pulse overlays (on top of base lines, behind nodes)
     const freshLinks = simLinks.filter(d => nodeFreshness(d.data.created_at) > 0);
     const edgePulseGroup = container.append('g').attr('class', 'edge-pulses');
-    const edgePulseElements = edgePulseGroup.selectAll<SVGLineElement, SimLink>('line')
+    const edgePulseElements = edgePulseGroup.selectAll('line')
       .data(freshLinks)
       .join('line')
       .attr('stroke', 'var(--accent-primary)')
@@ -181,7 +181,7 @@
     // Node freshness pulse rings (rendered before node circles so they appear behind)
     const freshNodes = simNodes.filter(d => nodeFreshness(d.data.updated_at) > 0);
     const freshnessPulseGroup = container.append('g').attr('class', 'freshness-pulses');
-    const freshnessPulseElements = freshnessPulseGroup.selectAll<SVGCircleElement, SimNode>('circle')
+    const freshnessPulseElements = freshnessPulseGroup.selectAll('circle')
       .data(freshNodes)
       .join('circle')
       .attr('r', (d: SimNode) => BASE_RADIUS + RADIUS_PER_EDGE * d.edgeCount + 6)
@@ -195,7 +195,7 @@
 
     // Node circles
     const nodeGroup = container.append('g').attr('class', 'nodes');
-    const nodeElements = nodeGroup.selectAll<SVGCircleElement, SimNode>('circle')
+    const nodeElements = nodeGroup.selectAll('circle')
       .data(simNodes)
       .join('circle')
       .attr('r', (d: SimNode) => BASE_RADIUS + RADIUS_PER_EDGE * d.edgeCount)
@@ -207,7 +207,7 @@
 
     // Needs-review pulse rings (engine nodes without reviewed flag)
     const pulseGroup = container.append('g').attr('class', 'pulse-rings');
-    const pulseElements = pulseGroup.selectAll<SVGCircleElement, SimNode>('circle')
+    const pulseElements = pulseGroup.selectAll('circle')
       .data(simNodes.filter(d => d.data.provenance_type === 'engine' && !d.data.metadata?.reviewed))
       .join('circle')
       .attr('r', (d: SimNode) => BASE_RADIUS + RADIUS_PER_EDGE * d.edgeCount + 3)
@@ -218,7 +218,7 @@
 
     // Engine marker gear icons (only for unreviewed engine nodes)
     const gearGroup = container.append('g').attr('class', 'engine-markers');
-    const gearElements = gearGroup.selectAll<SVGGElement, SimNode>('g')
+    const gearElements = gearGroup.selectAll('g')
       .data(simNodes.filter(d => d.data.provenance_type === 'engine' && !d.data.metadata?.reviewed))
       .join('g')
       .attr('class', 'engine-marker');
@@ -237,7 +237,7 @@
 
     // Node labels
     const labelGroup = container.append('g').attr('class', 'labels');
-    const labelElements = labelGroup.selectAll<SVGTextElement, SimNode>('text')
+    const labelElements = labelGroup.selectAll('text')
       .data(simNodes)
       .join('text')
       .text((d: SimNode) => d.data.display_name || d.data.label)
@@ -249,11 +249,10 @@
 
     // Ghost nodes (gap suggestions) - positioned after simulation stabilizes
     const ghostGroup = container.append('g').attr('class', 'ghost-nodes');
-    const ghostElements: d3Selection.Selection<SVGGElement, GhostNode, null, undefined>[] = [];
+    const ghostElements: d3Selection.Selection<SVGGElement, GhostNode, SVGGElement, unknown>[] = [];
 
     for (const ghost of ghostNodes) {
-      const ghostG = ghostGroup.append<SVGGElement>('g')
-        .datum(ghost)
+      const ghostG = ghostGroup.append('g')
         .attr('class', 'ghost-node')
         .attr('cursor', 'pointer');
 

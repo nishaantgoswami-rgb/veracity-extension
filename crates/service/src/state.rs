@@ -3,7 +3,6 @@
 //! Uses trait objects for repositories so both SQLite (desktop) and
 //! PostgreSQL (web) can be injected.
 
-use std::str::FromStr;
 use std::sync::Arc;
 use tokio::sync::RwLock;
 
@@ -82,6 +81,33 @@ impl LlmProvider {
         !matches!(provider, LlmProvider::Ollama)
     }
 
+    /// Parse a provider from a string.
+    pub fn from_str(s: &str) -> Option<LlmProvider> {
+        match s.to_lowercase().as_str() {
+            "ollama" => Some(LlmProvider::Ollama),
+            "openai" => Some(LlmProvider::OpenAI),
+            "anthropic" => Some(LlmProvider::Anthropic),
+            "gemini" => Some(LlmProvider::Gemini),
+            "mistral" => Some(LlmProvider::Mistral),
+            "cohere" => Some(LlmProvider::Cohere),
+            "groq" => Some(LlmProvider::Groq),
+            "azure_openai" | "azure" => Some(LlmProvider::AzureOpenAI),
+            "together_ai" | "togetherai" | "together" => Some(LlmProvider::TogetherAI),
+            "perplexity" => Some(LlmProvider::Perplexity),
+            "xai" => Some(LlmProvider::Xai),
+            "deepseek" => Some(LlmProvider::DeepSeek),
+            "meta" => Some(LlmProvider::Meta),
+            "huggingface" | "hugging_face" => Some(LlmProvider::HuggingFace),
+            "fireworks_ai" | "fireworksai" | "fireworks" => Some(LlmProvider::FireworksAI),
+            "siliconflow" | "silicon_flow" => Some(LlmProvider::SiliconFlow),
+            "langbase" | "lang_base" => Some(LlmProvider::LangBase),
+            "cloudflare_ai" | "cloudflareai" | "cloudflare" => Some(LlmProvider::CloudflareAI),
+            "zhipu" => Some(LlmProvider::Zhipu),
+            "minimax" => Some(LlmProvider::MiniMax),
+            _ => None,
+        }
+    }
+
     /// Convert to core ModelProviderId.
     pub fn to_core(&self) -> ModelProviderId {
         match self {
@@ -105,36 +131,6 @@ impl LlmProvider {
             LlmProvider::CloudflareAI => ModelProviderId::CloudflareAI,
             LlmProvider::Zhipu => ModelProviderId::Zhipu,
             LlmProvider::MiniMax => ModelProviderId::MiniMax,
-        }
-    }
-}
-
-impl FromStr for LlmProvider {
-    type Err = ();
-
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        match s.to_lowercase().as_str() {
-            "ollama" => Ok(LlmProvider::Ollama),
-            "openai" => Ok(LlmProvider::OpenAI),
-            "anthropic" => Ok(LlmProvider::Anthropic),
-            "gemini" => Ok(LlmProvider::Gemini),
-            "mistral" => Ok(LlmProvider::Mistral),
-            "cohere" => Ok(LlmProvider::Cohere),
-            "groq" => Ok(LlmProvider::Groq),
-            "azure_openai" | "azure" => Ok(LlmProvider::AzureOpenAI),
-            "together_ai" | "togetherai" | "together" => Ok(LlmProvider::TogetherAI),
-            "perplexity" => Ok(LlmProvider::Perplexity),
-            "xai" => Ok(LlmProvider::Xai),
-            "deepseek" => Ok(LlmProvider::DeepSeek),
-            "meta" => Ok(LlmProvider::Meta),
-            "huggingface" | "hugging_face" => Ok(LlmProvider::HuggingFace),
-            "fireworks_ai" | "fireworksai" | "fireworks" => Ok(LlmProvider::FireworksAI),
-            "siliconflow" | "silicon_flow" => Ok(LlmProvider::SiliconFlow),
-            "langbase" | "lang_base" => Ok(LlmProvider::LangBase),
-            "cloudflare_ai" | "cloudflareai" | "cloudflare" => Ok(LlmProvider::CloudflareAI),
-            "zhipu" => Ok(LlmProvider::Zhipu),
-            "minimax" => Ok(LlmProvider::MiniMax),
-            _ => Err(()),
         }
     }
 }

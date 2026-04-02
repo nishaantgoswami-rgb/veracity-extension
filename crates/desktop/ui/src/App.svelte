@@ -15,12 +15,20 @@
     analyzeArticle,
   } from './lib/services/articleAnalysis';
   import { clusterFeedItems } from './lib/services/clustering';
+  import Sidebar from './lib/components/Sidebar.svelte';
+  import ArticleList from './lib/components/ArticleList.svelte';
+  import ArticleDetail from './lib/components/ArticleDetail.svelte';
+  import FeedDiscovery from './lib/components/FeedDiscovery.svelte';
   import InvestigationWorkspace from './lib/components/InvestigationWorkspace.svelte';
+  import WorkspaceLibrary from './lib/components/WorkspaceLibrary.svelte';
+  import WorkspaceDetail from './lib/components/WorkspaceDetail.svelte';
+  import MonitorPage from './lib/components/MonitorPage.svelte';
+  import LoginModal from './lib/components/LoginModal.svelte';
+  import SettingsModal from './lib/components/SettingsModal.svelte';
   import { auth, handleOAuthCallback, setupDeepLinkListener } from './lib/stores/auth';
 
   import {
     fetchSubscriptionArticles,
-    getArticles,
     getTopics,
     unfollowTopic,
     checkOllamaStatus,
@@ -28,6 +36,8 @@
     getReadArticleIds,
     markArticleRead,
     getLlmSettings,
+    createWorkspace,
+    addWorkspaceSource,
     getMonitorCount,
   } from './lib/api';
   import type {
@@ -39,18 +49,8 @@
     EvidenceChainInfo,
     CommunityNoteMatchInfo,
     NarrativeClusterInfo,
+    ResearchMode,
   } from './lib/types';
-
-  const loadSidebar = () => import('./lib/components/Sidebar.svelte');
-  const loadArticleList = () => import('./lib/components/ArticleList.svelte');
-  const loadArticleDetail = () => import('./lib/components/ArticleDetail.svelte');
-  const loadFeedDiscovery = () => import('./lib/components/FeedDiscovery.svelte');
-  const loadWorkspaceLibrary = () => import('./lib/components/WorkspaceLibrary.svelte');
-  const loadWorkspaceDetail = () => import('./lib/components/WorkspaceDetail.svelte');
-  const loadMonitorPage = () => import('./lib/components/MonitorPage.svelte');
-  const loadExportsView = () => import('./lib/components/ExportsView.svelte');
-  const loadLoginModal = () => import('./lib/components/LoginModal.svelte');
-  const loadSettingsModal = () => import('./lib/components/SettingsModal.svelte');
 
   // ============================================================================
   // State
@@ -89,8 +89,31 @@
   let showMobileMenu = $state(false);
 
   // View navigation state
-  let currentView: 'feed' | 'research' | 'library' | 'workspace_detail' | 'sources' | 'discover' | 'exports' | 'settings' | 'monitor' = $state('research');
+  let currentView: 'feed' | 'research' | 'library' | 'workspace_detail' | 'settings' | 'monitor' = $state('research');
+  let researchMode: ResearchMode = $state(
+    (localStorage.getItem('veracity:research-mode') as ResearchMode) || 'research'
+  );
   let selectedWorkspaceId: string | null = $state(null);
+
+  function handleResearchModeChange(mode: ResearchMode) {
+    researchMode = mode;
+    localStorage.setItem('veracity:research-mode', mode);
+  }
+
+  async function handlePromoteToWorkspace(data: { query: string; sources: Array<{ url: string; title: string }> }) {
+    try {
+      const ws = await createWorkspace(data.query, `Promoted from workbench research session`);
+      // Attach sources in parallel
+      await Promise.allSettled(
+        data.sources.map(s => addWorkspaceSource(ws.id, s.url, s.title))
+      );
+      showSuccess(`Created workspace "${ws.name}" with ${data.sources.length} sources`);
+      currentView = 'library';
+    } catch (e) {
+      console.error('Failed to promote to workspace:', e);
+      showError('Failed to create workspace from research session.');
+    }
+  }
 
   // Read state tracking
   let readArticleIds: Set<string> = $state(new Set());
@@ -114,47 +137,27 @@
   let isLoadingToday = $state(false);
   let todayLastLoaded: Date | null = $state(null);
 
-  function filterItemsBySelectedCluster(items: FeedItem[]): FeedItem[] {
-    if (selectedClusterId === null || narrativeClusters.length === 0) {
-      return items;
-    }
-
-    const cluster = narrativeClusters.find((candidate) => candidate.id === selectedClusterId);
-    if (!cluster) {
-      return items;
-    }
-
-    const clusterArticleIds = new Set(cluster.article_ids);
-    return items.filter((item) => clusterArticleIds.has(item.id || item.link));
-  }
-
   // Derived: feed items filtered by selected cluster
-  const filteredFeedItems = $derived.by(() => filterItemsBySelectedCluster(feedItems));
-  const filteredTodayFeedItems = $derived.by(() => filterItemsBySelectedCluster(todayFeedItems));
+  const filteredFeedItems = $derived.by(() => {
+    if (selectedClusterId === null || narrativeClusters.length === 0) {
+      return feedItems;
+    }
+    const cluster = narrativeClusters.find(c => c.id === selectedClusterId);
+    if (!cluster) return feedItems;
+
+    // Filter to articles in the selected cluster (by index mapping)
+    return feedItems.filter((_, idx) => cluster.article_ids.includes(String(idx)));
+  });
 
   // Derived: set of subscribed feed URLs for quick lookup
   const subscribedFeedUrls = $derived(new Set($subscriptions.map(s => s.feed_url)));
   const selectedSubscription = $derived($subscriptions.find((sub) => sub.id === selectedSubscriptionId) ?? null);
   const activeSubscriptionCount = $derived($subscriptions.filter((sub) => sub.is_active).length);
   const inactiveSubscriptionCount = $derived($subscriptions.filter((sub) => !sub.is_active).length);
-
-  function getMergedItemCount(storedArticles: Article[], freshItems: FeedItem[]): number {
-    const storedUrls = new Set(storedArticles.map((article) => article.url));
-    let count = storedArticles.length;
-
-    for (const item of freshItems) {
-      if (!storedUrls.has(item.link)) {
-        count += 1;
-      }
-    }
-
-    return count;
-  }
-
   const currentDeskItemCount = $derived(
     selectedSubscriptionId
-      ? getMergedItemCount(articles, filteredFeedItems)
-      : getMergedItemCount(todayArticles, todayFeedItems)
+      ? Math.max(articles.length, filteredFeedItems.length)
+      : Math.max(todayArticles.length, todayFeedItems.length)
   );
   const currentDeskTitle = $derived.by(() => {
     if (selectedSubscription) {
@@ -425,29 +428,13 @@
     isLoadingArticles = true;
 
     try {
+      // Use appropriate fetcher based on subscription type
       const subscriptionType = sub.subscription_type || 'rss';
-      const [storedArticlesResult, freshItemsResult] = await Promise.allSettled([
-        getArticles(sub.feed_url, 100),
-        fetchSubscriptionArticles(sub.feed_url, subscriptionType),
-      ]);
+      const items = await fetchSubscriptionArticles(sub.feed_url, subscriptionType);
+      feedItems = items;
 
-      articles = storedArticlesResult.status === 'fulfilled' ? storedArticlesResult.value : [];
-      feedItems = freshItemsResult.status === 'fulfilled' ? freshItemsResult.value : [];
-      narrativeClusters = clusterFeedItems(feedItems);
-
-      if (storedArticlesResult.status === 'rejected' && freshItemsResult.status === 'rejected') {
-        throw freshItemsResult.reason ?? storedArticlesResult.reason;
-      }
-
-      if (storedArticlesResult.status === 'rejected') {
-        console.warn('Failed to load saved articles for subscription:', storedArticlesResult.reason);
-        showInfo(`Loaded fresh material for "${sub.name}", but saved analysis could not be loaded.`);
-      }
-
-      if (freshItemsResult.status === 'rejected') {
-        console.warn('Failed to refresh feed items for subscription:', freshItemsResult.reason);
-        showInfo(`Loaded saved analysis for "${sub.name}", but fresh material could not be refreshed.`);
-      }
+      // Trigger narrative clustering after feed loads
+      narrativeClusters = clusterFeedItems(items);
     } catch (err) {
       console.error('Failed to fetch feed:', err);
       const errorMsg = err instanceof Error ? err.message : String(err);
@@ -505,36 +492,12 @@
     communityNotes = null;
   }
 
-  function createPreviewArticle(item: FeedItem): Article {
-    return {
-      id: item.id || crypto.randomUUID(),
-      url: item.link,
-      title: item.title,
-      text: item.summary ?? '',
-      raw_text: item.summary ?? null,
-      author: item.authors[0] ?? null,
-      published_at: item.published,
-      fetched_at: new Date().toISOString(),
-      emotional_score: 0,
-      provenance_score: 0,
-      source_feed: item.source_feed ?? null,
-    };
-  }
-
   async function handleFeedItemSelect(item: FeedItem) {
     // Cancel any in-flight analysis
     analysisAbortController?.abort();
-    const abortController = new AbortController();
-    analysisAbortController = abortController;
+    analysisAbortController = new AbortController();
     isLoadingAnalysis = true;
-    currentAnalysisProgress = {
-      stage: 'scraping',
-      stageLabel: 'Fetching article content...',
-      percent: 0,
-    };
-    selectedArticle = createPreviewArticle(item);
-    extractedFacts = [];
-    defluffedContent = null;
+    currentAnalysisProgress = null;
     evidenceChain = null;
     communityNotes = null;
 
@@ -547,7 +510,7 @@
     try {
       const result = await analyzeArticle(item, {
         llmAvailable: llmStatus?.available ?? false,
-        signal: abortController.signal,
+        signal: analysisAbortController.signal,
         onProgress: (p) => { currentAnalysisProgress = p; },
       });
       selectedArticle = result.article;
@@ -562,10 +525,8 @@
         handler: () => handleFeedItemSelect(item),
       });
     } finally {
-      if (analysisAbortController === abortController) {
-        isLoadingAnalysis = false;
-        analysisAbortController = null;
-      }
+      isLoadingAnalysis = false;
+      analysisAbortController = null;
     }
   }
 
@@ -582,7 +543,6 @@
 
   function handleAddFeed() {
     showFeedDiscovery = true;
-    currentView = 'discover';
   }
 
   async function handleSubscribeFromCatalog(entry: any) {
@@ -643,10 +603,6 @@
   }
 
   function handleCloseArticle() {
-    analysisAbortController?.abort();
-    analysisAbortController = null;
-    isLoadingAnalysis = false;
-    currentAnalysisProgress = null;
     selectedArticle = null;
     extractedFacts = [];
     defluffedContent = null;
@@ -717,144 +673,39 @@
 
 <div class="app">
   {#if currentView !== 'research'}
-    {#await loadSidebar() then module}
-      {@const SidebarComponent = module.default}
-      <SidebarComponent
-        subscriptions={$subscriptions}
-        {topics}
-        selectedId={selectedSubscriptionId}
-        collapsed={sidebarCollapsed}
-        currentView={currentView}
-        {monitorUpdateCount}
-        onSelect={handleSubscriptionSelect}
-        onUnsubscribe={handleUnsubscribe}
-        onUnfollowTopic={handleUnfollowTopic}
-        onShowLogin={() => (showLoginModal = true)}
-        onToggleCollapse={toggleSidebar}
-        onSwitchView={(view) => { currentView = view; }}
-      />
-    {/await}
+    <Sidebar
+      subscriptions={$subscriptions}
+      {topics}
+      selectedId={selectedSubscriptionId}
+      collapsed={sidebarCollapsed}
+      currentView={currentView}
+      {monitorUpdateCount}
+      onSelect={handleSubscriptionSelect}
+      onUnsubscribe={handleUnsubscribe}
+      onUnfollowTopic={handleUnfollowTopic}
+      onShowLogin={() => (showLoginModal = true)}
+      onShowSettings={() => { currentView = 'settings'; }}
+      onToggleCollapse={toggleSidebar}
+      onSwitchView={(view) => { currentView = view; }}
+    />
   {/if}
 
   <main class="main-content">
     {#if currentView === 'research'}
       <InvestigationWorkspace onSwitchView={(view) => { currentView = view; }} />
     {:else if currentView === 'library'}
-      {#await loadWorkspaceLibrary() then module}
-        {@const WorkspaceLibraryComponent = module.default}
-        <WorkspaceLibraryComponent onSelect={(ws) => { selectedWorkspaceId = ws.id; currentView = 'workspace_detail'; }} />
-      {/await}
+      <WorkspaceLibrary onSelect={(ws) => { selectedWorkspaceId = ws.id; currentView = 'workspace_detail'; }} />
     {:else if currentView === 'workspace_detail' && selectedWorkspaceId}
-      {#await loadWorkspaceDetail() then module}
-        {@const WorkspaceDetailComponent = module.default}
-        <WorkspaceDetailComponent
-          workspaceId={selectedWorkspaceId}
-          onBack={() => { currentView = 'library'; selectedWorkspaceId = null; }}
-        />
-      {/await}
+      <WorkspaceDetail
+        workspaceId={selectedWorkspaceId}
+        onBack={() => { currentView = 'library'; selectedWorkspaceId = null; }}
+      />
     {:else if currentView === 'monitor'}
-      {#await loadMonitorPage() then module}
-        {@const MonitorPageComponent = module.default}
-        <MonitorPageComponent
-          onNavigateToWorkspace={(wsId) => { selectedWorkspaceId = wsId; currentView = 'workspace_detail'; }}
-        />
-      {/await}
-    {:else if currentView === 'sources'}
-      <header class="content-header">
-        <div class="header-left">
-          <div class="header-copy">
-            <p class="header-kicker">Sourcebook</p>
-            <h1 class="content-title">Source Registry</h1>
-            <p class="content-subtitle">Manage the source network behind the monitor: inspect what is active, what is stale, and which source types dominate your intake.</p>
-          </div>
-        </div>
-        <div class="header-right">
-          <span class="article-count">{$subscriptions.length} sources</span>
-          <button class="add-source-btn secondary" onclick={() => currentView = 'discover'}>
-            Scout sources
-          </button>
-        </div>
-      </header>
-      <div class="article-area sources-area">
-        <section class="sourcebook-overview">
-          <div class="sourcebook-metric">
-            <span class="sourcebook-value">{activeSubscriptionCount}</span>
-            <span class="sourcebook-label">active</span>
-          </div>
-          <div class="sourcebook-metric">
-            <span class="sourcebook-value">{inactiveSubscriptionCount}</span>
-            <span class="sourcebook-label">inactive</span>
-          </div>
-          <div class="sourcebook-breakdown">
-            <span class="sourcebook-label">mix</span>
-            <div class="sourcebook-tags">
-              {#each sourceTypeBreakdown.slice(0, 4) as [type, count]}
-                <span class="sourcebook-tag">{type} {count}</span>
-              {/each}
-            </div>
-          </div>
-        </section>
-
-        <div class="sources-list">
-          {#each $subscriptions as sub (sub.id)}
-            <article class="source-item">
-              <div class="source-info">
-                <div class="source-meta-row">
-                  <span class="source-badge">{sub.source_type || 'other'}</span>
-                  <span class="source-type" class:inactive={!sub.is_active}>
-                    {sub.is_active ? 'Active' : 'Inactive'}
-                  </span>
-                </div>
-                <span class="source-name">{sub.name}</span>
-                <span class="source-url">{sub.feed_url}</span>
-              </div>
-              <div class="source-actions">
-                <button class="source-action" onclick={() => handleSubscriptionSelect(sub.id)}>
-                  Open monitor
-                </button>
-              </div>
-            </article>
-          {/each}
-          {#if $subscriptions.length === 0}
-            <div class="empty-state">
-              <p>No sources connected yet</p>
-              <button class="add-source-btn" onclick={() => currentView = 'discover'}>
-                Scout sources
-              </button>
-            </div>
-          {/if}
-        </div>
-      </div>
-    {:else if currentView === 'discover'}
-      <header class="content-header">
-        <div class="header-left">
-          <div class="header-copy">
-            <p class="header-kicker">Scout</p>
-            <h1 class="content-title">Find New Research Inputs</h1>
-            <p class="content-subtitle">Bring in niche publications, independent analysts, official sources, and any site worth monitoring.</p>
-          </div>
-        </div>
-      </header>
-      <div class="article-area">
-        {#await loadFeedDiscovery() then module}
-          {@const FeedDiscoveryComponent = module.default}
-          <FeedDiscoveryComponent
-            onSubscribe={handleSubscribeFromCatalog}
-            onSubscribeUrl={handleSubscribeFromUrl}
-            {subscribedFeedUrls}
-          />
-        {/await}
-      </div>
-    {:else if currentView === 'exports'}
-      {#await loadExportsView() then module}
-        {@const ExportsViewComponent = module.default}
-        <ExportsViewComponent />
-      {/await}
+      <MonitorPage
+        onNavigateToWorkspace={(wsId) => { selectedWorkspaceId = wsId; currentView = 'workspace_detail'; }}
+      />
     {:else if currentView === 'settings'}
-      {#await loadSettingsModal() then module}
-        {@const SettingsModalComponent = module.default}
-        <SettingsModalComponent />
-      {/await}
+      <SettingsModal />
     {:else if showFeedDiscovery}
       <header class="content-header">
         <div class="header-left">
@@ -866,14 +717,11 @@
         </div>
       </header>
       <div class="article-area">
-        {#await loadFeedDiscovery() then module}
-          {@const FeedDiscoveryComponent = module.default}
-          <FeedDiscoveryComponent
-            onSubscribe={handleSubscribeFromCatalog}
-            onSubscribeUrl={handleSubscribeFromUrl}
-            {subscribedFeedUrls}
-          />
-        {/await}
+        <FeedDiscovery
+          onSubscribe={handleSubscribeFromCatalog}
+          onSubscribeUrl={handleSubscribeFromUrl}
+          {subscribedFeedUrls}
+        />
       </div>
     {:else}
       {#if !selectedArticle}
@@ -903,36 +751,30 @@
       <!-- Article Area - shows either list OR detail (full width) -->
       <div class="article-area">
         {#if selectedArticle}
-          {#await loadArticleDetail() then module}
-            {@const ArticleDetailComponent = module.default}
-            <ArticleDetailComponent
-              article={selectedArticle}
-              facts={extractedFacts}
-              {defluffedContent}
-              {evidenceChain}
-              {communityNotes}
-              isLoading={isLoadingAnalysis}
-              analysisProgress={currentAnalysisProgress}
-              onClose={handleCloseArticle}
-            />
-          {/await}
+          <ArticleDetail
+            article={selectedArticle}
+            facts={extractedFacts}
+            {defluffedContent}
+            {evidenceChain}
+            {communityNotes}
+            isLoading={isLoadingAnalysis}
+            analysisProgress={currentAnalysisProgress}
+            onClose={handleCloseArticle}
+          />
         {:else}
-          {#await loadArticleList() then module}
-            {@const ArticleListComponent = module.default}
-            <ArticleListComponent
-              articles={selectedSubscriptionId ? articles : todayArticles}
-              feedItems={selectedSubscriptionId ? filteredFeedItems : filteredTodayFeedItems}
-              selectedId={null}
-              heading={currentDeskTitle}
-              description={currentDeskDescription}
-              subscriptions={$subscriptions}
-              onSelect={handleArticleSelect}
-              onFeedItemSelect={handleFeedItemSelect}
-              isLoading={selectedSubscriptionId ? isLoadingArticles : isLoadingToday}
-              {readArticleIds}
-              onSwitchView={(view) => { currentView = view; }}
-            />
-          {/await}
+          <ArticleList
+            articles={selectedSubscriptionId ? articles : todayArticles}
+            feedItems={selectedSubscriptionId ? filteredFeedItems : todayFeedItems}
+            selectedId={null}
+            heading={currentDeskTitle}
+            description={currentDeskDescription}
+            subscriptions={$subscriptions}
+            onSelect={handleArticleSelect}
+            onFeedItemSelect={handleFeedItemSelect}
+            isLoading={selectedSubscriptionId ? isLoadingArticles : isLoadingToday}
+            {readArticleIds}
+            onSwitchView={(view) => { currentView = view; }}
+          />
         {/if}
       </div>
     {/if}
@@ -941,18 +783,15 @@
 
 <!-- Login Modal -->
 {#if showLoginModal}
-  {#await loadLoginModal() then module}
-    {@const LoginModalComponent = module.default}
-    <LoginModalComponent onClose={() => { showLoginModal = false; void loadInitialData(); }} />
-  {/await}
+  <LoginModal onClose={() => { showLoginModal = false; void loadInitialData(); }} />
 {/if}
 
 
 <!-- Mobile Menu Overlay -->
 {#if showMobileMenu}
   <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions a11y_no_noninteractive_element_interactions -->
-  <div class="mobile-menu-overlay" role="button" tabindex="-1" onclick={(e) => { if (e.target === e.currentTarget) showMobileMenu = false; }}>
-    <aside class="mobile-menu">
+  <div class="mobile-menu-overlay" role="button" tabindex="-1" onclick={() => showMobileMenu = false}>
+    <aside class="mobile-menu" onclick={(e) => e.stopPropagation()}>
       <header class="mobile-menu-header">
         <h2>Menu</h2>
         <button class="close-menu" aria-label="Close menu" onclick={() => showMobileMenu = false}>

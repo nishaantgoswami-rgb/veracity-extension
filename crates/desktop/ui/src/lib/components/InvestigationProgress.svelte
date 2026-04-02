@@ -26,6 +26,7 @@
     activities,
     sourcePreviews,
     claimPreviews,
+    investigationQuery,
   }: Props = $props();
 
   // Reversed activities — newest at top
@@ -517,7 +518,6 @@
     line-height: 1.3;
     overflow: hidden;
     text-overflow: ellipsis;
-    line-clamp: 2;
     display: -webkit-box;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
@@ -544,7 +544,6 @@
     font-style: italic;
     overflow: hidden;
     text-overflow: ellipsis;
-    line-clamp: 2;
     display: -webkit-box;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;

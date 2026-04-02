@@ -1,22 +1,33 @@
-import type {
-  ConfidenceLevel,
-  Focus,
-  FocusType,
-  KgEdge,
-  KgNode,
-  KgNodeType,
-  ProvenanceType,
-} from '../types/focus';
-import { fetchApi, requestApi } from '../transport/request';
+import type { Focus, KgNode, KgEdge, FocusType, KgNodeType, ConfidenceLevel, ProvenanceType } from '../types/focus';
+import { getAccessToken } from '../stores/auth';
 
-// -- Focus CRUD ---------------------------------------------------------------
+const API_BASE = '/api';
+
+async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
+  const token = getAccessToken();
+  const resp = await fetch(`${API_BASE}${path}`, {
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...options?.headers,
+    },
+  });
+  if (!resp.ok) {
+    const text = await resp.text().catch(() => resp.statusText);
+    throw new Error(`API error ${resp.status}: ${text}`);
+  }
+  return resp.json();
+}
+
+// ── Focus CRUD ──
 
 export async function fetchFocuses(): Promise<Focus[]> {
-  return requestApi<Focus[]>('/api/focuses', { contentType: null });
+  return apiFetch<Focus[]>('/focuses');
 }
 
 export async function fetchFocus(id: string): Promise<Focus> {
-  return requestApi<Focus>(`/api/focuses/${id}`, { contentType: null });
+  return apiFetch<Focus>(`/focuses/${id}`);
 }
 
 export async function createFocus(data: {
@@ -24,7 +35,7 @@ export async function createFocus(data: {
   title: string;
   focus_statement?: string | null;
 }): Promise<Focus> {
-  return requestApi<Focus>('/api/focuses', {
+  return apiFetch<Focus>('/focuses', {
     method: 'POST',
     body: JSON.stringify(data),
   });
@@ -36,42 +47,38 @@ export async function updateFocus(id: string, data: Partial<{
   status: string;
   engine_status: string | null;
 }>): Promise<Focus> {
-  return requestApi<Focus>(`/api/focuses/${id}`, {
+  return apiFetch<Focus>(`/focuses/${id}`, {
     method: 'PATCH',
     body: JSON.stringify(data),
   });
 }
 
 export async function deleteFocus(id: string): Promise<void> {
-  await fetchApi(`/api/focuses/${id}`, { method: 'DELETE', contentType: null });
+  await apiFetch<void>(`/focuses/${id}`, { method: 'DELETE' });
 }
 
-// -- Focus-Inquiry links ------------------------------------------------------
+// ── Focus-Inquiry links ──
 
 export async function linkInquiry(focusId: string, inquiryId: string): Promise<void> {
-  await fetchApi(`/api/focuses/${focusId}/inquiries/${inquiryId}`, {
+  await apiFetch<void>(`/focuses/${focusId}/inquiries/${inquiryId}`, {
     method: 'POST',
-    contentType: null,
   });
 }
 
 export async function unlinkInquiry(focusId: string, inquiryId: string): Promise<void> {
-  await fetchApi(`/api/focuses/${focusId}/inquiries/${inquiryId}`, {
+  await apiFetch<void>(`/focuses/${focusId}/inquiries/${inquiryId}`, {
     method: 'DELETE',
-    contentType: null,
   });
 }
 
 export async function fetchFocusInquiries(focusId: string): Promise<{ id: string; title: string }[]> {
-  return requestApi<{ id: string; title: string }[]>(`/api/focuses/${focusId}/inquiries`, {
-    contentType: null,
-  });
+  return apiFetch<{ id: string; title: string }[]>(`/focuses/${focusId}/inquiries`);
 }
 
-// -- KG Nodes -----------------------------------------------------------------
+// ── KG Nodes ──
 
 export async function fetchKgNodes(focusId: string): Promise<KgNode[]> {
-  return requestApi<KgNode[]>(`/api/focuses/${focusId}/kg/nodes`, { contentType: null });
+  return apiFetch<KgNode[]>(`/focuses/${focusId}/kg/nodes`);
 }
 
 export async function createKgNode(focusId: string, data: {
@@ -84,7 +91,7 @@ export async function createKgNode(focusId: string, data: {
   provenance_id?: string | null;
   metadata?: Record<string, unknown>;
 }): Promise<KgNode> {
-  return requestApi<KgNode>(`/api/focuses/${focusId}/kg/nodes`, {
+  return apiFetch<KgNode>(`/focuses/${focusId}/kg/nodes`, {
     method: 'POST',
     body: JSON.stringify(data),
   });
@@ -97,23 +104,20 @@ export async function updateKgNode(focusId: string, nodeId: string, data: Partia
   confidence_level: ConfidenceLevel;
   metadata: Record<string, unknown>;
 }>): Promise<KgNode> {
-  return requestApi<KgNode>(`/api/focuses/${focusId}/kg/nodes/${nodeId}`, {
+  return apiFetch<KgNode>(`/focuses/${focusId}/kg/nodes/${nodeId}`, {
     method: 'PATCH',
     body: JSON.stringify(data),
   });
 }
 
 export async function deleteKgNode(focusId: string, nodeId: string): Promise<void> {
-  await fetchApi(`/api/focuses/${focusId}/kg/nodes/${nodeId}`, {
-    method: 'DELETE',
-    contentType: null,
-  });
+  await apiFetch<void>(`/focuses/${focusId}/kg/nodes/${nodeId}`, { method: 'DELETE' });
 }
 
-// -- KG Edges -----------------------------------------------------------------
+// ── KG Edges ──
 
 export async function fetchKgEdges(focusId: string): Promise<KgEdge[]> {
-  return requestApi<KgEdge[]>(`/api/focuses/${focusId}/kg/edges`, { contentType: null });
+  return apiFetch<KgEdge[]>(`/focuses/${focusId}/kg/edges`);
 }
 
 export async function createKgEdge(focusId: string, data: {
@@ -125,20 +129,17 @@ export async function createKgEdge(focusId: string, data: {
   provenance_type: ProvenanceType;
   provenance_id?: string | null;
 }): Promise<KgEdge> {
-  return requestApi<KgEdge>(`/api/focuses/${focusId}/kg/edges`, {
+  return apiFetch<KgEdge>(`/focuses/${focusId}/kg/edges`, {
     method: 'POST',
     body: JSON.stringify(data),
   });
 }
 
 export async function deleteKgEdge(focusId: string, edgeId: string): Promise<void> {
-  await fetchApi(`/api/focuses/${focusId}/kg/edges/${edgeId}`, {
-    method: 'DELETE',
-    contentType: null,
-  });
+  await apiFetch<void>(`/focuses/${focusId}/kg/edges/${edgeId}`, { method: 'DELETE' });
 }
 
-// -- Entity Extraction --------------------------------------------------------
+// ── Entity Extraction ──
 
 export interface ExtractedEntity {
   id: string;
@@ -165,9 +166,13 @@ export interface ExtractionResult {
  *
  * For Investigation focuses the API auto-commits nodes/edges.
  * For Research focuses the API returns proposals for user review.
+ *
+ * @param focusId - The focus to extract entities for
+ * @param text - The text content to extract entities from
+ * @returns Extracted entities and relationships
  */
 export async function extractEntities(focusId: string, text: string): Promise<ExtractionResult> {
-  return requestApi<ExtractionResult>(`/api/focuses/${focusId}/extract`, {
+  return apiFetch<ExtractionResult>(`/focuses/${focusId}/extract`, {
     method: 'POST',
     body: JSON.stringify({ text }),
   });

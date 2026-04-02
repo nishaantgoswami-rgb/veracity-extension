@@ -63,40 +63,6 @@ function persistToStorage(items: Inquiry[]) {
   }
 }
 
-function mergeInquirySnapshots(localInquiries: Inquiry[], serverInquiries: Inquiry[]): Inquiry[] {
-  if (serverInquiries.length === 0) {
-    return localInquiries;
-  }
-
-  const localById = new Map(localInquiries.map((inquiry) => [inquiry.id, inquiry]));
-  const merged = serverInquiries.map((serverInquiry) => {
-    const localInquiry = localById.get(serverInquiry.id);
-    if (!localInquiry) {
-      return serverInquiry;
-    }
-
-    if (localInquiry.updatedAt > serverInquiry.updatedAt) {
-      return localInquiry;
-    }
-
-    return {
-      ...serverInquiry,
-      queue: serverInquiry.queue.length > 0 ? serverInquiry.queue : localInquiry.queue,
-      activeInvestigationId: serverInquiry.activeInvestigationId ?? localInquiry.activeInvestigationId,
-      workspaceId: serverInquiry.workspaceId ?? localInquiry.workspaceId,
-      focusId: serverInquiry.focusId ?? localInquiry.focusId,
-    };
-  });
-
-  for (const localInquiry of localInquiries) {
-    if (!serverInquiries.some((serverInquiry) => serverInquiry.id === localInquiry.id)) {
-      merged.push(localInquiry);
-    }
-  }
-
-  return merged.sort((a, b) => b.updatedAt - a.updatedAt).slice(0, MAX_INQUIRIES);
-}
-
 class InquiryStore {
   inquiries = $state<Inquiry[]>(loadFromStorage());
   _loaded = $state(false);
@@ -225,7 +191,8 @@ class InquiryStore {
   async loadFromServer() {
     try {
       const serverInquiries = await fetchInquiryHistory();
-      this.inquiries = mergeInquirySnapshots(this.inquiries, serverInquiries);
+      // Always trust server as source of truth (even if empty)
+      this.inquiries = serverInquiries;
       persistToStorage(this.inquiries);
       this._loaded = true;
     } catch {
