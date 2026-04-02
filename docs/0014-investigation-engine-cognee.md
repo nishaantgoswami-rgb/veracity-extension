@@ -5,7 +5,7 @@
 - **Deciders:** Core team
 - **Technical Story:** Replace TypeDB + Rust research pipeline with Cognee-backed Python investigation engine
 - **Supersedes:** ADR-0008 (Knowledge Graph Architecture with TypeDB), ADR-0009 (Multi-Phase Research Engine Pipeline)
-- **Superseded by:** ADR-0015 (Three-Mode Architecture — Inquiry, Research, Investigation)
+- **Superseded by:** None
 
 ## Context
 

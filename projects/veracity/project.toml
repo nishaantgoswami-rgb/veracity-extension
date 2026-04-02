@@ -40,6 +40,10 @@ message = "Merge: %BRANCH% — %PROJECT% swarm"
 [beads]
 mol_root = ""
 
+[build]
+shared_target_dir = ".swarm/shared-target"
+max_build_jobs = 0
+
 [skills]
 auto_detect = true
 additional = ["frontend-svelte-validation"]

@@ -1,5 +1,17 @@
 # Veracity Research Engine Roadmap
 
+> Historical roadmap note
+>
+> This document predates the current canonical product spine and several later ADRs.
+> Treat it as historical strategy context for research/investigation ambition, not as the current source of truth for product architecture or vocabulary.
+>
+> Current canonical planning lives in:
+> - `docs/ProductCompletionRoadmap.md`
+> - `docs/0016-canonical-product-spine.md`
+> - `docs/0019-workspace-behavioral-types-and-engine-activation.md`
+> - `docs/0020-canonical-workspace-data-model-and-evidence-contract.md`
+> - `docs/0021-runtime-and-transport-parity-architecture.md`
+
 ## Goal
 
 Evolve Veracity from a forensic news-analysis product into a general-purpose research engine with an evidence-first workflow.

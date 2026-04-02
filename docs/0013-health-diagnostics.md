@@ -9,13 +9,13 @@
 
 ## Context
 
-Veracity's server-side architecture (ADR-0008) now includes multiple services: PostgreSQL, TypeDB, GoTrue (auth), SearXNG (search), the Axum API server, and LLM providers. When something goes wrong, users receive cryptic errors — no diagnostic tooling exists to pinpoint which service is the issue.
+Veracity's current server-side architecture includes multiple services: PostgreSQL, GoTrue (auth), SearXNG (search), the Axum API server, the Python investigation engine, and LLM providers. When something goes wrong, users receive cryptic errors and no diagnostic tooling exists to pinpoint which subsystem is degraded.
 
-The polyglot persistence model (PostgreSQL + TypeDB) with CDC sync introduces failure modes specific to the sync pipeline. If CDC falls behind or stops, new evidence extractions from the research pipeline (ADR-0009) become inconsistent between the two stores without any visible signal to operators or users.
+The current runtime also spans multiple execution paths: deterministic extraction in the core/service layer, canonical API routes, optional desktop adapters, and investigation-specific engine workflows. If one of these subsystems degrades, users need actionable diagnostics rather than generic request failures.
 
 LLM providers can be rate-limited, down, or misconfigured. The LLM routing layer (ADR-0012) supports 17+ providers — a misconfigured or unreachable provider that is selected by the router will silently degrade the research pipeline without explanation.
 
-Operational complexity increases with every layer added: TypeDB (ADR-0008), the research engine pipeline (ADR-0009), methodology injection (ADR-0010), and LLM routing (ADR-0012). The system cannot self-diagnose failures, operators lack observability into subsystem state, and users receive no actionable guidance when something breaks.
+Operational complexity increases with every layer added: the investigation engine architecture (ADR-0014), methodology injection (ADR-0010), and shared runtime/transport concerns (ADR-0021). The system cannot self-diagnose failures, operators lack observability into subsystem state, and users receive no actionable guidance when something breaks.
 
 ## Decision
 
@@ -36,10 +36,10 @@ Each check runs independently with a per-subsystem timeout (default: 5 seconds).
 - Migration version current (current schema version matches embedded expected version)
 - Write test (insert and delete a sentinel row in a health check table)
 
-#### TypeDB
-- Connection alive (session opens successfully)
-- Schema loaded (type count exceeds minimum threshold — detects an empty or partially initialized schema)
-- Query test (execute a trivial TypeQL `match` returning a known entity count)
+#### Investigation Engine
+- Service reachable (HTTP health or lightweight status endpoint returns success)
+- Control path functional (engine status request succeeds for a known workspace or a diagnostic probe)
+- Streaming path available (SSE endpoint responds or a lightweight stream preflight succeeds)
 
 #### GoTrue (Auth)
 - Service reachable (HTTP GET to GoTrue health endpoint returns 200)
@@ -58,17 +58,17 @@ For each configured provider:
 
 Providers not configured are omitted from the response. Providers are checked in parallel to avoid serializing latency.
 
-#### CDC Pipeline
-- Last sync timestamp (time of the most recent successful PostgreSQL → TypeDB sync event)
-- Queue depth (number of unprocessed events waiting in the CDC queue)
-- Error count (number of failed sync attempts since last reset)
+#### Workspace and monitor continuity
+- Workspace repository reachable (workspace list/detail query succeeds)
+- Monitor repository reachable (monitor status or update query succeeds)
+- Optional artifact storage reachable when configured
 
-A CDC check is reported `degraded` if the last sync timestamp exceeds a configurable lag threshold (default: 5 minutes) and `unhealthy` if it exceeds a hard limit (default: 30 minutes) or if the error count is non-zero.
+A continuity check is reported `degraded` if workspace or monitor reads are succeeding but artifact or auxiliary storage is unavailable. It is `unhealthy` if core workspace detail retrieval fails.
 
 #### Disk and Storage
 - Available disk space on the data volume(s)
 - PostgreSQL database size
-- TypeDB data directory size
+- Managed/local artifact storage size where applicable
 
 A disk check is reported `degraded` if available space falls below a configurable warning threshold (default: 20%) and `unhealthy` if it falls below a critical threshold (default: 5%).
 
@@ -78,10 +78,10 @@ Each subsystem entry in the diagnostics response follows a consistent structure:
 
 ```json
 {
-  "name": "typedb",
+  "name": "investigation_engine",
   "status": "unhealthy",
   "latency_ms": 5000,
-  "message": "TypeDB connection refused — check that the TypeDB service is running on port 1729"
+  "message": "Investigation engine unreachable — check that the engine service is running and the configured base URL is correct"
 }
 ```
 
@@ -115,12 +115,10 @@ Key metrics exported:
 | `http_requests_total` | Counter | Request count by endpoint, method, and status code |
 | `llm_tokens_total` | Counter | Tokens consumed by provider and model |
 | `llm_request_duration_seconds` | Histogram | LLM request latency by provider and model |
-| `cdc_sync_lag_seconds` | Gauge | Time since last successful CDC sync |
-| `cdc_queue_depth` | Gauge | Current CDC event queue depth |
-| `cdc_errors_total` | Counter | CDC sync error count |
 | `subsystem_health` | Gauge | 1 = healthy, 0.5 = degraded, 0 = unhealthy, per subsystem label |
 | `active_sessions_total` | Gauge | Number of active authenticated sessions |
-| `db_size_bytes` | Gauge | Database size by store (postgresql, typedb) |
+| `db_size_bytes` | Gauge | Database size by store |
+| `artifact_storage_bytes` | Gauge | Artifact storage usage by backend |
 | `disk_available_bytes` | Gauge | Available disk space by mount point |
 
 Prometheus metrics are computed lazily — `subsystem_health` gauges are updated on each diagnostics run, not on every scrape. A scrape of `/metrics` does not trigger subsystem health checks. This keeps scrape latency low and avoids hammering downstream services at the Prometheus scrape interval.
@@ -135,20 +133,20 @@ Health checks use a short timeout (5 seconds default, configurable per subsystem
 
 - Faster debugging for both operators and users. When a subsystem is failing, the diagnostics endpoint pinpoints it immediately rather than requiring log trawling.
 - Self-service diagnostics reduce support burden. Users can check their own environment state and follow actionable messages before filing a support request.
-- Prometheus integration enables alerting on CDC sync lag, LLM provider availability, and disk thresholds — failure modes that would otherwise go undetected until they affect users.
-- CDC sync monitoring catches data consistency issues early. A growing queue depth or recent sync failures are surfaced before the PostgreSQL/TypeDB divergence becomes visible in research results.
+- Prometheus integration enables alerting on provider availability, engine reachability, and disk thresholds — failure modes that would otherwise go undetected until they affect users.
+- Workspace and monitor continuity checks catch core product-path failures before they become visible only as vague UI breakage.
 - LLM provider health checks surface misconfiguration at the provider level rather than mid-research-pipeline when the user is waiting for results.
 - Actionable messages in the UI give non-technical users concrete next steps rather than opaque status codes.
 
 ### Negative
 
-- Health checks add load on downstream services. Database pings, TypeDB query tests, SearXNG test queries, and LLM provider API calls consume real resources. The design mitigates this with short timeouts, no auto-refresh in the UI, and lazy Prometheus metric computation — but the load is not zero.
+- Health checks add load on downstream services. Database pings, investigation-engine probes, SearXNG test queries, and LLM provider API calls consume real resources. The design mitigates this with short timeouts, no auto-refresh in the UI, and lazy Prometheus metric computation — but the load is not zero.
 - The diagnostics endpoint must be carefully scoped. Returning infrastructure topology (hostnames, ports, internal addresses) to authenticated non-admin users requires review. The default implementation returns only service name, status, latency, and a pre-written message — no raw connection details.
 - Prometheus metrics add an operational dependency if external monitoring is configured. A missing `/metrics` endpoint will alert on the monitoring side, not the application side.
 - Each new subsystem added to the architecture (future ADRs) must ship with a corresponding health check implementation. This is a convention that must be enforced in code review, not a technical guarantee.
 
 ### Risks
 
-- Health check false positives during service restarts could alarm users. A TypeDB pod restarting for a routine update will briefly cause the diagnostics panel to show red. Prometheus alerting rules should use evaluation windows (e.g., `for: 2m`) to avoid paging on transient failures. The UI diagnostics panel should note the timestamp of the last check so users can interpret the result in context.
+- Health check false positives during service restarts could alarm users. An investigation-engine restart or temporary storage outage will briefly cause the diagnostics panel to show red. Prometheus alerting rules should use evaluation windows (e.g., `for: 2m`) to avoid paging on transient failures. The UI diagnostics panel should note the timestamp of the last check so users can interpret the result in context.
 - The LLM provider "key valid" check consumes API quota and incurs minor cost. On providers that charge per token, even a minimal check call has a cost. The check should use the cheapest available model and minimal token count. Frequency must be bounded — the UI does not auto-refresh, but the endpoint could be called in a loop by a misconfigured client.
 - Actionable messages are written at development time against the current deployment topology. If the deployment changes (e.g., TypeDB moves to a different port), the messages may become incorrect. Messages should reference configuration variables rather than hardcoded values where possible.
