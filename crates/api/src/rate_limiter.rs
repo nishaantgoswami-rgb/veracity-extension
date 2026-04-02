@@ -3,12 +3,13 @@
 use std::{
     collections::HashMap,
     net::IpAddr,
+    net::SocketAddr,
     sync::Arc,
     time::{Duration, Instant},
 };
 
 use axum::{
-    extract::{Request, State},
+    extract::{ConnectInfo, Request, State},
     http::StatusCode,
     middleware::Next,
     response::{IntoResponse, Response},
@@ -133,7 +134,7 @@ struct AuthErrorResponse {
     code: String,
 }
 
-fn extract_client_ip(req: &Request) -> Option<IpAddr> {
+fn extract_forwarded_client_ip(req: &Request) -> Option<IpAddr> {
     if let Some(forwarded) = req.headers().get("x-forwarded-for") {
         if let Ok(value) = forwarded.to_str() {
             if let Some(first_ip) = value.split(',').next() {
@@ -153,6 +154,22 @@ fn extract_client_ip(req: &Request) -> Option<IpAddr> {
     }
 
     None
+}
+
+fn extract_socket_ip(req: &Request) -> Option<IpAddr> {
+    req.extensions()
+        .get::<ConnectInfo<SocketAddr>>()
+        .map(|connect_info| connect_info.0.ip())
+}
+
+fn extract_client_ip(req: &Request, trusted_proxies: &[IpAddr]) -> Option<IpAddr> {
+    match extract_socket_ip(req) {
+        Some(peer_ip) if trusted_proxies.contains(&peer_ip) => {
+            extract_forwarded_client_ip(req).or(Some(peer_ip))
+        }
+        Some(peer_ip) => Some(peer_ip),
+        None => extract_forwarded_client_ip(req),
+    }
 }
 
 fn extract_api_key(req: &Request) -> Option<String> {
@@ -176,7 +193,8 @@ pub async fn rate_limit_middleware(
     next: Next,
 ) -> Response {
     let api_key = extract_api_key(&req);
-    let client_ip = extract_client_ip(&req).unwrap_or(IpAddr::from([127, 0, 0, 1]));
+    let client_ip =
+        extract_client_ip(&req, &state.trusted_proxies).unwrap_or(IpAddr::from([127, 0, 0, 1]));
 
     let limiter = &state.limiter;
     let valid_keys = &state.valid_api_keys;
@@ -232,6 +250,7 @@ pub async fn rate_limit_middleware(
 pub struct RateLimiterState {
     pub limiter: Arc<RateLimiter>,
     pub valid_api_keys: Option<Vec<String>>,
+    pub trusted_proxies: Vec<IpAddr>,
 }
 
 impl RateLimiterState {
@@ -239,6 +258,7 @@ impl RateLimiterState {
         Self {
             limiter: Arc::new(RateLimiter::new(RateLimitConfig::from(config))),
             valid_api_keys: config.api_keys.clone(),
+            trusted_proxies: config.trusted_proxies.clone(),
         }
     }
 }
@@ -352,6 +372,7 @@ mod tests {
             rate_limit_free: 50,
             rate_limit_premium: 5000,
             api_keys: None,
+            trusted_proxies: vec![],
             cors_origins: None,
         };
 
@@ -396,6 +417,7 @@ mod tests {
             rate_limit_free: 100,
             rate_limit_premium: 10000,
             api_keys: Some(vec!["key1".to_string(), "key2".to_string()]),
+            trusted_proxies: vec![],
             cors_origins: None,
         };
 
@@ -439,6 +461,7 @@ mod tests {
             rate_limit_free: 100,
             rate_limit_premium: 10000,
             api_keys: None,
+            trusted_proxies: vec![],
             cors_origins: None,
         };
 

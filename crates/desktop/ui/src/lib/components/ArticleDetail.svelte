@@ -13,7 +13,7 @@
     onClose: () => void;
   }
 
-  let { article, facts, defluffedContent, evidenceChain, communityNotes, isLoading, onClose }: Props = $props();
+  let { article, facts, defluffedContent, evidenceChain, communityNotes, isLoading, analysisProgress, onClose }: Props = $props();
 
   let llm = $derived(defluffedContent?.llm_analysis ?? null);
 
@@ -58,35 +58,34 @@
     article?.text?.startsWith('[Content unavailable')
   );
 
-  // Determine current analysis stage based on available data
-  type AnalysisStage = 'scraping' | 'claims' | 'llm' | 'provenance' | 'community' | 'complete';
+  // Determine current analysis stage based on progress/data availability
+  type AnalysisStage = 'scraping' | 'provenance' | 'community-notes' | 'defluffing' | 'extracting-facts' | 'saving' | 'complete';
 
   const currentStage: AnalysisStage = $derived.by(() => {
-    if (!article) return 'scraping';
-    // If we have community notes, analysis is complete
+    if (analysisProgress?.stage) {
+      return analysisProgress.stage as AnalysisStage;
+    }
     if (communityNotes !== null) return 'complete';
-    // If we have evidence chain, we're checking community notes
-    if (evidenceChain !== null) return 'community';
-    // If we have LLM analysis, we're analyzing provenance
-    if (defluffedContent !== null) return 'provenance';
-    // If we have facts, we're running LLM analysis
-    if (facts.length > 0) return 'llm';
-    // Article exists but no LLM data yet - extracting claims
-    if (article) return 'claims';
+    if (defluffedContent !== null || facts.length > 0) return 'saving';
+    if (evidenceChain !== null) return 'community-notes';
+    if (article) return 'provenance';
     return 'scraping';
   });
 
   const stages: { key: AnalysisStage; label: string; description: string }[] = [
     { key: 'scraping', label: 'Loading article', description: 'Fetching and parsing content' },
-    { key: 'claims', label: 'Extracting claims', description: 'Identifying factual statements' },
-    { key: 'llm', label: 'Analyzing content', description: 'Running LLM analysis' },
-    { key: 'provenance', label: 'Checking sources', description: 'Analyzing source credibility' },
-    { key: 'community', label: 'Community notes', description: 'Checking for community feedback' },
+    { key: 'provenance', label: 'Checking sources', description: 'Tracing primary source credibility' },
+    { key: 'community-notes', label: 'Community notes', description: 'Checking for community feedback' },
+    { key: 'defluffing', label: 'Analyzing language', description: 'Running de-fluff analysis' },
+    { key: 'extracting-facts', label: 'Extracting facts', description: 'Identifying factual statements' },
+    { key: 'saving', label: 'Saving article', description: 'Saving the analyzed article' },
     { key: 'complete', label: 'Complete', description: 'Analysis finished' },
   ];
 
   const currentStageIndex = $derived(stages.findIndex(s => s.key === currentStage));
-  const progressPercent = $derived((currentStageIndex / stages.length) * 100);
+  const progressPercent = $derived(analysisProgress?.percent ?? Math.max(0, ((currentStageIndex + 1) / stages.length) * 100));
+  const progressLabel = $derived(analysisProgress?.stageLabel ?? stages[currentStageIndex]?.label ?? 'Loading...');
+  const progressDescription = $derived(stages[currentStageIndex]?.description ?? 'Analyzing...');
 </script>
 
 <article class="article-detail">
@@ -96,10 +95,31 @@
       <p class="text-secondary">Select an article from the list to view its details</p>
     </div>
   {:else if isLoading}
-    <div class="loading-state" role="status" aria-live="polite">
+    <div class="scrollable-content loading-content">
+      <header class="detail-header">
+        <button class="back-btn" aria-label="Close article" onclick={onClose} title="Close article">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
+            <path
+              d="M8 0a8 8 0 1 0 0 16A8 8 0 0 0 8 0zm3.5 7.5a.5.5 0 0 1 0 1H5.707l2.147 2.146a.5.5 0 0 1-.708.708l-3-3a.5.5 0 0 1 0-.708l3-3a.5.5 0 1 1 .708.708L5.707 7.5H11.5z"
+            />
+          </svg>
+        </button>
+        <div class="header-content">
+          <h1>{article.title}</h1>
+          <div class="meta">
+            {#if article.author}
+              <span class="author">{article.author}</span>
+              <span class="divider">|</span>
+            {/if}
+            <span class="date">{formatDate(article.published_at)}</span>
+          </div>
+        </div>
+      </header>
+
+      <div class="loading-state" role="status" aria-live="polite">
       <div class="progress-container">
         <div class="progress-header">
-          <span class="progress-stage">{stages[currentStageIndex]?.label || 'Loading...'}</span>
+          <span class="progress-stage">{progressLabel}</span>
           <span class="progress-percent">{Math.round(progressPercent)}%</span>
         </div>
         <div class="progress-bar-container" role="progressbar" aria-label="Analysis progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow={Math.round(progressPercent)}>
@@ -125,7 +145,8 @@
             </div>
           {/each}
         </div>
-        <p class="progress-description">{stages[currentStageIndex]?.description || 'Analyzing...'}</p>
+        <p class="progress-description">{progressDescription}</p>
+      </div>
       </div>
     </div>
   {:else}
@@ -228,7 +249,7 @@
     {/if}
 
     <!-- Content Tabs -->
-    <nav class="tabs" role="tablist" aria-label="Article content">
+    <div class="tabs" role="tablist" aria-label="Article content">
       <button
         class="tab"
         class:active={activeTab === 'cleaned'}
@@ -253,7 +274,7 @@
       <button class="tab" class:active={activeTab === 'provenance'} onclick={() => (activeTab = 'provenance')} role="tab" aria-selected={activeTab === 'provenance'}>
         Sources ({evidenceChain?.nodes.length ?? 0})
       </button>
-    </nav>
+    </div>
 
     <!-- Tab Content -->
     <section class="content">

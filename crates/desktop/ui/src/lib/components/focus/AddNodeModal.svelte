@@ -31,11 +31,23 @@
     if (e.key === 'Enter' && label.trim()) handleSubmit();
     if (e.key === 'Escape') onCancel();
   }
+
+  function handleOverlayClick(e: MouseEvent) {
+    if (e.target === e.currentTarget) {
+      onCancel();
+    }
+  }
+
+  function handleOverlayKeydown(e: KeyboardEvent) {
+    if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      onCancel();
+    }
+  }
 </script>
 
-<!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
-<div class="anm-overlay" onclick={onCancel}>
-  <div class="anm-modal" onclick={(e) => e.stopPropagation()}>
+<div class="anm-overlay" role="button" tabindex="0" aria-label="Close add node dialog" onclick={handleOverlayClick} onkeydown={handleOverlayKeydown}>
+  <div class="anm-modal">
     <h2 class="anm-title">Add Node</h2>
 
     <div class="anm-field">

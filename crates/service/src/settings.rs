@@ -1,12 +1,16 @@
 //! Settings management service operations.
 
+use std::str::FromStr;
+
 use url::Url;
 use veracity_core::llm::types::ModelProviderId;
 use veracity_core::llm::{ProviderAuth, ProviderConfig, ProviderRegistry};
 
 use crate::error::{ServiceError, ServiceResult};
-use crate::state::{LlmProvider, ServiceState};
+use crate::state::{AppSettings, LlmProvider, ServiceState};
 use crate::types::{LlmConnectionStatus, LlmSettings, OllamaStatus, SearxngStatus};
+
+type PersistSettingsFn = dyn Fn(&AppSettings) -> Result<(), String> + Send + Sync;
 
 /// Get the current SearXNG URL.
 pub async fn get_searxng_url(state: &ServiceState) -> ServiceResult<Option<String>> {
@@ -18,7 +22,7 @@ pub async fn get_searxng_url(state: &ServiceState) -> ServiceResult<Option<Strin
 pub async fn set_searxng_url(
     state: &ServiceState,
     url: &str,
-    persist_fn: Option<&(dyn Fn(&crate::state::AppSettings) -> Result<(), String> + Send + Sync)>,
+    persist_fn: Option<&PersistSettingsFn>,
 ) -> ServiceResult<bool> {
     let mut settings = state.settings.write().await;
     let trimmed = url.trim();
@@ -32,7 +36,7 @@ pub async fn set_searxng_url(
     }
 
     if let Some(persist) = persist_fn {
-        persist(&settings).map_err(|e| ServiceError::Storage(e))?;
+        persist(&settings).map_err(ServiceError::Storage)?;
     }
 
     Ok(true)
@@ -101,14 +105,14 @@ pub async fn get_llm_model(state: &ServiceState) -> ServiceResult<String> {
 pub async fn set_llm_model(
     state: &ServiceState,
     model: &str,
-    persist_fn: Option<&(dyn Fn(&crate::state::AppSettings) -> Result<(), String> + Send + Sync)>,
+    persist_fn: Option<&PersistSettingsFn>,
 ) -> ServiceResult<bool> {
     let mut settings = state.settings.write().await;
     settings.llm_model = model.to_string();
     tracing::info!(model = %model, "LLM model changed");
 
     if let Some(persist) = persist_fn {
-        persist(&settings).map_err(|e| ServiceError::Storage(e))?;
+        persist(&settings).map_err(ServiceError::Storage)?;
     }
 
     Ok(true)
@@ -134,13 +138,13 @@ pub async fn set_llm_settings(
     endpoint: &str,
     api_key: Option<&str>,
     model: &str,
-    persist_fn: Option<&(dyn Fn(&crate::state::AppSettings) -> Result<(), String> + Send + Sync)>,
+    persist_fn: Option<&PersistSettingsFn>,
 ) -> ServiceResult<bool> {
     let mut settings = state.settings.write().await;
 
     settings.llm_provider = match LlmProvider::from_str(provider) {
-        Some(p) => p,
-        None => {
+        Ok(parsed_provider) => parsed_provider,
+        Err(()) => {
             return Err(ServiceError::InvalidInput(format!(
                 "Unknown LLM provider: {}",
                 provider
@@ -175,7 +179,7 @@ pub async fn set_llm_settings(
     );
 
     if let Some(persist) = persist_fn {
-        persist(&settings).map_err(|e| ServiceError::Storage(e))?;
+        persist(&settings).map_err(ServiceError::Storage)?;
     }
 
     Ok(true)

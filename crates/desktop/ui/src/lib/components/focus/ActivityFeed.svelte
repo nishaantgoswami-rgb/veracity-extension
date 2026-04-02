@@ -133,7 +133,7 @@
       {@const expanded = expandedIds.has(activity.id)}
       {@const detail = formatDetail(activity.detail)}
       <div class="feed-item" class:error={isError(activity.kind)}>
-        <div class="feed-row" onclick={() => detail.length > 0 && toggleExpand(activity.id)}>
+        <button type="button" class="feed-row" onclick={() => detail.length > 0 && toggleExpand(activity.id)} disabled={detail.length === 0} aria-expanded={detail.length > 0 ? expanded : undefined}>
           <!-- Kind icon -->
           <span class="feed-icon" aria-hidden="true">
             {#if activity.kind === 'cycle_start'}
@@ -212,7 +212,7 @@
               </svg>
             </span>
           {/if}
-        </div>
+        </button>
 
         {#if expanded && detail.length > 0}
           <div class="feed-detail">
@@ -339,7 +339,15 @@
     display: flex;
     align-items: center;
     gap: 8px;
+    width: 100%;
     padding: 8px 14px;
+    background: none;
+    border: none;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .feed-row:disabled {
     cursor: default;
   }
 

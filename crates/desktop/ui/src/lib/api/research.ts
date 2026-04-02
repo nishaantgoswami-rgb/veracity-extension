@@ -1,7 +1,5 @@
-import { getAccessToken } from '../stores/auth';
-import type { Claim, Evidence, Source, Connection, ConnectionType } from '../types/workspace';
-
-const API_BASE = '/api';
+import type { Claim, Connection, ConnectionType, Evidence, Source } from '../types/workspace';
+import { createApiHeaders, resolveApiUrl } from '../transport/request';
 
 export interface ResearchSource {
   url: string;
@@ -58,46 +56,34 @@ export interface ResearchRequest {
   language?: string;
 }
 
-/**
- * Convert internal claim format to API format
- */
 function claimsToApiFormat(claims: Claim[]): Array<{
   id: string;
   text: string;
   verdict: string;
   confidence: number;
 }> {
-  return claims.map(c => ({
-    id: c.id,
-    text: c.text,
-    verdict: c.verdict,
-    confidence: c.confidence,
+  return claims.map((claim) => ({
+    id: claim.id,
+    text: claim.text,
+    verdict: claim.verdict,
+    confidence: claim.confidence,
   }));
 }
 
 /**
  * Stream research pipeline results via SSE.
- *
- * Returns an object with:
- * - `abort()`: cancel the stream
- * - `done`: promise that resolves when the stream ends
  */
 export function streamResearch(
   request: ResearchRequest,
-  callbacks: ResearchStreamCallbacks
+  callbacks: ResearchStreamCallbacks,
 ): { abort: () => void; done: Promise<void> } {
-  const token = getAccessToken();
   const abortController = new AbortController();
 
   const done = (async () => {
     try {
-      const resp = await fetch(`${API_BASE}/research`, {
+      const resp = await fetch(resolveApiUrl('/api/research'), {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Accept: 'text/event-stream',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
+        headers: createApiHeaders({ headers: { Accept: 'text/event-stream' } }),
         body: JSON.stringify({
           query: request.query,
           workspace_id: request.workspaceId,
@@ -127,9 +113,8 @@ export function streamResearch(
 
         buffer += decoder.decode(value, { stream: true });
 
-        // Parse SSE events from buffer
         const lines = buffer.split('\n');
-        buffer = lines.pop() ?? ''; // keep incomplete line in buffer
+        buffer = lines.pop() ?? '';
 
         let currentEvent = '';
         let currentData = '';
@@ -140,12 +125,11 @@ export function streamResearch(
           } else if (line.startsWith('data: ')) {
             currentData = line.slice(6);
           } else if (line === '' && currentEvent) {
-            // End of event — dispatch
             try {
               const data = JSON.parse(currentData);
-              _dispatchEvent(currentEvent, data, callbacks);
+              dispatchEvent(currentEvent, data, callbacks);
             } catch {
-              // Skip malformed events
+              // Skip malformed events.
             }
             currentEvent = '';
             currentData = '';
@@ -165,40 +149,32 @@ export function streamResearch(
   };
 }
 
-/**
- * Convert backend connection format to frontend Connection type.
- * Backend sends: { from_id, to_id, type, reason }
- * Frontend expects: { id, fromClaimId, toClaimId, type, strength }
- */
-function _convertConnections(connections: Array<{
+function convertConnections(connections: Array<{
   from_id: string;
   to_id: string;
   type: string;
   reason?: string;
 }>): Connection[] {
-  return connections.map((c, i) => ({
-    id: `conn_${i}`,
-    fromClaimId: c.from_id,
-    toClaimId: c.to_id,
-    type: c.type as ConnectionType,
-    strength: 0.7, // Default strength since backend doesn't provide
+  return connections.map((connection, index) => ({
+    id: `conn_${index}`,
+    fromClaimId: connection.from_id,
+    toClaimId: connection.to_id,
+    type: connection.type as ConnectionType,
+    strength: 0.7,
   }));
 }
 
-function _dispatchEvent(
+function dispatchEvent(
   event: string,
   data: Record<string, unknown>,
-  callbacks: ResearchStreamCallbacks
+  callbacks: ResearchStreamCallbacks,
 ): void {
   switch (event) {
     case 'research_start':
       callbacks.onStart?.(data.research_id as string);
       break;
     case 'query_classified':
-      callbacks.onQueryClassified?.(
-        data.type as string,
-        data.context as string
-      );
+      callbacks.onQueryClassified?.(data.type as string, data.context as string);
       break;
     case 'claims_identified':
       callbacks.onClaimsIdentified?.(data.claims as Array<{ id: string; text: string }>);
@@ -214,7 +190,9 @@ function _dispatchEvent(
       break;
     case 'cross_reference':
       callbacks.onCrossReference?.(
-        _convertConnections(data.connections as Array<{ from_id: string; to_id: string; type: string; reason?: string }>)
+        convertConnections(
+          data.connections as Array<{ from_id: string; to_id: string; type: string; reason?: string }>,
+        ),
       );
       break;
     case 'verdicts':
@@ -222,62 +200,16 @@ function _dispatchEvent(
       break;
     case 'research_complete':
       callbacks.onComplete?.({
-        claims: _convertClaims(data.claims as ClaimVerdict[]),
-        evidence: _convertEvidence(data.evidence as ResearchEvidence[]),
-        sources: _convertSources(data.sources as ResearchSource[]),
-        connections: _convertConnections(data.connections as Array<{ from_id: string; to_id: string; type: string; reason?: string }>),
+        claims: data.claims as Claim[],
+        evidence: data.evidence as Evidence[],
+        sources: data.sources as Source[],
+        connections: convertConnections(
+          data.connections as Array<{ from_id: string; to_id: string; type: string; reason?: string }>,
+        ),
       });
       break;
     case 'error':
       callbacks.onError?.(data.message as string);
       break;
-  }
-}
-
-function _convertClaims(verdicts: ClaimVerdict[]): Claim[] {
-  const now = Date.now();
-  return verdicts.map(v => ({
-    id: v.claim_id,
-    text: v.text,
-    verdict: v.verdict,
-    confidence: v.confidence,
-    evidenceIds: [],
-    createdAt: now,
-    updatedAt: now,
-  }));
-}
-
-function _convertEvidence(evidenceList: ResearchEvidence[]): Evidence[] {
-  const now = Date.now();
-  return evidenceList.map(e => ({
-    id: e.id,
-    text: e.text,
-    sourceId: e.sourceId,
-    supports: e.supports,
-    refutes: e.refutes,
-    confidence: e.confidence,
-    createdAt: now,
-  }));
-}
-
-function _convertSources(sources: ResearchSource[]): Source[] {
-  const now = Date.now();
-  return sources.map(s => ({
-    id: `src_${Math.random().toString(36).slice(2, 8)}`,
-    url: s.url,
-    title: s.title,
-    domain: s.domain || _extractDomain(s.url),
-    reliability: 0.7, // Default reliability
-    fetchedAt: now,
-    snippet: s.snippet,
-  }));
-}
-
-function _extractDomain(url: string): string {
-  try {
-    const parsed = new URL(url);
-    return parsed.hostname.replace(/^www\./, '');
-  } catch {
-    return '';
   }
 }

@@ -99,7 +99,7 @@ export function clusterFeedItems(
       .map(i => items[i].title);
 
     // Get article IDs
-    const articleIds = indices.map(i => items[i].id);
+    const articleIds = indices.map(i => items[i].id || items[i].link);
 
     result.push({
       id: result.length + 1,
@@ -117,7 +117,7 @@ export function clusterFeedItems(
     const representativeTitles = unassigned
       .slice(0, 3)
       .map(i => items[i].title);
-    const articleIds = unassigned.map(i => items[i].id);
+    const articleIds = unassigned.map(i => items[i].id || items[i].link);
 
     result.push({
       id: result.length + 1,

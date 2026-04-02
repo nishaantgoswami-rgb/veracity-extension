@@ -1,6 +1,6 @@
 <script lang="ts">
   import { workspaceStore } from '../../stores/workspaces.svelte';
-  import { linkInquiryToWorkspace } from '../../actions/escalate';
+  import { linkInquiryToFocus } from '../../actions/escalate';
 
   let { inquiryId, onClose }: { inquiryId: string; onClose: () => void } = $props();
 
@@ -11,7 +11,7 @@
   );
 
   function handleSelect(workspaceId: string) {
-    linkInquiryToWorkspace(inquiryId, workspaceId);
+    linkInquiryToFocus(inquiryId, workspaceId);
     onClose();
   }
 </script>

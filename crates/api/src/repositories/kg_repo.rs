@@ -30,6 +30,7 @@ fn generate_edge_id() -> String {
 // ── Nodes ──
 
 /// Create a new KG node.
+#[allow(clippy::too_many_arguments)]
 pub async fn create_node(
     pool: &PgPool,
     focus_id: &str,
@@ -112,6 +113,7 @@ pub async fn list_nodes(
 }
 
 /// Update a KG node. Only updates non-None fields.
+#[allow(clippy::too_many_arguments)]
 pub async fn update_node(
     pool: &PgPool,
     focus_id: &str,
@@ -186,6 +188,7 @@ pub enum CreateNodeOutcome {
 ///
 /// Pass `dedup_config: None` to use default settings (enabled, threshold 0.92).
 /// Pass a config with `enabled: false` to skip dedup entirely (bulk imports).
+#[allow(clippy::too_many_arguments)]
 pub async fn create_node_dedup(
     pool: &PgPool,
     focus_id: &str,
@@ -294,6 +297,7 @@ pub async fn create_node_dedup(
 // ── Edges ──
 
 /// Create a new KG edge between two nodes.
+#[allow(clippy::too_many_arguments)]
 pub async fn create_edge(
     pool: &PgPool,
     focus_id: &str,

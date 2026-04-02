@@ -4,6 +4,8 @@
   import LifecycleStatusBadge from '../focus/LifecycleStatusBadge.svelte';
   import type { Inquiry } from '../../types/inquiry';
   import type { FocusType } from '../../types/focus';
+
+  type AppView = 'feed' | 'research' | 'library' | 'workspace_detail' | 'sources' | 'discover' | 'exports' | 'settings' | 'monitor';
   
   let {
     selectedId,
@@ -24,17 +26,40 @@
     onSettings?: () => void;
     onDeleteInquiry?: (id: string) => void;
     onDeleteFocus?: (id: string) => void;
-    onSwitchView?: (view: string) => void;
+    onSwitchView?: (view: AppView) => void;
   } = $props();
 
   let showNavMenu = $state(false);
 
+  const CONTEXT_MENU_WIDTH = 180;
+  const CONTEXT_MENU_HEIGHT = 48;
+  const CONTEXT_MENU_GUTTER = 8;
+
   // Context menu state
   let contextMenu: { x: number; y: number; itemId: string; itemType: 'inquiry' | 'focus' } | null = $state(null);
 
+  function clamp(value: number, min: number, max: number): number {
+    return Math.min(Math.max(value, min), max);
+  }
+
   function handleContextMenu(e: MouseEvent, itemId: string, itemType: 'inquiry' | 'focus' = 'inquiry') {
     e.preventDefault();
-    contextMenu = { x: e.clientX, y: e.clientY, itemId, itemType };
+
+    const target = e.currentTarget as HTMLElement;
+    const targetRect = target.getBoundingClientRect();
+
+    const x = clamp(
+      e.clientX - CONTEXT_MENU_WIDTH / 2,
+      targetRect.left + CONTEXT_MENU_GUTTER,
+      targetRect.right - CONTEXT_MENU_WIDTH - CONTEXT_MENU_GUTTER,
+    );
+    const y = clamp(
+      e.clientY - 12,
+      CONTEXT_MENU_GUTTER,
+      window.innerHeight - CONTEXT_MENU_HEIGHT - CONTEXT_MENU_GUTTER,
+    );
+
+    contextMenu = { x, y, itemId, itemType };
   }
 
   function handleDeleteItem() {
@@ -111,8 +136,7 @@
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12h18M3 6h18M3 18h18"/></svg>
         </button>
         {#if showNavMenu}
-          <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
-          <div class="nav-menu-backdrop" onclick={() => showNavMenu = false}></div>
+          <button class="nav-menu-backdrop" type="button" aria-label="Close navigation menu" onclick={() => showNavMenu = false}></button>
           <div class="nav-menu-dropdown">
             <button class="nav-menu-item" onclick={() => { onSwitchView('feed'); showNavMenu = false; }}>
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 11a9 9 0 0 1 9 9"/><path d="M4 4a16 16 0 0 1 16 16"/><circle cx="5" cy="19" r="1"/></svg>
@@ -283,8 +307,7 @@
 
 <!-- Context menu -->
 {#if contextMenu}
-  <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
-  <div class="ctx-backdrop" onclick={closeContextMenu}></div>
+  <button class="ctx-backdrop" type="button" aria-label="Close context menu" onclick={closeContextMenu}></button>
   <div class="ctx-menu" style="left: {contextMenu.x}px; top: {contextMenu.y}px;">
     <button class="ctx-item ctx-item--danger" onclick={handleDeleteItem}>
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
@@ -349,6 +372,11 @@
     position: fixed;
     inset: 0;
     z-index: 99;
+    padding: 0;
+    margin: 0;
+    border: none;
+    background: transparent;
+    appearance: none;
   }
 
   .nav-menu-dropdown {
@@ -579,12 +607,6 @@
     color: var(--accent-warning);
   }
 
-  .nav-item-meta {
-    font-size: 11px;
-    color: var(--text-muted);
-    white-space: nowrap;
-  }
-
   /* Investigation lifecycle badge in sidebar */
   .nav-item-badge {
     flex-shrink: 0;
@@ -599,6 +621,11 @@
     position: fixed;
     inset: 0;
     z-index: 999;
+    padding: 0;
+    margin: 0;
+    border: none;
+    background: transparent;
+    appearance: none;
   }
 
   .ctx-menu {

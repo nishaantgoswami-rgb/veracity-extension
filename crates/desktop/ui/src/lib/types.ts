@@ -908,4 +908,5 @@ export type {
   TimelineEvent,
   InvestigationResult,
   InvestigateRequest,
+  InvestigateResponse,
 } from './types/investigation';

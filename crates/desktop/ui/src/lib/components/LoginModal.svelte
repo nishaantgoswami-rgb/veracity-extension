@@ -77,6 +77,13 @@
     if (e.target === e.currentTarget) onClose();
   }
 
+  function handleBackdropKeydown(e: KeyboardEvent) {
+    if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      onClose();
+    }
+  }
+
   function handleKeydown(e: KeyboardEvent) {
     if (e.key === 'Escape') onClose();
   }
@@ -93,13 +100,13 @@
   }
 </script>
 
-<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<div class="modal-overlay" onclick={handleBackdropClick}>
+<div class="modal-overlay" role="button" tabindex="0" aria-label="Close sign in modal" onclick={handleBackdropClick} onkeydown={handleBackdropKeydown}>
   <div
     class="modal"
     role="dialog"
     aria-modal="true"
     aria-labelledby="login-modal-title"
+    tabindex="-1"
     bind:this={modalPanelEl}
     onkeydown={handleKeydown}
   >

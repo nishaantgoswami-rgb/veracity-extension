@@ -296,18 +296,6 @@
     color: var(--cluster-color, var(--accent-primary));
   }
 
-  .cluster-description {
-    font-size: var(--font-size-xs);
-    color: var(--text-secondary);
-    margin: 0 0 var(--spacing-xs) 0;
-    line-height: 1.4;
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-  }
-
   .progress-bar {
     height: 4px;
     background-color: var(--bg-tertiary);

@@ -211,12 +211,13 @@
               onkeydown={handleLabelKeydown}
             />
           {:else}
-            <h3
+            <button
+              type="button"
               class="ip-name"
               class:editable={!!onUpdateNode}
               onclick={onUpdateNode ? startEditLabel : undefined}
               title={onUpdateNode ? 'Click to edit' : ''}
-            >{node.display_name || node.label}</h3>
+            >{node.display_name || node.label}</button>
           {/if}
           {#if onDeleteNode}
             <button
@@ -494,6 +495,10 @@
 
   .ip-name {
     margin: 0 0 8px;
+    padding: 0;
+    background: none;
+    border: none;
+    text-align: left;
     font-size: 1rem;
     font-weight: 600;
     color: var(--text-primary);

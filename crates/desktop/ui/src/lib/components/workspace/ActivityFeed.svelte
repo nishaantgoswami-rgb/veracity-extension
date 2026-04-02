@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { ActivityItem } from '../api/researcher-engine';
+  import type { ActivityItem } from '../../api/researcher-engine';
 
   interface Props {
     activities: ActivityItem[];

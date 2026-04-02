@@ -1,3 +1,5 @@
+import { isTauri } from '@tauri-apps/api/core';
+import { getCurrentWindow } from '@tauri-apps/api/window';
 import { writable } from 'svelte/store';
 
 // Store for maximized state
@@ -7,9 +9,7 @@ export const isMaximized = writable(false);
 export const windowStore = {
   async minimize(): Promise<void> {
     try {
-      const { isTauri } = await import("@tauri-apps/api/core");
       if (!isTauri()) return;
-      const { getCurrentWindow } = await import("@tauri-apps/api/window");
       await getCurrentWindow().minimize();
     } catch (e) {
       console.warn('minimize not available:', e);
@@ -18,9 +18,7 @@ export const windowStore = {
 
   async maximize(): Promise<void> {
     try {
-      const { isTauri } = await import("@tauri-apps/api/core");
       if (!isTauri()) return;
-      const { getCurrentWindow } = await import("@tauri-apps/api/window");
       await getCurrentWindow().toggleMaximize();
     } catch (e) {
       console.warn('maximize not available:', e);
@@ -29,9 +27,7 @@ export const windowStore = {
 
   async close(): Promise<void> {
     try {
-      const { isTauri } = await import("@tauri-apps/api/core");
       if (!isTauri()) return;
-      const { getCurrentWindow } = await import("@tauri-apps/api/window");
       await getCurrentWindow().close();
     } catch (e) {
       console.warn('close not available:', e);
@@ -40,9 +36,7 @@ export const windowStore = {
 
   async init(): Promise<() => void> {
     try {
-      const { isTauri } = await import("@tauri-apps/api/core");
       if (!isTauri()) return () => {};
-      const { getCurrentWindow } = await import("@tauri-apps/api/window");
       const appWindow = getCurrentWindow();
 
       // Set initial maximize state

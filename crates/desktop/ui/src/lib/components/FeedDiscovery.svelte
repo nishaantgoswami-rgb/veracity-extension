@@ -831,11 +831,6 @@
     color: var(--bg-primary);
   }
 
-  .feed-badge.web {
-    background-color: var(--bg-tertiary);
-    color: var(--text-secondary);
-  }
-
   .add-btn-scrape {
     background-color: var(--accent-warning);
   }
@@ -850,12 +845,6 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-  }
-
-  .no-feed-badge {
-    font-size: var(--font-size-xs);
-    color: var(--text-tertiary);
-    padding: var(--spacing-sm);
   }
 
   /* Searching web indicator */

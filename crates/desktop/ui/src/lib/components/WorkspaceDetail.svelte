@@ -224,7 +224,7 @@
       {/if}
     </header>
 
-    <nav class="tab-nav" role="tablist">
+    <div class="tab-nav" role="tablist">
       <button
         class="tab-btn"
         class:active={activeTab === 'summary'}
@@ -253,7 +253,7 @@
         aria-selected={activeTab === 'monitor'}
         onclick={() => activeTab = 'monitor'}
       >Updates {#if unacknowledgedCount > 0}<span class="tab-badge">{unacknowledgedCount}</span>{/if}</button>
-    </nav>
+    </div>
 
     <div class="tab-content">
       {#if activeTab === 'summary'}

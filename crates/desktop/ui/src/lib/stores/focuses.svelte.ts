@@ -18,6 +18,43 @@ function persistToStorage(items: Focus[]) {
   } catch { /* quota exceeded, ignore */ }
 }
 
+function updatedAtMs(updatedAt: string): number {
+  return Date.parse(updatedAt) || 0;
+}
+
+function mergeFocusSnapshots(localFocuses: Focus[], serverFocuses: Focus[]): Focus[] {
+  if (serverFocuses.length === 0) {
+    return localFocuses;
+  }
+
+  const localById = new Map(localFocuses.map((focus) => [focus.id, focus]));
+  const merged = serverFocuses.map((serverFocus) => {
+    const localFocus = localById.get(serverFocus.id);
+    if (!localFocus) {
+      return serverFocus;
+    }
+
+    if (updatedAtMs(localFocus.updated_at) > updatedAtMs(serverFocus.updated_at)) {
+      return localFocus;
+    }
+
+    return {
+      ...serverFocus,
+      inquiry_ids: (serverFocus.inquiry_ids?.length ?? 0) > 0
+        ? serverFocus.inquiry_ids
+        : localFocus.inquiry_ids,
+    };
+  });
+
+  for (const localFocus of localFocuses) {
+    if (!serverFocuses.some((serverFocus) => serverFocus.id === localFocus.id)) {
+      merged.push(localFocus);
+    }
+  }
+
+  return merged.sort((a, b) => updatedAtMs(b.updated_at) - updatedAtMs(a.updated_at));
+}
+
 class FocusStore {
   focuses = $state<Focus[]>(loadFromStorage());
   _loaded = $state(false);
@@ -36,8 +73,7 @@ class FocusStore {
   async loadFromServer() {
     try {
       const serverFocuses = await api.fetchFocuses();
-      // Always trust server as source of truth (even if empty)
-      this.focuses = serverFocuses;
+      this.focuses = mergeFocusSnapshots(this.focuses, serverFocuses);
       persistToStorage(this.focuses);
       this._loaded = true;
     } catch {

@@ -9,6 +9,8 @@
     deep: 'Deep',
   };
 
+  const depth = $derived(message.depth ?? 'quick_check');
+
   function relativeTime(ts: number): string {
     const diff = Math.floor((Date.now() - ts) / 1000);
     if (diff < 60) return 'just now';
@@ -22,8 +24,8 @@
   <div class="qb-bubble">
     <p class="qb-text">{message.query}</p>
     <div class="qb-meta">
-      <span class="qb-depth qb-depth--{message.depth}">
-        {depthLabel[message.depth] ?? message.depth}
+      <span class="qb-depth qb-depth--{depth}">
+        {depthLabel[depth] ?? depth}
       </span>
       <span class="qb-time">{relativeTime(message.ts)}</span>
     </div>

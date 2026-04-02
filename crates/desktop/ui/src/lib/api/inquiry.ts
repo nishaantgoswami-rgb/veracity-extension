@@ -1,9 +1,7 @@
-import { getAccessToken } from '../stores/auth';
 import type { Inquiry } from '../types/inquiry';
+import { createApiHeaders, requestApi, resolveApiUrl } from '../transport/request';
 
-const API_BASE = '/api';
-
-// ── Inquiry SSE streaming ─────────────────────────────────────────────────────
+// -- Inquiry SSE streaming ----------------------------------------------------
 
 export interface InquirySource {
   url: string;
@@ -22,20 +20,15 @@ export interface InquiryStreamCallbacks {
 export function streamInquiry(
   query: string,
   callbacks: InquiryStreamCallbacks,
-  language: string = 'en'
+  language: string = 'en',
 ): { abort: () => void; done: Promise<void> } {
-  const token = getAccessToken();
   const abortController = new AbortController();
 
   const done = (async () => {
     try {
-      const resp = await fetch(`${API_BASE}/inquiry`, {
+      const resp = await fetch(resolveApiUrl('/api/inquiry'), {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Accept: 'text/event-stream',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
+        headers: createApiHeaders({ headers: { Accept: 'text/event-stream' } }),
         body: JSON.stringify({ query, language }),
         signal: abortController.signal,
       });
@@ -45,7 +38,6 @@ export function streamInquiry(
         return;
       }
 
-      // Parse SSE stream
       const reader = resp.body?.getReader();
       if (!reader) {
         callbacks.onError?.('No response body');
@@ -92,7 +84,7 @@ export function streamInquiry(
                   break;
               }
             } catch {
-              /* skip malformed */
+              // Skip malformed events.
             }
             currentEvent = '';
             currentData = '';
@@ -109,46 +101,26 @@ export function streamInquiry(
   return { abort: () => abortController.abort(), done };
 }
 
-// ── Inquiry CRUD API ──────────────────────────────────────────────────────────
+// -- Inquiry CRUD API ---------------------------------------------------------
 
-/**
- * Fetch paginated inquiry history.
- */
 export async function fetchInquiryHistory(limit = 30, offset = 0): Promise<Inquiry[]> {
-  const token = getAccessToken();
-  const res = await fetch(`${API_BASE}/inquiries?limit=${limit}&offset=${offset}`, {
-    headers: {
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
+  return requestApi<Inquiry[]>(`/api/inquiries?limit=${limit}&offset=${offset}`, {
+    contentType: null,
   });
-  if (!res.ok) throw new Error(`Inquiry fetch failed: ${res.status}`);
-  return res.json();
 }
 
-/**
- * Fetch a single inquiry by ID.
- */
 export async function fetchInquiry(id: string): Promise<Inquiry | null> {
-  const token = getAccessToken();
-  const res = await fetch(`${API_BASE}/inquiries/${encodeURIComponent(id)}`, {
-    headers: {
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
+  const res = await fetch(resolveApiUrl(`/api/inquiries/${encodeURIComponent(id)}`), {
+    headers: createApiHeaders({ contentType: null }),
   });
   if (!res.ok) return null;
   return res.json();
 }
 
-/**
- * Delete an inquiry by ID.
- */
 export async function deleteInquiryRemote(id: string): Promise<boolean> {
-  const token = getAccessToken();
-  const res = await fetch(`${API_BASE}/inquiries/${encodeURIComponent(id)}`, {
+  const res = await fetch(resolveApiUrl(`/api/inquiries/${encodeURIComponent(id)}`), {
     method: 'DELETE',
-    headers: {
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
+    headers: createApiHeaders({ contentType: null }),
   });
   return res.ok;
 }

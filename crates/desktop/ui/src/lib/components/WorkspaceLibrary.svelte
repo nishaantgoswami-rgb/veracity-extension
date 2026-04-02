@@ -32,7 +32,7 @@
   let workspaces: Workspace[] = $state([]);
 
   let showNewWorkspaceModal = $state(false);
-  let workspaceModalEl: HTMLElement;
+  let workspaceModalEl = $state<HTMLElement | undefined>(undefined);
   let previouslyFocused: HTMLElement | null = null;
   let newWorkspaceName = $state('');
   let newWorkspaceDescription = $state('');
@@ -236,7 +236,7 @@
         </div>
 
         <div class="form-group">
-          <label>Template</label>
+          <div class="form-label" role="presentation">Template</div>
           <div class="template-grid">
             {#each templates as tmpl}
               <button
@@ -556,7 +556,8 @@
     gap: 6px;
   }
 
-  .form-group label {
+  .form-group label,
+  .form-group .form-label {
     font-size: 0.8rem;
     font-weight: 500;
     color: var(--text-secondary);

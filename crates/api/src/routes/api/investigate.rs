@@ -91,12 +91,23 @@ pub fn router() -> Router<AppState> {
         )
         // Focus CRUD — native sqlx handlers (direct Postgres)
         .route("/focuses", get(list_focuses_handler).post(create_focus_handler))
-        .route("/focuses/{id}", get(get_focus_handler).put(update_focus_handler).delete(delete_focus_handler))
+        .route(
+            "/focuses/{id}",
+            get(get_focus_handler)
+                .put(update_focus_handler)
+                .patch(update_focus_handler)
+                .delete(delete_focus_handler),
+        )
         .route("/focuses/{id}/inquiries", get(list_focus_inquiries_handler))
         .route("/focuses/{id}/inquiries/{inquiry_id}", post(link_inquiry_handler).delete(unlink_inquiry_handler))
         // KG nodes/edges — native sqlx handlers
         .route("/focuses/{id}/kg/nodes", get(list_kg_nodes_handler).post(create_kg_node_handler))
-        .route("/focuses/{id}/kg/nodes/{node_id}", put(update_kg_node_handler).delete(delete_kg_node_handler))
+        .route(
+            "/focuses/{id}/kg/nodes/{node_id}",
+            put(update_kg_node_handler)
+                .patch(update_kg_node_handler)
+                .delete(delete_kg_node_handler),
+        )
         .route("/focuses/{id}/kg/edges", get(list_kg_edges_handler).post(create_kg_edge_handler))
         .route("/focuses/{id}/kg/edges/{edge_id}", delete(delete_kg_edge_handler))
         // Entity extraction — proxy to Python engine, then store results

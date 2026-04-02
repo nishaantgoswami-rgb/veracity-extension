@@ -33,7 +33,8 @@
     // Track both message count and last message update to scroll on new messages AND streaming updates
     const _len = inquiry.messages.length;
     const lastMsg = inquiry.messages[inquiry.messages.length - 1];
-    const _trigger = lastMsg?.kind === 'chat' && 'text' in lastMsg ? lastMsg.text.length : _len;
+    const trigger = lastMsg?.kind === 'chat' && 'text' in lastMsg ? lastMsg.text.length : _len;
+    void trigger;
     tick().then(() => {
       if (scrollContainer) {
         scrollContainer.scrollTo({ top: scrollContainer.scrollHeight, behavior: 'smooth' });
@@ -138,8 +139,7 @@
         <!-- Capability cards -->
         <div class="thv-capabilities">
           {#each starters as s, i}
-            <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
-            <div class="thv-cap" style="--cap-delay: {0.4 + i * 0.1}s" onclick={() => onFollowUp(s.text, 'quick_check')}>
+            <button type="button" class="thv-cap" style="--cap-delay: {0.4 + i * 0.1}s" onclick={() => onFollowUp(s.text, 'quick_check')}>
               <div class="thv-cap-icon">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d={s.icon}/></svg>
               </div>
@@ -148,7 +148,7 @@
                 <span class="thv-cap-text">{s.text}</span>
               </div>
               <svg class="thv-cap-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
-            </div>
+            </button>
           {/each}
         </div>
 
@@ -398,6 +398,8 @@
     border: 1px solid var(--glass-border-light);
     border-radius: 8px;
     background: var(--glass-border-light);
+    width: 100%;
+    text-align: left;
     cursor: pointer;
     transition: all 0.2s ease;
     opacity: 0;
