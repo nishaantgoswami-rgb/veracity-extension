@@ -80,8 +80,8 @@ impl OpenAiCompatibleProvider {
                     metadata: HashMap::new(),
                 },
                 ModelDescriptor {
-                    id: "MiniMax-M2.5-highspeed".to_string(),
-                    name: "MiniMax M2.5 Highspeed".to_string(),
+                    id: "MiniMax-M2.7-highspeed".to_string(),
+                    name: "MiniMax M2.7 Highspeed".to_string(),
                     provider: ModelProviderId::MiniMax,
                     capabilities: vec![ModelCapability::ChatCompletion],
                     context_window: 200000,

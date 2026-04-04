@@ -16,10 +16,10 @@ class Settings(BaseSettings):
     lancedb_path: str = "/app/data/lancedb"
 
     # LLM — API keys read from env (MINIMAX_API_KEY, ANTHROPIC_API_KEY)
-    llm_model: str = "MiniMax-M2.5-highspeed"
+    llm_model: str = "MiniMax-M2.7-highspeed"
 
     # Two-tier model config
-    fast_model: str = "MiniMax-M2.5-highspeed"      # juniors
+    fast_model: str = "MiniMax-M2.7-highspeed"      # juniors
     strong_model: str = "claude-sonnet-4-20250514"   # assistant, synthesizer, critic
 
     # Investigation limits

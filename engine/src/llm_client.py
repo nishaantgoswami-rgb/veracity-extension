@@ -449,7 +449,7 @@ async def acomplete(
 
     Model names use provider/model format:
       - gemini/gemini-2.0-flash
-      - minimax/MiniMax-M2.5-highspeed
+      - minimax/MiniMax-M2.7-highspeed
       - anthropic/claude-sonnet-4-20250514
       - openai/gpt-4o
     """

@@ -257,8 +257,8 @@ services:
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       # Two-tier model config (any litellm model string)
-      VERACITY_LLM_MODEL: ${LLM_MODEL:-minimax/MiniMax-M2.5-highspeed}
-      VERACITY_FAST_MODEL: ${FAST_MODEL:-minimax/MiniMax-M2.5-highspeed}
+      VERACITY_LLM_MODEL: ${LLM_MODEL:-minimax/MiniMax-M2.7-highspeed}
+      VERACITY_FAST_MODEL: ${FAST_MODEL:-minimax/MiniMax-M2.7-highspeed}
       VERACITY_STRONG_MODEL: ${STRONG_MODEL:-gemini/gemini-3.1-pro-preview}
       SEARXNG_URL: http://searxng:8080
       VERACITY_SEARCH_PROVIDERS: ${VERACITY_SEARCH_PROVIDERS:-serper,brave,searxng}
