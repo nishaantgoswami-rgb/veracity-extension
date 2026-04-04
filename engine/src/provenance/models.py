@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 
 from pydantic import BaseModel, Field
 
-from engine.src.models.enums import EdgeRelationship, ConvergenceSignificance
+from ..models.enums import EdgeRelationship, ConvergenceSignificance
 
 
 class ProvenanceNode(BaseModel):
