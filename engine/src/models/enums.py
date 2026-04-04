@@ -33,6 +33,23 @@ class TheoryStatus(StrEnum):
     ABANDONED = "abandoned"
 
 
+class EdgeRelationship(StrEnum):
+    """Relationship type for a provenance edge (child cites parent)."""
+
+    CITES = "cites"
+    QUOTES = "quotes"
+    REFERENCES = "references"
+    REPUBLISHES = "republishes"
+
+
+class ConvergenceSignificance(StrEnum):
+    """Structural significance level of a convergence point in the provenance DAG."""
+
+    HIGH = "high"    # 5+ incoming paths
+    MEDIUM = "medium"  # 3-4 incoming paths
+    LOW = "low"      # 2 incoming paths
+
+
 class EvidenceLifecycle(StrEnum):
     """Lifecycle state of evidence in the investigation domain.
 

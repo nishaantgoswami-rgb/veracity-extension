@@ -1,7 +1,10 @@
 <script lang="ts">
   import type { InvestigationClaim, ClaimStatus } from '../../types/investigation';
 
-  let { claims }: { claims: InvestigationClaim[] } = $props();
+  let { claims, onTraceProvenance }: {
+    claims: InvestigationClaim[];
+    onTraceProvenance?: (claimText: string, sourceUrls: string[]) => void;
+  } = $props();
 
   // Filter state
   let activeFilter: ClaimStatus | 'all' = $state('all');
@@ -89,18 +92,36 @@
               <span class="cp-status-badge">{claim.status}</span>
               <span class="cp-confidence-label">{Math.round(claim.confidence * 100)}%</span>
             </div>
-            {#if claim.evidence_chain.length > 0}
-              <button
-                class="cp-expand-btn"
-                class:open={expanded}
-                onclick={() => toggleExpand(globalIndex)}
-                aria-label={expanded ? 'Collapse evidence' : 'Expand evidence'}
-              >
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                  <polyline points="6 9 12 15 18 9"/>
-                </svg>
-              </button>
-            {/if}
+            <div class="cp-card-actions">
+              {#if onTraceProvenance}
+                {@const sourceUrls = claim.evidence_chain.map(e => e.source_url).filter(Boolean)}
+                <button
+                  class="cp-trace-btn"
+                  onclick={() => onTraceProvenance?.(claim.text, sourceUrls)}
+                  title="Trace provenance for this claim"
+                  aria-label="Trace provenance"
+                >
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="3"/>
+                    <path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>
+                    <path d="M4.93 4.93l2.12 2.12M16.95 16.95l2.12 2.12M4.93 19.07l2.12-2.12M16.95 7.05l2.12-2.12"/>
+                  </svg>
+                  Trace
+                </button>
+              {/if}
+              {#if claim.evidence_chain.length > 0}
+                <button
+                  class="cp-expand-btn"
+                  class:open={expanded}
+                  onclick={() => toggleExpand(globalIndex)}
+                  aria-label={expanded ? 'Collapse evidence' : 'Expand evidence'}
+                >
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="6 9 12 15 18 9"/>
+                  </svg>
+                </button>
+              {/if}
+            </div>
           </div>
 
           <p class="cp-claim-text">{claim.text}</p>
@@ -321,6 +342,35 @@
   .cp-confidence-label {
     font-size: 0.7rem;
     color: var(--text-muted);
+  }
+
+  .cp-card-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .cp-trace-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 8px;
+    height: 26px;
+    border: 1px solid var(--glass-border);
+    border-radius: 5px;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 0.68rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.15s;
+    white-space: nowrap;
+  }
+
+  .cp-trace-btn:hover {
+    border-color: var(--accent-primary);
+    color: var(--accent-primary);
+    background: color-mix(in srgb, var(--accent-primary) 8%, transparent);
   }
 
   .cp-expand-btn {

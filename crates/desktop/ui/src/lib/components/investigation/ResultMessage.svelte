@@ -6,6 +6,11 @@
   import EvidenceBoard from './EvidenceBoard.svelte';
   import NarrativeMap from './NarrativeMap.svelte';
   import TimelineView from './TimelineView.svelte';
+  import ProvenanceExplorer from './ProvenanceExplorer.svelte';
+  import ProvenanceInsights from './ProvenanceInsights.svelte';
+  import ProvenanceNodeDetail from './ProvenanceNodeDetail.svelte';
+  import { traceProvenanceDAG } from '../../api/provenance';
+  import type { ProvenanceDAG, ProvenanceNode } from '../../api/provenance';
 
   let { message, onFollowUp }: { message: ResultMsg; onFollowUp?: (query: string) => void } = $props();
 
@@ -22,6 +27,42 @@
     activeSection = activeSection === name ? null : name;
   }
 
+  // ── Provenance state ──────────────────────────────────────────────────────
+  let provenanceDAG = $state<ProvenanceDAG | null>(null);
+  let provenanceLoading = $state(false);
+  let provenanceError = $state<string | null>(null);
+  let selectedProvenanceNode = $state<ProvenanceNode | null>(null);
+
+  async function handleTraceProvenance(claimText: string, sourceUrls: string[]) {
+    provenanceLoading = true;
+    provenanceError = null;
+    provenanceDAG = null;
+    selectedProvenanceNode = null;
+    // Open the provenance section
+    activeSection = 'provenance';
+    try {
+      provenanceDAG = await traceProvenanceDAG({
+        investigation_id: result.investigation_id,
+        claim_id: crypto.randomUUID(),
+        claim_text: claimText,
+        source_urls: sourceUrls,
+      });
+    } catch (e) {
+      provenanceError = e instanceof Error ? e.message : String(e);
+    } finally {
+      provenanceLoading = false;
+    }
+  }
+
+  function handleProvenanceNodeClick(node: ProvenanceNode) {
+    selectedProvenanceNode = node;
+  }
+
+  function handleInsightNodeClick(nodeId: string) {
+    const node = provenanceDAG?.nodes.find(n => n.id === nodeId) ?? null;
+    selectedProvenanceNode = node;
+  }
+
   const result = $derived(message.result);
   const depthConfig = $derived(DEPTH_CONFIGS[result.depth]);
 
@@ -33,10 +74,11 @@
   ]);
 
   const sections = $derived([
-    { key: 'claims',     label: 'Claims',     count: result.claims.length },
-    { key: 'sources',    label: 'Sources',    count: result.sources.length },
-    { key: 'narratives', label: 'Narratives', count: result.narratives.length },
-    { key: 'timeline',   label: 'Timeline',   count: result.timeline.length },
+    { key: 'claims',      label: 'Claims',      count: result.claims.length },
+    { key: 'sources',     label: 'Sources',     count: result.sources.length },
+    { key: 'narratives',  label: 'Narratives',  count: result.narratives.length },
+    { key: 'timeline',    label: 'Timeline',    count: result.timeline.length },
+    { key: 'provenance',  label: 'Provenance',  count: -1 },
   ]);
 </script>
 
@@ -64,21 +106,36 @@
   <!-- Accordion sections -->
   <div class="rm-accordion rm-reveal" style="--reveal-delay: 0.4s">
     {#each sections as section}
-      <div class="rm-section" class:rm-section--open={activeSection === section.key} class:rm-section--empty={section.count === 0}>
+      {@const isProvenance = section.key === 'provenance'}
+      {@const isEmpty = !isProvenance && section.count === 0}
+      <div class="rm-section" class:rm-section--open={activeSection === section.key} class:rm-section--empty={isEmpty}>
         <button
           class="rm-section-toggle"
           onclick={() => toggleSection(section.key)}
           aria-expanded={activeSection === section.key}
-          disabled={section.count === 0}
+          disabled={isEmpty}
         >
-          <span class="rm-section-label">{section.label} <span class="rm-section-count">({section.count})</span></span>
-          {#if section.count > 0}
+          <span class="rm-section-label">
+            {section.label}
+            {#if isProvenance}
+              {#if provenanceLoading}
+                <span class="rm-section-count rm-prov-loading">tracing…</span>
+              {:else if provenanceDAG}
+                <span class="rm-section-count">({provenanceDAG.nodes.length} nodes)</span>
+              {:else}
+                <span class="rm-section-count rm-prov-hint">select a claim</span>
+              {/if}
+            {:else}
+              <span class="rm-section-count">({section.count})</span>
+            {/if}
+          </span>
+          {#if !isEmpty}
             <svg class="rm-chevron" class:rm-chevron--open={activeSection === section.key} width="16" height="16" viewBox="0 0 16 16" fill="none">
               <path d="M4 6l4 4 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
           {/if}
         </button>
-        {#if section.count === 0}
+        {#if isEmpty}
           <div class="rm-section-empty-state">
             {#if section.key === 'claims'}
               No claims extracted from this investigation.
@@ -93,13 +150,37 @@
         {:else if activeSection === section.key}
           <div class="rm-section-body">
             {#if section.key === 'claims'}
-              <ClaimsPanel claims={result.claims} />
+              <ClaimsPanel claims={result.claims} onTraceProvenance={handleTraceProvenance} />
             {:else if section.key === 'sources'}
               <EvidenceBoard sources={result.sources} />
             {:else if section.key === 'narratives'}
               <NarrativeMap narratives={result.narratives} />
             {:else if section.key === 'timeline'}
               <TimelineView events={result.timeline} />
+            {:else if section.key === 'provenance'}
+              <div class="rm-provenance-wrap">
+                {#if provenanceError}
+                  <div class="rm-prov-error">{provenanceError}</div>
+                {:else}
+                  <ProvenanceInsights
+                    dag={provenanceDAG}
+                    onInsightClick={handleInsightNodeClick}
+                  />
+                  <div class="rm-prov-graph">
+                    <ProvenanceExplorer
+                      dag={provenanceDAG}
+                      loading={provenanceLoading}
+                      onNodeClick={handleProvenanceNodeClick}
+                    />
+                    <ProvenanceNodeDetail
+                      node={selectedProvenanceNode}
+                      convergence={provenanceDAG?.convergence_points.find(cp => cp.node_id === selectedProvenanceNode?.id) ?? null}
+                      isDeadEnd={!!(selectedProvenanceNode && provenanceDAG?.dead_ends.includes(selectedProvenanceNode.id))}
+                      onClose={() => selectedProvenanceNode = null}
+                    />
+                  </div>
+                {/if}
+              </div>
             {/if}
           </div>
         {/if}
@@ -421,6 +502,38 @@
     font-size: 13px;
     color: var(--text-secondary);
     line-height: 1.5;
+  }
+
+  /* Provenance */
+  .rm-provenance-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+  }
+
+  .rm-prov-graph {
+    position: relative;
+    height: 420px;
+    overflow: hidden;
+  }
+
+  .rm-prov-error {
+    padding: 12px 14px;
+    font-size: 12px;
+    color: var(--accent-danger);
+    background: color-mix(in srgb, var(--accent-danger) 10%, transparent);
+    border-radius: 6px;
+    margin: 12px;
+  }
+
+  .rm-prov-loading {
+    font-style: italic;
+    opacity: 0.7;
+  }
+
+  .rm-prov-hint {
+    font-style: italic;
+    opacity: 0.5;
   }
 
   /* Follow-ups */

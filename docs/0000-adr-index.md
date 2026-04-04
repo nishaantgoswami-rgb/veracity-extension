@@ -24,6 +24,7 @@ This directory contains Architectural Decision Records for the Veracity project.
 - [ADR-0019: Workspace behavioral types and engine activation](0019-workspace-behavioral-types-and-engine-activation.md)
 - [ADR-0020: Canonical workspace data model and evidence contract](0020-canonical-workspace-data-model-and-evidence-contract.md)
 - [ADR-0021: Runtime and transport parity architecture](0021-runtime-and-transport-parity-architecture.md)
+- [ADR-0022: Three differentiator features — Provenance Explorer, Theory Board, Living Investigation](0022-differentiator-features-provenance-theory-living.md)
 
 ## ADR format
 Each ADR follows the Nygard template: Title, Status, Context, Decision, Consequences.
