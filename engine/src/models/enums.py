@@ -31,6 +31,9 @@ class TheoryStatus(StrEnum):
     ACTIVE = "active"
     REFINED = "refined"
     ABANDONED = "abandoned"
+    DISMISSED = "dismissed"    # user explicitly dismissed
+    MERGED = "merged"          # merged into another theory
+    SUPERSEDED = "superseded"  # split into child theories
 
 
 class EdgeRelationship(StrEnum):

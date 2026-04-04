@@ -19,6 +19,7 @@ from .investigation_engine import router as investigation_engine_router
 from .activity import router as activity_router
 from .research import router as research_router
 from ..provenance.routes import router as provenance_router
+from ..theory.routes import router as theory_router
 
 if TYPE_CHECKING:
     from ..repositories.focus_repo import FocusRepository
@@ -47,6 +48,9 @@ router.include_router(activity_router)
 
 # Include provenance tracing router
 router.include_router(provenance_router)
+
+# Include theory CRUD and comparison router
+router.include_router(theory_router)
 
 # These will be set by main.py lifespan
 runner: InvestigationRunner | None = None

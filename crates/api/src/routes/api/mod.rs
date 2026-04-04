@@ -14,6 +14,7 @@ mod provenance;
 mod read;
 mod search;
 mod settings;
+mod theories;
 mod topics;
 mod workspaces;
 
@@ -43,6 +44,7 @@ pub fn router() -> Router<AppState> {
         .merge(chat::router())
         .merge(monitor::router())
         .merge(investigate::router())
+        .merge(theories::router())
 }
 
 /// Unified API error type for service route handlers.
