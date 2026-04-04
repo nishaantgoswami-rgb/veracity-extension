@@ -195,23 +195,30 @@ async def run_inquiry(
     messages = [system_msg, user_msg]
 
     try:
-        # thinking param enables extended thinking on Anthropic-compatible APIs
         response = await acomplete(
             model=settings.fast_model,
             messages=messages,
             stream=True,
-            extra_body={"reasoning_split": True},
         )
 
         full_response = ""
-        async for chunk in response:
-            delta = chunk.choices[0].delta
-            if delta.content:
-                full_response += delta.content
-                yield (
-                    f"event: inquiry_chunk\n"
-                    f"data: {json.dumps({'text': delta.content})}\n\n"
-                )
+        if hasattr(response, "__aiter__"):
+            # Streaming response — emit chunks as SSE
+            async for chunk in response:
+                delta = chunk.choices[0].delta
+                if delta.content:
+                    full_response += delta.content
+                    yield (
+                        f"event: inquiry_chunk\n"
+                        f"data: {json.dumps({'text': delta.content})}\n\n"
+                    )
+        else:
+            # Non-streaming fallback (Anthropic-compat providers don't stream yet)
+            full_response = response.choices[0].message.content or ""
+            yield (
+                f"event: inquiry_chunk\n"
+                f"data: {json.dumps({'text': full_response})}\n\n"
+            )
 
         # Persist completion: update status and save response message
         if repo:
