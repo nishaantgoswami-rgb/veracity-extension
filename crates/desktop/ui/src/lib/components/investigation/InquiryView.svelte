@@ -79,11 +79,6 @@
     onNavigate?.(linkedFocus.id, linkedFocus.type);
   }
 
-  const starters = [
-    { icon: 'M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M9 5a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2M9 5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2', text: 'What is the latest evidence on the safety of ultra-processed foods?', tag: 'Health' },
-    { icon: 'M21 21l-6-6m2-5a7 7 0 1 1-14 0 7 7 0 0 1 14 0z', text: 'What are the competing claims about AI regulation in the EU vs US?', tag: 'Policy' },
-    { icon: 'M12 8v4l3 3m6-3a9 9 0 1 1-18 0 9 9 0 0 1 18 0z', text: 'What happened with the Boeing whistleblower cases and what evidence exists?', tag: 'Investigation' },
-  ];
 </script>
 
 <div class="thv" bind:this={scrollContainer}>
@@ -133,23 +128,6 @@
           <h1 class="thv-title">VERACITY</h1>
           <div class="thv-separator"></div>
           <p class="thv-tagline">Structural analysis engine</p>
-        </div>
-
-        <!-- Capability cards -->
-        <div class="thv-capabilities">
-          {#each starters as s, i}
-            <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
-            <div class="thv-cap" style="--cap-delay: {0.4 + i * 0.1}s" onclick={() => onFollowUp(s.text, 'quick_check')}>
-              <div class="thv-cap-icon">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d={s.icon}/></svg>
-              </div>
-              <div class="thv-cap-content">
-                <span class="thv-cap-tag">{s.tag}</span>
-                <span class="thv-cap-text">{s.text}</span>
-              </div>
-              <svg class="thv-cap-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
-            </div>
-          {/each}
         </div>
 
         <!-- System status line -->
@@ -380,94 +358,6 @@
     to { opacity: 1; transform: translateY(0); }
   }
 
-  /* ── Capability cards ── */
-  .thv-capabilities {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    width: 100%;
-    max-width: 480px;
-    z-index: 1;
-  }
-
-  .thv-cap {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 10px 14px;
-    border: 1px solid var(--glass-border-light);
-    border-radius: 8px;
-    background: var(--glass-border-light);
-    cursor: pointer;
-    transition: all 0.2s ease;
-    opacity: 0;
-    animation: thv-reveal 0.5s ease-out forwards;
-    animation-delay: var(--cap-delay);
-  }
-
-  .thv-cap:hover {
-    border-color: var(--glass-border-hover);
-    background: var(--glass-border-light);
-  }
-
-  .thv-cap:hover .thv-cap-arrow {
-    opacity: 1;
-    transform: translateX(2px);
-  }
-
-  .thv-cap:hover .thv-cap-icon {
-    background: var(--glass-border-glow);
-    border-color: var(--border-focus);
-  }
-
-  .thv-cap-icon {
-    flex-shrink: 0;
-    width: 30px;
-    height: 30px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 6px;
-    background: var(--glass-border-light);
-    border: 1px solid var(--glass-border);
-    color: var(--accent-primary);
-    transition: all 0.2s;
-  }
-
-  .thv-cap-content {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-
-  .thv-cap-tag {
-    font-size: 0.55rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.1em;
-    color: var(--accent-primary);
-    opacity: 0.7;
-  }
-
-  .thv-cap-text {
-    font-size: 0.78rem;
-    color: var(--text-secondary);
-    line-height: 1.35;
-  }
-
-  .thv-cap:hover .thv-cap-text {
-    color: var(--text-primary);
-  }
-
-  .thv-cap-arrow {
-    flex-shrink: 0;
-    color: var(--accent-primary);
-    opacity: 0;
-    transition: all 0.2s;
-  }
-
   /* ── Status line ── */
   .thv-status {
     display: flex;
@@ -609,6 +499,5 @@
     .thv-title { font-size: 1.2rem; letter-spacing: 0.18em; }
     .thv-emblem-area { width: 90px; height: 90px; }
     .thv-orbit-3 { inset: -12px; }
-    .thv-capabilities { max-width: 100%; }
   }
 </style>
