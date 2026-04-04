@@ -191,8 +191,16 @@ class InquiryStore {
   async loadFromServer() {
     try {
       const serverInquiries = await fetchInquiryHistory();
-      // Always trust server as source of truth (even if empty)
-      this.inquiries = serverInquiries;
+      if (serverInquiries.length === 0 && this.inquiries.length > 0) {
+        // Server returned empty but we have local data — keep local
+        // (covers: no postgres configured, server not yet persisted, etc.)
+        this._loaded = true;
+        return;
+      }
+      // Merge: server versions win on ID match, keep local-only entries
+      const serverIds = new Set(serverInquiries.map(i => i.id));
+      const localOnly = this.inquiries.filter(i => !serverIds.has(i.id));
+      this.inquiries = [...serverInquiries, ...localOnly];
       persistToStorage(this.inquiries);
       this._loaded = true;
     } catch {
