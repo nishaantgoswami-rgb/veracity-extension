@@ -52,6 +52,9 @@ async def init_cognee() -> None:
     else:
         logger.warning("No LLM API key found for Cognee — KG enrichment will fail")
 
+    # Skip Cognee's 30s connection test — litellm handles routing internally
+    os.environ["COGNEE_SKIP_CONNECTION_TEST"] = "true"
+
     logger.info("Cognee initialized with FalkorDB graph + LanceDB vector stores")
 
 
@@ -89,7 +92,7 @@ def _resolve_cognee_llm() -> dict | None:
         return None
 
     return {
-        "llm_provider": provider if provider != "minimax" else "openai",
+        "llm_provider": "litellm",
         "llm_model": model,
         "llm_api_key": api_key,
     }
