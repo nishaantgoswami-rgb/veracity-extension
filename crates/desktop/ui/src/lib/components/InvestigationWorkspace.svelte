@@ -88,6 +88,10 @@
       const withMessages = inquiryStore.inquiries.find(i => i.messages.length > 0);
       if (withMessages) {
         selectedId = withMessages.id;
+        // Push auto-selected inquiry to URL so refresh preserves state
+        if (isPersisted(withMessages.id)) {
+          onNavigate?.('inquiry', withMessages.id);
+        }
       }
     }
     initialized = true;

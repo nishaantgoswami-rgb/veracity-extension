@@ -189,9 +189,46 @@ class InquiryStore {
 
   async loadFromServer() {
     try {
-      const serverInquiries = await fetchInquiryHistory();
-      // Server is the source of truth
-      this.inquiries = serverInquiries;
+      const serverData = await fetchInquiryHistory();
+      // Transform server shape (snake_case, flat) into frontend Inquiry shape
+      const mapped: Inquiry[] = serverData.map((s: any) => {
+        const messages: InquiryMessage[] = [];
+        // Reconstruct messages from server response_text/sources
+        if (s.query) {
+          messages.push({
+            kind: 'query' as const,
+            id: `q_${s.id}`,
+            query: s.query,
+            ts: new Date(s.created_at).getTime(),
+          });
+        }
+        if (s.response_text) {
+          let sources: Array<{ url: string; title: string; snippet?: string }> = [];
+          try {
+            const parsed = typeof s.sources === 'string' ? JSON.parse(s.sources) : s.sources;
+            if (Array.isArray(parsed)) sources = parsed;
+          } catch { /* ignore */ }
+          messages.push({
+            kind: 'chat' as const,
+            id: `c_${s.id}`,
+            text: s.response_text,
+            sources,
+            ts: new Date(s.updated_at || s.created_at).getTime(),
+          });
+        }
+        return {
+          id: s.id,
+          title: s.title || s.query || 'Untitled',
+          createdAt: new Date(s.created_at).getTime(),
+          updatedAt: new Date(s.updated_at || s.created_at).getTime(),
+          messages,
+          queue: [],
+          activeInvestigationId: null,
+          workspaceId: s.workspace_id || null,
+          focusId: s.focus_id || null,
+        };
+      });
+      this.inquiries = mapped;
       persistToStorage(this.inquiries);
       this._loaded = true;
     } catch {
