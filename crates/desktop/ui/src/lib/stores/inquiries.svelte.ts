@@ -170,10 +170,12 @@ class InquiryStore {
     ));
   }
 
-  deleteInquiry(inquiryId: string) {
-    this.mutate(inquiries => inquiries.filter(t => t.id !== inquiryId));
-    // Fire-and-forget server delete
-    deleteInquiryRemote(inquiryId).catch(() => {});
+  async deleteInquiry(inquiryId: string) {
+    // Server-first: only remove locally after server confirms
+    const deleted = await deleteInquiryRemote(inquiryId);
+    if (deleted) {
+      this.mutate(inquiries => inquiries.filter(t => t.id !== inquiryId));
+    }
   }
 
   setWorkspaceId(inquiryId: string, workspaceId: string | null) {
