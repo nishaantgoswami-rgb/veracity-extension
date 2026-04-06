@@ -171,14 +171,8 @@ class InquiryStore {
   }
 
   deleteInquiry(inquiryId: string) {
-    // Optimistic: remove instantly, rollback if server fails
-    const snapshot = this.inquiries.find(t => t.id === inquiryId);
     this.mutate(inquiries => inquiries.filter(t => t.id !== inquiryId));
-    deleteInquiryRemote(inquiryId).then(ok => {
-      if (!ok && snapshot) {
-        this.mutate(inquiries => [...inquiries, snapshot]);
-      }
-    });
+    deleteInquiryRemote(inquiryId);
   }
 
   setWorkspaceId(inquiryId: string, workspaceId: string | null) {
