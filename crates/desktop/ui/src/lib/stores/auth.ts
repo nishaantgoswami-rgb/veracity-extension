@@ -126,11 +126,20 @@ function createAuthStore() {
     update(s => ({ ...s, isLoading: true, error: null }));
     try {
       const gt = getGoTrue();
-      const { data: { session }, error } = await gt.getSession();
-      if (error) throw error;
-      if (session) {
-        const user = mapGoTrueUser(session.user);
-        set({ user, accessToken: session.access_token, isLoading: false, error: null });
+      // getSession may return a stale token — force a refresh to validate
+      const { data: { session: cached } } = await gt.getSession();
+      if (cached) {
+        // Attempt refresh to ensure the session is still valid
+        const { data: { session: refreshed }, error: refreshError } = await gt.refreshSession();
+        if (refreshed) {
+          const user = mapGoTrueUser(refreshed.user);
+          set({ user, accessToken: refreshed.access_token, isLoading: false, error: null });
+        } else {
+          // Refresh failed — session is dead
+          console.warn('Session refresh failed on init:', refreshError?.message);
+          await gt.signOut();
+          set({ ...initialState, isLoading: false });
+        }
       } else {
         set({ ...initialState, isLoading: false });
       }
