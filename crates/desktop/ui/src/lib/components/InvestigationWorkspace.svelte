@@ -59,6 +59,18 @@
   // ── Init: load from server and select first inquiry ──
   let initialized = false;
   onMount(async () => {
+    // Wait for auth init to complete before loading — otherwise we race
+    // with token refresh and send expired tokens to the API.
+    const { auth: authStore } = await import('../stores/auth');
+    const { get } = await import('svelte/store');
+    if (get(authStore).isLoading) {
+      await new Promise<void>(resolve => {
+        const unsub = authStore.subscribe(s => {
+          if (!s.isLoading) { unsub(); resolve(); }
+        });
+      });
+    }
+
     if (!inquiryStore._loaded) {
       await inquiryStore.loadFromServer();
     }
