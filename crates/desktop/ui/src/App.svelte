@@ -28,6 +28,14 @@
   import { auth, handleOAuthCallback, setupDeepLinkListener } from './lib/stores/auth';
   import { parseRoute, buildPath, navigate, onPopState, type ViewName } from './lib/router';
 
+  // Show login modal when auth session is cleared (e.g. token refresh failure)
+  $effect(() => {
+    const state = $auth;
+    if (!state.isLoading && !state.user) {
+      showLoginModal = true;
+    }
+  });
+
   import {
     fetchSubscriptionArticles,
     getTopics,
