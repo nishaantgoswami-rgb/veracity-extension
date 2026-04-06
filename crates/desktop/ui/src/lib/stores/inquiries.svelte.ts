@@ -170,12 +170,15 @@ class InquiryStore {
     ));
   }
 
-  async deleteInquiry(inquiryId: string) {
-    // Server-first: only remove locally after server confirms
-    const deleted = await deleteInquiryRemote(inquiryId);
-    if (deleted) {
-      this.mutate(inquiries => inquiries.filter(t => t.id !== inquiryId));
-    }
+  deleteInquiry(inquiryId: string) {
+    // Optimistic: remove instantly, rollback if server fails
+    const snapshot = this.inquiries.find(t => t.id === inquiryId);
+    this.mutate(inquiries => inquiries.filter(t => t.id !== inquiryId));
+    deleteInquiryRemote(inquiryId).then(ok => {
+      if (!ok && snapshot) {
+        this.mutate(inquiries => [...inquiries, snapshot]);
+      }
+    });
   }
 
   setWorkspaceId(inquiryId: string, workspaceId: string | null) {
