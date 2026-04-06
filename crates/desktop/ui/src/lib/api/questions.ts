@@ -63,9 +63,10 @@ export async function updateQuestion(focusId: string, questionId: string, data: 
 }
 
 export async function deleteQuestion(focusId: string, questionId: string): Promise<void> {
-  await authFetch(`${API_BASE}/focuses/${encodeURIComponent(focusId)}/questions/${encodeURIComponent(questionId)}`, {
+  const resp = await authFetch(`${API_BASE}/focuses/${encodeURIComponent(focusId)}/questions/${encodeURIComponent(questionId)}`, {
     method: 'DELETE',
   });
+  if (!resp.ok) throw new Error(`Failed to delete question: ${resp.status}`);
 }
 
 // ── Evidence Links ──
@@ -76,15 +77,17 @@ export async function linkEvidence(
   nodeId: string,
   relevance: QuestionEvidence['relevance'] = 'relevant',
 ): Promise<void> {
-  await authFetch(
+  const resp = await authFetch(
     `${API_BASE}/focuses/${encodeURIComponent(focusId)}/questions/${encodeURIComponent(questionId)}/evidence/${encodeURIComponent(nodeId)}`,
     { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ relevance }) },
   );
+  if (!resp.ok) throw new Error(`Failed to link evidence: ${resp.status}`);
 }
 
 export async function unlinkEvidence(focusId: string, questionId: string, nodeId: string): Promise<void> {
-  await authFetch(
+  const resp = await authFetch(
     `${API_BASE}/focuses/${encodeURIComponent(focusId)}/questions/${encodeURIComponent(questionId)}/evidence/${encodeURIComponent(nodeId)}`,
     { method: 'DELETE' },
   );
+  if (!resp.ok) throw new Error(`Failed to unlink evidence: ${resp.status}`);
 }
