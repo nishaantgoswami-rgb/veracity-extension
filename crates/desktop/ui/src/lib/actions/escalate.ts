@@ -10,8 +10,117 @@ import { focusStore } from '../stores/focuses.svelte';
 import { startEngine } from '../api/researcher-engine';
 import { extractEntitiesFromChat, extractEntitiesFromResult, type ProposedEntity, type ProposedRelationship } from '../utils/extractEntities';
 import { createKgNode, createKgEdge, extractEntities as extractEntitiesApi } from '../api/focus';
+import { createQuestion, fetchQuestions } from '../api/questions';
 import type { Inquiry } from '../types/inquiry';
 import type { FocusType } from '../types/focus';
+
+/** Phrases that indicate a knowledge gap — matched with word boundaries to avoid false positives. */
+const GAP_PATTERNS = [
+  /\bnot specified\b/i,
+  /\bno information\b/i,
+  /\bremains? undisclosed\b/i,
+  /\bunclear\b/i,
+  /\bunknown\b/i,
+  /\bunconfirmed\b/i,
+  /\bhas not been\b/i,
+  /\bhave not been\b/i,
+  /\bnot yet been\b/i,
+  /\bnot yet known\b/i,
+];
+
+/**
+ * Convert a gap-containing claim into a research question.
+ * Uses word-boundary matching to avoid false positives like "nuclear" matching "unclear".
+ */
+function gapClaimToQuestion(claimText: string): string | null {
+  for (const pattern of GAP_PATTERNS) {
+    if (pattern.test(claimText)) {
+      const cleaned = claimText
+        .replace(pattern, '')
+        .replace(/\*\*/g, '')
+        .replace(/\s{2,}/g, ' ')
+        .replace(/^[\s,.;:]+/, '')
+        .replace(/[\s,.;:]+$/, '')
+        .trim();
+      // Require meaningful text (at least 15 chars / 3 words)
+      if (!cleaned || cleaned.length < 15 || cleaned.split(/\s+/).length < 3) return null;
+      return `What are the details on: ${cleaned}?`;
+    }
+  }
+  return null;
+}
+
+/**
+ * Auto-generate research questions from inquiry queries, engine gaps, and claim scanning.
+ * Best-effort: failures are logged but do not propagate.
+ */
+async function autoGenerateQuestions(inquiry: Inquiry, focusId: string): Promise<void> {
+  const questions: string[] = [];
+  const seen = new Set<string>();
+
+  // Seed dedup set with existing questions on this focus
+  try {
+    const existing = await fetchQuestions(focusId);
+    for (const q of existing) seen.add(q.question.toLowerCase());
+  } catch { /* new focus, no questions yet */ }
+
+  const addQ = (text: string) => {
+    const q = text.endsWith('?') ? text : `${text}?`;
+    const key = q.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      questions.push(q);
+    }
+  };
+
+  // 1. Convert each unique user query into a research question
+  for (const msg of inquiry.messages) {
+    if (msg.kind === 'query') {
+      const text = msg.query.trim();
+      if (text) addQ(text);
+    }
+  }
+
+  // 2. Use engine-generated gaps and follow-up questions (highest quality)
+  for (const msg of inquiry.messages) {
+    if (msg.kind === 'result' && msg.result) {
+      const r = msg.result as { gaps?: string[]; follow_up_questions?: string[] };
+      if (r.gaps) {
+        for (const gap of r.gaps) if (gap.trim()) addQ(gap.trim());
+      }
+      if (r.follow_up_questions) {
+        for (const fq of r.follow_up_questions) if (fq.trim()) addQ(fq.trim());
+      }
+    }
+  }
+
+  // 3. Fallback: scan claim text for gap indicators
+  for (const msg of inquiry.messages) {
+    if (msg.kind === 'result' && msg.result) {
+      const r = msg.result as { claims?: Array<{ text: string }> };
+      if (r.claims) {
+        for (const claim of r.claims) {
+          const q = gapClaimToQuestion(claim.text || '');
+          if (q) addQ(q);
+        }
+      }
+    }
+  }
+
+  // 4. Create all questions in parallel (each carries explicit position)
+  const results = await Promise.allSettled(
+    questions.map((q, i) => createQuestion(focusId, q, i))
+  );
+  const created = results.filter(r => r.status === 'fulfilled').length;
+  const failed = results.filter(r => r.status === 'rejected').length;
+
+  if (created > 0) {
+    console.log(`[Escalation] Auto-generated ${created} research question(s) for focus ${focusId}`);
+  }
+  if (failed > 0) {
+    console.warn(`[Escalation] ${failed} question(s) failed to create`);
+  }
+}
 
 export interface EscalationResult {
   focusId: string;
@@ -78,6 +187,13 @@ export async function escalateToResearch(inquiryId: string): Promise<EscalationR
     }
   } catch (e) {
     console.warn('[Escalation] Entity extraction failed (non-fatal):', e);
+  }
+
+  // 5. Auto-generate research questions from inquiry + gaps
+  try {
+    await autoGenerateQuestions(inquiry, focus.id);
+  } catch (e) {
+    console.warn('[Escalation] Auto-question generation failed (non-fatal):', e);
   }
 
   return { focusId: focus.id, type: 'research', proposedEntities, proposedRelationships };
