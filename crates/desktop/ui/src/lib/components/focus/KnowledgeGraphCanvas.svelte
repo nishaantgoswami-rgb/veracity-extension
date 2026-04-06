@@ -53,6 +53,18 @@
     return 1 - (age / WINDOW_MS); // 1.0 = just changed, 0.0 = 30min old
   }
 
+  /** Strip markdown bold markers and trailing ellipsis. */
+  function cleanLabel(text: string): string {
+    return text.replace(/\*\*/g, '').replace(/\s*\.\.\.$/, '').trim();
+  }
+
+  /** Truncate to max chars, breaking at word boundary. */
+  function truncateLabel(text: string, max: number): string {
+    if (text.length <= max) return text;
+    const cut = text.lastIndexOf(' ', max);
+    return (cut > max * 0.4 ? text.slice(0, cut) : text.slice(0, max)) + '...';
+  }
+
   const MIN_OPACITY = 0.3;
   const BASE_RADIUS = 8;
   const RADIUS_PER_EDGE = 2;
@@ -205,6 +217,10 @@
       .attr('stroke-width', 2)
       .attr('cursor', 'pointer');
 
+    // Tooltip on hover — show full label text
+    nodeElements.append('title')
+      .text((d: SimNode) => cleanLabel(d.data.label));
+
     // Needs-review pulse rings (engine nodes without reviewed flag)
     const pulseGroup = container.append('g').attr('class', 'pulse-rings');
     const pulseElements = pulseGroup.selectAll('circle')
@@ -235,12 +251,12 @@
       .attr('stroke', 'var(--text-muted)')
       .attr('stroke-width', 0.5);
 
-    // Node labels
+    // Node labels — cleaned and truncated
     const labelGroup = container.append('g').attr('class', 'labels');
     const labelElements = labelGroup.selectAll('text')
       .data(simNodes)
       .join('text')
-      .text((d: SimNode) => d.data.display_name || d.data.label)
+      .text((d: SimNode) => truncateLabel(cleanLabel(d.data.display_name || d.data.label), 50))
       .attr('font-size', '11px')
       .attr('fill', 'var(--text-secondary)')
       .attr('text-anchor', 'middle')
