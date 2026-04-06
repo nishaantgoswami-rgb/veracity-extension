@@ -11,6 +11,7 @@ mod feeds;
 mod investigate;
 mod monitor;
 mod provenance;
+mod questions;
 mod read;
 mod search;
 mod settings;
@@ -44,6 +45,7 @@ pub fn router() -> Router<AppState> {
         .merge(chat::router())
         .merge(monitor::router())
         .merge(investigate::router())
+        .merge(questions::router())
         .merge(theories::router())
 }
 
