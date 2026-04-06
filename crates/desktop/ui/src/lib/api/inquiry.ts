@@ -1,4 +1,4 @@
-import { getAccessToken } from '../stores/auth';
+import { getAccessToken, authFetch } from '../stores/auth';
 import type { Inquiry } from '../types/inquiry';
 
 const API_BASE = '/api';
@@ -119,12 +119,7 @@ export function streamInquiry(
  * Fetch paginated inquiry history.
  */
 export async function fetchInquiryHistory(limit = 30, offset = 0): Promise<Inquiry[]> {
-  const token = getAccessToken();
-  const res = await fetch(`${API_BASE}/inquiries?limit=${limit}&offset=${offset}`, {
-    headers: {
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-  });
+  const res = await authFetch(`${API_BASE}/inquiries?limit=${limit}&offset=${offset}`);
   if (!res.ok) throw new Error(`Inquiry fetch failed: ${res.status}`);
   return res.json();
 }
@@ -133,12 +128,7 @@ export async function fetchInquiryHistory(limit = 30, offset = 0): Promise<Inqui
  * Fetch a single inquiry by ID.
  */
 export async function fetchInquiry(id: string): Promise<Inquiry | null> {
-  const token = getAccessToken();
-  const res = await fetch(`${API_BASE}/inquiries/${encodeURIComponent(id)}`, {
-    headers: {
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-  });
+  const res = await authFetch(`${API_BASE}/inquiries/${encodeURIComponent(id)}`);
   if (!res.ok) return null;
   return res.json();
 }
@@ -147,12 +137,8 @@ export async function fetchInquiry(id: string): Promise<Inquiry | null> {
  * Delete an inquiry by ID.
  */
 export async function deleteInquiryRemote(id: string): Promise<boolean> {
-  const token = getAccessToken();
-  const res = await fetch(`${API_BASE}/inquiries/${encodeURIComponent(id)}`, {
+  const res = await authFetch(`${API_BASE}/inquiries/${encodeURIComponent(id)}`, {
     method: 'DELETE',
-    headers: {
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
   });
   return res.ok;
 }

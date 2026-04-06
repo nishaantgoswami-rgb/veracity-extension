@@ -1,4 +1,4 @@
-import { getAccessToken } from '../stores/auth';
+import { authFetch } from '../stores/auth';
 
 const API_BASE = '/api';
 
@@ -58,13 +58,9 @@ export interface ProvenanceDAG {
 export async function traceProvenanceDAG(
   req: TraceProvenanceRequest
 ): Promise<ProvenanceDAG> {
-  const token = getAccessToken();
-  const resp = await fetch(`${API_BASE}/provenance/dag/trace`, {
+  const resp = await authFetch(`${API_BASE}/provenance/dag/trace`, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(req),
   });
 

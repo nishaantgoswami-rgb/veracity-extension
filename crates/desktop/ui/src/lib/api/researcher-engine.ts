@@ -1,4 +1,4 @@
-import { getAccessToken } from '../stores/auth';
+import { getAccessToken, authFetch } from '../stores/auth';
 
 const API_BASE = '/api';
 
@@ -11,13 +11,9 @@ export async function startEngine(
   initialModel?: object,
   pollInterval: number = 300
 ): Promise<void> {
-  const token = getAccessToken();
-  await fetch(`${API_BASE}/investigation/${workspaceId}/start`, {
+  await authFetch(`${API_BASE}/investigation/${workspaceId}/start`, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       workspace_id: workspaceId,
       initial_kg: initialKg,
@@ -31,12 +27,8 @@ export async function startEngine(
  * Pause a running researcher engine.
  */
 export async function pauseEngine(workspaceId: string): Promise<void> {
-  const token = getAccessToken();
-  await fetch(`${API_BASE}/investigation/${workspaceId}/pause`, {
+  await authFetch(`${API_BASE}/investigation/${workspaceId}/pause`, {
     method: 'POST',
-    headers: {
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
   });
 }
 
@@ -44,12 +36,8 @@ export async function pauseEngine(workspaceId: string): Promise<void> {
  * Resume a paused researcher engine.
  */
 export async function resumeEngine(workspaceId: string): Promise<void> {
-  const token = getAccessToken();
-  await fetch(`${API_BASE}/investigation/${workspaceId}/resume`, {
+  await authFetch(`${API_BASE}/investigation/${workspaceId}/resume`, {
     method: 'POST',
-    headers: {
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
   });
 }
 
@@ -57,12 +45,8 @@ export async function resumeEngine(workspaceId: string): Promise<void> {
  * Stop a researcher engine.
  */
 export async function stopEngine(workspaceId: string): Promise<void> {
-  const token = getAccessToken();
-  await fetch(`${API_BASE}/investigation/${workspaceId}/stop`, {
+  await authFetch(`${API_BASE}/investigation/${workspaceId}/stop`, {
     method: 'POST',
-    headers: {
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
   });
 }
 
@@ -70,12 +54,7 @@ export async function stopEngine(workspaceId: string): Promise<void> {
  * Get the status of a researcher engine.
  */
 export async function getEngineStatus(workspaceId: string): Promise<EngineStatus> {
-  const token = getAccessToken();
-  const resp = await fetch(`${API_BASE}/investigation/${workspaceId}/status`, {
-    headers: {
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-  });
+  const resp = await authFetch(`${API_BASE}/investigation/${workspaceId}/status`);
   
   if (!resp.ok) {
     throw new Error(`Failed to get engine status: ${resp.statusText}`);

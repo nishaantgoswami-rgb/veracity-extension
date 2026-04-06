@@ -1,4 +1,4 @@
-import { getAccessToken } from '../stores/auth';
+import { getAccessToken, authFetch } from '../stores/auth';
 import type {
   InvestigateRequest,
   InvestigateResponse,
@@ -15,13 +15,9 @@ const API_BASE = '/api'; // proxied by Rust API
 export async function startInvestigation(
   request: InvestigateRequest
 ): Promise<InvestigateResponse> {
-  const token = getAccessToken();
-  const resp = await fetch(`${API_BASE}/investigate`, {
+  const resp = await authFetch(`${API_BASE}/investigate`, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(request),
   });
 
@@ -39,12 +35,7 @@ export async function startInvestigation(
 export async function getInvestigation(
   investigationId: string
 ): Promise<InvestigationResult> {
-  const token = getAccessToken();
-  const resp = await fetch(`${API_BASE}/investigate/${investigationId}`, {
-    headers: {
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-  });
+  const resp = await authFetch(`${API_BASE}/investigate/${investigationId}`);
 
   if (!resp.ok) {
     throw new Error(`Failed to get investigation: ${resp.statusText}`);

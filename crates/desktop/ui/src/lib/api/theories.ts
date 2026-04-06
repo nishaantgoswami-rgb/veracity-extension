@@ -1,4 +1,4 @@
-import { getAccessToken } from '../stores/auth';
+import { authFetch } from '../stores/auth';
 
 const API_BASE = '/api';
 
@@ -59,12 +59,8 @@ export interface TheoryComparison {
  * List all working theories for an investigation via GET /api/theories/{investigationId}.
  */
 export async function listTheories(investigationId: string): Promise<WorkingTheory[]> {
-  const token = getAccessToken();
-  const resp = await fetch(`${API_BASE}/theories/${investigationId}`, {
+  const resp = await authFetch(`${API_BASE}/theories/${investigationId}`, {
     method: 'GET',
-    headers: {
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
   });
 
   if (!resp.ok) {
@@ -83,13 +79,9 @@ export async function createTheory(
   statement: string,
   summary?: string
 ): Promise<WorkingTheory> {
-  const token = getAccessToken();
-  const resp = await fetch(`${API_BASE}/theories/${investigationId}`, {
+  const resp = await authFetch(`${API_BASE}/theories/${investigationId}`, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ statement, summary }),
   });
 
@@ -109,13 +101,9 @@ export async function compareTheories(
   theoryAId: string,
   theoryBId: string
 ): Promise<TheoryComparison> {
-  const token = getAccessToken();
-  const resp = await fetch(`${API_BASE}/theories/${investigationId}/compare`, {
+  const resp = await authFetch(`${API_BASE}/theories/${investigationId}/compare`, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ theory_a_id: theoryAId, theory_b_id: theoryBId }),
   });
 
