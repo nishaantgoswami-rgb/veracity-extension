@@ -5,6 +5,7 @@
   import { fetchFocus, fetchKgNodes, fetchKgEdges, fetchFocusInquiries, createKgNode, createKgEdge } from '../../api/focus';
   import { streamInquiry } from '../../api/inquiry';
   import KnowledgeGraphCanvas from '../focus/KnowledgeGraphCanvas.svelte';
+  import ResearchDesk from '../focus/ResearchDesk.svelte';
   import MatrixView from '../focus/MatrixView.svelte';
   import FocusTimelineView from '../focus/FocusTimelineView.svelte';
   import InspectorPanel from '../focus/InspectorPanel.svelte';
@@ -506,6 +507,11 @@
         <div class="rfv-view-toggle">
           <button
             class="rfv-view-btn"
+            class:active={viewMode === 'desk'}
+            onclick={() => handleViewToggle('desk')}
+          >Desk</button>
+          <button
+            class="rfv-view-btn"
             class:active={viewMode === 'graph'}
             onclick={() => handleViewToggle('graph')}
           >Graph</button>
@@ -527,7 +533,14 @@
     <div class="rfv-body" class:drawer-open={isDrawerOpen}>
       <!-- Primary view (left) -->
       <div class="rfv-graph">
-        {#if viewMode === 'graph'}
+        {#if viewMode === 'desk'}
+          <ResearchDesk
+            {focusId}
+            nodes={kgNodes}
+            edges={kgEdges}
+            onSelectNode={handleSelectNode}
+          />
+        {:else if viewMode === 'graph'}
           <KnowledgeGraphCanvas
             nodes={kgNodes}
             edges={kgEdges}

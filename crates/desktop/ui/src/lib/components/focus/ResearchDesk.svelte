@@ -30,6 +30,19 @@
   let editText = $state('');
   let linkDropdownId = $state<string | null>(null);
 
+  // Close link dropdown on outside click
+  $effect(() => {
+    if (!linkDropdownId) return;
+    function handleClick(e: MouseEvent) {
+      const target = e.target as HTMLElement;
+      if (!target.closest('.rd-link-dropdown') && !target.closest('.rd-link-btn')) {
+        linkDropdownId = null;
+      }
+    }
+    document.addEventListener('click', handleClick, true);
+    return () => document.removeEventListener('click', handleClick, true);
+  });
+
   // ── Helpers ──
 
   /** Strip markdown bold markers and trailing ellipsis. */
@@ -76,25 +89,24 @@
   /** Nodes NOT linked to any question (orphaned evidence). */
   let unlinkedNodes = $derived(evidenceNodes.filter(n => !linkedNodeIds.has(n.id)));
 
-  /** claim->source lookup via edges. */
+  /** claim->source lookup via edges (O(E) with O(1) lookups). */
   let claimSourceMap = $derived.by(() => {
-    const sourceSet = new Set(sources.map(s => s.id));
+    const sourceMap = new Map<string, KgNode>();
+    for (const s of sources) sourceMap.set(s.id, s);
     const map = new Map<string, KgNode[]>();
     for (const edge of edges) {
       let claimId: string | null = null;
       let sourceId: string | null = null;
-      if (sourceSet.has(edge.to_node_id) && !sourceSet.has(edge.from_node_id)) {
+      if (sourceMap.has(edge.to_node_id) && !sourceMap.has(edge.from_node_id)) {
         claimId = edge.from_node_id; sourceId = edge.to_node_id;
-      } else if (sourceSet.has(edge.from_node_id) && !sourceSet.has(edge.to_node_id)) {
+      } else if (sourceMap.has(edge.from_node_id) && !sourceMap.has(edge.to_node_id)) {
         claimId = edge.to_node_id; sourceId = edge.from_node_id;
       }
       if (claimId && sourceId) {
-        const src = sources.find(s => s.id === sourceId);
-        if (src) {
-          if (!map.has(claimId)) map.set(claimId, []);
-          const arr = map.get(claimId)!;
-          if (!arr.some(s => s.id === src.id)) arr.push(src);
-        }
+        const src = sourceMap.get(sourceId)!;
+        if (!map.has(claimId)) map.set(claimId, []);
+        const arr = map.get(claimId)!;
+        if (!arr.some(s => s.id === src.id)) arr.push(src);
       }
     }
     return map;
@@ -114,13 +126,15 @@
   // ── Lifecycle ──
 
   $effect(() => {
-    loadQuestions();
+    const id = focusId; // track dependency synchronously
+    loadQuestions(id);
   });
 
-  async function loadQuestions() {
+  async function loadQuestions(id: string) {
+    questions = []; // clear stale data from previous focus
     loading = true;
     try {
-      questions = await fetchQuestions(focusId);
+      questions = await fetchQuestions(id);
     } catch (e) {
       console.error('Failed to load questions:', e);
       questions = [];
@@ -137,7 +151,7 @@
     const position = questions.length;
     // Optimistic: add placeholder
     const optimistic: ResearchQuestion = {
-      id: `temp-${Date.now()}`,
+      id: `temp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       focus_id: focusId,
       question: text,
       position,
@@ -158,6 +172,7 @@
   }
 
   async function handleDeleteQuestion(qId: string) {
+    if (!confirm('Delete this research question?')) return;
     const prev = questions;
     questions = questions.filter(q => q.id !== qId);
     try {

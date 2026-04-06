@@ -5,13 +5,13 @@
  * When any view changes selection, all others react.
  */
 
-export type FocusViewMode = 'graph' | 'matrix' | 'timeline';
+export type FocusViewMode = 'desk' | 'graph' | 'matrix' | 'timeline';
 
 class FocusSelectionStore {
   // Core selection
   selectedNodeId: string | null = $state(null);
   highlightedNodeIds: Set<string> = $state(new Set());
-  activeView: FocusViewMode = $state('graph');
+  activeView: FocusViewMode = $state('desk');
 
   // Hypothesis selection (Investigation Focus only)
   selectedHypothesisId: string | null = $state(null);
