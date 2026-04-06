@@ -60,7 +60,7 @@ export function extractEntitiesFromResult(result: {
       const score = claim.confidence ?? 0.5;
       entities.push({
         tempId,
-        label: claim.text.slice(0, 100),
+        label: claim.text,
         displayName: claim.text.length > 60 ? claim.text.slice(0, 57) + '...' : claim.text,
         nodeType: 'claim',
         confidenceScore: score,
@@ -166,7 +166,7 @@ export function extractEntitiesFromChat(
 
       entities.push({
         tempId,
-        label: content.replace(/\[\d+\]/g, '').trim().slice(0, 100),
+        label: content.replace(/\[\d+\]/g, '').trim(),
         displayName: content.replace(/\[\d+\]/g, '').trim().slice(0, 60),
         nodeType: 'claim',
         confidenceScore: citations.length > 1 ? 0.7 : 0.5,

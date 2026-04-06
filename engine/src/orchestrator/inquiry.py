@@ -78,6 +78,7 @@ async def run_inquiry(
     user_id: str = "anonymous",
     inquiry_id: str | None = None,
     repo: InquiryRepository | None = None,
+    conversation_history: list[dict] | None = None,
 ) -> AsyncGenerator[str, None]:
     """Run inquiry fast path, yielding SSE events.
 
@@ -88,12 +89,14 @@ async def run_inquiry(
         inquiry_id: Optional existing inquiry ID. Generated if None.
         repo: Optional InquiryRepository for Postgres persistence.
               If None, runs without persistence (graceful degradation).
+        conversation_history: Prior messages from this inquiry for follow-up context.
     """
     if inquiry_id is None:
         inquiry_id = f"inq_{int(time.time())}_{uuid.uuid4().hex[:6]}"
 
-    # Persist inquiry start (guarded by try/except per spec)
-    if repo:
+    # Persist inquiry start — skip for follow-ups (inquiry already exists)
+    is_followup = bool(conversation_history)
+    if repo and not is_followup:
         try:
             await repo.create_inquiry(inquiry_id, user_id, query, language)
         except Exception:
@@ -103,12 +106,18 @@ async def run_inquiry(
     yield f"event: inquiry_start\ndata: {json.dumps({'inquiry_id': inquiry_id})}\n\n"
 
     # Step 1: Search the web
+    # For follow-ups, reformulate the query using conversation context so the
+    # search engine understands what "this", "it", etc. refer to.
+    search_query = query
+    if is_followup and conversation_history:
+        search_query = await _reformulate_search_query(query, conversation_history)
+
     search_lang = language.split("-")[0] if language else "en"
     search_tool = SearchWebTool(language=search_lang)
 
     try:
         search_results = await search_tool.execute(
-            SearchWebInput(query=query, max_results=8)
+            SearchWebInput(query=search_query, max_results=8)
         )
         results_list = [
             {
@@ -188,11 +197,17 @@ async def run_inquiry(
             today=datetime.date.today().isoformat()
         ),
     }
+    messages = [system_msg]
+
+    # Prepend prior conversation turns for follow-up context
+    if conversation_history:
+        messages.extend(_build_history_messages(conversation_history))
+
     user_msg = {
         "role": "user",
         "content": f"Search results:\n{context}\n\nQuestion: {query}",
     }
-    messages = [system_msg, user_msg]
+    messages.append(user_msg)
 
     try:
         response = await acomplete(
@@ -274,6 +289,97 @@ async def run_inquiry(
                 )
 
         yield f"event: inquiry_error\ndata: {json.dumps({'message': str(e)})}\n\n"
+
+
+async def _reformulate_search_query(
+    follow_up: str, conversation_history: list[dict]
+) -> str:
+    """Use a fast LLM call to rewrite a follow-up question into a standalone search query.
+
+    E.g. conversation about "US Iran war" + follow-up "what areas of supply
+    has been affected?" → "US Iran war 2026 supply chain disruption affected sectors"
+    """
+    # Build a compact summary of prior turns for the reformulator
+    prior_turns: list[str] = []
+    for msg in conversation_history:
+        payload = msg.get("payload", {})
+        if isinstance(payload, str):
+            import json as _json
+            try:
+                payload = _json.loads(payload)
+            except Exception:
+                continue
+        kind = msg.get("kind", "")
+        if kind == "query":
+            q = payload.get("query", "")
+            if q:
+                prior_turns.append(f"User: {q}")
+        elif kind == "chat":
+            r = payload.get("response", "")
+            if r:
+                # Only first 200 chars of response to keep prompt small
+                prior_turns.append(f"Assistant: {r[:200]}...")
+
+    if not prior_turns:
+        return follow_up
+
+    context = "\n".join(prior_turns[-6:])  # Last 3 exchanges max
+
+    try:
+        result = await acomplete(
+            model=settings.fast_model,
+            messages=[
+                {
+                    "role": "system",
+                    "content": (
+                        "Rewrite the user's follow-up question into a standalone web search query. "
+                        "The query must be self-contained — include the topic, entities, and specifics "
+                        "from the conversation so a search engine can find relevant results without "
+                        "any prior context. Output ONLY the search query, nothing else."
+                    ),
+                },
+                {
+                    "role": "user",
+                    "content": f"Conversation so far:\n{context}\n\nFollow-up question: {follow_up}\n\nStandalone search query:",
+                },
+            ],
+            stream=False,
+        )
+        reformulated = result.choices[0].message.content.strip().strip('"')
+        if reformulated:
+            logger.info("Reformulated search: %r → %r", follow_up, reformulated)
+            return reformulated
+    except Exception:
+        logger.warning("Query reformulation failed, using raw query", exc_info=True)
+
+    return follow_up
+
+
+def _build_history_messages(messages: list[dict]) -> list[dict]:
+    """Convert persisted inquiry_messages rows into LLM message format.
+
+    Each row has kind='query' (user turn) or kind='chat' (assistant turn).
+    The payload JSONB contains {query: ...} for queries and {response: ...} for chats.
+    """
+    history: list[dict] = []
+    for msg in messages:
+        payload = msg.get("payload", {})
+        if isinstance(payload, str):
+            import json as _json
+            try:
+                payload = _json.loads(payload)
+            except Exception:
+                continue
+        kind = msg.get("kind", "")
+        if kind == "query":
+            query_text = payload.get("query", "")
+            if query_text:
+                history.append({"role": "user", "content": query_text})
+        elif kind == "chat":
+            response_text = payload.get("response", "")
+            if response_text:
+                history.append({"role": "assistant", "content": response_text})
+    return history
 
 
 def _build_search_context(results: list) -> str:

@@ -27,6 +27,7 @@ def _get_inquiry_repo() -> "InquiryRepository | None":
 class InquiryRequest(BaseModel):
     query: str
     language: str = "en"
+    inquiry_id: str | None = None
 
 
 async def _run_inquiry_task(
@@ -35,6 +36,7 @@ async def _run_inquiry_task(
     user_id: str,
     inquiry_id: str,
     queue: asyncio.Queue[str | None],
+    conversation_history: list[dict] | None = None,
 ) -> None:
     """Background task: run inquiry generator and push events to queue.
 
@@ -50,6 +52,7 @@ async def _run_inquiry_task(
             user_id=user_id,
             inquiry_id=inquiry_id,
             repo=_get_inquiry_repo(),
+            conversation_history=conversation_history or [],
         ):
             await queue.put(event)
     except Exception as e:
@@ -71,7 +74,19 @@ async def inquiry(
     Runs in background task so it completes even if client disconnects.
     Persists to Postgres via InquiryRepository if configured.
     """
-    inquiry_id = f"inq_{int(time.time())}_{uuid.uuid4().hex[:6]}"
+    inquiry_id = body.inquiry_id or f"inq_{int(time.time())}_{uuid.uuid4().hex[:6]}"
+
+    # Load conversation history for follow-ups
+    conversation_history: list[dict] = []
+    if body.inquiry_id:
+        repo = _get_inquiry_repo()
+        if repo:
+            try:
+                messages = await repo.get_messages(body.inquiry_id, x_user_id)
+                conversation_history = messages
+            except Exception:
+                pass  # Graceful degradation — run without history
+
     queue: asyncio.Queue[str | None] = asyncio.Queue()
 
     # Spawn background task that runs the inquiry generator
@@ -81,6 +96,7 @@ async def inquiry(
             language=body.language,
             user_id=x_user_id,
             inquiry_id=inquiry_id,
+            conversation_history=conversation_history,
             queue=queue,
         )
     )

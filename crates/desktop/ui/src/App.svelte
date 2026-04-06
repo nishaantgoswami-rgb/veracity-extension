@@ -26,6 +26,7 @@
   import LoginModal from './lib/components/LoginModal.svelte';
   import SettingsModal from './lib/components/SettingsModal.svelte';
   import { auth, handleOAuthCallback, setupDeepLinkListener } from './lib/stores/auth';
+  import { parseRoute, buildPath, navigate, onPopState, type ViewName } from './lib/router';
 
   import {
     fetchSubscriptionArticles,
@@ -88,12 +89,40 @@
   let showLoginModal = $state(false);
   let showMobileMenu = $state(false);
 
-  // View navigation state
-  let currentView: 'feed' | 'research' | 'library' | 'workspace_detail' | 'settings' | 'monitor' = $state('research');
+  // View navigation state — initialized from URL
+  const initialRoute = parseRoute(window.location.pathname);
+  let currentView: ViewName = $state(initialRoute.view);
   let researchMode: ResearchMode = $state(
     (localStorage.getItem('veracity:research-mode') as ResearchMode) || 'research'
   );
-  let selectedWorkspaceId: string | null = $state(null);
+  let selectedWorkspaceId: string | null = $state(initialRoute.workspaceId);
+
+  // Route params passed down to InvestigationWorkspace
+  let routeEntityId: string | null = $state(initialRoute.entityId);
+  let routeEntityType: 'inquiry' | 'research' | 'investigation' | null = $state(initialRoute.entityType);
+
+  // Guard to prevent push→popstate→push loops
+  let suppressPush = false;
+
+  /** Navigate to a view and push URL. Use this for all view transitions. */
+  function navigateTo(view: ViewName, wsId?: string | null) {
+    currentView = view;
+    if (view === 'workspace_detail' && wsId) {
+      selectedWorkspaceId = wsId;
+    }
+    if (!suppressPush) {
+      navigate(buildPath(view, null, null, wsId));
+    }
+  }
+
+  /** Called by InvestigationWorkspace when the user selects an entity. */
+  function handleWorkbenchNavigate(type: 'inquiry' | 'research' | 'investigation', id: string | null) {
+    routeEntityId = id;
+    routeEntityType = id ? type : null;
+    if (!suppressPush) {
+      navigate(buildPath('research', id ? type : null, id));
+    }
+  }
 
   function handleResearchModeChange(mode: ResearchMode) {
     researchMode = mode;
@@ -108,7 +137,7 @@
         data.sources.map(s => addWorkspaceSource(ws.id, s.url, s.title))
       );
       showSuccess(`Created workspace "${ws.name}" with ${data.sources.length} sources`);
-      currentView = 'library';
+      navigateTo('library');
     } catch (e) {
       console.error('Failed to promote to workspace:', e);
       showError('Failed to create workspace from research session.');
@@ -257,9 +286,20 @@
       try { monitorUpdateCount = await getMonitorCount(); } catch { /* silent */ }
     }, 60_000);
 
+    // Router: listen for browser back/forward
+    const cleanupRouter = onPopState((route) => {
+      suppressPush = true;
+      currentView = route.view;
+      selectedWorkspaceId = route.workspaceId;
+      routeEntityId = route.entityId;
+      routeEntityType = route.entityType;
+      suppressPush = false;
+    });
+
     return () => {
       window.removeEventListener('keydown', handleKeydown, true);
       cleanupWindow?.();
+      cleanupRouter();
       clearInterval(monitorPollId);
     };
   });
@@ -402,7 +442,7 @@
   async function handleSubscriptionSelect(id: string) {
     // Close feed discovery if open
     showFeedDiscovery = false;
-    currentView = 'feed';
+    navigateTo('feed');
     
     selectedSubscriptionId = id;
     selectedArticle = null;
@@ -684,25 +724,30 @@
       onUnsubscribe={handleUnsubscribe}
       onUnfollowTopic={handleUnfollowTopic}
       onShowLogin={() => (showLoginModal = true)}
-      onShowSettings={() => { currentView = 'settings'; }}
+      onShowSettings={() => { navigateTo('settings'); }}
       onToggleCollapse={toggleSidebar}
-      onSwitchView={(view) => { currentView = view; }}
+      onSwitchView={(view) => { navigateTo(view as ViewName); }}
     />
   {/if}
 
   <main class="main-content">
     {#if currentView === 'research'}
-      <InvestigationWorkspace onSwitchView={(view) => { currentView = view; }} />
+      <InvestigationWorkspace
+        onSwitchView={(view) => { navigateTo(view as ViewName); }}
+        initialEntityId={routeEntityId}
+        initialEntityType={routeEntityType}
+        onNavigate={handleWorkbenchNavigate}
+      />
     {:else if currentView === 'library'}
-      <WorkspaceLibrary onSelect={(ws) => { selectedWorkspaceId = ws.id; currentView = 'workspace_detail'; }} />
+      <WorkspaceLibrary onSelect={(ws) => { navigateTo('workspace_detail', ws.id); }} />
     {:else if currentView === 'workspace_detail' && selectedWorkspaceId}
       <WorkspaceDetail
         workspaceId={selectedWorkspaceId}
-        onBack={() => { currentView = 'library'; selectedWorkspaceId = null; }}
+        onBack={() => { navigateTo('library'); selectedWorkspaceId = null; }}
       />
     {:else if currentView === 'monitor'}
       <MonitorPage
-        onNavigateToWorkspace={(wsId) => { selectedWorkspaceId = wsId; currentView = 'workspace_detail'; }}
+        onNavigateToWorkspace={(wsId) => { navigateTo('workspace_detail', wsId); }}
       />
     {:else if currentView === 'settings'}
       <SettingsModal />
@@ -773,7 +818,7 @@
             onFeedItemSelect={handleFeedItemSelect}
             isLoading={selectedSubscriptionId ? isLoadingArticles : isLoadingToday}
             {readArticleIds}
-            onSwitchView={(view) => { currentView = view; }}
+            onSwitchView={(view) => { navigateTo(view as ViewName); }}
           />
         {/if}
       </div>

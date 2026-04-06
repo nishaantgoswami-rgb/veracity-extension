@@ -67,7 +67,7 @@ export async function escalateToResearch(inquiryId: string): Promise<EscalationR
   // 3. Update inquiry's focusId (local store)
   inquiryStore.setWorkspaceId(inquiryId, focus.id);
 
-  // 4. Extract entities — return proposals for user review (NOT auto-committed)
+  // 4. Extract entities and auto-commit to KG
   let proposedEntities: ProposedEntity[] = [];
   let proposedRelationships: ProposedRelationship[] = [];
   try {
@@ -229,7 +229,7 @@ function apiResultToProposals(
 async function extractInquiryToKg(
   inquiry: Inquiry,
   focusId: string,
-  focusType: FocusType,
+  _focusType?: FocusType,
 ): Promise<{ entities: ProposedEntity[]; relationships: ProposedRelationship[] } | undefined> {
   const text = collectInquiryText(inquiry);
   if (!text.trim()) return undefined;
@@ -239,13 +239,10 @@ async function extractInquiryToKg(
     const apiResult = await extractEntitiesApi(focusId, text);
     console.log(`[Extract] API returned ${apiResult.entities.length} entities, ${apiResult.relationships.length} relationships`);
 
-    if (focusType === 'research') {
-      const proposals = apiResultToProposals(apiResult);
-      return proposals.entities.length > 0 ? proposals : undefined;
-    }
-
-    // Investigation: API auto-commits, nothing more to do on the client side
-    return undefined;
+    // API auto-commits on the server side for both research and investigation.
+    // Return proposals so the UI can show what was added.
+    const proposals = apiResultToProposals(apiResult);
+    return proposals.entities.length > 0 ? proposals : undefined;
   } catch (apiError) {
     console.warn('[Extract] API extraction failed, falling back to regex:', apiError);
   }
@@ -268,11 +265,7 @@ async function extractInquiryToKg(
 
   if (allEntities.length === 0) return undefined;
 
-  if (focusType === 'research') {
-    return { entities: allEntities, relationships: allRelationships };
-  }
-
-  // Investigation fallback: create nodes/edges directly
+  // Auto-commit for both research and investigation
   const tempToReal = new Map<string, string>();
   for (const entity of allEntities) {
     try {

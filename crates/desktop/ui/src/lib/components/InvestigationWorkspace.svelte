@@ -19,13 +19,22 @@
   import InvestigationFocusView from './focus/InvestigationFocusView.svelte';
   import SettingsModal from './SettingsModal.svelte';
 
-  let { onSwitchView }: {
+  let {
+    onSwitchView,
+    initialEntityId = null,
+    initialEntityType = null,
+    onNavigate,
+  }: {
     onSwitchView?: (view: string) => void;
+    initialEntityId?: string | null;
+    initialEntityType?: 'inquiry' | 'research' | 'investigation' | null;
+    onNavigate?: (type: 'inquiry' | 'research' | 'investigation', id: string | null) => void;
   } = $props();
 
   // ── State ──
   let selectedId: string | null = $state(null);
   let selectedType: 'inquiry' | 'research' | 'investigation' = $state('inquiry');
+  let routeApplied = false;
   let activitySeq = 0;
   let currentDepth: InvestigationDepth = $state('quick_check'); // Default to inquiry fast path
 
@@ -56,7 +65,25 @@
     if (!focusStore._loaded) {
       await focusStore.loadFromServer();
     }
-    // Select the most recent inquiry with messages, or stay null (blank slate)
+
+    // Apply route from URL if provided (e.g. /inquiry/inq_123)
+    if (initialEntityId && initialEntityType && !routeApplied) {
+      routeApplied = true;
+      selectedType = initialEntityType;
+      // Find the entity in loaded data
+      if (initialEntityType === 'inquiry') {
+        const found = inquiryStore.inquiries.find(i => i.id === initialEntityId);
+        if (found) selectedId = found.id;
+      } else if (initialEntityType === 'research' || initialEntityType === 'investigation') {
+        const found = focusStore.focuses.find(f => f.id === initialEntityId);
+        if (found) {
+          selectedId = found.id;
+          selectedType = found.type === 'investigation' ? 'investigation' : 'research';
+        }
+      }
+    }
+
+    // Default: select the most recent inquiry with messages, or stay null (blank slate)
     if (selectedId === null && selectedType === 'inquiry') {
       const withMessages = inquiryStore.inquiries.find(i => i.messages.length > 0);
       if (withMessages) {
@@ -64,6 +91,29 @@
       }
     }
     initialized = true;
+  });
+
+  // React to route changes from browser back/forward (App passes updated props)
+  $effect(() => {
+    if (!initialized) return;
+    const eid = initialEntityId;
+    const etype = initialEntityType;
+    if (eid && etype) {
+      if (eid !== selectedId) {
+        selectedType = etype;
+        if (etype === 'inquiry') {
+          const found = inquiryStore.inquiries.find(i => i.id === eid);
+          if (found) selectedId = found.id;
+        } else {
+          const found = focusStore.focuses.find(f => f.id === eid);
+          if (found) selectedId = found.id;
+        }
+      }
+    } else if (eid === null && initialEntityType === null) {
+      // Navigated to "/" — clear selection
+      selectedId = null;
+      selectedType = 'inquiry';
+    }
   });
 
   // ── Tool → human-readable translation ──
@@ -307,6 +357,8 @@
     try {
       // 3. Stream inquiry response
       const lang = navigator.language;
+      // Pass the inquiry ID for follow-ups so the engine loads conversation history.
+      const isServerInquiry = isPersisted(inquiryId);
       const { abort, done } = streamInquiry(
         query,
         {
@@ -318,6 +370,8 @@
             }
             // Update chatId reference too since the inquiry ID changed
             inquiryId = serverInquiryId;
+            // Update URL with the real server inquiry ID
+            onNavigate?.('inquiry', serverInquiryId);
           },
           onSearchResults(results) {
             console.log('Search results:', results);
@@ -356,7 +410,8 @@
             });
           },
         },
-        lang
+        lang,
+        isServerInquiry ? inquiryId : undefined
       );
 
       activeAborts.set(inquiryId, abort);
@@ -375,9 +430,24 @@
   }
 
   // ── Handlers ──
+  /** Returns true if this inquiry has been persisted to the server (has at least one response). */
+  function isPersisted(id: string | null): boolean {
+    if (!id) return false;
+    // Non-inquiry IDs (focuses) are always server-assigned
+    if (!id.startsWith('inq_')) return true;
+    // Check if the inquiry has any chat response — that means a server round-trip completed
+    const inquiry = inquiryStore.inquiries.find(i => i.id === id);
+    if (!inquiry) return false;
+    return inquiry.messages.some(m => m.kind === 'chat');
+  }
+
   function handleSelect(id: string, type: 'inquiry' | 'research' | 'investigation', escalation?: EscalationResult) {
     selectedId = id;
     selectedType = type;
+    // Only push persisted IDs to URL — local placeholders are transient
+    if (isPersisted(id)) {
+      onNavigate?.(type, id);
+    }
     // If coming from escalation with proposals, pass them along
     if (escalation && escalation.proposedEntities.length > 0) {
       pendingProposedEntities = escalation.proposedEntities;
@@ -391,6 +461,7 @@
   function handleNewInquiry() {
     selectedId = null;
     selectedType = 'inquiry';
+    onNavigate?.('inquiry', null);
   }
 
   function handleSubmit(query: string, depth: InvestigationDepth) {
@@ -463,11 +534,12 @@
     activeAborts.delete(id);
     // Delete from store
     inquiryStore.deleteInquiry(id);
-    // If we deleted the selected inquiry, select the next one or create a new one
+    // If we deleted the selected inquiry, select the next one or clear
     if (selectedId === id) {
       const remaining = inquiryStore.inquiries;
       selectedId = remaining.length > 0 ? remaining[0].id : null;
       selectedType = 'inquiry';
+      onNavigate?.('inquiry', selectedId);
     }
   }
 
@@ -490,6 +562,7 @@
     if (selectedId === id) {
       selectedId = null;
       selectedType = 'inquiry';
+      onNavigate?.('inquiry', null);
     }
   }
 </script>

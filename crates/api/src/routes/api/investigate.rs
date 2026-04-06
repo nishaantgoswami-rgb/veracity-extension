@@ -473,6 +473,8 @@ pub struct InquiryRequest {
     pub query: String,
     #[serde(default)]
     pub language: Option<String>,
+    #[serde(default)]
+    pub inquiry_id: Option<String>,
 }
 
 /// POST /inquiry — Fast path inquiry with web search.
@@ -484,10 +486,13 @@ async fn inquiry_handler(
     let engine_url = state.config.investigation_engine_url.trim_end_matches('/');
     let url = format!("{}/api/v1/inquiry", engine_url);
 
-    let request_body = serde_json::json!({
+    let mut request_body = serde_json::json!({
         "query": body.query,
         "language": body.language.unwrap_or_else(|| "en".to_string()),
     });
+    if let Some(ref inquiry_id) = body.inquiry_id {
+        request_body["inquiry_id"] = serde_json::json!(inquiry_id);
+    }
 
     let response = state
         .investigation_client

@@ -67,27 +67,18 @@
 
   {#if message.sources && message.sources.length > 0 && !message.isStreaming}
     <div class="icr-sources">
-      <div class="icr-sources-header">
-        <span class="icr-sources-label">Sources</span>
-        <span class="icr-sources-count">{message.sources.length}</span>
-      </div>
-      <div class="icr-sources-grid">
+      <div class="icr-sources-pills">
         {#each message.sources as source, i}
           <a
             href={source.url}
             target="_blank"
             rel="noopener noreferrer"
-            class="icr-source-card"
-            class:icr-source-card--cited={citedIndices.has(i)}
+            class="icr-source-pill"
+            class:icr-source-pill--cited={citedIndices.has(i)}
+            title={source.title}
           >
-            <div class="icr-source-card-top">
-              <span class="icr-source-num">[{i + 1}]</span>
-              <span class="icr-source-domain">{extractDomain(source.url)}</span>
-            </div>
-            <div class="icr-source-title">{source.title}</div>
-            {#if source.snippet}
-              <div class="icr-source-snippet">{source.snippet}</div>
-            {/if}
+            <span class="icr-pill-num">{i + 1}</span>
+            <span class="icr-pill-domain">{extractDomain(source.url)}</span>
           </a>
         {/each}
       </div>
@@ -305,108 +296,64 @@
     margin: 16px 0;
   }
 
-  /* ── Source cards ── */
+  /* ── Source pills ── */
   .icr-sources {
-    margin-top: 20px;
-    padding-top: 16px;
+    margin-top: 12px;
+    padding-top: 12px;
     border-top: 1px solid var(--glass-border-light);
   }
 
-  .icr-sources-header {
+  .icr-sources-pills {
     display: flex;
-    align-items: center;
+    flex-wrap: wrap;
     gap: 6px;
-    margin-bottom: 10px;
   }
 
-  .icr-sources-label {
-    font-size: 0.65rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    color: var(--text-muted);
-  }
-
-  .icr-sources-count {
-    font-size: 0.6rem;
-    font-weight: 600;
-    color: var(--accent-primary);
-    background: color-mix(in srgb, var(--accent-primary) 12%, transparent);
-    border-radius: 10px;
-    padding: 1px 6px;
-  }
-
-  .icr-sources-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-    gap: 8px;
-  }
-
-  .icr-source-card {
-    display: flex;
-    flex-direction: column;
+  .icr-source-pill {
+    display: inline-flex;
+    align-items: center;
     gap: 4px;
-    padding: 10px 12px;
+    padding: 3px 10px 3px 6px;
     border: 1px solid var(--glass-border);
-    border-radius: 8px;
+    border-radius: 14px;
     background: var(--bg-tertiary);
     text-decoration: none;
-    transition: border-color 0.15s, background 0.15s;
-    overflow: hidden;
-  }
-
-  .icr-source-card:hover {
-    border-color: color-mix(in srgb, var(--accent-primary) 40%, transparent);
-    background: color-mix(in srgb, var(--accent-primary) 5%, var(--bg-tertiary));
-  }
-
-  .icr-source-card--cited {
-    border-color: color-mix(in srgb, var(--accent-primary) 20%, transparent);
-  }
-
-  .icr-source-card-top {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-  }
-
-  .icr-source-num {
     font-size: 0.7rem;
-    font-weight: 700;
-    color: var(--accent-primary);
-    flex-shrink: 0;
-  }
-
-  .icr-source-domain {
-    font-size: 0.65rem;
     color: var(--text-muted);
-    overflow: hidden;
-    text-overflow: ellipsis;
+    transition: border-color 0.15s, color 0.15s, background 0.15s;
     white-space: nowrap;
   }
 
-  .icr-source-title {
-    font-size: 0.78rem;
-    color: var(--text-secondary);
-    line-height: 1.35;
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-  }
-
-  .icr-source-card:hover .icr-source-title {
+  .icr-source-pill:hover {
+    border-color: color-mix(in srgb, var(--accent-primary) 40%, transparent);
     color: var(--text-primary);
+    background: color-mix(in srgb, var(--accent-primary) 6%, var(--bg-tertiary));
   }
 
-  .icr-source-snippet {
-    font-size: 0.7rem;
-    color: var(--text-muted);
-    line-height: 1.35;
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
+  .icr-source-pill--cited {
+    border-color: color-mix(in srgb, var(--accent-primary) 20%, transparent);
+    color: var(--text-secondary);
+  }
+
+  .icr-pill-num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 16px;
+    height: 16px;
+    font-size: 0.6rem;
+    font-weight: 700;
+    color: var(--accent-primary);
+    background: color-mix(in srgb, var(--accent-primary) 12%, transparent);
+    border-radius: 8px;
+    padding: 0 3px;
+    line-height: 1;
+  }
+
+  .icr-pill-domain {
     overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 140px;
   }
 
   /* ── Thinking indicator ── */
@@ -530,8 +477,8 @@
   }
 
   @media (max-width: 600px) {
-    .icr-sources-grid {
-      grid-template-columns: 1fr;
+    .icr-source-pill {
+      font-size: 0.65rem;
     }
   }
 </style>

@@ -22,13 +22,17 @@ export interface InquiryStreamCallbacks {
 export function streamInquiry(
   query: string,
   callbacks: InquiryStreamCallbacks,
-  language: string = 'en'
+  language: string = 'en',
+  inquiryId?: string
 ): { abort: () => void; done: Promise<void> } {
   const token = getAccessToken();
   const abortController = new AbortController();
 
   const done = (async () => {
     try {
+      const body: Record<string, string> = { query, language };
+      if (inquiryId) body.inquiry_id = inquiryId;
+
       const resp = await fetch(`${API_BASE}/inquiry`, {
         method: 'POST',
         headers: {
@@ -36,7 +40,7 @@ export function streamInquiry(
           Accept: 'text/event-stream',
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
-        body: JSON.stringify({ query, language }),
+        body: JSON.stringify(body),
         signal: abortController.signal,
       });
 

@@ -1,5 +1,6 @@
 """Cognee knowledge engine initialization and operations."""
 import logging
+import os
 from typing import Any
 
 import cognee
@@ -43,7 +44,55 @@ async def init_cognee() -> None:
     # Relational store: Cognee uses SQLite by default, which is sufficient.
     # PostgreSQL can be configured later if needed for production scale.
 
+    # Configure LLM for Cognee — detect available API key
+    llm_config = _resolve_cognee_llm()
+    if llm_config:
+        cognee.config.set_llm_config(llm_config)
+        logger.info("Cognee LLM configured: %s", llm_config.get("llm_model"))
+    else:
+        logger.warning("No LLM API key found for Cognee — KG enrichment will fail")
+
     logger.info("Cognee initialized with FalkorDB graph + LanceDB vector stores")
+
+
+def _resolve_cognee_llm() -> dict | None:
+    """Resolve Cognee LLM config from the app's configured fast_model.
+
+    Derives the provider and API key from the litellm model string
+    (e.g. "minimax/MiniMax-M2.7-highspeed" → provider=minimax, key=MINIMAX_API_KEY).
+    """
+    model = settings.fast_model  # e.g. "minimax/MiniMax-M2.7-highspeed"
+
+    # Map litellm provider prefixes to env var names
+    key_map = {
+        "minimax": "MINIMAX_API_KEY",
+        "gemini": "GEMINI_API_KEY",
+        "openai": "OPENAI_API_KEY",
+        "anthropic": "ANTHROPIC_API_KEY",
+    }
+
+    # Extract provider from model string (part before '/')
+    provider = model.split("/")[0] if "/" in model else "openai"
+    env_var = key_map.get(provider)
+    api_key = os.environ.get(env_var, "") if env_var else ""
+
+    if not api_key:
+        # Fallback: try any available key
+        for prov, var in key_map.items():
+            key = os.environ.get(var, "")
+            if key:
+                provider = prov
+                api_key = key
+                break
+
+    if not api_key:
+        return None
+
+    return {
+        "llm_provider": provider if provider != "minimax" else "openai",
+        "llm_model": model,
+        "llm_api_key": api_key,
+    }
 
 
 async def add_content(text: str, user_id: str, dataset_name: str) -> None:

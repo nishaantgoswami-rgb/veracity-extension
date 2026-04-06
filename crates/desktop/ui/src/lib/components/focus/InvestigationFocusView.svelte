@@ -5,6 +5,7 @@
   import { fetchFocus, fetchKgNodes, fetchKgEdges, fetchFocusInquiries } from '../../api/focus';
   import { pauseEngine, resumeEngine, stopEngine } from '../../api/researcher-engine';
   import KnowledgeGraphCanvas from './KnowledgeGraphCanvas.svelte';
+  import InvestigationBriefing from './InvestigationBriefing.svelte';
   import ActivityFeed from './ActivityFeed.svelte';
   import LifecycleStatusBadge from './LifecycleStatusBadge.svelte';
   import InquiryThreadBar from './InquiryThreadBar.svelte';
@@ -380,16 +381,14 @@
       </div>
     </div>
 
-    <!-- Main content: graph + right panel -->
+    <!-- Main content: briefing + right panel -->
     <div class="ifv-body" class:drawer-open={isDrawerOpen}>
-      <!-- Left: Knowledge Graph Canvas -->
+      <!-- Left: Structured Briefing (replaces raw graph) -->
       <div class="ifv-graph">
-        <KnowledgeGraphCanvas
+        <InvestigationBriefing
           nodes={kgNodes}
           edges={kgEdges}
-          {selectedNodeId}
           onSelectNode={handleSelectNode}
-          onRequestAddNode={handleRequestAddNode}
         />
       </div>
 
@@ -440,7 +439,7 @@
                       class="inspector-label editable"
                       onclick={startEditNodeLabel}
                       title="Click to edit"
-                    >{selectedNode.display_name || selectedNode.label}</h3>
+                    >{(selectedNode.label || selectedNode.display_name || '').replace(/\*\*/g, '')}</h3>
                   {/if}
                   <button
                     class="inspector-delete-btn"
