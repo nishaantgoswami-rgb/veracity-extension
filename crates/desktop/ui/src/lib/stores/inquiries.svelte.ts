@@ -14,16 +14,49 @@ function loadFromStorage(): Inquiry[] {
     }
 
     const raw = localStorage.getItem(STORAGE_KEY);
-    const inquiries: Inquiry[] = raw ? JSON.parse(raw) : [];
+    const parsed: any[] = raw ? JSON.parse(raw) : [];
+    // Normalize: handle both frontend shape (camelCase + messages[]) and
+    // raw server shape (snake_case + response_text) that may exist in localStorage
+    const inquiries: Inquiry[] = parsed.map((item: any) => {
+      // If it already has a messages array, it's the frontend shape
+      if (Array.isArray(item.messages)) return item as Inquiry;
+      // Otherwise, map from raw server shape (snake_case)
+      const messages: InquiryMessage[] = [];
+      if (item.query) {
+        messages.push({
+          kind: 'query' as const,
+          id: `q_${item.id}`,
+          query: item.query,
+          ts: new Date(item.created_at || 0).getTime(),
+        });
+      }
+      if (item.response_text) {
+        let sources: Array<{ url: string; title: string; snippet?: string }> = [];
+        try {
+          const p = typeof item.sources === 'string' ? JSON.parse(item.sources) : item.sources;
+          if (Array.isArray(p)) sources = p;
+        } catch { /* ignore */ }
+        messages.push({
+          kind: 'chat' as const,
+          id: `c_${item.id}`,
+          text: item.response_text,
+          sources,
+          ts: new Date(item.updated_at || item.created_at || 0).getTime(),
+        });
+      }
+      return {
+        id: item.id,
+        title: item.title || item.query || 'Untitled',
+        createdAt: new Date(item.created_at || 0).getTime() || item.createdAt || Date.now(),
+        updatedAt: new Date(item.updated_at || item.created_at || 0).getTime() || item.updatedAt || Date.now(),
+        messages,
+        queue: item.queue || [],
+        activeInvestigationId: null,
+        workspaceId: item.workspace_id ?? item.workspaceId ?? null,
+        focusId: item.focus_id ?? item.focusId ?? null,
+      } as Inquiry;
+    });
     for (const inquiry of inquiries) {
-      // Add workspaceId if missing (migration)
-      if (!('workspaceId' in inquiry)) {
-        (inquiry as any).workspaceId = null;
-      }
-      // Add focusId if missing (migration)
-      if (!('focusId' in inquiry)) {
-        (inquiry as any).focusId = null;
-      }
       if (inquiry.messages.length > 0) {
         const last = inquiry.messages[inquiry.messages.length - 1];
         if (last.kind === 'progress') {
