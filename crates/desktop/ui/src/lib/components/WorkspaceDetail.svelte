@@ -502,60 +502,6 @@
           {/if}
         </div>
 
-      {:else if activeTab === 'notes'}
-        <div class="notes-tab">
-          <div class="tab-header">
-            <h2>Notes</h2>
-            <button class="primary-btn" onclick={() => showAddNote = !showAddNote}>
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M12 5v14M5 12h14"/>
-              </svg>
-              Add Note
-            </button>
-          </div>
-
-          {#if showAddNote}
-            <div class="add-form">
-              <div class="form-col">
-                <select bind:value={newNoteType}>
-                  <option value="observation">Observation</option>
-                  <option value="evidence">Evidence</option>
-                  <option value="question">Question</option>
-                </select>
-                <textarea
-                  placeholder="Write your note..."
-                  bind:value={newNoteContent}
-                  rows="4"
-                ></textarea>
-              </div>
-              <div class="form-actions">
-                <button class="secondary-btn" onclick={() => showAddNote = false}>Cancel</button>
-                <button class="primary-btn" onclick={handleAddNote} disabled={!newNoteContent.trim()}>Add Note</button>
-              </div>
-            </div>
-          {/if}
-
-          {#if notes.length === 0}
-            <div class="empty-tab">
-              <p>No notes yet. Add observations, evidence, or questions.</p>
-            </div>
-          {:else}
-            <div class="note-list">
-              {#each notes as note (note.id)}
-                <div class="note-item">
-                  <div class="note-header">
-                    <span class="note-badge" style="color: {getNoteTypeColor(note.note_type)}">
-                      {getNoteTypeLabel(note.note_type)}
-                    </span>
-                    <span class="note-date">{formatDate(note.created_at)}</span>
-                  </div>
-                  <p class="note-content">{note.content}</p>
-                </div>
-              {/each}
-            </div>
-          {/if}
-        </div>
-      {/if}
     </div>
   {/if}
 </div>
