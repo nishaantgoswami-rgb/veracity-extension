@@ -281,10 +281,12 @@ export function createTauriTransport(config?: TransportConfig): Transport {
       });
     },
 
-    async createWorkspace(name: string, description?: string | null, _signal?: AbortSignal): Promise<Workspace> {
+    async createWorkspace(name: string, description?: string | null, template?: string | null, workspaceType?: string | null, _signal?: AbortSignal): Promise<Workspace> {
       return invoke<Workspace>('create_workspace', {
         name,
         description: description ?? null,
+        template: template ?? null,
+        workspace_type: workspaceType ?? null,
       });
     },
 

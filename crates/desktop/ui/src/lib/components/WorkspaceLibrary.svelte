@@ -94,7 +94,12 @@
     if (!newWorkspaceName.trim()) return;
 
     try {
-      const newWorkspace = await apiCreateWorkspace(newWorkspaceName.trim(), newWorkspaceDescription.trim() || null);
+      const newWorkspace = await apiCreateWorkspace(
+        newWorkspaceName.trim(),
+        newWorkspaceDescription.trim() || null,
+        newWorkspaceTemplate || null,
+        newWorkspaceTemplate || 'casefile',
+      );
       workspaces = [newWorkspace, ...workspaces];
       newWorkspaceName = '';
       newWorkspaceDescription = '';

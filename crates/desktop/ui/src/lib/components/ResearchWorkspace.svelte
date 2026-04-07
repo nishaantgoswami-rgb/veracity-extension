@@ -1,8 +1,10 @@
 <script lang="ts">
   import { marked } from 'marked';
   import type { ResearchMode } from '../api';
-  import { deepResearch, streamResearchQuerySSE, getWorkspaceGraph, type ResearchSource } from '../api';
+  import { deepResearch, streamResearchQuerySSE, getWorkspaceGraph, promoteToWorkspace as apiPromoteToWorkspace, type ResearchSource } from '../api';
   import type { EvidenceEntity } from '../types/kg';
+  import type { PromoteWorkspaceRequest } from '../types';
+  import { showError, showSuccess } from '../stores/notifications';
   import EvidencePanel from './EvidencePanel.svelte';
   import TheoryManager from './TheoryManager.svelte';
   import GraphSyncBanner from './GraphSyncBanner.svelte';
@@ -11,7 +13,7 @@
   interface Props {
     mode: ResearchMode;
     onModeChange: (mode: ResearchMode) => void;
-    onPromoteToWorkspace?: (data: { query: string; sources: Array<{ url: string; title: string }> }) => void;
+    onPromoteToWorkspace?: (data: { id: string }) => void;
     /** When set, KG panels are enabled for this workspace */
     workspaceId?: string | null;
   }
@@ -369,8 +371,8 @@
     localStorage.removeItem(SESSION_KEY);
   }
 
-  function promoteToWorkspace() {
-    if (!onPromoteToWorkspace || messages.length === 0) return;
+  async function handlePromoteToWorkspace() {
+    if (messages.length === 0) return;
     const firstUserMsg = messages.find(m => m.role === 'user');
     const query = firstUserMsg?.content ?? 'Research Session';
     const sourceMap = new Map<string, { url: string; title: string }>();
@@ -381,7 +383,38 @@
         }
       }
     }
-    onPromoteToWorkspace({ query, sources: [...sourceMap.values()] });
+
+    try {
+      const request: PromoteWorkspaceRequest = {
+        workspace_type: 'research',
+        template: 'casefile',
+        title: query.slice(0, 100),
+        origin: {
+          kind: 'workbench',
+          session_id: `session_${Date.now()}`,
+          inquiry_id: `inquiry_${Date.now()}`,
+          source: 'research-workspace',
+        },
+        seed: {
+          query,
+          sources: [...sourceMap.values()].map(s => ({ url: s.url, title: s.title })),
+        },
+        monitoring: {
+          enabled: false,
+        },
+        engine: {
+          auto_start: false,
+        },
+      };
+      const response = await apiPromoteToWorkspace(request);
+      showSuccess(`Created workspace "${response.workspace.name}"`);
+      if (onPromoteToWorkspace) {
+        onPromoteToWorkspace({ id: response.workspace.id });
+      }
+    } catch (e) {
+      console.error('Failed to promote to workspace:', e);
+      showError('Failed to create workspace. Please try again.');
+    }
   }
 
   let canPromote = $derived(messages.length > 0 && messages.some(m => m.role === 'assistant' && m.isComplete));
@@ -466,7 +499,7 @@
       </div>
       <div class="rw-topbar-right">
         {#if canPromote && onPromoteToWorkspace}
-          <button class="rw-action" onclick={promoteToWorkspace}>
+          <button class="rw-action" onclick={handlePromoteToWorkspace}>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-6l-2-2H5a2 2 0 0 0-2 2z"/></svg>
             Casefile
           </button>
