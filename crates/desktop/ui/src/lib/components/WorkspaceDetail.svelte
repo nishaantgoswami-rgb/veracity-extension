@@ -501,7 +501,7 @@
             </div>
           {/if}
         </div>
-
+      {/if}
     </div>
   {/if}
 </div>
