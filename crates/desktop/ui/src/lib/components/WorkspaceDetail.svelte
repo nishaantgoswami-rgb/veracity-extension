@@ -1,7 +1,6 @@
 <script lang="ts">
   import {
     getWorkspaceDetail,
-    getWorkspaceSources,
     getWorkspaceNotes,
     addWorkspaceSource,
     addWorkspaceNote,
@@ -11,7 +10,7 @@
     toggleMonitoring,
   } from '../api';
   import { showError, showSuccess } from '../stores/notifications';
-  import type { WorkspaceDetail, WorkspaceSourceInfo, WorkspaceNoteInfo, MonitorUpdate } from '../types';
+  import type { WorkspaceDetail, WorkspaceNoteInfo, MonitorUpdate } from '../types';
 
   interface Props {
     workspaceId: string;
@@ -21,12 +20,11 @@
   let { workspaceId, onBack }: Props = $props();
 
   let detail: WorkspaceDetail | null = $state(null);
-  let sources: WorkspaceSourceInfo[] = $state([]);
   let notes: WorkspaceNoteInfo[] = $state([]);
   let loading = $state(true);
-  let activeTab: 'summary' | 'sources' | 'notes' | 'monitor' = $state('summary');
+  let activeTab: 'summary' | 'analysis' | 'sources' | 'evidence' = $state('summary');
 
-  // Monitor state
+  // Monitor state (kept in header, not a tab)
   let monitorUpdates: MonitorUpdate[] = $state([]);
   let monitoringEnabled = $state(false);
 
@@ -45,7 +43,6 @@
     loading = true;
     try {
       detail = await getWorkspaceDetail(workspaceId);
-      sources = await getWorkspaceSources(workspaceId);
       notes = await getWorkspaceNotes(workspaceId);
       monitoringEnabled = detail?.monitoring_enabled ?? false;
       try { monitorUpdates = await getMonitorUpdates(workspaceId); } catch { /* silent */ }
@@ -81,7 +78,9 @@
         newSourceTitle.trim() || null,
         newSourceType.trim() || null,
       );
-      sources = [source, ...sources];
+      if (detail) {
+        detail = { ...detail, sources: [source, ...detail.sources] };
+      }
       newSourceUrl = '';
       newSourceTitle = '';
       newSourceType = '';
@@ -195,30 +194,46 @@
 
       <div class="header-stats">
         <div class="stat">
-          <span class="stat-value">{sources.length}</span>
+          <span class="stat-value">{detail.sources.length}</span>
           <span class="stat-label">Sources</span>
         </div>
         <div class="stat">
-          <span class="stat-value">{notes.length}</span>
-          <span class="stat-label">Notes</span>
+          <span class="stat-value">{detail.evidence.length}</span>
+          <span class="stat-label">Evidence</span>
         </div>
         <div class="stat">
-          <span class="stat-value">{detail.session_count}</span>
-          <span class="stat-label">Sessions</span>
+          <span class="stat-value">{detail.article_count}</span>
+          <span class="stat-label">Articles</span>
         </div>
+        {#if detail.engine_status}
+          <div class="stat engine-status">
+            <span class="stat-value">{detail.engine_status}</span>
+            <span class="stat-label">Engine</span>
+          </div>
+        {/if}
         <button class="monitoring-toggle" class:enabled={monitoringEnabled} onclick={handleToggleMonitoring} title={monitoringEnabled ? 'Disable monitoring' : 'Enable monitoring'}>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <circle cx="12" cy="12" r="10"/>
             <path d="M12 6v6l4 2"/>
           </svg>
           <span class="stat-label">{monitoringEnabled ? 'Monitoring On' : 'Monitoring Off'}</span>
+          {#if unacknowledgedCount > 0}
+            <span class="update-badge">{unacknowledgedCount}</span>
+          {/if}
         </button>
       </div>
 
-      {#if detail.topics.length > 0}
+      {#if detail.summary?.focus_areas?.length > 0}
         <div class="topic-tags">
-          {#each detail.topics as topic}
-            <span class="topic-tag">{topic}</span>
+          {#each detail.summary.focus_areas as area}
+            <span class="topic-tag">{area}</span>
+          {/each}
+        </div>
+      {/if}
+      {#if detail.summary?.tags?.length > 0}
+        <div class="topic-tags">
+          {#each detail.summary.tags as tag}
+            <span class="topic-tag tag">{tag}</span>
           {/each}
         </div>
       {/if}
@@ -234,25 +249,25 @@
       >Summary</button>
       <button
         class="tab-btn"
+        class:active={activeTab === 'analysis'}
+        role="tab"
+        aria-selected={activeTab === 'analysis'}
+        onclick={() => activeTab = 'analysis'}
+      >Analysis</button>
+      <button
+        class="tab-btn"
         class:active={activeTab === 'sources'}
         role="tab"
         aria-selected={activeTab === 'sources'}
         onclick={() => activeTab = 'sources'}
-      >Sources ({sources.length})</button>
+      >Sources ({detail.sources.length})</button>
       <button
         class="tab-btn"
-        class:active={activeTab === 'notes'}
+        class:active={activeTab === 'evidence'}
         role="tab"
-        aria-selected={activeTab === 'notes'}
-        onclick={() => activeTab = 'notes'}
-      >Notes ({notes.length})</button>
-      <button
-        class="tab-btn"
-        class:active={activeTab === 'monitor'}
-        role="tab"
-        aria-selected={activeTab === 'monitor'}
-        onclick={() => activeTab = 'monitor'}
-      >Updates {#if unacknowledgedCount > 0}<span class="tab-badge">{unacknowledgedCount}</span>{/if}</button>
+        aria-selected={activeTab === 'evidence'}
+        onclick={() => activeTab = 'evidence'}
+      >Evidence ({detail.evidence.length})</button>
     </nav>
 
     <div class="tab-content">
@@ -269,16 +284,36 @@
                 <dt>Template</dt>
                 <dd>{detail.template}</dd>
               {/if}
+              <dt>Type</dt>
+              <dd>{detail.workspace_type}</dd>
               <dt>Status</dt>
               <dd>{detail.status}</dd>
+              {#if detail.engine_status}
+                <dt>Engine Status</dt>
+                <dd>{detail.engine_status}</dd>
+              {/if}
             </dl>
           </div>
 
-          {#if sources.length > 0}
+          {#if detail.summary?.overview}
+            <div class="info-card">
+              <h3>Overview</h3>
+              <p class="overview-text">{detail.summary.overview}</p>
+            </div>
+          {/if}
+
+          {#if detail.analysis?.primary_claim}
+            <div class="info-card">
+              <h3>Primary Claim</h3>
+              <p class="claim-text">{detail.analysis.primary_claim}</p>
+            </div>
+          {/if}
+
+          {#if detail.sources.length > 0}
             <div class="info-card">
               <h3>Recent Sources</h3>
               <ul class="preview-list">
-                {#each sources.slice(0, 5) as source}
+                {#each detail.sources.slice(0, 5) as source}
                   <li>
                     <a href={source.url} target="_blank" rel="noopener noreferrer">{source.title || source.url}</a>
                     {#if source.source_type}
@@ -287,32 +322,80 @@
                   </li>
                 {/each}
               </ul>
-              {#if sources.length > 5}
+              {#if detail.sources.length > 5}
                 <button class="see-all-btn" onclick={() => activeTab = 'sources'}>
-                  See all {sources.length} sources
+                  See all {detail.sources.length} sources
                 </button>
               {/if}
             </div>
           {/if}
 
+          {#if detail.evidence.length > 0}
+            <div class="info-card">
+              <h3>Evidence Summary</h3>
+              <ul class="preview-list">
+                {#each detail.evidence.slice(0, 3) as ev}
+                  <li>
+                    {#if ev.claim}
+                      <p>{ev.claim.slice(0, 120)}{ev.claim.length > 120 ? '...' : ''}</p>
+                    {/if}
+                    {#if ev.credibility_score !== null}
+                      <span class="type-label">Credibility: {ev.credibility_score}%</span>
+                    {/if}
+                  </li>
+                {/each}
+              </ul>
+              {#if detail.evidence.length > 3}
+                <button class="see-all-btn" onclick={() => activeTab = 'evidence'}>
+                  See all {detail.evidence.length} evidence items
+                </button>
+              {/if}
+            </div>
+          {/if}
+        </div>
+
+      {:else if activeTab === 'analysis'}
+        <div class="analysis-tab">
+          <div class="info-card">
+            <h3>Analysis</h3>
+            <dl class="info-grid">
+              {#if detail.analysis?.primary_claim}
+                <dt>Primary Claim</dt>
+                <dd class="claim-text">{detail.analysis.primary_claim}</dd>
+              {/if}
+              {#if detail.analysis?.confidence_level}
+                <dt>Confidence Level</dt>
+                <dd class="confidence-badge" class:high={detail.analysis.confidence_level === 'high'} class:medium={detail.analysis.confidence_level === 'medium'} class:low={detail.analysis.confidence_level === 'low'}>
+                  {detail.analysis.confidence_level}
+                </dd>
+              {/if}
+            </dl>
+          </div>
+
+          {#if detail.analysis?.key_findings?.length > 0}
+            <div class="info-card">
+              <h3>Key Findings</h3>
+              <ul class="findings-list">
+                {#each detail.analysis.key_findings as finding}
+                  <li>{finding}</li>
+                {/each}
+              </ul>
+            </div>
+          {/if}
+
           {#if notes.length > 0}
             <div class="info-card">
-              <h3>Recent Notes</h3>
+              <h3>Notes</h3>
               <ul class="preview-list notes-preview">
-                {#each notes.slice(0, 3) as note}
+                {#each notes.slice(0, 5) as note}
                   <li>
                     <span class="note-badge" style="color: {getNoteTypeColor(note.note_type)}">
                       {getNoteTypeLabel(note.note_type)}
                     </span>
-                    <p>{note.content.slice(0, 120)}{note.content.length > 120 ? '...' : ''}</p>
+                    <p>{note.content.slice(0, 150)}{note.content.length > 150 ? '...' : ''}</p>
                   </li>
                 {/each}
               </ul>
-              {#if notes.length > 3}
-                <button class="see-all-btn" onclick={() => activeTab = 'notes'}>
-                  See all {notes.length} notes
-                </button>
-              {/if}
             </div>
           {/if}
         </div>
@@ -358,13 +441,13 @@
             </div>
           {/if}
 
-          {#if sources.length === 0}
+          {#if detail.sources.length === 0}
             <div class="empty-tab">
               <p>No sources attached yet. Add URLs to track evidence.</p>
             </div>
           {:else}
             <div class="source-list">
-              {#each sources as source (source.id)}
+              {#each detail.sources as source (source.id)}
                 <div class="source-item">
                   <div class="source-info">
                     <a href={source.url} target="_blank" rel="noopener noreferrer" class="source-url">
@@ -386,50 +469,33 @@
           {/if}
         </div>
 
-      {:else if activeTab === 'monitor'}
-        <div class="monitor-tab">
+      {:else if activeTab === 'evidence'}
+        <div class="evidence-tab">
           <div class="tab-header">
-            <h2>Source Updates</h2>
-            {#if unacknowledgedCount > 0}
-              <button class="secondary-btn" onclick={handleAcknowledgeAll}>
-                Mark all read
-              </button>
-            {/if}
+            <h2>Evidence</h2>
           </div>
 
-          {#if !monitoringEnabled}
+          {#if detail.evidence.length === 0}
             <div class="empty-tab">
-              <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" style="opacity: 0.4; margin-bottom: 12px;">
-                <circle cx="12" cy="12" r="10"/>
-                <path d="M12 6v6l4 2"/>
-              </svg>
-              <p>Monitoring is disabled. Enable it to track changes in your sources.</p>
-              <button class="primary-btn" style="margin-top: 12px" onclick={handleToggleMonitoring}>Enable Monitoring</button>
-            </div>
-          {:else if monitorUpdates.length === 0}
-            <div class="empty-tab">
-              <p>No updates detected yet. Changes in your sources will appear here.</p>
+              <p>No evidence items yet. Evidence will appear here as claims are assessed.</p>
             </div>
           {:else}
-            <div class="update-list">
-              {#each monitorUpdates as update (update.id)}
-                <div class="update-item" class:acknowledged={update.acknowledged}>
-                  <div class="update-header">
-                    <a href={update.source_url} target="_blank" rel="noopener noreferrer" class="update-source">
-                      {update.title || update.source_url}
-                    </a>
-                    {#if !update.acknowledged}
-                      <button class="ack-btn" onclick={() => handleAcknowledgeUpdate(update.id)} title="Mark as read">
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                          <path d="M20 6L9 17l-5-5"/>
-                        </svg>
-                      </button>
+            <div class="evidence-list">
+              {#each detail.evidence as ev (ev.id)}
+                <div class="evidence-item">
+                  {#if ev.claim}
+                    <p class="evidence-claim">{ev.claim}</p>
+                  {/if}
+                  <div class="evidence-meta">
+                    {#if ev.credibility_score !== null}
+                      <span class="credibility-score" class:high={ev.credibility_score >= 70} class:medium={ev.credibility_score >= 40 && ev.credibility_score < 70} class:low={ev.credibility_score < 40}>
+                        Credibility: {ev.credibility_score}%
+                      </span>
+                    {/if}
+                    {#if ev.has_primary_source}
+                      <span class="primary-source-badge">Has Primary Source</span>
                     {/if}
                   </div>
-                  {#if update.summary}
-                    <p class="update-summary">{update.summary}</p>
-                  {/if}
-                  <span class="update-time">{formatDate(update.detected_at)}</span>
                 </div>
               {/each}
             </div>
@@ -1095,5 +1161,160 @@
   }
   .spin {
     animation: spin 1.2s linear infinite;
+  }
+
+  /* Analysis tab */
+  .analysis-tab {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+
+  .overview-text {
+    font-size: 0.875rem;
+    color: var(--text-secondary);
+    margin: 0;
+    line-height: 1.6;
+  }
+
+  .claim-text {
+    font-size: 0.875rem;
+    color: var(--text-primary);
+    font-weight: 500;
+    margin: 0;
+    line-height: 1.6;
+  }
+
+  .confidence-badge {
+    display: inline-block;
+    font-size: 0.7rem;
+    font-weight: 600;
+    padding: 2px 10px;
+    border-radius: 4px;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+  }
+
+  .confidence-badge.high {
+    background: color-mix(in srgb, var(--accent-success) 15%, transparent);
+    color: var(--accent-success);
+  }
+
+  .confidence-badge.medium {
+    background: color-mix(in srgb, var(--accent-warning) 15%, transparent);
+    color: var(--accent-warning);
+  }
+
+  .confidence-badge.low {
+    background: color-mix(in srgb, var(--accent-danger) 15%, transparent);
+    color: var(--accent-danger);
+  }
+
+  .findings-list {
+    list-style: disc;
+    padding-left: 20px;
+    margin: 0;
+  }
+
+  .findings-list li {
+    font-size: 0.85rem;
+    color: var(--text-secondary);
+    margin-bottom: 8px;
+    line-height: 1.5;
+  }
+
+  /* Engine status */
+  .engine-status .stat-value {
+    font-size: 0.85rem;
+    color: var(--accent-primary);
+    text-transform: capitalize;
+  }
+
+  .update-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    border-radius: 8px;
+    background: var(--accent-danger);
+    color: white;
+    font-size: 0.6rem;
+    font-weight: 700;
+    margin-left: 4px;
+  }
+
+  .topic-tag.tag {
+    background: color-mix(in srgb, var(--accent-primary) 15%, transparent);
+    color: var(--accent-primary);
+  }
+
+  /* Evidence tab */
+  .evidence-tab {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+
+  .evidence-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .evidence-item {
+    padding: 16px;
+    background: var(--bg-secondary);
+    border: 1px solid var(--glass-border);
+    border-radius: 8px;
+  }
+
+  .evidence-claim {
+    font-size: 0.875rem;
+    color: var(--text-secondary);
+    margin: 0 0 10px 0;
+    line-height: 1.6;
+  }
+
+  .evidence-meta {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .credibility-score {
+    font-size: 0.7rem;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 4px;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+  }
+
+  .credibility-score.high {
+    background: color-mix(in srgb, var(--accent-success) 15%, transparent);
+    color: var(--accent-success);
+  }
+
+  .credibility-score.medium {
+    background: color-mix(in srgb, var(--accent-warning) 15%, transparent);
+    color: var(--accent-warning);
+  }
+
+  .credibility-score.low {
+    background: color-mix(in srgb, var(--accent-danger) 15%, transparent);
+    color: var(--accent-danger);
+  }
+
+  .primary-source-badge {
+    font-size: 0.65rem;
+    padding: 2px 8px;
+    background: color-mix(in srgb, var(--accent-primary) 15%, transparent);
+    color: var(--accent-primary);
+    border-radius: 4px;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
   }
 </style>

@@ -176,7 +176,7 @@ export interface Transport {
   researchQuery(input: ResearchQueryInput, signal?: AbortSignal): Promise<ResearchResult>;
   deepResearch(query: string, maxDepth?: number, signal?: AbortSignal): Promise<ResearchResult>;
   startInvestigation(input: InvestigateRequest, signal?: AbortSignal): Promise<InvestigateResponse>;
-  createWorkspace(name: string, description?: string | null, signal?: AbortSignal): Promise<Workspace>;
+  createWorkspace(name: string, description?: string | null, template?: string | null, workspaceType?: string | null, signal?: AbortSignal): Promise<Workspace>;
   getWorkspaces(signal?: AbortSignal): Promise<Workspace[]>;
   deleteWorkspace(id: string, signal?: AbortSignal): Promise<boolean>;
   updateWorkspace(id: string, name: string, description?: string | null, signal?: AbortSignal): Promise<Workspace>;

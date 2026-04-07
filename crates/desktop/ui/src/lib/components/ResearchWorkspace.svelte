@@ -1,8 +1,10 @@
 <script lang="ts">
   import { marked } from 'marked';
   import type { ResearchMode } from '../api';
-  import { deepResearch, streamResearchQuerySSE, getWorkspaceGraph, type ResearchSource } from '../api';
+  import { deepResearch, streamResearchQuerySSE, getWorkspaceGraph, promoteToWorkspace, type ResearchSource } from '../api';
   import type { EvidenceEntity } from '../types/kg';
+  import type { PromoteWorkspaceRequest } from '../types';
+  import { showError, showSuccess } from '../stores/notifications';
   import EvidencePanel from './EvidencePanel.svelte';
   import TheoryManager from './TheoryManager.svelte';
   import GraphSyncBanner from './GraphSyncBanner.svelte';
@@ -11,7 +13,7 @@
   interface Props {
     mode: ResearchMode;
     onModeChange: (mode: ResearchMode) => void;
-    onPromoteToWorkspace?: (data: { query: string; sources: Array<{ url: string; title: string }> }) => void;
+    onPromoteToWorkspace?: (data: { id: string }) => void;
     /** When set, KG panels are enabled for this workspace */
     workspaceId?: string | null;
   }
@@ -369,8 +371,8 @@
     localStorage.removeItem(SESSION_KEY);
   }
 
-  function promoteToWorkspace() {
-    if (!onPromoteToWorkspace || messages.length === 0) return;
+  async function promoteToWorkspace() {
+    if (messages.length === 0) return;
     const firstUserMsg = messages.find(m => m.role === 'user');
     const query = firstUserMsg?.content ?? 'Research Session';
     const sourceMap = new Map<string, { url: string; title: string }>();
@@ -381,7 +383,38 @@
         }
       }
     }
-    onPromoteToWorkspace({ query, sources: [...sourceMap.values()] });
+
+    try {
+      const request: PromoteWorkspaceRequest = {
+        workspace_type: 'research',
+        template: 'casefile',
+        title: query.slice(0, 100),
+        origin: {
+          kind: 'workbench',
+          session_id: `session_${Date.now()}`,
+          inquiry_id: `inquiry_${Date.now()}`,
+          source: 'research-workspace',
+        },
+        seed: {
+          query,
+          sources: [...sourceMap.values()].map(s => ({ url: s.url, title: s.title })),
+        },
+        monitoring: {
+          enabled: false,
+        },
+        engine: {
+          auto_start: false,
+        },
+      };
+      const response = await promoteToWorkspace(request);
+      showSuccess(`Created workspace "${response.workspace.name}"`);
+      if (onPromoteToWorkspace) {
+        onPromoteToWorkspace({ id: response.workspace.id });
+      }
+    } catch (e) {
+      console.error('Failed to promote to workspace:', e);
+      showError('Failed to create workspace. Please try again.');
+    }
   }
 
   let canPromote = $derived(messages.length > 0 && messages.some(m => m.role === 'assistant' && m.isComplete));

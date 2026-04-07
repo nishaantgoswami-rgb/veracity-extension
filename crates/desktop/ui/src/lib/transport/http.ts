@@ -398,10 +398,10 @@ export function createHttpTransport(config?: TransportConfig): Transport {
       });
     },
 
-    async createWorkspace(name: string, description?: string | null): Promise<Workspace> {
+    async createWorkspace(name: string, description?: string | null, template?: string | null, workspaceType?: string | null): Promise<Workspace> {
       return request<Workspace>('/api/workspaces', {
         method: 'POST',
-        body: JSON.stringify({ name, description }),
+        body: JSON.stringify({ name, description, template, workspace_type: workspaceType }),
       });
     },
 

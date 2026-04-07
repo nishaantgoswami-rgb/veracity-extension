@@ -34,6 +34,8 @@ import type {
   ResearchMode,
   ResearchSource,
   InvestigateRequest,
+  PromoteWorkspaceRequest,
+  PromoteWorkspaceResponse,
 } from './types';
 
 let transport: Transport | null = null;
@@ -412,9 +414,15 @@ export function streamChatSSE(
 
 export async function createWorkspace(
   name: string,
-  description?: string | null
+  description?: string | null,
+  template?: string | null,
+  workspaceType?: string | null,
 ): Promise<Workspace> {
-  return getTransport().createWorkspace(name, description);
+  return getTransport().createWorkspace(name, description, template, workspaceType);
+}
+
+export async function promoteToWorkspace(input: PromoteWorkspaceRequest): Promise<PromoteWorkspaceResponse> {
+  return getTransport().promoteToWorkspace(input);
 }
 
 export async function getWorkspaces(): Promise<Workspace[]> {
