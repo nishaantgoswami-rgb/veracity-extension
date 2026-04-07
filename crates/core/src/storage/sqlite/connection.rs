@@ -102,6 +102,21 @@ impl SqlitePool {
                 "add_workspace_monitoring_enabled",
                 "ALTER TABLE workspaces ADD COLUMN monitoring_enabled INTEGER NOT NULL DEFAULT 0",
             ),
+            (
+                5,
+                "add_workspace_type",
+                "ALTER TABLE workspaces ADD COLUMN workspace_type TEXT NOT NULL DEFAULT 'research'",
+            ),
+            (
+                6,
+                "add_workspace_engine_status",
+                "ALTER TABLE workspaces ADD COLUMN engine_status TEXT",
+            ),
+            (
+                7,
+                "add_workspace_last_reviewed_at",
+                "ALTER TABLE workspaces ADD COLUMN last_reviewed_at TEXT",
+            ),
         ];
 
         for (version, name, sql) in migrations {

@@ -573,8 +573,11 @@ pub struct Workspace {
     pub topics: Vec<String>,
     pub session_count: i32,
     pub template: Option<String>,
+    pub workspace_type: String,
     pub status: String,
     pub monitoring_enabled: bool,
+    pub engine_status: Option<String>,
+    pub last_reviewed_at: Option<String>,
     pub created_at: String,
     pub updated_at: String,
 }
