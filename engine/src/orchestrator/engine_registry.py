@@ -12,8 +12,22 @@ class EngineRegistry:
     def start(cls, workspace_id: str, initial_kg: dict | None = None,
               initial_model: dict | None = None, poll_interval: int = 300,
               kg_repo=None, focus_id: str | None = None,
-              user_id: str = "anonymous") -> ResearcherEngine:
-        """Start a new engine for a workspace."""
+              user_id: str = "anonymous",
+              initial_query: str | None = None,
+              initial_sources: list[str] | None = None) -> ResearcherEngine:
+        """Start a new engine for a workspace.
+        
+        Args:
+            workspace_id: Canonical workspace identifier
+            initial_kg: Optional initial knowledge graph seed
+            initial_model: Optional initial working model seed
+            poll_interval: Seconds between investigation cycles
+            kg_repo: Optional KG repository for persistence
+            focus_id: Focus area identifier
+            user_id: User identifier
+            initial_query: Optional query/focus statement from promotion seed
+            initial_sources: Optional list of source URLs from promotion seed
+        """
         if workspace_id in cls._engines:
             existing = cls._engines[workspace_id]
             if existing.state == EngineState.ACTIVE:
@@ -23,7 +37,7 @@ class EngineRegistry:
             workspace_id, poll_interval, kg_repo=kg_repo,
             focus_id=focus_id, user_id=user_id,
         )
-        engine.start(initial_kg, initial_model)
+        engine.start(initial_kg, initial_model, initial_query, initial_sources)
         cls._engines[workspace_id] = engine
         return engine
 

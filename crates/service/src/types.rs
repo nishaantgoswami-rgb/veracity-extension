@@ -564,6 +564,99 @@ pub struct ResearchQueryInput {
 // Workspace DTO
 // ============================================================================
 
+/// Investigation engine status per ADR-0019 and investigation-engine-integration-contract.
+/// This type surfaces investigation-only fields so workspace detail projection can use them directly.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum InvestigationEngineStatus {
+    /// Engine is running and actively processing
+    Active,
+    /// Engine is paused (can be resumed)
+    Paused,
+    /// Engine is starting up
+    Starting,
+    /// Engine is not running (stopped or never started)
+    Stopped,
+    /// Engine failed to start (recoverable, workspace still exists)
+    StartFailed,
+    /// Engine is not available (e.g., Python engine offline)
+    Unavailable,
+}
+
+impl InvestigationEngineStatus {
+    /// Parse from string representation stored in workspace.engine_status
+    pub fn from_str(s: &str) -> Option<Self> {
+        match s {
+            "active" => Some(Self::Active),
+            "paused" => Some(Self::Paused),
+            "starting" => Some(Self::Starting),
+            "stopped" => Some(Self::Stopped),
+            "start_failed" => Some(Self::StartFailed),
+            "unavailable" => Some(Self::Unavailable),
+            _ => None,
+        }
+    }
+
+    /// Convert to string for storage in workspace.engine_status
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Active => "active",
+            Self::Paused => "paused",
+            Self::Starting => "starting",
+            Self::Stopped => "stopped",
+            Self::StartFailed => "start_failed",
+            Self::Unavailable => "unavailable",
+        }
+    }
+}
+
+impl Default for InvestigationEngineStatus {
+    fn default() -> Self {
+        Self::Stopped
+    }
+}
+
+/// Engine status details for investigation workspaces.
+/// This struct provides richer status information than the simple engine_status string.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct InvestigationEngineStatusDetail {
+    /// Current engine status
+    pub status: InvestigationEngineStatus,
+    /// Number of investigation cycles completed
+    pub cycle_count: Option<u32>,
+    /// Knowledge graph statistics
+    pub knowledge_graph: Option<KnowledgeGraphStats>,
+    /// Working model summary
+    pub working_model: Option<serde_json::Value>,
+    /// Last activity timestamp
+    pub last_activity: Option<String>,
+}
+
+impl Default for InvestigationEngineStatusDetail {
+    fn default() -> Self {
+        Self {
+            status: InvestigationEngineStatus::Stopped,
+            cycle_count: None,
+            knowledge_graph: None,
+            working_model: None,
+            last_activity: None,
+        }
+    }
+}
+
+/// Statistics about the investigation knowledge graph.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct KnowledgeGraphStats {
+    /// Number of claims extracted
+    pub claims: usize,
+    /// Number of evidence units
+    pub evidence: usize,
+    /// Number of sources processed
+    pub sources: usize,
+    /// Number of connections/relationships
+    pub connections: usize,
+}
+
 /// Research workspace.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Workspace {
@@ -576,6 +669,9 @@ pub struct Workspace {
     pub workspace_type: String,
     pub status: String,
     pub monitoring_enabled: bool,
+    /// Engine status per ADR-0020 and investigation-engine-integration-contract.
+    /// For investigation workspaces: "active", "paused", "starting", "stopped", "start_failed", or "unavailable"
+    /// For research workspaces: None (engine not applicable)
     pub engine_status: Option<String>,
     pub last_reviewed_at: Option<String>,
     pub created_at: String,

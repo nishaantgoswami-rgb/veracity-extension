@@ -257,6 +257,11 @@ pub async fn get_workspace_notes(
 
 /// Promote a workbench session to a durable workspace.
 /// Creates the workspace with canonical fields, seeds content, and optionally starts the engine.
+///
+/// Per ADR-0019 and investigation-engine-integration-contract:
+/// - Only `investigation` workspaces may request engine startup
+/// - Engine-start failures are recoverable post-create failures (workspace is NOT rolled back)
+/// - The engine is projected as workspace behavior, not a separate product object
 pub async fn promote_workspace(
     state: &ServiceState,
     workspace_type: String,
@@ -275,22 +280,19 @@ pub async fn promote_workspace(
         )));
     }
 
-    // Do not auto-start engine for research workspaces
-    let engine_start = if workspace_type == "investigation" && auto_start_engine {
-        true
-    } else {
-        false
-    };
+    // Per contract: only investigation workspaces may request engine startup
+    let should_start_engine = workspace_type == "investigation" && auto_start_engine;
 
-    // Create the workspace
+    // Create the workspace first (engine status will be updated after start attempt)
     let mut ws = CoreWorkspace::new(name.clone(), description.clone());
     ws.user_id = user_id;
     ws.workspace_type = workspace_type.clone();
     ws.template = template.clone();
     ws.monitoring_enabled = monitoring_enabled;
 
-    if engine_start {
-        ws.engine_status = Some("active".to_string());
+    // Tentatively set engine status to "starting" for investigation workspaces
+    if should_start_engine {
+        ws.engine_status = Some("starting".to_string());
     }
 
     state
@@ -303,8 +305,66 @@ pub async fn promote_workspace(
         id = %ws.id,
         name = %ws.name,
         workspace_type = %ws.workspace_type,
-        engine_start = engine_start,
+        should_start_engine = should_start_engine,
         "Promoted to workspace"
+    );
+
+    // Attempt to start the engine (recoverable failure per contract)
+    // If this fails, workspace stays created - engine failure is logged but not propagated
+    let engine_started = if should_start_engine {
+        match attempt_engine_start(state, &ws.id.to_string()).await {
+            Ok(true) => {
+                // Update workspace status to active
+                if let Ok(Some(mut updated)) = state.workspaces.get_by_id(&ws.id.to_string()).await {
+                    updated.engine_status = Some("active".to_string());
+                    let _ = state.workspaces.update(&updated).await;
+                    if let Ok(Some(updated_ws)) = state.workspaces.get_by_id(&ws.id.to_string()).await {
+                        ws = updated_ws;
+                    }
+                }
+                true
+            }
+            Ok(false) => {
+                // Engine not available - mark as unavailable, keep workspace
+                tracing::warn!(
+                    workspace_id = %ws.id,
+                    "Engine not available, workspace created without active engine"
+                );
+                if let Ok(Some(mut updated)) = state.workspaces.get_by_id(&ws.id.to_string()).await {
+                    updated.engine_status = Some("unavailable".to_string());
+                    let _ = state.workspaces.update(&updated).await;
+                    if let Ok(Some(updated_ws)) = state.workspaces.get_by_id(&ws.id.to_string()).await {
+                        ws = updated_ws;
+                    }
+                }
+                false
+            }
+            Err(e) => {
+                // Engine start failed - recoverable failure, workspace stays
+                tracing::error!(
+                    workspace_id = %ws.id,
+                    error = %e,
+                    "Engine start failed, workspace created with degraded state"
+                );
+                if let Ok(Some(mut updated)) = state.workspaces.get_by_id(&ws.id.to_string()).await {
+                    updated.engine_status = Some("start_failed".to_string());
+                    let _ = state.workspaces.update(&updated).await;
+                    if let Ok(Some(updated_ws)) = state.workspaces.get_by_id(&ws.id.to_string()).await {
+                        ws = updated_ws;
+                    }
+                }
+                false
+            }
+        }
+    } else {
+        false
+    };
+
+    tracing::info!(
+        workspace_id = %ws.id,
+        engine_started = engine_started,
+        engine_status = ?ws.engine_status,
+        "Workspace promotion completed"
     );
 
     let workspace_dto = to_dto(ws.clone());
@@ -318,6 +378,22 @@ pub async fn promote_workspace(
     };
 
     Ok((workspace_dto, detail))
+}
+
+/// Attempt to start the investigation engine for a workspace.
+/// Returns Ok(true) if engine started, Ok(false) if unavailable, Err if failed.
+/// Per contract: failures are recoverable - workspace stays created regardless.
+async fn attempt_engine_start(
+    _state: &ServiceState,
+    _workspace_id: &str,
+) -> ServiceResult<bool> {
+    // Note: Actual engine start is handled by the API layer via HTTP to the Python engine.
+    // This function represents the contract point where engine availability would be checked.
+    // For now, return Ok(false) to indicate engine should be started via API layer.
+    // 
+    // In a future iteration, this could make an HTTP call to check engine availability
+    // or directly invoke the engine registry if co-located.
+    Ok(false)
 }
 
 /// Seed notes and sources into a workspace after promotion.
