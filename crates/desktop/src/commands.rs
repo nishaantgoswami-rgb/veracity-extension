@@ -862,7 +862,7 @@ pub async fn start_oauth_server(app: AppHandle) -> CommandResult<u16> {
 // Workspace Commands
 // ============================================================================
 
-use veracity_service::types::{Workspace, WorkspaceDetail};
+use veracity_service::types::{Workspace, WorkspaceDetail, WorkspaceNoteInfo};
 
 #[tauri::command]
 pub async fn create_workspace(
@@ -871,7 +871,7 @@ pub async fn create_workspace(
     description: Option<String>,
 ) -> CommandResult<Workspace> {
     Ok(
-        veracity_service::workspace::create_workspace(&state.service, name, description, None)
+        veracity_service::workspace::create_workspace(&state.service, name, description, None, None, None)
             .await?,
     )
 }

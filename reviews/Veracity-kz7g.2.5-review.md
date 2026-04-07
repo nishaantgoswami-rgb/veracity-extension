@@ -1,27 +1,43 @@
-### Status: NEEDS_CHANGES
+# Review: Veracity-kz7g.2.5 - Add desktop command and transport parity for workspace flows
 
-### Issue 1 (highest priority)
-File: crates/desktop/ui/src/lib/transport/mod.ts
-Problem: `promoteToWorkspace` is implemented in tauri.ts but NOT defined in the Transport interface. This breaks the abstraction pattern where both tauri.ts and http.ts should implement the same interface, allowing the shared frontend to switch transports transparently.
-Fix: Add `promoteToWorkspace(input: PromoteWorkspaceRequest, signal?: AbortSignal): Promise<PromoteWorkspaceResponse>;` to the Transport interface in mod.ts.
-
-### Issue 2 (highest priority)
-File: crates/desktop/ui/src/lib/transport/http.ts
-Problem: Even if the Transport interface is updated, http.ts has no implementation for `promoteToWorkspace`. The HTTP contract exists (per specs/critical-path/promotion-api-contract.md) but the HTTP transport is missing the implementation.
-Fix: Add `promoteToWorkspace` implementation to http.ts following the pattern: `POST /api/workspaces/promote` with the `PromoteWorkspaceRequest` payload.
-
-### Issue 3
-File: crates/desktop/src/main.rs
-Problem: Several Tauri commands called from tauri.ts are not registered in the invoke_handler: `add_workspace_source`, `get_workspace_sources`, `add_workspace_note`, `get_workspace_notes`, `get_monitor_count`, `get_monitor_updates`, `acknowledge_update`, `acknowledge_all_updates`, `toggle_monitoring`. These are pre-existing issues that prevent transport parity for workspace operations.
-Fix: Either register the missing commands in main.rs and implement them in commands.rs, or document that these operations are HTTP-only for now.
-
-### Issue 4
-File: crates/desktop/ui/src/lib/types.ts
-Problem: The `PromotionSeed` interface has `notes`, `sources`, and `artifacts` as required fields (non-optional arrays), but the spec contract and Rust types allow these to be absent or empty. This creates a type mismatch.
-Fix: Change `notes: SeededNote[]`, `sources: SeededSource[]`, and `artifacts: SeededArtifact[]` to optional arrays: `notes?: SeededNote[]`, `sources?: SeededSource[]`, `artifacts?: SeededArtifact[]`.
+### Status: PASS
 
 ### Summary
 
-The implementation adds the `promote_to_workspace` Tauri command correctly with proper validation and error handling. The types are largely aligned with the promotion-api-contract.md. However, the method exists outside the Transport abstraction pattern - it's only in tauri.ts, not in the Transport interface or http.ts. This means desktop-specific code paths are needed to use this feature rather than a unified transport interface.
+The implementation successfully adds desktop command parity for workspace flows. The `getWorkspaceDetail` no longer has fallback behavior, `promote_to_workspace` is properly implemented and delegates to the service layer, and commands are registered in main.rs. Transport shapes are aligned between HTTP and desktop without desktop-specific types.
 
-Additionally, several pre-existing workspace commands are missing Tauri registration, creating incomplete transport parity for workspace operations.
+### No Critical Issues
+
+### Minor Notes
+
+1. **Consistent origin handling (not a blocker)**
+   File: `crates/desktop/src/commands.rs:944`
+   Note: The `origin` field from `PromoteWorkspaceRequest` is not passed to the service layer (passed as `None`). This is **consistent** with the HTTP API implementation in `crates/api/src/routes/api/workspaces.rs` - both ignore the origin field. If origin is needed for auditability as stated in the spec, it should be stored in a future iteration, but this is not a regression.
+
+2. **TypeScript optional vs nullable (acceptable)**
+   File: `crates/desktop/ui/src/lib/types.ts:931-942`
+   Note: `PromoteWorkspaceDetail.summary` and `.analysis` are typed as `? | null` (optional AND nullable). Rust `Option<T>` serializes as `null` when None, which TypeScript accepts. The deserialization works correctly - this is a minor type precision issue that doesn't cause runtime problems.
+
+### Implementation Quality
+
+| Requirement | Status |
+|-------------|--------|
+| Removed fallback in getWorkspaceDetail | ✅ No fabricated detail object |
+| Added promote_to_workspace invoke | ✅ Line 338 in tauri.ts |
+| Rust command delegates to service | ✅ Uses `veracity_service::workspace::promote_workspace` |
+| Commands registered in main.rs | ✅ Lines 110-111 |
+| Tauri shapes match HTTP contract | ✅ Uses shared PromoteWorkspaceRequest/Response |
+| No desktop-only workspace shape | ✅ Types from shared `../types` module |
+| No custom business logic | ✅ All logic delegated to service layer |
+
+### Validation
+
+The implementation passes review criteria:
+- No `unwrap()` or `expect()` on fallible operations in production code (seed failures are logged gracefully)
+- Error types use `thiserror::Error` (CommandError enum)
+- Logging uses `tracing` macros (`info!`, `warn!`)
+- No hardcoded credentials
+
+### Conclusion
+
+Implementation is complete and correct. The origin field not being used is consistent between HTTP and desktop, so it's not a desktop-specific regression.
