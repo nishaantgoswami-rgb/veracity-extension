@@ -852,6 +852,103 @@ export interface WorkspaceNoteInfo {
   updated_at: string;
 }
 
+// ============================================================================
+// Workspace Promotion Types (Canonical Block 2 Contract)
+// ============================================================================
+
+/** Origin information for workspace promotion (per promotion-api-contract.md) */
+export interface PromotionOrigin {
+  /** Kind of source (e.g., "workbench") */
+  kind: string;
+  /** Session identifier */
+  session_id: string;
+  /** Inquiry identifier */
+  inquiry_id: string;
+  /** Source of promotion */
+  source: string;
+}
+
+/** Seeded note during workspace promotion */
+export interface SeededNote {
+  content: string;
+}
+
+/** Seeded source during workspace promotion */
+export interface SeededSource {
+  url: string;
+  title?: string | null;
+}
+
+/** Seeded artifact during workspace promotion */
+export interface SeededArtifact {
+  artifact_type: string;
+  label: string;
+  payload: Record<string, unknown>;
+}
+
+/** Seed data for workspace promotion */
+export interface PromotionSeed {
+  query?: string | null;
+  summary_seed?: string | null;
+  notes?: SeededNote[];
+  sources?: SeededSource[];
+  artifacts?: SeededArtifact[];
+}
+
+/** Engine configuration for workspace promotion */
+export interface EngineConfig {
+  auto_start: boolean;
+  initial_kg?: unknown | null;
+  initial_model?: string | null;
+}
+
+/** Monitoring configuration for workspace promotion */
+export interface MonitoringConfig {
+  enabled: boolean;
+}
+
+/** Request payload for workspace promotion (canonical Block 2 contract) */
+export interface PromoteWorkspaceRequest {
+  workspace_type: string;
+  template?: string | null;
+  title: string;
+  description?: string | null;
+  origin: PromotionOrigin;
+  seed?: PromotionSeed | null;
+  monitoring: MonitoringConfig;
+  engine: EngineConfig;
+}
+
+/** Result of workspace promotion */
+export interface PromotionResult {
+  seeded_sources: number;
+  seeded_artifacts: number;
+  seeded_notes: number;
+  engine_started: boolean;
+}
+
+/** Detail section for promotion response (per contract) */
+export interface PromoteWorkspaceDetail {
+  summary?: {
+    overview?: string | null;
+    focus_areas: string[];
+  } | null;
+  analysis?: {
+    primary_claim?: string | null;
+    key_findings: string[];
+    confidence_level?: string | null;
+  } | null;
+  sources: WorkspaceSourceInfo[];
+  evidence: unknown[];
+}
+
+/** Response for workspace promotion endpoint */
+export interface PromoteWorkspaceResponse {
+  workspace: Workspace;
+  detail: PromoteWorkspaceDetail;
+  promotion_result: PromotionResult;
+}
+
 /** A monitor update detected for a workspace source */
 export interface MonitorUpdate {
   id: string;

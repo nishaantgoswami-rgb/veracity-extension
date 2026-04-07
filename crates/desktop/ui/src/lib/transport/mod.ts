@@ -30,6 +30,8 @@ import type {
   ResearchMode,
   InvestigateRequest,
   InvestigateResponse,
+  PromoteWorkspaceRequest,
+  PromoteWorkspaceResponse,
 } from '../types';
 
 import type {
@@ -79,6 +81,8 @@ export type {
   ResearchMode,
   InvestigateRequest,
   InvestigateResponse,
+  PromoteWorkspaceRequest,
+  PromoteWorkspaceResponse,
 };
 
 export type {
@@ -177,6 +181,7 @@ export interface Transport {
   deleteWorkspace(id: string, signal?: AbortSignal): Promise<boolean>;
   updateWorkspace(id: string, name: string, description?: string | null, signal?: AbortSignal): Promise<Workspace>;
   getWorkspaceDetail(id: string, signal?: AbortSignal): Promise<WorkspaceDetail>;
+  promoteToWorkspace(input: PromoteWorkspaceRequest, signal?: AbortSignal): Promise<PromoteWorkspaceResponse>;
   addWorkspaceSource(workspaceId: string, url: string, title?: string | null, sourceType?: string | null, signal?: AbortSignal): Promise<WorkspaceSourceInfo>;
   getWorkspaceSources(workspaceId: string, signal?: AbortSignal): Promise<WorkspaceSourceInfo[]>;
   addWorkspaceNote(workspaceId: string, content: string, noteType?: string | null, signal?: AbortSignal): Promise<WorkspaceNoteInfo>;

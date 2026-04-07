@@ -29,6 +29,8 @@ import type {
   WorkspaceNoteInfo,
   MonitorUpdate,
   SearxngStatus,
+  PromoteWorkspaceRequest,
+  PromoteWorkspaceResponse,
 } from '../types';
 
 export function createTauriTransport(config?: TransportConfig): Transport {
@@ -330,6 +332,10 @@ export function createTauriTransport(config?: TransportConfig): Transport {
 
     async getWorkspaceNotes(workspaceId: string, _signal?: AbortSignal): Promise<WorkspaceNoteInfo[]> {
       return invoke<WorkspaceNoteInfo[]>('get_workspace_notes', { workspaceId });
+    },
+
+    async promoteToWorkspace(input: PromoteWorkspaceRequest, _signal?: AbortSignal): Promise<PromoteWorkspaceResponse> {
+      return invoke<PromoteWorkspaceResponse>('promote_to_workspace', { input });
     },
 
     async getMonitorCount(_signal?: AbortSignal): Promise<number> {

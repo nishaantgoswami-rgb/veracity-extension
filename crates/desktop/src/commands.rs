@@ -862,7 +862,7 @@ pub async fn start_oauth_server(app: AppHandle) -> CommandResult<u16> {
 // Workspace Commands
 // ============================================================================
 
-use veracity_service::types::{Workspace, WorkspaceDetail};
+use veracity_service::types::{Workspace, WorkspaceDetail, WorkspaceNoteInfo, WorkspaceSourceInfo};
 
 #[tauri::command]
 pub async fn create_workspace(
@@ -871,7 +871,7 @@ pub async fn create_workspace(
     description: Option<String>,
 ) -> CommandResult<Workspace> {
     Ok(
-        veracity_service::workspace::create_workspace(&state.service, name, description, None)
+        veracity_service::workspace::create_workspace(&state.service, name, description, None, None, None)
             .await?,
     )
 }
@@ -910,6 +910,242 @@ pub async fn get_workspace_detail(
         ));
     }
     Ok(veracity_service::workspace::get_workspace_detail(&state.service, &id).await?)
+}
+
+use veracity_service::types::{
+    PromoteWorkspaceRequest, PromoteWorkspaceResponse,
+};
+
+#[tauri::command]
+pub async fn promote_to_workspace(
+    state: State<'_, AppState>,
+    input: PromoteWorkspaceRequest,
+) -> CommandResult<PromoteWorkspaceResponse> {
+    if !state.is_ready() {
+        return Err(CommandError::StateNotInitialized(
+            "Database initializing".into(),
+        ));
+    }
+
+    // Validate engine.auto_start is only valid for investigation workspaces
+    if input.engine.auto_start && input.workspace_type == "research" {
+        return Err(CommandError::InvalidInput(
+            "engine.auto_start is not valid for research workspaces".to_string(),
+        ));
+    }
+
+    // Create the workspace
+    let (workspace, detail) = veracity_service::workspace::promote_workspace(
+        &state.service,
+        input.workspace_type.clone(),
+        input.template.clone(),
+        input.title.clone(),
+        input.description.clone(),
+        None,
+        input.monitoring.enabled,
+        input.engine.auto_start,
+    )
+    .await?;
+
+    let workspace_id = workspace.id.clone();
+
+    // Seed content from the payload (non-blocking)
+    let mut seeded_notes = 0;
+    let mut seeded_sources = 0;
+    let seeded_artifacts = input.seed.as_ref().map(|s| s.artifacts.len()).unwrap_or(0);
+
+    if let Some(seed) = &input.seed {
+        // Extract notes from seed
+        let note_contents: Vec<String> = seed
+            .notes
+            .iter()
+            .map(|n| n.content.clone())
+            .collect();
+
+        // Extract sources from seed
+        let source_tuples: Vec<(String, Option<String>)> = seed
+            .sources
+            .iter()
+            .map(|s| (s.url.clone(), s.title.clone()))
+            .collect();
+
+        match veracity_service::workspace::seed_workspace_content(
+            &state.service,
+            &workspace_id,
+            note_contents,
+            source_tuples,
+        )
+        .await
+        {
+            Ok((notes, sources)) => {
+                seeded_notes = notes;
+                seeded_sources = sources;
+            }
+            Err(e) => {
+                tracing::warn!(workspace_id = %workspace_id, error = %e, "Failed to seed workspace content");
+            }
+        }
+    }
+
+    // Determine if engine was started
+    let engine_started = workspace.engine_status.as_deref() == Some("active");
+
+    let promotion_result = veracity_service::types::PromotionResult {
+        seeded_sources,
+        seeded_artifacts,
+        seeded_notes,
+        engine_started,
+    };
+
+    tracing::info!(
+        workspace_id = %workspace_id,
+        seeded_notes = seeded_notes,
+        seeded_sources = seeded_sources,
+        engine_started = engine_started,
+        "Workspace promotion completed"
+    );
+
+    Ok(PromoteWorkspaceResponse {
+        workspace,
+        detail,
+        promotion_result,
+    })
+}
+
+// Workspace Source Commands
+#[tauri::command]
+pub async fn add_workspace_source(
+    state: State<'_, AppState>,
+    workspace_id: String,
+    url: String,
+    title: Option<String>,
+    source_type: Option<String>,
+) -> CommandResult<WorkspaceSourceInfo> {
+    if !state.is_ready() {
+        return Err(CommandError::StateNotInitialized(
+            "Database initializing".into(),
+        ));
+    }
+    Ok(veracity_service::workspace::add_workspace_source(
+        &state.service,
+        &workspace_id,
+        &url,
+        title.as_deref(),
+        source_type.as_deref(),
+    )
+    .await?)
+}
+
+#[tauri::command]
+pub async fn get_workspace_sources(
+    state: State<'_, AppState>,
+    workspace_id: String,
+) -> CommandResult<Vec<WorkspaceSourceInfo>> {
+    if !state.is_ready() {
+        return Err(CommandError::StateNotInitialized(
+            "Database initializing".into(),
+        ));
+    }
+    Ok(veracity_service::workspace::get_workspace_sources(&state.service, &workspace_id).await?)
+}
+
+// Workspace Note Commands
+#[tauri::command]
+pub async fn add_workspace_note(
+    state: State<'_, AppState>,
+    workspace_id: String,
+    content: String,
+    note_type: Option<String>,
+) -> CommandResult<WorkspaceNoteInfo> {
+    if !state.is_ready() {
+        return Err(CommandError::StateNotInitialized(
+            "Database initializing".into(),
+        ));
+    }
+    Ok(veracity_service::workspace::add_workspace_note(
+        &state.service,
+        &workspace_id,
+        &content,
+        note_type.as_deref(),
+    )
+    .await?)
+}
+
+#[tauri::command]
+pub async fn get_workspace_notes(
+    state: State<'_, AppState>,
+    workspace_id: String,
+) -> CommandResult<Vec<WorkspaceNoteInfo>> {
+    if !state.is_ready() {
+        return Err(CommandError::StateNotInitialized(
+            "Database initializing".into(),
+        ));
+    }
+    Ok(veracity_service::workspace::get_workspace_notes(&state.service, &workspace_id).await?)
+}
+
+// Monitor Commands
+use veracity_service::monitor::MonitorUpdate as MonitorUpdateInfo;
+
+#[tauri::command]
+pub async fn get_monitor_count(state: State<'_, AppState>) -> CommandResult<usize> {
+    if !state.is_ready() {
+        return Err(CommandError::StateNotInitialized(
+            "Database initializing".into(),
+        ));
+    }
+    Ok(veracity_service::monitor::count_unacknowledged(&state.service).await?)
+}
+
+#[tauri::command]
+pub async fn get_monitor_updates(
+    state: State<'_, AppState>,
+    workspace_id: String,
+    include_acknowledged: bool,
+) -> CommandResult<Vec<MonitorUpdateInfo>> {
+    if !state.is_ready() {
+        return Err(CommandError::StateNotInitialized(
+            "Database initializing".into(),
+        ));
+    }
+    Ok(veracity_service::monitor::get_updates(&state.service, &workspace_id, include_acknowledged).await?)
+}
+
+#[tauri::command]
+pub async fn acknowledge_update(state: State<'_, AppState>, id: String) -> CommandResult<bool> {
+    if !state.is_ready() {
+        return Err(CommandError::StateNotInitialized(
+            "Database initializing".into(),
+        ));
+    }
+    Ok(veracity_service::monitor::acknowledge_update(&state.service, &id).await?)
+}
+
+#[tauri::command]
+pub async fn acknowledge_all_updates(
+    state: State<'_, AppState>,
+    workspace_id: String,
+) -> CommandResult<usize> {
+    if !state.is_ready() {
+        return Err(CommandError::StateNotInitialized(
+            "Database initializing".into(),
+        ));
+    }
+    Ok(veracity_service::monitor::acknowledge_all(&state.service, &workspace_id).await?)
+}
+
+#[tauri::command]
+pub async fn toggle_monitoring(
+    state: State<'_, AppState>,
+    workspace_id: String,
+    enabled: bool,
+) -> CommandResult<bool> {
+    if !state.is_ready() {
+        return Err(CommandError::StateNotInitialized(
+            "Database initializing".into(),
+        ));
+    }
+    Ok(veracity_service::monitor::toggle_monitoring(&state.service, &workspace_id, enabled).await?)
 }
 
 #[cfg(test)]
