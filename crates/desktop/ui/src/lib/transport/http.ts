@@ -29,6 +29,8 @@ import type {
   MonitorUpdate,
   SearxngStatus,
   InvestigateRequest,
+  PromoteWorkspaceRequest,
+  PromoteWorkspaceResponse,
 } from '../types';
 import type {
   WorkspaceGraph,
@@ -420,6 +422,13 @@ export function createHttpTransport(config?: TransportConfig): Transport {
 
     async getWorkspaceDetail(id: string): Promise<WorkspaceDetail> {
       return request<WorkspaceDetail>(`/api/workspaces/${id}`);
+    },
+
+    async promoteToWorkspace(input: PromoteWorkspaceRequest): Promise<PromoteWorkspaceResponse> {
+      return request<PromoteWorkspaceResponse>('/api/workspaces/promote', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      });
     },
 
     async addWorkspaceSource(workspaceId: string, url: string, title?: string | null, sourceType?: string | null): Promise<WorkspaceSourceInfo> {

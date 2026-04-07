@@ -890,9 +890,9 @@ export interface SeededArtifact {
 export interface PromotionSeed {
   query?: string | null;
   summary_seed?: string | null;
-  notes: SeededNote[];
-  sources: SeededSource[];
-  artifacts: SeededArtifact[];
+  notes?: SeededNote[];
+  sources?: SeededSource[];
+  artifacts?: SeededArtifact[];
 }
 
 /** Engine configuration for workspace promotion */

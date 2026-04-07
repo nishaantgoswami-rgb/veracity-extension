@@ -1012,6 +1012,142 @@ pub async fn promote_to_workspace(
     })
 }
 
+// Workspace Source Commands
+#[tauri::command]
+pub async fn add_workspace_source(
+    state: State<'_, AppState>,
+    workspace_id: String,
+    url: String,
+    title: Option<String>,
+    source_type: Option<String>,
+) -> CommandResult<WorkspaceSourceInfo> {
+    if !state.is_ready() {
+        return Err(CommandError::StateNotInitialized(
+            "Database initializing".into(),
+        ));
+    }
+    Ok(veracity_service::workspace::add_workspace_source(
+        &state.service,
+        &workspace_id,
+        &url,
+        title.as_deref(),
+        source_type.as_deref(),
+    )
+    .await?)
+}
+
+#[tauri::command]
+pub async fn get_workspace_sources(
+    state: State<'_, AppState>,
+    workspace_id: String,
+) -> CommandResult<Vec<WorkspaceSourceInfo>> {
+    if !state.is_ready() {
+        return Err(CommandError::StateNotInitialized(
+            "Database initializing".into(),
+        ));
+    }
+    Ok(veracity_service::workspace::get_workspace_sources(&state.service, &workspace_id).await?)
+}
+
+// Workspace Note Commands
+#[tauri::command]
+pub async fn add_workspace_note(
+    state: State<'_, AppState>,
+    workspace_id: String,
+    content: String,
+    note_type: Option<String>,
+) -> CommandResult<WorkspaceNoteInfo> {
+    if !state.is_ready() {
+        return Err(CommandError::StateNotInitialized(
+            "Database initializing".into(),
+        ));
+    }
+    Ok(veracity_service::workspace::add_workspace_note(
+        &state.service,
+        &workspace_id,
+        &content,
+        note_type.as_deref(),
+    )
+    .await?)
+}
+
+#[tauri::command]
+pub async fn get_workspace_notes(
+    state: State<'_, AppState>,
+    workspace_id: String,
+) -> CommandResult<Vec<WorkspaceNoteInfo>> {
+    if !state.is_ready() {
+        return Err(CommandError::StateNotInitialized(
+            "Database initializing".into(),
+        ));
+    }
+    Ok(veracity_service::workspace::get_workspace_notes(&state.service, &workspace_id).await?)
+}
+
+// Monitor Commands
+use veracity_service::monitor::MonitorUpdate as MonitorUpdateInfo;
+
+#[tauri::command]
+pub async fn get_monitor_count(state: State<'_, AppState>) -> CommandResult<usize> {
+    if !state.is_ready() {
+        return Err(CommandError::StateNotInitialized(
+            "Database initializing".into(),
+        ));
+    }
+    Ok(veracity_service::monitor::count_unacknowledged(&state.service).await?)
+}
+
+#[tauri::command]
+pub async fn get_monitor_updates(
+    state: State<'_, AppState>,
+    workspace_id: String,
+    include_acknowledged: bool,
+) -> CommandResult<Vec<MonitorUpdateInfo>> {
+    if !state.is_ready() {
+        return Err(CommandError::StateNotInitialized(
+            "Database initializing".into(),
+        ));
+    }
+    Ok(veracity_service::monitor::get_updates(&state.service, &workspace_id, include_acknowledged).await?)
+}
+
+#[tauri::command]
+pub async fn acknowledge_update(state: State<'_, AppState>, id: String) -> CommandResult<bool> {
+    if !state.is_ready() {
+        return Err(CommandError::StateNotInitialized(
+            "Database initializing".into(),
+        ));
+    }
+    Ok(veracity_service::monitor::acknowledge_update(&state.service, &id).await?)
+}
+
+#[tauri::command]
+pub async fn acknowledge_all_updates(
+    state: State<'_, AppState>,
+    workspace_id: String,
+) -> CommandResult<usize> {
+    if !state.is_ready() {
+        return Err(CommandError::StateNotInitialized(
+            "Database initializing".into(),
+        ));
+    }
+    Ok(veracity_service::monitor::acknowledge_all(&state.service, &workspace_id).await?)
+}
+
+#[tauri::command]
+pub async fn toggle_monitoring(
+    state: State<'_, AppState>,
+    workspace_id: String,
+    enabled: bool,
+) -> CommandResult<bool> {
+    if !state.is_ready() {
+        return Err(CommandError::StateNotInitialized(
+            "Database initializing".into(),
+        ));
+    }
+    Ok(veracity_service::monitor::toggle_monitoring(&state.service, &workspace_id, enabled).await?)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
