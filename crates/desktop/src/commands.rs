@@ -862,7 +862,7 @@ pub async fn start_oauth_server(app: AppHandle) -> CommandResult<u16> {
 // Workspace Commands
 // ============================================================================
 
-use veracity_service::types::{Workspace, WorkspaceDetail, WorkspaceNoteInfo};
+use veracity_service::types::{Workspace, WorkspaceDetail, WorkspaceNoteInfo, WorkspaceSourceInfo};
 
 #[tauri::command]
 pub async fn create_workspace(
