@@ -770,10 +770,16 @@ export interface Workspace {
   session_count: number;
   /** Workspace template type */
   template: string | null;
+  /** Workspace type (e.g., "research") - canonical Block 2 field per ADR-0019 */
+  workspace_type: string;
   /** Status ("active", "archived", etc.) */
   status: string;
   /** Whether monitoring is active */
   monitoring_enabled: boolean;
+  /** Engine status (per ADR-0020) */
+  engine_status: string | null;
+  /** When last reviewed (per ADR-0020) */
+  last_reviewed_at: string | null;
   /** When created */
   created_at: string;
   /** Last modified */

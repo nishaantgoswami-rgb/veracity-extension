@@ -32,9 +32,9 @@ impl WorkspaceRepository for PgWorkspaceRepository {
             r#"
             INSERT INTO workspaces (
                 id, user_id, name, description, topics,
-                session_count, template, status, monitoring_enabled,
-                created_at, updated_at
-            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+                session_count, template, workspace_type, status, monitoring_enabled,
+                engine_status, last_reviewed_at, created_at, updated_at
+            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
             "#,
         )
         .bind(workspace.id)
@@ -44,8 +44,11 @@ impl WorkspaceRepository for PgWorkspaceRepository {
         .bind(&topics_json)
         .bind(workspace.session_count)
         .bind(&workspace.template)
+        .bind(&workspace.workspace_type)
         .bind(&workspace.status)
         .bind(workspace.monitoring_enabled)
+        .bind(&workspace.engine_status)
+        .bind(workspace.last_reviewed_at)
         .bind(workspace.created_at)
         .bind(workspace.updated_at)
         .execute(self.pool.pool())
@@ -63,9 +66,10 @@ impl WorkspaceRepository for PgWorkspaceRepository {
             r#"
             UPDATE workspaces SET
                 user_id = $1, name = $2, description = $3, topics = $4,
-                session_count = $5, template = $6, status = $7,
-                monitoring_enabled = $8, updated_at = $9
-            WHERE id = $10
+                session_count = $5, template = $6, workspace_type = $7, status = $8,
+                monitoring_enabled = $9, engine_status = $10, last_reviewed_at = $11,
+                updated_at = $12
+            WHERE id = $13
             "#,
         )
         .bind(workspace.user_id)
@@ -74,8 +78,11 @@ impl WorkspaceRepository for PgWorkspaceRepository {
         .bind(&topics_json)
         .bind(workspace.session_count)
         .bind(&workspace.template)
+        .bind(&workspace.workspace_type)
         .bind(&workspace.status)
         .bind(workspace.monitoring_enabled)
+        .bind(&workspace.engine_status)
+        .bind(workspace.last_reviewed_at)
         .bind(workspace.updated_at)
         .bind(workspace.id)
         .execute(self.pool.pool())
@@ -277,6 +284,9 @@ fn row_to_workspace(row: &sqlx::postgres::PgRow) -> CoreResult<Workspace> {
     let topics_json: serde_json::Value = row.get("topics");
     let topics: Vec<String> = serde_json::from_value(topics_json).unwrap_or_default();
 
+    // Handle workspace_type with backward compatibility
+    let workspace_type: String = row.try_get("workspace_type").unwrap_or_else(|_| "research".to_string());
+
     Ok(Workspace {
         id: row.get("id"),
         user_id: row.get("user_id"),
@@ -285,8 +295,11 @@ fn row_to_workspace(row: &sqlx::postgres::PgRow) -> CoreResult<Workspace> {
         topics,
         session_count: row.get("session_count"),
         template: row.get("template"),
+        workspace_type,
         status: row.get("status"),
         monitoring_enabled: row.get("monitoring_enabled"),
+        engine_status: row.get("engine_status"),
+        last_reviewed_at: row.get("last_reviewed_at"),
         created_at: row.get("created_at"),
         updated_at: row.get("updated_at"),
     })

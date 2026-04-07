@@ -277,10 +277,16 @@ pub struct Workspace {
     pub session_count: i32,
     /// Workspace template type (e.g., "investigation", "monitoring")
     pub template: Option<String>,
+    /// Workspace type (e.g., "research") - canonical Block 2 field per ADR-0019
+    pub workspace_type: String,
     /// Status of the workspace ("active", "archived", etc.)
     pub status: String,
     /// Whether monitoring is active for this workspace
     pub monitoring_enabled: bool,
+    /// Engine status (per ADR-0020)
+    pub engine_status: Option<String>,
+    /// When this workspace was last reviewed (per ADR-0020)
+    pub last_reviewed_at: Option<DateTime<Utc>>,
     /// When this workspace was created
     pub created_at: DateTime<Utc>,
     /// When this workspace was last updated
@@ -299,8 +305,11 @@ impl Workspace {
             topics: Vec::new(),
             session_count: 0,
             template: None,
+            workspace_type: "research".to_string(),
             status: "active".to_string(),
             monitoring_enabled: false,
+            engine_status: None,
+            last_reviewed_at: None,
             created_at: now,
             updated_at: now,
         }

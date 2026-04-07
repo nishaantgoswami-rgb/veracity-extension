@@ -30,8 +30,8 @@ impl WorkspaceRepository for SqliteWorkspaceRepository {
 
         sqlx::query(
             r#"
-            INSERT INTO workspaces (id, name, description, topics, session_count, template, status, monitoring_enabled, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO workspaces (id, name, description, topics, session_count, template, workspace_type, status, monitoring_enabled, engine_status, last_reviewed_at, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             "#,
         )
         .bind(workspace.id.to_string())
@@ -40,8 +40,11 @@ impl WorkspaceRepository for SqliteWorkspaceRepository {
         .bind(&topics_json)
         .bind(workspace.session_count)
         .bind(&workspace.template)
+        .bind(&workspace.workspace_type)
         .bind(&workspace.status)
         .bind(workspace.monitoring_enabled as i32)
+        .bind(&workspace.engine_status)
+        .bind(workspace.last_reviewed_at.map(|dt| dt.to_rfc3339()))
         .bind(workspace.created_at.to_rfc3339())
         .bind(workspace.updated_at.to_rfc3339())
         .execute(self.pool.pool())
@@ -59,7 +62,8 @@ impl WorkspaceRepository for SqliteWorkspaceRepository {
             r#"
             UPDATE workspaces SET
                 name = ?, description = ?, topics = ?, session_count = ?,
-                template = ?, status = ?, monitoring_enabled = ?, updated_at = ?
+                template = ?, workspace_type = ?, status = ?, monitoring_enabled = ?,
+                engine_status = ?, last_reviewed_at = ?, updated_at = ?
             WHERE id = ?
             "#,
         )
@@ -68,8 +72,11 @@ impl WorkspaceRepository for SqliteWorkspaceRepository {
         .bind(&topics_json)
         .bind(workspace.session_count)
         .bind(&workspace.template)
+        .bind(&workspace.workspace_type)
         .bind(&workspace.status)
         .bind(workspace.monitoring_enabled as i32)
+        .bind(&workspace.engine_status)
+        .bind(workspace.last_reviewed_at.map(|dt| dt.to_rfc3339()))
         .bind(workspace.updated_at.to_rfc3339())
         .bind(workspace.id.to_string())
         .execute(self.pool.pool())
@@ -252,10 +259,20 @@ fn row_to_workspace(row: &sqlx::sqlite::SqliteRow) -> CoreResult<Workspace> {
 
     // Handle nullable/default fields for backward compatibility
     let template: Option<String> = row.try_get("template").unwrap_or(None);
+    let workspace_type: String = row
+        .try_get("workspace_type")
+        .unwrap_or_else(|_| "research".to_string());
     let status: String = row
         .try_get("status")
         .unwrap_or_else(|_| "active".to_string());
     let monitoring_enabled_int: i32 = row.try_get("monitoring_enabled").unwrap_or(0);
+    let engine_status: Option<String> = row.try_get("engine_status").unwrap_or(None);
+    let last_reviewed_at_str: Option<String> = row.try_get("last_reviewed_at").ok().flatten();
+    let last_reviewed_at = last_reviewed_at_str.and_then(|s| {
+        DateTime::parse_from_rfc3339(&s)
+            .map(|dt| dt.with_timezone(&Utc))
+            .ok()
+    });
 
     Ok(Workspace {
         id: Uuid::parse_str(&id_str)
@@ -266,8 +283,11 @@ fn row_to_workspace(row: &sqlx::sqlite::SqliteRow) -> CoreResult<Workspace> {
         topics,
         session_count: row.get("session_count"),
         template,
+        workspace_type,
         status,
         monitoring_enabled: monitoring_enabled_int != 0,
+        engine_status,
+        last_reviewed_at,
         created_at,
         updated_at,
     })
