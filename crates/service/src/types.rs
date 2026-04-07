@@ -787,13 +787,92 @@ pub struct PromoteWorkspaceResponse {
     pub promotion_result: PromotionResult,
 }
 
-/// Workspace detail with source/note counts.
+// ============================================================================
+// Workspace Detail DTOs (Canonical Block 2 Shape)
+// ============================================================================
+
+/// Summary section for workspace detail response.
+/// Provides overview, focus areas, and tags for the workspace.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WorkspaceDetailSummary {
+    /// Optional overview text summarizing the workspace purpose
+    pub overview: Option<String>,
+    /// Key focus areas/topics for this investigation
+    pub focus_areas: Vec<String>,
+    /// Tags associated with the workspace
+    #[serde(default)]
+    pub tags: Vec<String>,
+}
+
+impl Default for WorkspaceDetailSummary {
+    fn default() -> Self {
+        Self {
+            overview: None,
+            focus_areas: Vec::new(),
+            tags: Vec::new(),
+        }
+    }
+}
+
+/// Analysis section for workspace detail response.
+/// Contains primary claim, key findings, and confidence assessment.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WorkspaceDetailAnalysis {
+    /// Primary claim or thesis being investigated
+    pub primary_claim: Option<String>,
+    /// Key findings extracted from sources
+    #[serde(default)]
+    pub key_findings: Vec<String>,
+    /// Confidence level assessment: "low", "medium", or "high"
+    pub confidence_level: Option<String>,
+}
+
+impl Default for WorkspaceDetailAnalysis {
+    fn default() -> Self {
+        Self {
+            primary_claim: None,
+            key_findings: Vec::new(),
+            confidence_level: None,
+        }
+    }
+}
+
+/// Evidence item in workspace detail response.
+/// Represents a claim or evidence chain associated with the workspace.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WorkspaceDetailEvidence {
+    /// Unique identifier for this evidence
+    pub id: String,
+    /// The claim text if available
+    pub claim: Option<String>,
+    /// Credibility score (0-100) if assessed
+    pub credibility_score: Option<u8>,
+    /// Whether this evidence has a primary source
+    #[serde(default)]
+    pub has_primary_source: bool,
+}
+
+/// Canonical workspace detail response (Block 2 shape).
+/// This replaces the count-only detail with explicit sections for summary,
+/// analysis, sources, and evidence as required by the new specs.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WorkspaceDetail {
+    /// The workspace metadata (preserved via flatten)
     #[serde(flatten)]
     pub workspace: Workspace,
-    pub source_count: usize,
-    pub note_count: usize,
+    /// Summary section with overview and focus areas
+    pub summary: WorkspaceDetailSummary,
+    /// Analysis section with primary claim and findings
+    pub analysis: WorkspaceDetailAnalysis,
+    /// Sources attached to this workspace
+    #[serde(default)]
+    pub sources: Vec<WorkspaceSourceInfo>,
+    /// Evidence/claims associated with this workspace
+    #[serde(default)]
+    pub evidence: Vec<WorkspaceDetailEvidence>,
+    /// Count of articles associated with this workspace
+    #[serde(default)]
+    pub article_count: usize,
 }
 
 /// Source attached to a workspace (frontend DTO).

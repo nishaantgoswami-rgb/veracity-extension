@@ -7,7 +7,10 @@ use veracity_core::storage::Workspace as CoreWorkspace;
 
 use crate::error::{ServiceError, ServiceResult};
 use crate::state::ServiceState;
-use crate::types::{PromoteWorkspaceDetail, Workspace, WorkspaceDetail, WorkspaceNoteInfo, WorkspaceSourceInfo};
+use crate::types::{
+    PromoteWorkspaceDetail, Workspace, WorkspaceDetail, WorkspaceDetailAnalysis, WorkspaceDetailEvidence,
+    WorkspaceDetailSummary, WorkspaceNoteInfo, WorkspaceSourceInfo,
+};
 
 /// Convert a core Workspace to the service DTO.
 fn to_dto(ws: CoreWorkspace) -> Workspace {
@@ -109,7 +112,9 @@ pub async fn update_workspace(
     Ok(to_dto(ws))
 }
 
-/// Get a workspace by ID with source/note counts.
+/// Get a workspace by ID with canonical Block 2 detail shape.
+/// Builds the detail response from persisted workspace state, current sources,
+/// and investigation-aware workspace metadata.
 pub async fn get_workspace_detail(
     state: &ServiceState,
     id: &str,
@@ -127,16 +132,43 @@ pub async fn get_workspace_detail(
         .await
         .map_err(|e| ServiceError::Storage(e.to_string()))?;
 
-    let notes = state
-        .workspaces
-        .get_notes(id)
-        .await
-        .map_err(|e| ServiceError::Storage(e.to_string()))?;
+    // Build source info list
+    let source_infos: Vec<WorkspaceSourceInfo> = sources
+        .into_iter()
+        .map(|s| WorkspaceSourceInfo {
+            id: s.id,
+            workspace_id: s.workspace_id,
+            url: s.url,
+            title: s.title,
+            source_type: s.source_type,
+            added_at: s.added_at,
+        })
+        .collect();
+
+    // Build summary section from workspace metadata
+    let summary = WorkspaceDetailSummary {
+        overview: ws.description.clone(),
+        focus_areas: ws.topics.clone(),
+        tags: Vec::new(), // Tags may be populated from later blocks
+    };
+
+    // Build analysis section (placeholders for Block 1 - richer content from later blocks)
+    let analysis = WorkspaceDetailAnalysis {
+        primary_claim: None,     // Populated from investigation engine
+        key_findings: Vec::new(), // Populated from investigation engine
+        confidence_level: None,  // Populated from investigation engine
+    };
+
+    // Evidence section is empty for now - populated from later blocks
+    let evidence: Vec<WorkspaceDetailEvidence> = Vec::new();
 
     Ok(WorkspaceDetail {
         workspace: to_dto(ws),
-        source_count: sources.len(),
-        note_count: notes.len(),
+        summary,
+        analysis,
+        sources: source_infos,
+        evidence,
+        article_count: 0, // Article count populated from later blocks
     })
 }
 

@@ -786,10 +786,50 @@ export interface Workspace {
   updated_at: string;
 }
 
-/** Workspace detail with source/note counts */
+/** Summary section for workspace detail response (canonical Block 2 shape) */
+export interface WorkspaceDetailSummary {
+  /** Optional overview text summarizing the workspace purpose */
+  overview: string | null;
+  /** Key focus areas/topics for this investigation */
+  focus_areas: string[];
+  /** Tags associated with the workspace */
+  tags: string[];
+}
+
+/** Analysis section for workspace detail response */
+export interface WorkspaceDetailAnalysis {
+  /** Primary claim or thesis being investigated */
+  primary_claim: string | null;
+  /** Key findings extracted from sources */
+  key_findings: string[];
+  /** Confidence level assessment: "low", "medium", or "high" */
+  confidence_level: string | null;
+}
+
+/** Evidence item in workspace detail response */
+export interface WorkspaceDetailEvidence {
+  /** Unique identifier for this evidence */
+  id: string;
+  /** The claim text if available */
+  claim: string | null;
+  /** Credibility score (0-100) if assessed */
+  credibility_score: number | null;
+  /** Whether this evidence has a primary source */
+  has_primary_source: boolean;
+}
+
+/** Canonical workspace detail response (Block 2 shape) */
 export interface WorkspaceDetail extends Workspace {
-  source_count: number;
-  note_count: number;
+  /** Summary section with overview and focus areas */
+  summary: WorkspaceDetailSummary;
+  /** Analysis section with primary claim and findings */
+  analysis: WorkspaceDetailAnalysis;
+  /** Sources attached to this workspace */
+  sources: WorkspaceSourceInfo[];
+  /** Evidence/claims associated with this workspace */
+  evidence: WorkspaceDetailEvidence[];
+  /** Count of articles associated with this workspace */
+  article_count: number;
 }
 
 /** Source attached to a workspace */

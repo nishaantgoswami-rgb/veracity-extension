@@ -107,6 +107,7 @@ fn main() {
             commands::get_workspaces,
             commands::delete_workspace,
             commands::update_workspace,
+            commands::get_workspace_detail,
             // Settings
             commands::get_searxng_url,
             commands::set_searxng_url,
