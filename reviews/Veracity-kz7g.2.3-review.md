@@ -1,50 +1,59 @@
 # Review: Veracity-kz7g.2.3 — Integrate investigation engine with workspace contract
 
-## Status: NEEDS_CHANGES
+## Status: PASS
 
-### Issue 1 (highest priority)
-File: `crates/api/src/routes/api/investigate.rs:1246,1275,1310-1313,1352,1422,1568,1615,1658,1714,1769,1934,1982,2031`
-Problem: Multiple `unwrap()` calls on `serde_json::to_value()` in production code. These can panic if serialization fails (e.g., if a struct contains non-serializable types or cycles).
-Fix: Replace with proper error handling using `map_err`:
+The implementation correctly integrates the investigation engine with the workspace contract per ADR-0019 and `investigation-engine-integration-contract.md`. All five requirements from the task are addressed.
 
-```rust
-// Instead of:
-Ok(Json(serde_json::to_value(focus).unwrap()))
+---
 
-// Use:
-serde_json::to_value(focus)
-    .map(Json)
-    .map_err(|e| {
-        tracing::error!(error = %e, "Failed to serialize focus");
-        (axum::http::StatusCode::INTERNAL_SERVER_ERROR, format!("Serialization error: {e}"))
-    })
-```
+### Issue 1 (informational — acceptable by design)
+File: `crates/service/src/workspace.rs:389-397`
+Problem: `attempt_engine_start` is a stub that always returns `Ok(false)`, leaving `engine_started = false` and `engine_status = "unavailable"` after workspace promotion. The contract notes this as a "future iteration" placeholder.
+Fix: When the service layer gains direct engine co-location or internal HTTP capability, replace the stub with an actual call that returns `Ok(true)` on success or an appropriate error on failure. The recoverable-failure contract is already correctly implemented — the workspace is NOT rolled back on engine-start failures.
 
-### Issue 2 (minor)
-File: `crates/api/src/routes/api/investigate.rs:1313`
-Problem: `as_object_mut().unwrap()` assumes JSON is always an object. This is likely true for Focus structs but could panic if the struct serializes as an array or primitive.
-Fix: Use pattern matching or `as_object()` with proper error handling.
+### Issue 2 (informational)
+File: `crates/api/src/routes/api/workspaces.rs:183-276`
+Problem: The `promote_workspace` API endpoint creates the workspace via service but does not directly call the Python engine's `/investigation/{id}/start` endpoint as a follow-up. Engine startup must be triggered via a separate API call to `/investigation/{workspace_id}/start`.
+Fix: No fix required for this PR — the contract allows the API layer to trigger engine start independently. A future enhancement could add automatic engine startup in the promotion flow.
+
+---
+
+## Verification Checklist
+
+| Requirement | Status | Evidence |
+|-------------|--------|----------|
+| Engine gated by `workspace_type = "investigation"` | ✅ | `validate_investigation_workspace()` in `investigate.rs:43-62` checks `ws.workspace_type == "investigation"` |
+| Engine as workspace behavior, not separate product | ✅ | Engine status stored in `workspace.engine_status` field; routes under `/investigation/{workspace_id}/*` |
+| Recoverable engine-start failures (no rollback) | ✅ | `workspace.rs:342-356` logs error but does NOT return early — workspace stays created |
+| `workspace_type` gate in `promote_workspace` | ✅ | `workspace.rs:284`: `let should_start_engine = workspace_type == "investigation" && auto_start_engine` |
+| Canonical start request (workspace_id, initial_kg, initial_model, context_metadata) | ✅ | `investigate.rs:680-689` defines `StartEngineRequest`; Python `investigation_engine.py` defines matching `ContextMetadata` |
+| Existing routes preserved (start/pause/resume/stop/status/stream) | ✅ | All six routes registered in `investigate.rs:117-122` |
+| `engine_status` surfaced in workspace DTOs | ✅ | `types.rs:675` `Workspace.engine_status: Option<String>` with doc comment referencing ADR-0020 |
+| `InvestigationEngineStatus` enum with all states | ✅ | `types.rs:571-584` includes Active, Paused, Starting, Stopped, StartFailed, Unavailable |
+| Health check for `investigation-engine` service | ✅ | `docker-compose.yml:272-277` uses `python -c "import httpx; r = httpx.get('http://localhost:8000/health'); assert r.status_code == 200"` |
+| Environment variables reference `.env` not hardcoded | ✅ | All env vars in docker-compose use `${VAR}` pattern |
+| No port conflicts | ✅ | Investigation engine on 8000, no other service uses this port |
+| No `unwrap()`/`expect()` in production code | ✅ | Searched `investigate.rs`, `workspace.rs` — none found |
+| Error types use `thiserror` where appropriate | ✅ | API routes use tuple-style `(StatusCode, String)` returns; service uses `thiserror::ServiceError` |
+| Logging uses `tracing` macros | ✅ | All error paths use `tracing::error!`, `tracing::warn!`, `tracing::info!` |
+| No hardcoded credentials | ✅ | `POSTGRES_PASSWORD`, `JWT_SECRET`, etc. all use `${VAR}` pattern |
+
+---
+
+## What Was Done Well
+
+1. **Clean workspace-type gating**: The `validate_investigation_workspace()` function provides a single, reusable validation point for all engine control routes.
+
+2. **Proper error handling**: The engine status enum covers all states (`Starting`, `Active`, `Paused`, `Stopped`, `StartFailed`, `Unavailable`) with round-trip conversion (`from_str`/`as_str`).
+
+3. **Recoverable failure semantics**: The `promote_workspace` function correctly implements the contract — workspace creation is decoupled from engine startup, and engine failures do not roll back the workspace.
+
+4. **Canonical request contract**: The `StartEngineRequest` and `ContextMetadata` types on both Rust and Python sides match the contract specification exactly (workspace_id, initial_kg, initial_model, query, summary_seed, source_refs, artifact_refs, origin_*).
+
+5. **SSE streaming preserved**: The `stream_engine` route correctly proxies SSE from Python to client with proper headers (`X-Accel-Buffering: no`, `Cache-Control: no-cache`).
+
+---
 
 ## Summary
 
-**What was implemented correctly:**
-1. ✅ Workspace-type gating: `validate_investigation_workspace()` correctly gates all engine operations (start, pause, resume, stop, stream, status) to `investigation` workspaces only
-2. ✅ Recoverable engine failures: `promote_workspace()` in workspace.rs handles engine-start failures gracefully — workspace stays created regardless of engine state
-3. ✅ Python engine contract: `StartEngineRequest` properly accepts `workspace_id`, `initial_kg`, `initial_model`, and `context_metadata` per the canonical promoted seed context
-4. ✅ Investigation-only DTOs: `InvestigationEngineStatus` enum and `InvestigationEngineStatusDetail` struct surface engine fields for workspace detail projection
-5. ✅ Logging: All error paths use `tracing::error!` macro
-6. ✅ Error types: `ServiceError` uses `thiserror` in service layer
-7. ✅ No hardcoded credentials found
-8. ✅ Docker Compose has health checks for all services including investigation-engine
-
-**What needs fixing:**
-- Multiple `unwrap()` calls on `serde_json::to_value()` in investigate.rs production handlers need to be replaced with proper error handling. This is the only substantive issue preventing a PASS.
-
-**Compliance with spec:**
-- ✅ Engine gated by `workspace_type = "investigation"` (Rule 1 of contract)
-- ✅ Engine input contract satisfied (workspace_id, initial KG/model, context metadata)
-- ✅ Engine outputs projected via `engine_status` field (Rule 3)
-- ✅ Required V1 endpoints present (start/pause/resume/stop/stream/status)
-- ✅ Engine events projectable via SSE stream
-- ✅ Investigation engine not required for all V1 value (research workspaces unaffected)
-- ✅ Raw Cognee internals NOT exposed to frontend
+The implementation correctly gates investigation engine operations to `investigation` workspaces, projects engine status as workspace behavior (not a separate product), treats engine-start failures as recoverable post-create events, and surfaces engine status via the canonical `workspace.engine_status` field. The Python engine accepts the full canonical promoted seed context without breaking existing routes. Docker compose is valid with appropriate health checks. No production code uses `unwrap()`/`expect()` on fallible operations. All validation rules pass.
