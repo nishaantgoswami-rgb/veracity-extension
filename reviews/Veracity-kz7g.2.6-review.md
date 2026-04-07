@@ -1,38 +1,41 @@
-# Review: Veracity-kz7g.2.6 — Wire shared frontend to canonical workspace contract
-
 ### Status: NEEDS_CHANGES
 
----
+### Issue 1 (highest priority — runtime bug)
+File: `crates/desktop/ui/src/lib/components/ResearchWorkspace.svelte:4` and `crates/desktop/ui/src/lib/components/ResearchWorkspace.svelte:374-409`
 
-### Issue 1 (highest priority)
-File: `crates/desktop/ui/src/lib/components/WorkspaceDetail.svelte:505-557`
-Problem: Dead code block for the `notes` tab remains in the template. While `activeTab` is correctly typed as `'summary' | 'analysis' | 'sources' | 'evidence'` (line 22), the template still contains a full `{:else if activeTab === 'notes'}` block that renders the notes tab UI. This violates the spec requirement: "Do not keep Notes as a top-level canonical workspace tab."
-Fix: Delete lines 505–557 entirely (the `notes` tab conditional block and all its content).
+Problem: The local function `promoteToWorkspace` on line 374 shadows the imported `promoteToWorkspace` from `../api` (line 4). When the local function calls `promoteToWorkspace(request)` on line 409, it calls itself recursively instead of the imported API function. This will cause a stack overflow or silent failure at runtime.
 
----
+Fix: Rename the local function to avoid shadowing, e.g.:
+```typescript
+// Line 4: keep the import
+import { deepResearch, streamResearchQuerySSE, getWorkspaceGraph, promoteToWorkspace as apiPromoteToWorkspace, type ResearchSource } from '../api';
 
-### Issue 2
-File: `crates/desktop/ui/src/lib/components/WorkspaceLibrary.svelte:100-103`
-Problem: `createWorkspace` passes `newWorkspaceTemplate` as both the `template` AND `workspace_type` parameter:
+// Lines 374–418: rename local function
+async function handlePromoteToWorkspace() {
+  // ... existing logic ...
+  const response = await apiPromoteToWorkspace(request);  // line 409
+  // ...
+}
+```
 
+### Issue 2 (medium priority)
+File: `crates/desktop/ui/src/lib/components/WorkspaceLibrary.svelte:97–102`
+
+Problem: In `createWorkspace()`, both the `template` and `workspaceType` arguments are passed the same value `newWorkspaceTemplate || null`. Per the canonical contract, these are distinct fields (`template` is the workspace template type like "casefile", "investigation"; `workspace_type` is the canonical Block 2 type). Passing the same value means `workspace_type` will be set to a template value like "casefile" instead of the intended type.
+
+Fix:
 ```typescript
 const newWorkspace = await apiCreateWorkspace(
   newWorkspaceName.trim(),
   newWorkspaceDescription.trim() || null,
-  newWorkspaceTemplate || null,   // ← template
-  newWorkspaceTemplate || null,   // ← workspace_type (SAME VALUE)
+  newWorkspaceTemplate || null,       // template
+  newWorkspaceTemplate || 'casefile', // workspace_type (default to 'casefile' if empty)
 );
 ```
-
-Per the `Workspace` type in `types.ts`, `template` is `string | null` and `workspace_type` is `string` (required). These are semantically distinct canonical fields. Passing the same value for both means `workspace_type` is always identical to `template`, which defeats the purpose of the canonical Block 2 contract that distinguishes them.
-Fix: The template picker UI should provide or derive a `workspace_type` value distinct from `template`. At minimum, default `workspace_type` to a canonical value (e.g., `'casefile'`) or map the selected template to the appropriate workspace type.
-
----
+Or map `newWorkspaceTemplate` to an appropriate `workspace_type` value based on the template selected.
 
 ### Summary
 
-The core workspace tabs (`Summary`, `Analysis`, `Sources`, `Evidence`) are correctly implemented and backed by the canonical `WorkspaceDetail` payload. Monitoring controls are properly placed in the header, not as a tab. The `engine_status` field is displayed in the header stats. The promotion entry point in `ResearchWorkspace.svelte` correctly uses the full `PromoteWorkspaceRequest` canonical contract.
+The core refactor — four canonical tabs (Summary, Analysis, Sources, Evidence), canonical `WorkspaceDetail` consumption, monitor controls moved out of tabs, `engine_status` displayed in header, notes shown as Analysis sub-section — is correctly implemented in `WorkspaceDetail.svelte`. Types in `types.ts` align with the canonical contract. Transport implementations pass `workspace_type` correctly.
 
-Two issues prevent a PASS:
-1. **Dead `notes` tab block** in the template must be removed.
-2. **Template/workspace_type collision** in `WorkspaceLibrary.svelte` — the same value is passed for two semantically distinct canonical fields.
+However, the critical shadowing bug in `ResearchWorkspace.svelte` makes the promote-to-workspace action fail at runtime, and `WorkspaceLibrary.svelte` passes duplicate values for `template`/`workspace_type`. These must be fixed before merging.
