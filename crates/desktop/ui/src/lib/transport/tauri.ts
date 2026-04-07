@@ -303,10 +303,17 @@ export function createTauriTransport(config?: TransportConfig): Transport {
     },
 
     async getWorkspaceDetail(id: string, _signal?: AbortSignal): Promise<WorkspaceDetail> {
-      // Tauri desktop: compose detail from existing workspace + counts
+      // Tauri desktop: compose detail from existing workspace + canonical sections
       const workspace = await invoke<Workspace>('get_workspace_detail', { id });
-      // The Tauri command may not exist yet, so fall back gracefully
-      return { ...workspace, source_count: 0, note_count: 0 } as WorkspaceDetail;
+      // The Tauri command may not exist yet, so fall back gracefully with empty sections
+      return {
+        ...workspace,
+        summary: { overview: null, focus_areas: [], tags: [] },
+        analysis: { primary_claim: null, key_findings: [], confidence_level: null },
+        sources: [],
+        evidence: [],
+        article_count: 0,
+      } as WorkspaceDetail;
     },
 
     async addWorkspaceSource(workspaceId: string, url: string, title?: string | null, sourceType?: string | null, _signal?: AbortSignal): Promise<WorkspaceSourceInfo> {
