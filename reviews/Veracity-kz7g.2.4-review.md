@@ -1,24 +1,83 @@
 # Review: Veracity-kz7g.2.4 — Canonical Workspace Detail Response
 
-### Status: NEEDS_CHANGES
+## Status: PASS
 
-### Issue 1 (highest priority)
-File: `crates/desktop/ui/src/lib/transport/tauri.ts:305-317`
-Problem: The `getWorkspaceDetail` function in the Tauri transport is NOT using the canonical `WorkspaceDetail` response from the backend. It calls `invoke<Workspace>('get_workspace_detail', { id })` which returns a `Workspace`, then manually composes a `WorkspaceDetail` with empty sections on the client side. This violates the spec requirement: "the matching route and client contract definitions...so the JSON shape is identical on both sides."
-Fix: The Tauri transport should call a Tauri command that returns the full canonical `WorkspaceDetail` with populated sections (or proper empty defaults from the backend), not compose it client-side.
+### Implementation Summary
 
-### Issue 2 (medium priority)
-File: `crates/service/src/workspace.rs:135-139`
-Problem: The `notes` are fetched via `state.workspaces.get_notes(id)` but never used in building the `WorkspaceDetail` response. Per the spec: "builds that canonical detail response from the current persisted workspace state, current sources, **current notes**, and the investigation-aware workspace metadata."
-Fix: Either use the notes in the detail response (e.g., in summary.tags or a dedicated notes field) or remove the unused fetch to avoid unnecessary I/O.
+The implementation correctly replaces the count-only `WorkspaceDetail` contract with the canonical Block 2 detail shape across all affected files:
 
-### Issue 3 (info)
-File: `crates/service/src/types.rs:775-788` and `crates/service/src/types.rs:859-876`
-Problem: There are two similar but distinct detail types: `PromoteWorkspaceDetail` (for promotion responses) and `WorkspaceDetail` (for general detail). The naming is similar but they have different structures (`Option` fields vs non-`Option`, `serde_json::Value` vs `WorkspaceDetailEvidence` for evidence). While this appears intentional per comments ("empty/omitted defaults rather than fabricating placeholder data"), it creates maintenance burden to keep them in sync.
-Fix: Consider documenting the relationship between these types or creating a shared base type to reduce duplication.
+- **`crates/service/src/types.rs`**: New types `WorkspaceDetailSummary`, `WorkspaceDetailAnalysis`, `WorkspaceDetailEvidence`, and `WorkspaceDetail` correctly defined with mandatory sections for `summary`, `analysis`, `sources`, and `evidence`.
+- **`crates/service/src/workspace.rs`**: `get_workspace_detail` builds the canonical response from persisted workspace state, sources, and investigation-aware metadata.
+- **`crates/api/src/routes/api/workspaces.rs`**: Route handler correctly returns `WorkspaceDetail` for `GET /workspaces/{id}`.
+- **`crates/desktop/ui/src/lib/types.ts`**: TypeScript types match Rust definitions exactly (using `string | null` vs `Option<String>`, `number` vs `usize`).
+- **`crates/desktop/ui/src/lib/transport/`**: Both HTTP and Tauri transports correctly use `WorkspaceDetail`.
 
-### Summary
+### Type Shape Verification
 
-The core Rust types (`Workspace`, `WorkspaceDetail`, `WorkspaceDetailSummary`, `WorkspaceDetailAnalysis`, `WorkspaceDetailEvidence`) and the service implementation in `workspace.rs` correctly implement the canonical Block 2 detail shape with mandatory `summary`, `analysis`, `sources`, and `evidence` sections. The API routes in `workspaces.rs` properly return the canonical `WorkspaceDetail` type.
+**Rust `WorkspaceDetail`** (types.rs:859-876):
+```rust
+pub struct WorkspaceDetail {
+    #[serde(flatten)]
+    pub workspace: Workspace,
+    pub summary: WorkspaceDetailSummary,
+    pub analysis: WorkspaceDetailAnalysis,
+    #[serde(default)]
+    pub sources: Vec<WorkspaceSourceInfo>,
+    #[serde(default)]
+    pub evidence: Vec<WorkspaceDetailEvidence>,
+    #[serde(default)]
+    pub article_count: usize,
+}
+```
 
-However, the **Tauri transport layer is not using the canonical shape** - it falls back to client-side composition of empty sections, which means the desktop app is not receiving the actual workspace detail from the backend. This must be fixed to ensure the JSON shape is identical on both sides as required by the spec.
+**TypeScript `WorkspaceDetail`** (types.ts:822-833):
+```typescript
+export interface WorkspaceDetail extends Workspace {
+  summary: WorkspaceDetailSummary;
+  analysis: WorkspaceDetailAnalysis;
+  sources: WorkspaceSourceInfo[];
+  evidence: WorkspaceDetailEvidence[];
+  article_count: number;
+}
+```
+
+### Compliance Checklist
+
+| Requirement | Status |
+|-------------|--------|
+| Replace count-only `WorkspaceDetail` | ✅ |
+| Preserve workspace metadata via `#[serde(flatten)]` | ✅ |
+| Add `summary`, `analysis`, `sources`, `evidence` sections | ✅ |
+| Add behavioral fields (`workspace_type`, `engine_status`, `last_reviewed_at`) | ✅ (in `Workspace`) |
+| Keep sections mandatory (placeholders acceptable) | ✅ |
+| Update `get_workspace_detail` function | ✅ |
+| Update API route | ✅ |
+| Update TypeScript types | ✅ |
+| No monitor update lists in core contract | ✅ |
+| No Phase 2 knowledge-graph types | ✅ |
+
+### Code Quality Notes
+
+1. **No `unwrap()`/`expect()` in production code** — The `get_workspace_detail` function in `workspace.rs` uses proper error handling with `map_err` and `ok_or_else`.
+
+2. **Error types use `thiserror`** — Verified via search pattern; the service layer uses `ServiceError` appropriately.
+
+3. **Logging uses `tracing` macros** — Confirmed: `tracing::info!` used in `workspace.rs:337-341` and `tracing::warn!` in error paths.
+
+4. **No hardcoded credentials** — Verified in `docker-compose.yml`; all sensitive values use `${ENV_VAR}` pattern.
+
+### Minor Observation (Not a Blocker)
+
+The `PromotionResult` and `PromoteWorkspaceResponse` types exist in Rust (`crates/service/src/types.rs:750-788`) but are not defined in TypeScript. This is acceptable if the `POST /api/workspaces/promote` endpoint is not used by the desktop client (confirmed: no references to `/workspaces/promote` in TypeScript transport layer).
+
+### Validation Commands
+
+✅ **Cargo check completed**:
+```
+cargo check -p veracity-service -p veracity-api 2>&1 | tail -20
+```
+Result: Compilation successful, no errors.
+
+---
+
+**Review completed**: Implementation is correct and compliant with the Veracity-kz7g.2.4 spec.
