@@ -2,6 +2,9 @@
 //!
 //! Investigation/inquiry routes proxy to the Python engine.
 //! Focus and KG routes are native sqlx handlers (direct Postgres).
+//!
+//! Per ADR-0019 and investigation-engine-integration-contract: engine control routes
+//! are workspace-type-gated - only `investigation` workspaces may control the engine.
 
 use axum::{
     extract::{Path, Query, State},
@@ -24,6 +27,40 @@ use crate::models::focus::{
 };
 use crate::repositories::{focus_repo, kg_repo};
 use crate::AppState;
+
+/// Error returned when an operation is not allowed for the workspace type.
+#[derive(Debug)]
+struct WorkspaceTypeError(String);
+
+impl IntoResponse for WorkspaceTypeError {
+    fn into_response(self) -> Response {
+        (axum::http::StatusCode::FORBIDDEN, self.0).into_response()
+    }
+}
+
+/// Validate that a workspace is of type "investigation" for engine operations.
+/// Per the contract: only `investigation` workspaces may control the researcher engine.
+async fn validate_investigation_workspace(
+    state: &AppState,
+    workspace_id: &str,
+) -> Result<(), WorkspaceTypeError> {
+    // Get workspace type from the service layer
+    match state.service.workspaces.get_by_id(workspace_id).await {
+        Ok(Some(ws)) if ws.workspace_type == "investigation" => Ok(()),
+        Ok(Some(ws)) => Err(WorkspaceTypeError(format!(
+            "Engine operations are only available for investigation workspaces, found: {}",
+            ws.workspace_type
+        ))),
+        Ok(None) => Err(WorkspaceTypeError(format!(
+            "Workspace not found: {}",
+            workspace_id
+        ))),
+        Err(e) => Err(WorkspaceTypeError(format!(
+            "Failed to validate workspace: {}",
+            e
+        ))),
+    }
+}
 
 /// Investigation depth levels.
 #[derive(Debug, Clone, Copy, Deserialize, Serialize)]
@@ -615,7 +652,30 @@ async fn research_handler(
 
 // ── Researcher Engine Proxy Routes ──
 
+/// Promoted context metadata for investigation workspaces.
+/// Per ADR-0019 and investigation-engine-integration-contract.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EngineContextMetadata {
+    #[serde(default)]
+    pub query: Option<String>,
+    #[serde(default)]
+    pub summary_seed: Option<String>,
+    #[serde(default)]
+    pub source_refs: Vec<String>,
+    #[serde(default)]
+    pub artifact_refs: Vec<String>,
+    #[serde(default)]
+    pub origin_kind: Option<String>,
+    #[serde(default)]
+    pub origin_session_id: Option<String>,
+    #[serde(default)]
+    pub origin_inquiry_id: Option<String>,
+}
+
 /// Request body for starting a researcher engine.
+/// Per ADR-0019 and investigation-engine-integration-contract: accepts canonical
+/// promoted seed context (workspace_id, optional initial KG/model, and context metadata).
 #[derive(Debug, Deserialize)]
 pub struct StartEngineRequest {
     pub workspace_id: String,
@@ -623,6 +683,8 @@ pub struct StartEngineRequest {
     pub initial_kg: Option<serde_json::Value>,
     #[serde(default)]
     pub initial_model: Option<serde_json::Value>,
+    #[serde(default)]
+    pub context_metadata: Option<EngineContextMetadata>,
     #[serde(default = "default_poll_interval")]
     pub poll_interval: i32,
 }
@@ -632,20 +694,40 @@ fn default_poll_interval() -> i32 {
 }
 
 /// POST /investigation/:workspace_id/start — Start a researcher engine.
+/// Only available for investigation workspaces per ADR-0019.
 async fn start_engine(
     State(state): State<AppState>,
     Path(workspace_id): Path<String>,
     Json(req): Json<StartEngineRequest>,
 ) -> Result<Json<serde_json::Value>, (axum::http::StatusCode, String)> {
+    // Gate by workspace type: only investigation workspaces may start the engine
+    if let Err(e) = validate_investigation_workspace(&state, &workspace_id).await {
+        return Err((axum::http::StatusCode::FORBIDDEN, e.0));
+    }
+
     let engine_url = state.config.investigation_engine_url.trim_end_matches('/');
     let url = format!("{}/api/v1/investigation/{}/start", engine_url, workspace_id);
 
-    let body = serde_json::json!({
+    // Build request body with canonical promoted seed context
+    let mut body = serde_json::json!({
         "workspace_id": req.workspace_id,
         "initial_kg": req.initial_kg,
         "initial_model": req.initial_model,
         "poll_interval": req.poll_interval,
     });
+
+    // Include context metadata if provided (per contract)
+    if let Some(ctx) = req.context_metadata {
+        body["context_metadata"] = serde_json::json!({
+            "query": ctx.query,
+            "summary_seed": ctx.summary_seed,
+            "source_refs": ctx.source_refs,
+            "artifact_refs": ctx.artifact_refs,
+            "origin_kind": ctx.origin_kind,
+            "origin_session_id": ctx.origin_session_id,
+            "origin_inquiry_id": ctx.origin_inquiry_id,
+        });
+    }
 
     let response = state
         .investigation_client
@@ -684,10 +766,16 @@ async fn start_engine(
 }
 
 /// POST /investigation/:workspace_id/pause — Pause a researcher engine.
+/// Only available for investigation workspaces per ADR-0019.
 async fn pause_engine(
     State(state): State<AppState>,
     Path(workspace_id): Path<String>,
 ) -> Result<Json<serde_json::Value>, (axum::http::StatusCode, String)> {
+    // Gate by workspace type
+    if let Err(e) = validate_investigation_workspace(&state, &workspace_id).await {
+        return Err((axum::http::StatusCode::FORBIDDEN, e.0));
+    }
+
     let engine_url = state.config.investigation_engine_url.trim_end_matches('/');
     let url = format!("{}/api/v1/investigation/{}/pause", engine_url, workspace_id);
 
@@ -726,10 +814,16 @@ async fn pause_engine(
 }
 
 /// POST /investigation/:workspace_id/resume — Resume a researcher engine.
+/// Only available for investigation workspaces per ADR-0019.
 async fn resume_engine(
     State(state): State<AppState>,
     Path(workspace_id): Path<String>,
 ) -> Result<Json<serde_json::Value>, (axum::http::StatusCode, String)> {
+    // Gate by workspace type
+    if let Err(e) = validate_investigation_workspace(&state, &workspace_id).await {
+        return Err((axum::http::StatusCode::FORBIDDEN, e.0));
+    }
+
     let engine_url = state.config.investigation_engine_url.trim_end_matches('/');
     let url = format!(
         "{}/api/v1/investigation/{}/resume",
@@ -771,10 +865,16 @@ async fn resume_engine(
 }
 
 /// POST /investigation/:workspace_id/stop — Stop a researcher engine.
+/// Only available for investigation workspaces per ADR-0019.
 async fn stop_engine(
     State(state): State<AppState>,
     Path(workspace_id): Path<String>,
 ) -> Result<Json<serde_json::Value>, (axum::http::StatusCode, String)> {
+    // Gate by workspace type
+    if let Err(e) = validate_investigation_workspace(&state, &workspace_id).await {
+        return Err((axum::http::StatusCode::FORBIDDEN, e.0));
+    }
+
     let engine_url = state.config.investigation_engine_url.trim_end_matches('/');
     let url = format!("{}/api/v1/investigation/{}/stop", engine_url, workspace_id);
 
@@ -813,10 +913,16 @@ async fn stop_engine(
 }
 
 /// GET /investigation/:workspace_id/stream — Stream researcher engine events via SSE.
+/// Only available for investigation workspaces per ADR-0019.
 async fn stream_engine(
     State(state): State<AppState>,
     Path(workspace_id): Path<String>,
 ) -> Result<Response, (axum::http::StatusCode, String)> {
+    // Gate by workspace type
+    if let Err(e) = validate_investigation_workspace(&state, &workspace_id).await {
+        return Err((axum::http::StatusCode::FORBIDDEN, e.0));
+    }
+
     let engine_url = state.config.investigation_engine_url.trim_end_matches('/');
     let url = format!(
         "{}/api/v1/investigation/{}/stream",
@@ -864,10 +970,16 @@ async fn stream_engine(
 }
 
 /// GET /investigation/:workspace_id/status — Get researcher engine status.
+/// Only available for investigation workspaces per ADR-0019.
 async fn engine_status(
     State(state): State<AppState>,
     Path(workspace_id): Path<String>,
 ) -> Result<Json<serde_json::Value>, (axum::http::StatusCode, String)> {
+    // Gate by workspace type
+    if let Err(e) = validate_investigation_workspace(&state, &workspace_id).await {
+        return Err((axum::http::StatusCode::FORBIDDEN, e.0));
+    }
+
     let engine_url = state.config.investigation_engine_url.trim_end_matches('/');
     let url = format!(
         "{}/api/v1/investigation/{}/status",

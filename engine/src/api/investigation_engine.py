@@ -2,6 +2,7 @@
 from fastapi import APIRouter, Header, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
+from typing import Any
 
 from ..config import settings
 from ..db import get_pool
@@ -11,10 +12,23 @@ from ..repositories.kg_repo import KgRepository
 router = APIRouter(prefix="/investigation")
 
 
+class ContextMetadata(BaseModel):
+    """Promoted context metadata for investigation workspaces."""
+    query: str | None = None
+    summary_seed: str | None = None
+    source_refs: list[str] = []
+    artifact_refs: list[str] = []
+    origin_kind: str | None = None
+    origin_session_id: str | None = None
+    origin_inquiry_id: str | None = None
+
+
 class StartEngineRequest(BaseModel):
+    """Canonical start request per ADR-0019 and investigation engine contract."""
     workspace_id: str
-    initial_kg: dict | None = None
-    initial_model: dict | None = None
+    initial_kg: dict[str, Any] | None = None
+    initial_model: dict[str, Any] | None = None
+    context_metadata: ContextMetadata | None = None
     poll_interval: int = settings.researcher_poll_interval
 
 
@@ -24,7 +38,14 @@ async def start_engine(
     request: StartEngineRequest,
     x_user_id: str = Header(default="anonymous"),
 ):
-    """Start a researcher engine for an investigation workspace."""
+    """Start a researcher engine for an investigation workspace.
+    
+    Accepts the canonical promoted seed context per investigation-engine-integration-contract:
+    - workspace_id: canonical workspace identifier
+    - initial_kg: optional initial knowledge graph seed
+    - initial_model: optional initial working model seed  
+    - context_metadata: promoted context metadata (query, sources, artifacts, origin)
+    """
     # Get pool with graceful degradation if DB not initialized
     kg_repo = None
     try:
@@ -33,6 +54,11 @@ async def start_engine(
     except RuntimeError:
         pass  # DB not initialized, engine will run without persistence
 
+    # Extract context metadata for engine seeding
+    context = request.context_metadata
+    context_query = context.query if context else None
+    context_sources = context.source_refs if context else []
+    
     engine = EngineRegistry.start(
         workspace_id,
         initial_kg=request.initial_kg,
@@ -41,6 +67,8 @@ async def start_engine(
         kg_repo=kg_repo,
         focus_id=workspace_id,
         user_id=x_user_id,
+        initial_query=context_query,
+        initial_sources=context_sources,
     )
     return {"status": "started", "workspace_id": workspace_id}
 

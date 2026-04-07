@@ -50,18 +50,34 @@ class ResearcherEngine:
             "summary": "", "confidence": 0, "stability": "shifting", "gaps": []
         }
         self._cycle_count = 0
+        # Promoted seed context
+        self._initial_query: str | None = None
+        self._initial_sources: list[str] = []
         # Tool instances
         self._search_tool = SearchWebTool()
         self._scrape_tool = ScrapeUrlTool()
 
     # ── Lifecycle ──
 
-    def start(self, initial_kg: dict | None = None, initial_model: dict | None = None):
-        """Start the autonomous loop as a background task."""
+    def start(self, initial_kg: dict | None = None, initial_model: dict | None = None,
+              initial_query: str | None = None, initial_sources: list[str] | None = None):
+        """Start the autonomous loop as a background task.
+        
+        Args:
+            initial_kg: Optional initial knowledge graph seed
+            initial_model: Optional initial working model seed
+            initial_query: Optional query/focus statement from promotion seed (per contract)
+            initial_sources: Optional list of source URLs from promotion seed (per contract)
+        """
         if initial_kg:
             self._knowledge_graph = initial_kg
         if initial_model:
             self._working_model = initial_model
+        # Store promoted seed context for investigation initialization
+        if initial_query:
+            self._initial_query = initial_query
+        if initial_sources:
+            self._initial_sources = initial_sources
         # Schedule KG load from Postgres if repo available and no initial KG provided
         if self._kg_repo and not initial_kg:
             asyncio.create_task(self._load_kg_from_db())
