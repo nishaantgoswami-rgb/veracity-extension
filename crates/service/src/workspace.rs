@@ -18,8 +18,11 @@ fn to_dto(ws: CoreWorkspace) -> Workspace {
         topics: ws.topics,
         session_count: ws.session_count,
         template: ws.template,
+        workspace_type: ws.workspace_type,
         status: ws.status,
         monitoring_enabled: ws.monitoring_enabled,
+        engine_status: ws.engine_status,
+        last_reviewed_at: ws.last_reviewed_at.map(|dt| dt.to_rfc3339()),
         created_at: ws.created_at.to_rfc3339(),
         updated_at: ws.updated_at.to_rfc3339(),
     }
