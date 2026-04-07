@@ -12,7 +12,7 @@ use crate::auth::AuthUser;
 use crate::AppState;
 use veracity_service::types::{
     PromoteWorkspaceRequest, PromoteWorkspaceResponse, PromotionResult, SeededNote, SeededSource,
-    Workspace, WorkspaceNoteInfo, WorkspaceSourceInfo,
+    Workspace, WorkspaceDetail, WorkspaceNoteInfo, WorkspaceSourceInfo,
 };
 
 pub fn router() -> Router<AppState> {
