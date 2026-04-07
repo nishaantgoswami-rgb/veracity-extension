@@ -318,7 +318,7 @@ pub async fn promote_workspace(
                 if let Ok(Some(mut updated)) = state.workspaces.get_by_id(&ws.id.to_string()).await {
                     updated.engine_status = Some("active".to_string());
                     let _ = state.workspaces.update(&updated).await;
-                    if let Ok(updated_ws) = state.workspaces.get_by_id(&ws.id.to_string()).await {
+                    if let Ok(Some(updated_ws)) = state.workspaces.get_by_id(&ws.id.to_string()).await {
                         ws = updated_ws;
                     }
                 }
@@ -333,7 +333,7 @@ pub async fn promote_workspace(
                 if let Ok(Some(mut updated)) = state.workspaces.get_by_id(&ws.id.to_string()).await {
                     updated.engine_status = Some("unavailable".to_string());
                     let _ = state.workspaces.update(&updated).await;
-                    if let Ok(updated_ws) = state.workspaces.get_by_id(&ws.id.to_string()).await {
+                    if let Ok(Some(updated_ws)) = state.workspaces.get_by_id(&ws.id.to_string()).await {
                         ws = updated_ws;
                     }
                 }
@@ -349,7 +349,7 @@ pub async fn promote_workspace(
                 if let Ok(Some(mut updated)) = state.workspaces.get_by_id(&ws.id.to_string()).await {
                     updated.engine_status = Some("start_failed".to_string());
                     let _ = state.workspaces.update(&updated).await;
-                    if let Ok(updated_ws) = state.workspaces.get_by_id(&ws.id.to_string()).await {
+                    if let Ok(Some(updated_ws)) = state.workspaces.get_by_id(&ws.id.to_string()).await {
                         ws = updated_ws;
                     }
                 }
