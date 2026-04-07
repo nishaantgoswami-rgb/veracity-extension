@@ -862,7 +862,7 @@ pub async fn start_oauth_server(app: AppHandle) -> CommandResult<u16> {
 // Workspace Commands
 // ============================================================================
 
-use veracity_service::types::Workspace;
+use veracity_service::types::{Workspace, WorkspaceDetail};
 
 #[tauri::command]
 pub async fn create_workspace(
@@ -897,6 +897,19 @@ pub async fn update_workspace(
         veracity_service::workspace::update_workspace(&state.service, &id, name, description)
             .await?,
     )
+}
+
+#[tauri::command]
+pub async fn get_workspace_detail(
+    state: State<'_, AppState>,
+    id: String,
+) -> CommandResult<WorkspaceDetail> {
+    if !state.is_ready() {
+        return Err(CommandError::StateNotInitialized(
+            "Database initializing".into(),
+        ));
+    }
+    Ok(veracity_service::workspace::get_workspace_detail(&state.service, &id).await?)
 }
 
 #[cfg(test)]

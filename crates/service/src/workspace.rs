@@ -114,7 +114,7 @@ pub async fn update_workspace(
 
 /// Get a workspace by ID with canonical Block 2 detail shape.
 /// Builds the detail response from persisted workspace state, current sources,
-/// current notes, and investigation-aware workspace metadata.
+/// and investigation-aware workspace metadata.
 pub async fn get_workspace_detail(
     state: &ServiceState,
     id: &str,
@@ -129,12 +129,6 @@ pub async fn get_workspace_detail(
     let sources = state
         .workspaces
         .get_sources(id)
-        .await
-        .map_err(|e| ServiceError::Storage(e.to_string()))?;
-
-    let notes = state
-        .workspaces
-        .get_notes(id)
         .await
         .map_err(|e| ServiceError::Storage(e.to_string()))?;
 
