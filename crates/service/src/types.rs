@@ -658,11 +658,36 @@ pub struct PromotionResult {
     pub engine_started: bool,
 }
 
+/// Summary section for workspace promotion detail.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PromotionDetailSummary {
+    pub overview: Option<String>,
+    pub focus_areas: Vec<String>,
+}
+
+/// Analysis section for workspace promotion detail.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PromotionDetailAnalysis {
+    pub primary_claim: Option<String>,
+    pub key_findings: Vec<String>,
+    pub confidence_level: Option<String>,
+}
+
+/// Detail section for workspace promotion response (per contract).
+/// Uses empty/omitted defaults rather than fabricating placeholder data.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PromoteWorkspaceDetail {
+    pub summary: Option<PromotionDetailSummary>,
+    pub analysis: Option<PromotionDetailAnalysis>,
+    pub sources: Vec<WorkspaceSourceInfo>,
+    pub evidence: Vec<serde_json::Value>,
+}
+
 /// Response for workspace promotion endpoint.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PromoteWorkspaceResponse {
     pub workspace: Workspace,
-    pub detail: WorkspaceDetail,
+    pub detail: PromoteWorkspaceDetail,
     pub promotion_result: PromotionResult,
 }
 

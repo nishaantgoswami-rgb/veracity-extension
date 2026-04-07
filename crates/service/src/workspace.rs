@@ -7,7 +7,7 @@ use veracity_core::storage::Workspace as CoreWorkspace;
 
 use crate::error::{ServiceError, ServiceResult};
 use crate::state::ServiceState;
-use crate::types::{Workspace, WorkspaceDetail, WorkspaceNoteInfo, WorkspaceSourceInfo};
+use crate::types::{PromoteWorkspaceDetail, Workspace, WorkspaceDetail, WorkspaceNoteInfo, WorkspaceSourceInfo};
 
 /// Convert a core Workspace to the service DTO.
 fn to_dto(ws: CoreWorkspace) -> Workspace {
@@ -266,7 +266,7 @@ pub async fn promote_workspace(
     user_id: Option<Uuid>,
     monitoring_enabled: bool,
     auto_start_engine: bool,
-) -> ServiceResult<(Workspace, WorkspaceDetail)> {
+) -> ServiceResult<(Workspace, PromoteWorkspaceDetail)> {
     // Validate workspace_type
     if workspace_type != "research" && workspace_type != "investigation" {
         return Err(ServiceError::InvalidInput(format!(
@@ -309,11 +309,12 @@ pub async fn promote_workspace(
 
     let workspace_dto = to_dto(ws.clone());
 
-    // Build detail response
-    let detail = WorkspaceDetail {
-        workspace: workspace_dto.clone(),
-        source_count: 0,
-        note_count: 0,
+    // Build detail response per promotion contract (empty/defaults, not fabricated)
+    let detail = PromoteWorkspaceDetail {
+        summary: None,
+        analysis: None,
+        sources: Vec::new(),
+        evidence: Vec::new(),
     };
 
     Ok((workspace_dto, detail))

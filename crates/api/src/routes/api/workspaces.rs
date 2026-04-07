@@ -12,7 +12,7 @@ use crate::auth::AuthUser;
 use crate::AppState;
 use veracity_service::types::{
     PromoteWorkspaceRequest, PromoteWorkspaceResponse, PromotionResult, SeededNote, SeededSource,
-    Workspace, WorkspaceDetail, WorkspaceNoteInfo, WorkspaceSourceInfo,
+    Workspace, WorkspaceNoteInfo, WorkspaceSourceInfo,
 };
 
 pub fn router() -> Router<AppState> {
@@ -185,17 +185,10 @@ async fn promote_workspace(
     user: AuthUser,
     Json(body): Json<PromoteWorkspaceRequest>,
 ) -> RouteResult<PromoteWorkspaceResponse> {
-    // Validate workspace_type
-    if body.workspace_type != "research" && body.workspace_type != "investigation" {
-        return Err(RouteError::BadRequest(format!(
-            "Invalid workspace_type: {}. Must be 'research' or 'investigation'",
-            body.workspace_type
-        )));
-    }
-
     // Validate engine.auto_start is only valid for investigation workspaces
     if body.engine.auto_start && body.workspace_type == "research" {
-        return Err(RouteError::BadRequest(
+        return Err(RouteError(
+            axum::http::StatusCode::BAD_REQUEST,
             "engine.auto_start is not valid for research workspaces".to_string(),
         ));
     }
