@@ -912,6 +912,106 @@ pub async fn get_workspace_detail(
     Ok(veracity_service::workspace::get_workspace_detail(&state.service, &id).await?)
 }
 
+use veracity_service::types::{
+    PromoteWorkspaceRequest, PromoteWorkspaceResponse,
+};
+
+#[tauri::command]
+pub async fn promote_to_workspace(
+    state: State<'_, AppState>,
+    input: PromoteWorkspaceRequest,
+) -> CommandResult<PromoteWorkspaceResponse> {
+    if !state.is_ready() {
+        return Err(CommandError::StateNotInitialized(
+            "Database initializing".into(),
+        ));
+    }
+
+    // Validate engine.auto_start is only valid for investigation workspaces
+    if input.engine.auto_start && input.workspace_type == "research" {
+        return Err(CommandError::InvalidInput(
+            "engine.auto_start is not valid for research workspaces".to_string(),
+        ));
+    }
+
+    // Create the workspace
+    let (workspace, detail) = veracity_service::workspace::promote_workspace(
+        &state.service,
+        input.workspace_type.clone(),
+        input.template.clone(),
+        input.title.clone(),
+        input.description.clone(),
+        None,
+        input.monitoring.enabled,
+        input.engine.auto_start,
+    )
+    .await?;
+
+    let workspace_id = workspace.id.clone();
+
+    // Seed content from the payload (non-blocking)
+    let mut seeded_notes = 0;
+    let mut seeded_sources = 0;
+    let seeded_artifacts = input.seed.as_ref().map(|s| s.artifacts.len()).unwrap_or(0);
+
+    if let Some(seed) = &input.seed {
+        // Extract notes from seed
+        let note_contents: Vec<String> = seed
+            .notes
+            .iter()
+            .map(|n| n.content.clone())
+            .collect();
+
+        // Extract sources from seed
+        let source_tuples: Vec<(String, Option<String>)> = seed
+            .sources
+            .iter()
+            .map(|s| (s.url.clone(), s.title.clone()))
+            .collect();
+
+        match veracity_service::workspace::seed_workspace_content(
+            &state.service,
+            &workspace_id,
+            note_contents,
+            source_tuples,
+        )
+        .await
+        {
+            Ok((notes, sources)) => {
+                seeded_notes = notes;
+                seeded_sources = sources;
+            }
+            Err(e) => {
+                tracing::warn!(workspace_id = %workspace_id, error = %e, "Failed to seed workspace content");
+            }
+        }
+    }
+
+    // Determine if engine was started
+    let engine_started = workspace.engine_status.as_deref() == Some("active");
+
+    let promotion_result = veracity_service::types::PromotionResult {
+        seeded_sources,
+        seeded_artifacts,
+        seeded_notes,
+        engine_started,
+    };
+
+    tracing::info!(
+        workspace_id = %workspace_id,
+        seeded_notes = seeded_notes,
+        seeded_sources = seeded_sources,
+        engine_started = engine_started,
+        "Workspace promotion completed"
+    );
+
+    Ok(PromoteWorkspaceResponse {
+        workspace,
+        detail,
+        promotion_result,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
