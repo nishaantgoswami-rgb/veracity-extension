@@ -1243,7 +1243,15 @@ async fn create_focus_handler(
         )
     })?;
 
-    Ok(Json(serde_json::to_value(focus).unwrap()))
+    serde_json::to_value(focus)
+        .map(Json)
+        .map_err(|e| {
+            tracing::error!(error = %e, "Failed to serialize focus");
+            (
+                axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+                format!("Serialization error: {e}"),
+            )
+        })
 }
 
 async fn list_focuses_handler(
@@ -1272,7 +1280,7 @@ async fn list_focuses_handler(
 
     let values: Vec<serde_json::Value> = focuses
         .into_iter()
-        .map(|f| serde_json::to_value(f).unwrap())
+        .filter_map(|f| serde_json::to_value(f).ok())
         .collect();
     Ok(Json(values))
 }
@@ -1307,11 +1315,16 @@ async fn get_focus_handler(
         .unwrap_or_default();
     let inquiry_ids: Vec<String> = linked.into_iter().map(|l| l.id).collect();
 
-    let mut value = serde_json::to_value(focus).unwrap();
-    value
-        .as_object_mut()
-        .unwrap()
-        .insert("inquiry_ids".to_string(), serde_json::json!(inquiry_ids));
+    let mut value = serde_json::to_value(focus).map_err(|e| {
+        tracing::error!(error = %e, "Failed to serialize focus");
+        (
+            axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+            format!("Serialization error: {e}"),
+        )
+    })?;
+    if let Some(obj) = value.as_object_mut() {
+        obj.insert("inquiry_ids".to_string(), serde_json::json!(inquiry_ids));
+    }
 
     Ok(Json(value))
 }
@@ -1349,7 +1362,15 @@ async fn update_focus_handler(
         )
     })?;
 
-    Ok(Json(serde_json::to_value(updated).unwrap()))
+    serde_json::to_value(updated)
+        .map(Json)
+        .map_err(|e| {
+            tracing::error!(error = %e, "Failed to serialize updated focus");
+            (
+                axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+                format!("Serialization error: {e}"),
+            )
+        })
 }
 
 async fn delete_focus_handler(
@@ -1419,7 +1440,7 @@ async fn list_focus_inquiries_handler(
 
     let values: Vec<serde_json::Value> = linked
         .into_iter()
-        .map(|l| serde_json::to_value(l).unwrap())
+        .filter_map(|l| serde_json::to_value(l).ok())
         .collect();
     Ok(Json(values))
 }
@@ -1565,7 +1586,7 @@ async fn list_kg_nodes_handler(
 
     let values: Vec<serde_json::Value> = nodes
         .into_iter()
-        .map(|n| serde_json::to_value(n).unwrap())
+        .filter_map(|n| serde_json::to_value(n).ok())
         .collect();
     Ok(Json(values))
 }
@@ -1612,7 +1633,13 @@ async fn create_kg_node_handler(
         kg_repo::CreateNodeOutcome::Merged { node: n, .. } => (n, true),
     };
 
-    let mut val = serde_json::to_value(&node).unwrap();
+    let mut val = serde_json::to_value(&node).map_err(|e| {
+        tracing::error!(error = %e, "Failed to serialize KG node");
+        (
+            axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+            format!("Serialization error: {e}"),
+        )
+    })?;
     if let Some(obj) = val.as_object_mut() {
         obj.insert("dedup_merged".to_string(), serde_json::Value::Bool(merged));
     }
@@ -1655,7 +1682,15 @@ async fn update_kg_node_handler(
         )
     })?;
 
-    Ok(Json(serde_json::to_value(updated).unwrap()))
+    serde_json::to_value(updated)
+        .map(Json)
+        .map_err(|e| {
+            tracing::error!(error = %e, "Failed to serialize updated KG node");
+            (
+                axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+                format!("Serialization error: {e}"),
+            )
+        })
 }
 
 async fn delete_kg_node_handler(
@@ -1711,7 +1746,7 @@ async fn list_kg_edges_handler(
 
     let values: Vec<serde_json::Value> = edges
         .into_iter()
-        .map(|e| serde_json::to_value(e).unwrap())
+        .filter_map(|e| serde_json::to_value(e).ok())
         .collect();
     Ok(Json(values))
 }
@@ -1766,7 +1801,15 @@ async fn create_kg_edge_handler(
         )
     })?;
 
-    Ok(Json(serde_json::to_value(edge).unwrap()))
+    serde_json::to_value(edge)
+        .map(Json)
+        .map_err(|e| {
+            tracing::error!(error = %e, "Failed to serialize KG edge");
+            (
+                axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+                format!("Serialization error: {e}"),
+            )
+        })
 }
 
 async fn delete_kg_edge_handler(
@@ -1931,7 +1974,11 @@ async fn extract_handler(
         })?;
 
         entity_to_node.insert(entity.id.clone(), node.id.clone());
-        created_nodes.push(serde_json::to_value(&node).unwrap());
+        if let Ok(json_node) = serde_json::to_value(&node) {
+            created_nodes.push(json_node);
+        } else {
+            tracing::warn!(node_id = %node.id, "Failed to serialize extracted node");
+        }
     }
 
     // Store extracted relationships as KG edges
@@ -1979,7 +2026,11 @@ async fn extract_handler(
             )
         })?;
 
-        created_edges.push(serde_json::to_value(&edge).unwrap());
+        if let Ok(json_edge) = serde_json::to_value(&edge) {
+            created_edges.push(json_edge);
+        } else {
+            tracing::warn!(edge_id = %edge.id, "Failed to serialize extracted edge");
+        }
     }
 
     tracing::info!(
@@ -2024,9 +2075,15 @@ async fn proxy_focus_activity(
         .unwrap_or(axum::http::StatusCode::INTERNAL_SERVER_ERROR);
     let resp_body = response.bytes().await.unwrap_or_default();
 
-    Ok(Response::builder()
+    Response::builder()
         .status(status)
         .header("Content-Type", "application/json")
         .body(axum::body::Body::from(resp_body))
-        .unwrap())
+        .map_err(|e| {
+            tracing::error!(error = %e, "Failed to build activity response");
+            (
+                axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+                format!("Failed to build response: {e}"),
+            )
+        })
 }
