@@ -34,9 +34,13 @@ pub async fn create_workspace(
     name: String,
     description: Option<String>,
     user_id: Option<Uuid>,
+    workspace_type: Option<String>,
+    template: Option<String>,
 ) -> ServiceResult<Workspace> {
     let mut ws = CoreWorkspace::new(name, description);
     ws.user_id = user_id;
+    ws.workspace_type = workspace_type.unwrap_or_else(|| "research".to_string());
+    ws.template = template;
 
     state
         .workspaces
@@ -44,7 +48,7 @@ pub async fn create_workspace(
         .await
         .map_err(|e| ServiceError::Storage(e.to_string()))?;
 
-    tracing::info!(id = %ws.id, name = %ws.name, "Created workspace");
+    tracing::info!(id = %ws.id, name = %ws.name, workspace_type = %ws.workspace_type, "Created workspace");
     Ok(to_dto(ws))
 }
 
@@ -249,4 +253,114 @@ pub async fn get_workspace_notes(
             updated_at: n.updated_at,
         })
         .collect())
+}
+
+/// Promote a workbench session to a durable workspace.
+/// Creates the workspace with canonical fields, seeds content, and optionally starts the engine.
+pub async fn promote_workspace(
+    state: &ServiceState,
+    workspace_type: String,
+    template: Option<String>,
+    name: String,
+    description: Option<String>,
+    user_id: Option<Uuid>,
+    monitoring_enabled: bool,
+    auto_start_engine: bool,
+) -> ServiceResult<(Workspace, WorkspaceDetail)> {
+    // Validate workspace_type
+    if workspace_type != "research" && workspace_type != "investigation" {
+        return Err(ServiceError::InvalidInput(format!(
+            "Invalid workspace_type: {}. Must be 'research' or 'investigation'",
+            workspace_type
+        )));
+    }
+
+    // Do not auto-start engine for research workspaces
+    let engine_start = if workspace_type == "investigation" && auto_start_engine {
+        true
+    } else {
+        false
+    };
+
+    // Create the workspace
+    let mut ws = CoreWorkspace::new(name.clone(), description.clone());
+    ws.user_id = user_id;
+    ws.workspace_type = workspace_type.clone();
+    ws.template = template.clone();
+    ws.monitoring_enabled = monitoring_enabled;
+
+    if engine_start {
+        ws.engine_status = Some("active".to_string());
+    }
+
+    state
+        .workspaces
+        .save(&ws)
+        .await
+        .map_err(|e| ServiceError::Storage(e.to_string()))?;
+
+    tracing::info!(
+        id = %ws.id,
+        name = %ws.name,
+        workspace_type = %ws.workspace_type,
+        engine_start = engine_start,
+        "Promoted to workspace"
+    );
+
+    let workspace_dto = to_dto(ws.clone());
+
+    // Build detail response
+    let detail = WorkspaceDetail {
+        workspace: workspace_dto.clone(),
+        source_count: 0,
+        note_count: 0,
+    };
+
+    Ok((workspace_dto, detail))
+}
+
+/// Seed notes and sources into a workspace after promotion.
+pub async fn seed_workspace_content(
+    state: &ServiceState,
+    workspace_id: &str,
+    notes: Vec<String>,
+    sources: Vec<(String, Option<String>)>,
+) -> ServiceResult<(usize, usize)> {
+    let mut seeded_notes = 0;
+    let mut seeded_sources = 0;
+
+    // Seed notes
+    for content in notes {
+        if let Err(e) = state
+            .workspaces
+            .add_note(workspace_id, &content, None)
+            .await
+        {
+            tracing::warn!(workspace_id = %workspace_id, error = %e, "Failed to seed note");
+        } else {
+            seeded_notes += 1;
+        }
+    }
+
+    // Seed sources
+    for (url, title) in sources {
+        if let Err(e) = state
+            .workspaces
+            .add_source(workspace_id, &url, title.as_deref(), None)
+            .await
+        {
+            tracing::warn!(workspace_id = %workspace_id, url = %url, error = %e, "Failed to seed source");
+        } else {
+            seeded_sources += 1;
+        }
+    }
+
+    tracing::info!(
+        workspace_id = %workspace_id,
+        seeded_notes = seeded_notes,
+        seeded_sources = seeded_sources,
+        "Seeded workspace content"
+    );
+
+    Ok((seeded_notes, seeded_sources))
 }

@@ -582,6 +582,90 @@ pub struct Workspace {
     pub updated_at: String,
 }
 
+/// Origin of a workspace promotion (tracks source for re-entry and auditability).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PromotionOrigin {
+    pub kind: String,
+    pub session_id: Option<String>,
+    pub inquiry_id: Option<String>,
+    pub source: String,
+}
+
+/// Seeded artifact payload for workspace promotion.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SeededArtifact {
+    pub artifact_type: String,
+    pub label: String,
+    pub payload: serde_json::Value,
+}
+
+/// Seed data for workspace promotion.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PromotionSeed {
+    pub query: Option<String>,
+    pub summary_seed: Option<String>,
+    pub notes: Vec<SeededNote>,
+    pub sources: Vec<SeededSource>,
+    pub artifacts: Vec<SeededArtifact>,
+}
+
+/// A seeded note during workspace promotion.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SeededNote {
+    pub content: String,
+}
+
+/// A seeded source during workspace promotion.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SeededSource {
+    pub url: String,
+    pub title: Option<String>,
+}
+
+/// Engine configuration for workspace promotion.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EngineConfig {
+    pub auto_start: bool,
+    pub initial_kg: Option<serde_json::Value>,
+    pub initial_model: Option<String>,
+}
+
+/// Monitoring configuration for workspace promotion.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MonitoringConfig {
+    pub enabled: bool,
+}
+
+/// Request payload for workspace promotion.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PromoteWorkspaceRequest {
+    pub workspace_type: String,
+    pub template: Option<String>,
+    pub title: String,
+    pub description: Option<String>,
+    pub origin: PromotionOrigin,
+    pub seed: Option<PromotionSeed>,
+    pub monitoring: MonitoringConfig,
+    pub engine: EngineConfig,
+}
+
+/// Result of workspace promotion (counts of seeded content and engine state).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PromotionResult {
+    pub seeded_sources: usize,
+    pub seeded_artifacts: usize,
+    pub seeded_notes: usize,
+    pub engine_started: bool,
+}
+
+/// Response for workspace promotion endpoint.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PromoteWorkspaceResponse {
+    pub workspace: Workspace,
+    pub detail: WorkspaceDetail,
+    pub promotion_result: PromotionResult,
+}
+
 /// Workspace detail with source/note counts.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WorkspaceDetail {
