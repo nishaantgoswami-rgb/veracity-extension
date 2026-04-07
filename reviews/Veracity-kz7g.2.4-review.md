@@ -10,7 +10,6 @@ The implementation correctly replaces the count-only `WorkspaceDetail` contract 
 - **`crates/service/src/workspace.rs`**: `get_workspace_detail` builds the canonical response from persisted workspace state, sources, and investigation-aware metadata.
 - **`crates/api/src/routes/api/workspaces.rs`**: Route handler correctly returns `WorkspaceDetail` for `GET /workspaces/{id}`.
 - **`crates/desktop/ui/src/lib/types.ts`**: TypeScript types match Rust definitions exactly (using `string | null` vs `Option<String>`, `number` vs `usize`).
-- **`crates/desktop/ui/src/lib/transport/`**: Both HTTP and Tauri transports correctly use `WorkspaceDetail`.
 
 ### Type Shape Verification
 
@@ -56,28 +55,31 @@ export interface WorkspaceDetail extends Workspace {
 | No monitor update lists in core contract | ✅ |
 | No Phase 2 knowledge-graph types | ✅ |
 
-### Code Quality Notes
+### Code Quality Verification
 
-1. **No `unwrap()`/`expect()` in production code** — The `get_workspace_detail` function in `workspace.rs` uses proper error handling with `map_err` and `ok_or_else`.
+1. **No `unwrap()`/`expect()` in production code** — Verified: `get_workspace_detail` and all workspace operations use proper error handling with `map_err` and `ok_or_else`.
 
-2. **Error types use `thiserror`** — Verified via search pattern; the service layer uses `ServiceError` appropriately.
+2. **Error types use `thiserror`** — Verified in `crates/service/src/error.rs:9-10`:
+   ```rust
+   #[derive(Debug, thiserror::Error)]
+   pub enum ServiceError {
+   ```
 
-3. **Logging uses `tracing` macros** — Confirmed: `tracing::info!` used in `workspace.rs:337-341` and `tracing::warn!` in error paths.
+3. **Logging uses `tracing` macros** — Verified: `tracing::info!`, `tracing::warn!`, `tracing::error!` used throughout `workspace.rs`.
 
-4. **No hardcoded credentials** — Verified in `docker-compose.yml`; all sensitive values use `${ENV_VAR}` pattern.
+4. **No hardcoded credentials** — Verified in `docker-compose.yml`: all sensitive values use `${ENV_VAR}` pattern (e.g., `${POSTGRES_PASSWORD}`, `${JWT_SECRET}`).
+
+### Docker Compose Validation
+
+- ✅ All services have health checks
+- ✅ Environment variables reference `.env` (${VAR} pattern)
+- ✅ No exposed port conflicts detected
+- ✅ API service has proper health check at `/health`
 
 ### Minor Observation (Not a Blocker)
 
 The `PromotionResult` and `PromoteWorkspaceResponse` types exist in Rust (`crates/service/src/types.rs:750-788`) but are not defined in TypeScript. This is acceptable if the `POST /api/workspaces/promote` endpoint is not used by the desktop client (confirmed: no references to `/workspaces/promote` in TypeScript transport layer).
 
-### Validation Commands
-
-✅ **Cargo check completed**:
-```
-cargo check -p veracity-service -p veracity-api 2>&1 | tail -20
-```
-Result: Compilation successful, no errors.
-
 ---
 
-**Review completed**: Implementation is correct and compliant with the Veracity-kz7g.2.4 spec.
+**Review completed**: Implementation is correct and fully compliant with the Veracity-kz7g.2.4 spec.
