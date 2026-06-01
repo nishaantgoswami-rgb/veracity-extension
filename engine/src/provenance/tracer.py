@@ -15,6 +15,7 @@ from collections import deque
 import httpx
 
 from ..models.enums import ConvergenceSignificance, EdgeRelationship
+from ..ssrf import SsrfError, safe_get
 from .citation_extractor import CitationExtractor
 from .models import (
     CitationLink,
@@ -70,9 +71,10 @@ class ProvenanceTracer:
         """
         dag = ProvenanceDAG(claim_id=claim_id, claim_text=claim_text)
 
-        # Shared HTTP client for connection reuse across all fetches
+        # Shared HTTP client for connection reuse across all fetches.
+        # Redirects are followed manually by safe_get so each hop is SSRF-validated. (C4)
         async with httpx.AsyncClient(
-            follow_redirects=True,
+            follow_redirects=False,
             headers={"User-Agent": _USER_AGENT},
         ) as client:
             fetch_count = await self._trace_bfs(
@@ -223,9 +225,12 @@ class ProvenanceTracer:
     async def _fetch_page(self, url: str, client: httpx.AsyncClient) -> str | None:
         """Fetch page HTML content. Returns None on failure."""
         try:
-            resp = await client.get(url, timeout=_FETCH_TIMEOUT)
+            # SSRF guard: validate scheme + resolved IP, re-validating each redirect. (C4)
+            resp = await safe_get(client, url, timeout=_FETCH_TIMEOUT)
             resp.raise_for_status()
             return resp.text
+        except SsrfError as exc:
+            logger.warning("Blocked SSRF-unsafe URL %s: %s", url, exc)
         except httpx.TimeoutException:
             logger.warning("Timeout fetching %s", url)
         except httpx.HTTPStatusError as exc:

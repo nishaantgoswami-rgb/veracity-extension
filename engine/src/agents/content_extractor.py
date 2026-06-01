@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 from ..config import settings
 from ..knowledge.engine import add_content, cognify
 from ..llm_client import acomplete
+from ..ssrf import safe_get
 from .source_hunter import HunterResult
 
 
@@ -131,11 +132,12 @@ class ContentExtractor:
         Returns (text, title) tuple.
         """
         async with httpx.AsyncClient(
-            follow_redirects=True,
+            follow_redirects=False,
             timeout=30.0,
             headers={"User-Agent": "Veracity/1.0 (research engine)"},
         ) as client:
-            resp = await client.get(url)
+            # SSRF guard: validate scheme + resolved IP, re-validating redirects. (C4)
+            resp = await safe_get(client, url)
             resp.raise_for_status()
             html = resp.text
 

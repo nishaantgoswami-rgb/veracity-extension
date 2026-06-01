@@ -31,9 +31,12 @@ class ScrapeUrlTool(BaseTool):
     async def execute(self, input: ScrapeUrlInput) -> ScrapeUrlOutput:
         import httpx
 
+        from ...ssrf import safe_get
+
         try:
-            async with httpx.AsyncClient(follow_redirects=True) as client:
-                resp = await client.get(input.url, timeout=30.0)
+            # SSRF guard: validate scheme + resolved IP, re-validating redirects. (C4)
+            async with httpx.AsyncClient(follow_redirects=False) as client:
+                resp = await safe_get(client, input.url, timeout=30.0)
                 resp.raise_for_status()
                 html = resp.text
 
