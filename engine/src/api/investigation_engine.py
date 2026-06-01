@@ -7,6 +7,7 @@ from typing import Any
 from ..config import settings
 from ..db import get_pool
 from ..orchestrator.engine_registry import EngineRegistry
+from ..repositories.focus_repo import FocusRepository
 from ..repositories.kg_repo import KgRepository
 
 router = APIRouter(prefix="/investigation")
@@ -46,19 +47,28 @@ async def start_engine(
     - initial_model: optional initial working model seed  
     - context_metadata: promoted context metadata (query, sources, artifacts, origin)
     """
+    # Extract context metadata for engine seeding
+    context = request.context_metadata
+    context_query = context.query if context else None
+    context_sources = context.source_refs if context else []
+
     # Get pool with graceful degradation if DB not initialized
     kg_repo = None
     try:
         pool = get_pool()
         kg_repo = KgRepository(pool)
+        # The investigation's focus_id IS its workspace_id, and kg_nodes/kg_edges
+        # FK to focuses(id). Ensure a backing focuses row exists before the engine
+        # can persist any KG, otherwise every write violates the FK (C1, Veracity-q4pj).
+        await FocusRepository(pool).ensure_focus(
+            focus_id=workspace_id,
+            user_id=x_user_id,
+            type="investigation",
+            title=context_query or "Investigation Workspace",
+        )
     except RuntimeError:
         pass  # DB not initialized, engine will run without persistence
 
-    # Extract context metadata for engine seeding
-    context = request.context_metadata
-    context_query = context.query if context else None
-    context_sources = context.source_refs if context else []
-    
     engine = EngineRegistry.start(
         workspace_id,
         initial_kg=request.initial_kg,

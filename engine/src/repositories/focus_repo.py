@@ -42,6 +42,37 @@ class FocusRepository:
             )
             return dict(row)
 
+    async def ensure_focus(
+        self,
+        focus_id: str,
+        user_id: str,
+        type: str = "investigation",
+        title: str = "Investigation Workspace",
+    ) -> None:
+        """Idempotently ensure a focuses row exists for the given id.
+
+        Investigation workspaces live in the Rust-owned `workspaces` table (UUID id)
+        but the KG tables (kg_nodes/kg_edges) FK to `focuses(id)`. The investigation's
+        focus_id is its workspace_id, so a backing focuses row keyed by workspace_id
+        must exist before the engine can persist any KG node/edge. Without this, every
+        upsert_node/upsert_edge violates the foreign key (Veracity-q4pj / C1).
+
+        Uses ON CONFLICT DO NOTHING so it is safe to call on every engine start and
+        never clobbers an existing focus (title/user_id stay as originally set).
+        """
+        async with self._pool.acquire() as conn:
+            await conn.execute(
+                """
+                INSERT INTO focuses (id, user_id, type, title)
+                VALUES ($1, $2, $3, $4)
+                ON CONFLICT (id) DO NOTHING
+                """,
+                focus_id,
+                user_id,
+                type,
+                title,
+            )
+
     async def get_focus(self, id: str, user_id: str) -> dict[str, Any] | None:
         """SELECT focus WHERE id=$1 AND user_id=$2. Returns dict or None."""
         async with self._pool.acquire() as conn:
