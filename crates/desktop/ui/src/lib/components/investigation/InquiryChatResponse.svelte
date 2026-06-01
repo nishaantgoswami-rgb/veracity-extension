@@ -1,5 +1,6 @@
 <script lang="ts">
   import { marked } from 'marked';
+  import { escapeAttr, sanitizeHtml } from '../../utils/markdown';
   import type { InquiryChatMessage } from '../../types/inquiry';
 
   let {
@@ -33,14 +34,16 @@
       const source = sources[idx];
       if (!source) return match;
       const domain = extractDomain(source.url);
-      return `<a href="${source.url}" target="_blank" rel="noopener noreferrer" class="icr-cite" data-source="${idx}" title="${source.title} — ${domain}">[${num}]</a>`;
+      // Escape interpolated, web-derived values before they enter HTML attributes;
+      // the assembled HTML is DOMPurify-sanitized below as well. (C5 / Veracity-9e4q)
+      return `<a href="${escapeAttr(source.url)}" target="_blank" rel="noopener noreferrer" class="icr-cite" data-source="${idx}" title="${escapeAttr(`${source.title} — ${domain}`)}">[${num}]</a>`;
     });
   }
 
-  // Parse markdown then make citations interactive
+  // Parse markdown, make citations interactive, then sanitize the final HTML.
   let htmlContent = $derived.by(() => {
     const raw = marked.parse(message.text, { async: false }) as string;
-    return linkCitations(raw, message.sources);
+    return sanitizeHtml(linkCitations(raw, message.sources));
   });
 
   let showEscalation = $derived(!message.isStreaming && message.text.length > 0);

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { marked } from 'marked';
+  import { renderMarkdown } from '../utils/markdown';
   import type { ResearchMode } from '../api';
   import { deepResearch, streamResearchQuerySSE, getWorkspaceGraph, promoteToWorkspace as apiPromoteToWorkspace, type ResearchSource } from '../api';
   import type { EvidenceEntity } from '../types/kg';
@@ -134,12 +134,6 @@
   };
 
   let currentConfig = $derived(modeConfigs[mode]);
-
-  // ── marked configuration ──
-  marked.setOptions({
-    breaks: true,
-    gfm: true,
-  });
 
   // ── Messages state ──
   interface ResearchMessage {
@@ -435,9 +429,7 @@
     return text.trim();
   }
 
-  function renderMarkdown(content: string): string {
-    return marked.parse(content, { async: false }) as string;
-  }
+  // renderMarkdown imported from utils/markdown (DOMPurify-sanitized). (C5)
 </script>
 
 <div class="rw">

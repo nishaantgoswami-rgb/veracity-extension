@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { marked } from 'marked';
+  import { renderMarkdown } from '../utils/markdown';
 
   interface Props {
     content: string;
@@ -58,11 +58,6 @@
     }
 
     return { preamble: preamble.trim(), sections };
-  }
-
-  function renderMarkdown(text: string): string {
-    if (!text) return '';
-    return marked.parse(text, { async: false }) as string;
   }
 
   let parsed = $derived(parseSections(content));

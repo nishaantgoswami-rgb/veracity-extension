@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { marked } from 'marked';
+  import { renderMarkdown } from '../../utils/markdown';
   import type { ResultMessage as ResultMsg } from '../../types/inquiry';
   import { DEPTH_CONFIGS } from '../../types/investigation';
   import ClaimsPanel from './ClaimsPanel.svelte';
@@ -18,12 +18,7 @@
 
   let { message, onFollowUp }: { message: ResultMsg; onFollowUp?: (query: string) => void } = $props();
 
-  marked.setOptions({ breaks: true, gfm: true });
-
-  function renderMarkdown(text: string): string {
-    if (!text) return '';
-    return marked.parse(text, { async: false }) as string;
-  }
+  // renderMarkdown imported from utils/markdown (DOMPurify-sanitized). (C5)
 
   let activeSection: string | null = $state(null);
 
