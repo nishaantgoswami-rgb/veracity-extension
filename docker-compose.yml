@@ -184,6 +184,9 @@ services:
 
       # Investigation Engine
       INVESTIGATION_ENGINE_URL: http://investigation-engine:8000
+      # Shared service token the gateway presents to the engine (must match the
+      # engine's VERACITY_ENGINE_SERVICE_TOKEN). (C3)
+      INVESTIGATION_ENGINE_TOKEN: ${ENGINE_SERVICE_TOKEN:-}
 
       # VCN (Community Notes)
       VCN_API_URL: ${VCN_API_URL:-https://notes.veracity.life}
@@ -247,6 +250,9 @@ services:
     environment:
       VERACITY_HOST: 0.0.0.0
       VERACITY_PORT: 8000
+      # Service auth: must match the gateway's INVESTIGATION_ENGINE_TOKEN. When unset
+      # the engine fails closed and rejects all /api requests. (C3)
+      VERACITY_ENGINE_SERVICE_TOKEN: ${ENGINE_SERVICE_TOKEN:-}
       VERACITY_POSTGRES_URL: postgresql://veracity:${POSTGRES_PASSWORD}@postgres:5432/veracity
       VERACITY_FALKORDB_HOST: falkordb
       VERACITY_FALKORDB_PORT: 6379

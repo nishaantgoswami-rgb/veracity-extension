@@ -2,10 +2,12 @@
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 
 from . import api as api_module
 from .api import router as api_router
+from .auth import authorize_request
 from .config import settings
 from .db import close_db, get_pool, init_db
 from .investigation_store import InvestigationStore
@@ -75,6 +77,25 @@ app = FastAPI(
     description="AI-powered investigation and evidence analysis",
     lifespan=lifespan,
 )
+
+@app.middleware("http")
+async def service_auth_middleware(request: Request, call_next):
+    """Enforce the shared service token + a real user id on every /api/* request. (C3)"""
+    verdict = authorize_request(
+        request.url.path,
+        request.headers.get("authorization"),
+        request.headers.get("x-user-id"),
+        settings.engine_service_token,
+    )
+    if verdict is not None:
+        status_code, detail = verdict
+        if status_code == 503:
+            logger.critical(
+                "VERACITY_ENGINE_SERVICE_TOKEN is not set — refusing /api requests (fail closed)"
+            )
+        return JSONResponse(status_code=status_code, content={"detail": detail})
+    return await call_next(request)
+
 
 app.include_router(api_router, prefix="/api/v1")
 

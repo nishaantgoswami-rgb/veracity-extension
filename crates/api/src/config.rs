@@ -71,6 +71,9 @@ pub struct Config {
     // Investigation Engine
     /// Investigation engine URL (Python service)
     pub investigation_engine_url: String,
+    /// Shared service token sent as `Authorization: Bearer <token>` on every engine
+    /// call so the engine can authenticate the gateway. (C3)
+    pub investigation_engine_token: String,
 
     // Rate limiting
     /// Rate limit: requests per hour for free tier
@@ -155,6 +158,8 @@ impl Config {
             // Investigation Engine
             investigation_engine_url: std::env::var("INVESTIGATION_ENGINE_URL")
                 .unwrap_or_else(|_| "http://investigation-engine:8000".to_string()),
+            investigation_engine_token: std::env::var("INVESTIGATION_ENGINE_TOKEN")
+                .unwrap_or_default(),
 
             // Rate limiting
             rate_limit_free: std::env::var("RATE_LIMIT_FREE")

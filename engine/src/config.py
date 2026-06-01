@@ -9,6 +9,11 @@ class Settings(BaseSettings):
     host: str = "0.0.0.0"
     port: int = 8000
 
+    # Service authentication — shared secret the Rust API gateway must present as
+    # `Authorization: Bearer <token>` on every /api/* call. When unset the engine
+    # fails closed (rejects API requests). Read from VERACITY_ENGINE_SERVICE_TOKEN. (C3)
+    engine_service_token: str = ""
+
     # Database URLs
     postgres_url: str = ""
     falkordb_host: str = "localhost"

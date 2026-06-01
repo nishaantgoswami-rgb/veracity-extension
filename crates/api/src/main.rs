@@ -196,9 +196,31 @@ async fn main() -> anyhow::Result<()> {
         .timeout(std::time::Duration::from_secs(30))
         .build()?;
 
-    // Create HTTP client for investigation engine requests (longer timeout for investigations)
+    // Create HTTP client for investigation engine requests (longer timeout for investigations).
+    // Attach the shared service token as a default Authorization header so every engine
+    // call is authenticated without per-call wiring. (C3)
+    let mut investigation_headers = reqwest::header::HeaderMap::new();
+    if !config.investigation_engine_token.is_empty() {
+        match reqwest::header::HeaderValue::from_str(&format!(
+            "Bearer {}",
+            config.investigation_engine_token
+        )) {
+            Ok(mut value) => {
+                value.set_sensitive(true);
+                investigation_headers.insert(reqwest::header::AUTHORIZATION, value);
+            }
+            Err(e) => {
+                tracing::error!(error = %e, "Invalid INVESTIGATION_ENGINE_TOKEN; engine calls will be unauthenticated");
+            }
+        }
+    } else {
+        tracing::warn!(
+            "INVESTIGATION_ENGINE_TOKEN is not set — investigation engine calls will be rejected by the engine (fail closed)"
+        );
+    }
     let investigation_client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(300))
+        .default_headers(investigation_headers)
         .build()
         .expect("Failed to build investigation HTTP client");
 
