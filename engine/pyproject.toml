@@ -9,8 +9,12 @@ dependencies = [
     "pydantic>=2.10.0",
     "pydantic-settings>=2.6.0",
     "httpx>=0.28.0",
-    "cognee>=0.1.0",
-    "cognee-community-hybrid-adapter-falkor",
+    # Pin cognee to the exact version the falkor adapter is built against. The
+    # adapter imports symbols (record_graph_changes, EdgeData, Node, NodeData) from
+    # cognee's graph_db_interface that drift between cognee releases, so the two MUST
+    # be pinned as a matched pair. adapter 0.2.5 requires cognee==0.5.6 (Veracity-c9be).
+    "cognee==0.5.6",
+    "cognee-community-hybrid-adapter-falkor==0.2.5",
     "anthropic>=0.52.0",
     "openai>=1.60.0",
     "trafilatura>=1.12.0",  # article text extraction from HTML

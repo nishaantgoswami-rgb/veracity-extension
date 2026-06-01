@@ -119,7 +119,10 @@ async def cognify(user_id: str, dataset_name: str) -> None:
         dataset_name: The dataset name to cognify
     """
     namespaced_dataset = _get_dataset_name(user_id, dataset_name)
-    await cognee.cognify(dataset_name=namespaced_dataset)
+    # cognee 0.5.x renamed the scoping arg from `dataset_name` to `datasets`
+    # (accepts a single name or a list). Passing `dataset_name` silently fell into
+    # **kwargs and cognified ALL datasets — a cross-tenant scope bug (Veracity-c9be).
+    await cognee.cognify(datasets=namespaced_dataset)
     logger.info(f"Cognified dataset: {namespaced_dataset}")
 
 
@@ -132,7 +135,9 @@ async def search_knowledge(query: str, user_id: str, dataset_name: str) -> list:
         dataset_name: The dataset name to search in
     """
     namespaced_dataset = _get_dataset_name(user_id, dataset_name)
-    results = await cognee.search(query, dataset_name=namespaced_dataset)
+    # cognee 0.5.x: scoping arg is `datasets` (single name or list); `dataset_name`
+    # is no longer accepted by search() and would raise TypeError (Veracity-c9be).
+    results = await cognee.search(query, datasets=namespaced_dataset)
     logger.info(f"Search completed for query: {query}, found {len(results)} results")
     return results
 
@@ -144,8 +149,17 @@ async def reset_dataset(user_id: str, dataset_name: str) -> None:
         user_id: The user ID for multi-tenant data isolation
         dataset_name: The dataset name to reset
     """
+    # cognee 0.5.x: `cognee.delete` now deletes a single data item by UUID, not a
+    # whole dataset by name. Delete the namespaced dataset(s) via the datasets API
+    # instead. Idempotent — no-op if the dataset was never created (Veracity-c9be).
+    from cognee.modules.data.methods import delete_dataset, get_datasets_by_name
+    from cognee.modules.users.methods import get_default_user
+
     namespaced_dataset = _get_dataset_name(user_id, dataset_name)
-    await cognee.delete(dataset_name=namespaced_dataset)
+    user = await get_default_user()
+    datasets = await get_datasets_by_name(namespaced_dataset, user.id)
+    for dataset in datasets:
+        await delete_dataset(dataset)
     logger.info(f"Reset dataset: {namespaced_dataset}")
 
 

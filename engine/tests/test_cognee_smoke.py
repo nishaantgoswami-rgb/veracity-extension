@@ -1,7 +1,22 @@
-"""Smoke test: verify Cognee add/cognify/search works end-to-end."""
+"""Smoke test: verify Cognee add/cognify/search works end-to-end.
+
+This is a live INTEGRATION test: it requires initialized Cognee stores — a reachable
+FalkorDB graph, a writable relational/vector backend, and a configured LLM/embeddings
+provider. It cannot pass in a bare unit-test environment, so it is gated behind
+RUN_INTEGRATION_TESTS=1. Run it in an environment with services up:
+    RUN_INTEGRATION_TESTS=1 uv run --extra dev pytest tests/test_cognee_smoke.py
+"""
+
+import os
+
 import pytest
 
 from src.knowledge.engine import add_content, cognify, reset_dataset, search_knowledge
+
+pytestmark = pytest.mark.skipif(
+    os.environ.get("RUN_INTEGRATION_TESTS") != "1",
+    reason="live Cognee integration test; set RUN_INTEGRATION_TESTS=1 with services running",
+)
 
 
 @pytest.mark.asyncio
