@@ -870,10 +870,15 @@ pub async fn create_workspace(
     name: String,
     description: Option<String>,
 ) -> CommandResult<Workspace> {
-    Ok(
-        veracity_service::workspace::create_workspace(&state.service, name, description, None, None, None)
-            .await?,
+    Ok(veracity_service::workspace::create_workspace(
+        &state.service,
+        name,
+        description,
+        None,
+        None,
+        None,
     )
+    .await?)
 }
 
 #[tauri::command]
@@ -883,7 +888,7 @@ pub async fn get_workspaces(state: State<'_, AppState>) -> CommandResult<Vec<Wor
 
 #[tauri::command]
 pub async fn delete_workspace(state: State<'_, AppState>, id: String) -> CommandResult<bool> {
-    Ok(veracity_service::workspace::delete_workspace(&state.service, &id).await?)
+    Ok(veracity_service::workspace::delete_workspace(&state.service, &id, None).await?)
 }
 
 #[tauri::command]
@@ -894,7 +899,7 @@ pub async fn update_workspace(
     description: Option<String>,
 ) -> CommandResult<Workspace> {
     Ok(
-        veracity_service::workspace::update_workspace(&state.service, &id, name, description)
+        veracity_service::workspace::update_workspace(&state.service, &id, None, name, description)
             .await?,
     )
 }
@@ -909,12 +914,10 @@ pub async fn get_workspace_detail(
             "Database initializing".into(),
         ));
     }
-    Ok(veracity_service::workspace::get_workspace_detail(&state.service, &id).await?)
+    Ok(veracity_service::workspace::get_workspace_detail(&state.service, &id, None).await?)
 }
 
-use veracity_service::types::{
-    PromoteWorkspaceRequest, PromoteWorkspaceResponse,
-};
+use veracity_service::types::{PromoteWorkspaceRequest, PromoteWorkspaceResponse};
 
 #[tauri::command]
 pub async fn promote_to_workspace(
@@ -956,11 +959,7 @@ pub async fn promote_to_workspace(
 
     if let Some(seed) = &input.seed {
         // Extract notes from seed
-        let note_contents: Vec<String> = seed
-            .notes
-            .iter()
-            .map(|n| n.content.clone())
-            .collect();
+        let note_contents: Vec<String> = seed.notes.iter().map(|n| n.content.clone()).collect();
 
         // Extract sources from seed
         let source_tuples: Vec<(String, Option<String>)> = seed
@@ -1029,6 +1028,7 @@ pub async fn add_workspace_source(
     Ok(veracity_service::workspace::add_workspace_source(
         &state.service,
         &workspace_id,
+        None,
         &url,
         title.as_deref(),
         source_type.as_deref(),
@@ -1046,7 +1046,10 @@ pub async fn get_workspace_sources(
             "Database initializing".into(),
         ));
     }
-    Ok(veracity_service::workspace::get_workspace_sources(&state.service, &workspace_id).await?)
+    Ok(
+        veracity_service::workspace::get_workspace_sources(&state.service, &workspace_id, None)
+            .await?,
+    )
 }
 
 // Workspace Note Commands
@@ -1065,6 +1068,7 @@ pub async fn add_workspace_note(
     Ok(veracity_service::workspace::add_workspace_note(
         &state.service,
         &workspace_id,
+        None,
         &content,
         note_type.as_deref(),
     )
@@ -1081,7 +1085,10 @@ pub async fn get_workspace_notes(
             "Database initializing".into(),
         ));
     }
-    Ok(veracity_service::workspace::get_workspace_notes(&state.service, &workspace_id).await?)
+    Ok(
+        veracity_service::workspace::get_workspace_notes(&state.service, &workspace_id, None)
+            .await?,
+    )
 }
 
 // Monitor Commands
@@ -1108,7 +1115,10 @@ pub async fn get_monitor_updates(
             "Database initializing".into(),
         ));
     }
-    Ok(veracity_service::monitor::get_updates(&state.service, &workspace_id, include_acknowledged).await?)
+    Ok(
+        veracity_service::monitor::get_updates(&state.service, &workspace_id, include_acknowledged)
+            .await?,
+    )
 }
 
 #[tauri::command]
@@ -1145,7 +1155,10 @@ pub async fn toggle_monitoring(
             "Database initializing".into(),
         ));
     }
-    Ok(veracity_service::monitor::toggle_monitoring(&state.service, &workspace_id, enabled).await?)
+    Ok(
+        veracity_service::monitor::toggle_monitoring(&state.service, &workspace_id, enabled)
+            .await?,
+    )
 }
 
 #[cfg(test)]

@@ -74,8 +74,9 @@ async fn create_workspace(
 async fn get_workspace_detail(
     State(state): State<AppState>,
     Path(id): Path<String>,
+    user: AuthUser,
 ) -> RouteResult<WorkspaceDetail> {
-    veracity_service::workspace::get_workspace_detail(&state.service, &id)
+    veracity_service::workspace::get_workspace_detail(&state.service, &id, Some(user.id))
         .await
         .map(Json)
         .map_err(RouteError::from)
@@ -84,8 +85,9 @@ async fn get_workspace_detail(
 async fn delete_workspace(
     State(state): State<AppState>,
     Path(id): Path<String>,
+    user: AuthUser,
 ) -> RouteResult<bool> {
-    veracity_service::workspace::delete_workspace(&state.service, &id)
+    veracity_service::workspace::delete_workspace(&state.service, &id, Some(user.id))
         .await
         .map(Json)
         .map_err(RouteError::from)
@@ -100,12 +102,19 @@ struct UpdateWorkspaceBody {
 async fn update_workspace(
     State(state): State<AppState>,
     Path(id): Path<String>,
+    user: AuthUser,
     Json(body): Json<UpdateWorkspaceBody>,
 ) -> RouteResult<Workspace> {
-    veracity_service::workspace::update_workspace(&state.service, &id, body.name, body.description)
-        .await
-        .map(Json)
-        .map_err(RouteError::from)
+    veracity_service::workspace::update_workspace(
+        &state.service,
+        &id,
+        Some(user.id),
+        body.name,
+        body.description,
+    )
+    .await
+    .map(Json)
+    .map_err(RouteError::from)
 }
 
 #[derive(Deserialize)]
@@ -118,11 +127,13 @@ struct AddSourceBody {
 async fn add_workspace_source(
     State(state): State<AppState>,
     Path(id): Path<String>,
+    user: AuthUser,
     Json(body): Json<AddSourceBody>,
 ) -> RouteResult<WorkspaceSourceInfo> {
     veracity_service::workspace::add_workspace_source(
         &state.service,
         &id,
+        Some(user.id),
         &body.url,
         body.title.as_deref(),
         body.source_type.as_deref(),
@@ -135,8 +146,9 @@ async fn add_workspace_source(
 async fn get_workspace_sources(
     State(state): State<AppState>,
     Path(id): Path<String>,
+    user: AuthUser,
 ) -> RouteResult<Vec<WorkspaceSourceInfo>> {
-    veracity_service::workspace::get_workspace_sources(&state.service, &id)
+    veracity_service::workspace::get_workspace_sources(&state.service, &id, Some(user.id))
         .await
         .map(Json)
         .map_err(RouteError::from)
@@ -151,11 +163,13 @@ struct AddNoteBody {
 async fn add_workspace_note(
     State(state): State<AppState>,
     Path(id): Path<String>,
+    user: AuthUser,
     Json(body): Json<AddNoteBody>,
 ) -> RouteResult<WorkspaceNoteInfo> {
     veracity_service::workspace::add_workspace_note(
         &state.service,
         &id,
+        Some(user.id),
         &body.content,
         body.note_type.as_deref(),
     )
@@ -167,15 +181,16 @@ async fn add_workspace_note(
 async fn get_workspace_notes(
     State(state): State<AppState>,
     Path(id): Path<String>,
+    user: AuthUser,
 ) -> RouteResult<Vec<WorkspaceNoteInfo>> {
-    veracity_service::workspace::get_workspace_notes(&state.service, &id)
+    veracity_service::workspace::get_workspace_notes(&state.service, &id, Some(user.id))
         .await
         .map(Json)
         .map_err(RouteError::from)
 }
 
 /// Promote a workbench session to a durable workspace.
-/// 
+///
 /// Creates a workspace using the canonical fields, seeds notes/sources from the
 /// payload, and optionally starts the engine (only for investigation workspaces).
 /// Per the promotion contract: workspace creation and engine start are separate steps,
